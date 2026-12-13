@@ -3,7 +3,8 @@
 // rating it brings, and what a run pays in salvage. Plain rules, no three.js
 // and no DOM, so the check can run them. The numbers are in config.js.
 //
-// A set of parts is { frame, primary, back, armour, shoulders }, each a mark from 1.
+// A set of parts is { frame, primary, back, armour, shoulders, blade }, each a
+// mark from 1.
 
 import { CFG } from './config.js';
 
@@ -33,6 +34,11 @@ export const SLOTS = [
   { id: 'shoulders', name: 'Shoulders', marks: [
     { name: 'Laser emitters', does: 'Homing lasers: four locks at once' },
     { name: 'Swarm racks', does: 'Eight locks at once' },
+  ] },
+  { id: 'blade', name: 'Blade', marks: [
+    { name: 'Folding blade', does: 'An energy blade on the left arm: a swing cuts what is in reach' },
+    { name: 'Long blade', does: 'A longer reach, and a deeper cut' },
+    { name: 'Great blade', does: 'The longest reach, and the deepest cut' },
   ] },
 ];
 
@@ -69,6 +75,8 @@ export function loadout(parts = baseParts()) {
     shield: CFG.SHIELD_CHARGES[parts.armour],
     shieldRecharge: CFG.SHIELD_RECHARGE[parts.armour],
     lasers: CFG.LASER_LOCKS[parts.shoulders],
+    bladeReach: CFG.BLADE_REACH[parts.blade],
+    bladeDamage: CFG.BLADE_DAMAGE[parts.blade],
   };
 }
 

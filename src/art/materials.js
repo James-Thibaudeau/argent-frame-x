@@ -27,6 +27,7 @@ export const PAL = {
   violet: hdr(1.9, 0.45, 2.4),
   plum: 0x3a2440,
   red: hdr(2.8, 0.3, 0.22),
+  blade: hdr(0.4, 2.3, 1.45),     // the energy blade: the visor's green, hot
   // Pickups
   power: hdr(0.5, 2.4, 1.2),
   repair: hdr(0.4, 1.4, 2.6),

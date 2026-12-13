@@ -29,7 +29,7 @@ changing anything drawn, look at it in the browser too.
 
 ## Rules of the code
 
-- `src/sim.js`, `src/arena.js`, `src/lasers.js`, `src/rail.js`,
+- `src/sim.js`, `src/arena.js`, `src/lasers.js`, `src/blade.js`, `src/rail.js`,
   `src/stage.js`, `src/pilot.js`, `src/controls.js`, `src/parts.js`,
   `src/save.js` and `src/config.js` must not import three.js or touch the DOM,
   so the check can run them in Node.
@@ -81,7 +81,8 @@ changing anything drawn, look at it in the browser too.
 - The player's mech holds its guns in its hands: one rifle to start, in the
   right hand as in the start-screen picture, and upgrades can add a second in
   the other hand. No gun is built onto the arms. The blade is an attachment
-  that folds back when not in use.
+  that folds back when not in use: it rides under the left forearm, and its
+  light is drawn in code.
 - Stage bosses are open 3D arena fights with free movement, not scrolling.
   There W / S is forward and back, A / D left and right, and the throttle keys
   climb and dive. The mech can land on the floor and run, and take off again.

@@ -1,6 +1,7 @@
 // input.js — keyboard, gamepad and touch screen, read into one plain object
-// per step: { x, y, throttle, fire, auto, lasers, dash }. `fire` is the button
-// held down; `auto` is a touch screen's mech firing by itself. One-off keys (camera, restart,
+// per step: { x, y, throttle, fire, auto, lasers, blade, autoBlade, dash }.
+// `fire` is the button held down; `auto` is a touch screen's mech firing by
+// itself, and `autoBlade` its blade swinging by itself. One-off keys (camera, restart,
 // pause...) go to the handlers passed in, as do the three things a list on a
 // card needs: menu(-1 or 1) to move up or down it, confirm() to take what is
 // chosen, and hangar() to open the hangar, which answers true if it did (the
@@ -17,7 +18,7 @@ const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEA
 
 export function createInput(handlers = {}) {
   const down = new Set();
-  const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyJ', 'KeyK', 'KeyI', 'KeyG', 'Space',
+  const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyJ', 'KeyK', 'KeyI', 'KeyG', 'KeyL', 'KeyF', 'Space',
     'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
   const touch = createTouch({ pause: () => handlers.pause?.(), camera: () => handlers.camera?.() });
@@ -64,7 +65,7 @@ export function createInput(handlers = {}) {
   // Browsers only let sound start from a finger lifting, not from it landing.
   window.addEventListener('pointerup', () => handlers.gesture?.());
 
-  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
+  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false };
   let padIndex = -1, padButtons = [], padBusy = false, padMenu = 0;
 
   // A gamepad is in use while a button is down or a stick is well over.
@@ -82,11 +83,13 @@ export function createInput(handlers = {}) {
     let throttle = (k('ArrowUp') || k('KeyE')) - (k('ArrowDown') || k('KeyQ'));
     let fire = !!(k('Space') || k('KeyJ'));
     let lasers = !!(k('KeyI') || k('KeyG'));
+    let blade = !!(k('KeyL') || k('KeyF'));
     let dash = !!(k('ShiftLeft') || k('ShiftRight') || k('KeyK'));
 
     // Gamepad: left stick moves, triggers (or right stick) throttle, bottom
     // face button / right bumper fires, top face button launches the lasers,
-    // right or left face button / left bumper dashes. With more than one connected, the one last touched flies.
+    // left face button swings the blade, right face button / left bumper
+    // dashes. With more than one connected, the one last touched flies.
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let pad = null;
     for (const q of pads) {
@@ -102,7 +105,8 @@ export function createInput(handlers = {}) {
       throttle += b(PAD.FASTER) - b(PAD.SLOWER) - dz(pad.axes[3] || 0);
       fire = fire || b(PAD.FIRE) > 0.5 || b(PAD.FIRE_B) > 0.5;
       lasers = lasers || b(PAD.LASERS) > 0.5;
-      dash = dash || b(PAD.DASH) > 0.5 || b(PAD.DASH_B) > 0.5 || b(PAD.DASH_C) > 0.5;
+      blade = blade || b(PAD.BLADE) > 0.5;
+      dash = dash || b(PAD.DASH) > 0.5 || b(PAD.DASH_B) > 0.5;
       // Taking it up again switches the prompts over to its buttons.
       const nowBusy = busy(pad);
       if (nowBusy && !padBusy) use('gamepad', padFamily(pad.id));
@@ -130,6 +134,8 @@ export function createInput(handlers = {}) {
     state.y = Math.max(-1, Math.min(1, y));
     state.throttle = Math.max(-1, Math.min(1, throttle));
     state.fire = fire; state.auto = t.auto; state.lasers = lasers; state.dash = dash;
+    // A touch screen has no blade button: the latch that fires the rifle swings it.
+    state.blade = blade; state.autoBlade = t.auto;
     return state;
   }
 

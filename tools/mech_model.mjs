@@ -649,6 +649,24 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
   ]);
 }
 
+// BLADE: the folding blade, which rides under the left forearm. It is made
+// unfolded, pointing forward, about its hinge at the origin; folded, it is
+// turned right over to lie back along the arm (src/art/mech.js). The hinge is
+// round, so it looks the same either way. The back of the blade is low where
+// it passes under the fist and rises beyond it. The light it cuts with is
+// drawn in code.
+{
+  const spine = smooth([[-0.12, 0.05, 'c'], [0.5, 0.055], [0.76, 0.13], [1.3, 0.11], [1.82, 0.02, 'c'], [1.2, -0.035], [0.4, -0.04], [-0.12, -0.04, 'c']], 2);
+  part('blade', [
+    ['indigo', [fin(spine, 'side', -0.026, 0.026, 0.02)]],
+    ['light', [fin(smooth([[0.72, 0.1, 'c'], [1.25, 0.085], [1.55, 0.045, 'c'], [1.2, 0.02], [0.76, 0.02, 'c']], 2), 'side', -0.036, 0.036, 0.01)]],
+    ['visor', [fin([[0.12, -0.03], [1.2, -0.025], [1.72, 0.018], [1.2, -0.005], [0.12, -0.012]], 'side', -0.034, 0.034, 0)]],
+    ['orange', [fin([[0.5, 0.04], [0.66, 0.085], [0.7, 0.07], [0.56, 0.03]], 'side', -0.034, 0.034, 0)]],
+    ['frame', [cyl(0.095, 0.045, 'x', [[0.07, 0, 0], [-0.07, 0, 0]], 18), box(0.07, 0.26, 0.075, [0, 0.1, 0.005], 0.02)]],
+    ['steel', [cyl(0.07, 0.19, 'x', [0, 0, 0], 18)]],
+  ]);
+}
+
 // ---- write the source -----------------------------------------------------------------
 // Every shape is a Forma part of its own, named <part>_<paint>_<n>; a mech part
 // is all of its shapes together. Forma is never asked to join them (its joins
@@ -658,7 +676,7 @@ const lines = [
   '# mech.forma — the player\'s mech, one group of shapes per rigid piece of its rig.',
   '# WRITTEN BY tools/mech_model.mjs: change the shapes there and run it again;',
   '# edits made here are lost. Front towards +y, up +z. Each shape sits where it',
-  '# belongs on the standing mech (binder, bit, emitter and lid about their own roots). The game',
+  '# belongs on the standing mech (binder, bit, emitter, lid and blade about their own roots). The game',
   '# repaints by material name, so the colours here only serve previews.',
   '',
 ];

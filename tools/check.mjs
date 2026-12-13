@@ -1,7 +1,7 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
 // simulation's rules (throttle, bounds, the blast door, the trigger, the
-// homing lasers, a test pilot that has to clear the stage), what the controls are called on each device, how the
+// homing lasers, the blade, a test pilot that has to clear the stage), what the controls are called on each device, how the
 // music is scheduled, and the progression: parts and what they do, salvage, the
 // save, and threat.
 
@@ -16,6 +16,7 @@ import { makeStage, STAGE_COUNT } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength } from '../src/arena.js';
 import { clearLine, locksOn } from '../src/lasers.js';
+import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
 import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
@@ -31,7 +32,7 @@ function ok(name, cond, detail = '') {
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DT = CFG.STEP;
-const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
+const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false };
 
 function run(sim, seconds, input) {
   const n = Math.round(seconds / DT);
@@ -719,6 +720,141 @@ for (const throttle of [-1, 0, 1]) {
   console.log(`lasers: pilot sent ${w.sent}, ${w.s.kills} kills against ${wo.s.kills} without, ${w.s.t.toFixed(1)}s against ${wo.s.t.toFixed(1)}s, score ${Math.round(w.s.score)} against ${Math.round(wo.s.score)};  boss ${four.toFixed(1)} and ${eight.toFixed(1)} damage a second`);
 }
 
+// --- The blade: a tap swings it, and it cuts what is in reach -------------------
+{
+  const open = (opts = {}) => { const sim = createSim(stage, { startS: 200, noEnemies: true, ...opts }); sim.player.hull = 1e9; return sim; };
+  const edge = (mark) => loadout({ ...baseParts(), blade: mark });
+  // A target that keeps its place by the mech, as a flyer does, and does nothing.
+  const put = (sim, ahead, x, y, hp = 1e6) => {
+    const s = sim.player.s + ahead;
+    const e = { id: sim.nextId++, type: 'flyer', hp, radius: 2, s, x, y, ps: s, px: x, py: y, vs: 0, vx: 0, vy: 0, flash: 0, fireCd: 1e9, pace: 1, salvage: 1,
+      rel: ahead, hold: ahead, t: 0, life: 1e9, bx: x, by: y, ax: 0, ay: 0, wx: 0, wy: 0, ph: 0 };
+    sim.enemies.push(e);
+    return e;
+  };
+  // Something bolted to the world, which the mech flies past.
+  const bolt = (sim, ahead, x, y, hp = CFG.TURRET_HP) => {
+    const s = sim.player.s + ahead;
+    const e = { id: sim.nextId++, type: 'turret', where: 'floor', hp, radius: CFG.TURRET_RADIUS, s, x, y, ps: s, px: x, py: y, vs: 0, vx: 0, vy: 0, flash: 0, fireCd: 1e9, pace: 1, salvage: 1 };
+    sim.enemies.push(e);
+    return e;
+  };
+  const play = (sim, secs, input = NONE) => {
+    const events = [];
+    for (let i = 0; i < Math.round(secs / DT); i++) { step(sim, typeof input === 'function' ? input(sim, i) : input, DT); events.push(...sim.events); sim.events.length = 0; }
+    return events;
+  };
+  const count = (events, type) => events.filter((e) => e.type === type).length;
+  const TAP = { ...NONE, blade: true };
+  const reach = CFG.BLADE_REACH[1], cut = CFG.BLADE_DAMAGE[1], R = 2;
+
+  ok('the swing has time to cut, and then to fold away', CFG.BLADE_WINDUP > 0 && CFG.BLADE_CUT > 0 && CFG.BLADE_WINDUP + CFG.BLADE_CUT < CFG.BLADE_TIME);
+
+  // A swing.
+  let sim = open(), p = sim.player;
+  ok('the blade starts folded away', p.bladeT === 0 && bladePose(p).out === 0 && bladePose(p).lit === 0);
+  let ev = play(sim, DT, TAP);
+  ok('a tap swings it, whatever is or is not there', count(ev, 'swing') === 1 && p.bladeT > 0);
+  play(sim, CFG.BLADE_WINDUP + CFG.BLADE_CUT / 2, TAP);
+  ok('...it is out and lit while it cuts', bladePose(p).out === 1 && bladePose(p).lit === 1 && Math.abs(bladePose(p).sweep) < 0.2);
+  ev = play(sim, CFG.BLADE_TIME * 3, TAP);
+  ok('holding the button swings once', count(ev, 'swing') === 0);
+  ok('...and it folds away again', p.bladeT === 0 && bladePose(p).out === 0);
+  play(sim, DT); play(sim, DT, TAP);
+  ok('one swing goes one way and the next comes back', p.bladeN === 2 && bladePose(p).side === -1 && bladePose({ ...p, bladeN: 1 }).side === 1);
+
+  // What it cuts.
+  sim = open(); p = sim.player;
+  const front = put(sim, reach + R - 0.5, 0, 0), beyond = put(sim, reach + R + 1, 0, 0), behind = put(sim, -(CFG.BLADE_BACK + 1), 0, 0);
+  const beside = put(sim, 1, reach + R - 0.5, 0), above = put(sim, 1, 0, reach + R - 0.5), wide = put(sim, 1, -(reach + R + 1), 0);
+  ok('what is in reach is known before the swing', [front, beside, above].every((e) => inReach(sim, e)) && [beyond, behind, wide].every((e) => !inReach(sim, e)));
+  const when = [];
+  play(sim, DT, TAP);
+  for (let i = 1; i < Math.round(CFG.BLADE_TIME / DT) + 4; i++) { step(sim, NONE, DT); for (const e of sim.events) if (e.type === 'hit' && e.blade) when.push(i * DT); sim.events.length = 0; }
+  ok('a swing cuts what is in front, beside and above, each once', [front, beside, above].every((e) => 1e6 - e.hp === cut) && when.length === 3, `${when.length} cuts, ${1e6 - front.hp}`);
+  ok('...and not what is beyond its reach, or behind the mech', [beyond, behind, wide].every((e) => e.hp === 1e6));
+  ok('it cuts only while it passes: not as it unfolds, nor as it folds away', when.every((at) => at >= CFG.BLADE_WINDUP - DT && at <= CFG.BLADE_WINDUP + CFG.BLADE_CUT + DT), when.map((v) => v.toFixed(3)).join(' '));
+
+  // A press during a swing lines up the next.
+  sim = open(); p = sim.player;
+  let dummy = put(sim, reach, 0, 0);
+  play(sim, DT, TAP); play(sim, 0.1); play(sim, DT, TAP);
+  ev = play(sim, CFG.BLADE_TIME * 3);
+  ok('a press during a swing lines up one more, and only one', count(ev, 'swing') === 1 && 1e6 - dummy.hp === 2 * cut, `${count(ev, 'swing')} more, ${1e6 - dummy.hp}`);
+  const hp = dummy.hp;
+  play(sim, 4.2, (s, i) => ({ ...NONE, blade: i % 12 < 6 }));
+  const swings = (hp - dummy.hp) / cut;
+  ok('tapping in time swings as fast as the blade can, and no faster', Math.abs(swings - 4.2 / CFG.BLADE_TIME) <= 1, `${swings} swings in 4.2 s`);
+
+  // What it brings down scores more than a shot would.
+  const felled = (byBlade) => {
+    const s = open(), e = put(s, reach, 0, 0, CFG.FLYER_HP);
+    if (!byBlade) e.hp = 0;
+    return { events: [...play(s, DT, byBlade ? TAP : NONE), ...play(s, 1)], s };
+  };
+  const a = felled(true), b = felled(false);
+  ok('the blade brings down a drone in one swing', a.s.kills === 1 && a.events.some((e) => e.type === 'kill' && e.blade) && b.events.some((e) => e.type === 'kill' && !e.blade));
+  ok('...and that scores more than shooting it down', Math.round(a.s.score - b.s.score) === Math.round(CFG.KILL_SCORE * (CFG.BLADE_SCORE - 1)) && CFG.BLADE_SCORE > 1, `${(a.s.score - b.s.score).toFixed(1)}`);
+
+  // A better blade.
+  for (let mark = 2; mark <= topMark('blade'); mark++) {
+    ok(`blade mark ${mark} reaches further and cuts deeper than the one before`, CFG.BLADE_REACH[mark] > CFG.BLADE_REACH[mark - 1] && CFG.BLADE_DAMAGE[mark] > CFG.BLADE_DAMAGE[mark - 1]
+      && createSim(stage, { loadout: edge(mark) }).player.bladeReach === CFG.BLADE_REACH[mark] && createSim(stage, { loadout: edge(mark) }).player.bladeDamage === CFG.BLADE_DAMAGE[mark]);
+  }
+  const long = open({ loadout: edge(topMark('blade')) }), short = open();
+  const farL = put(long, CFG.BLADE_REACH[topMark('blade')] + R - 0.5, 0, 0), farS = put(short, CFG.BLADE_REACH[topMark('blade')] + R - 0.5, 0, 0);
+  for (const s of [long, short]) { play(s, DT, TAP); play(s, CFG.BLADE_TIME); }
+  ok('the best blade cuts what the first cannot reach', 1e6 - farL.hp === CFG.BLADE_DAMAGE[topMark('blade')] && farS.hp === 1e6);
+
+  // Swinging by itself (a touch screen): only when it would cut something.
+  sim = open(); p = sim.player;
+  const SELF = { ...NONE, autoBlade: true };
+  ok('left to itself, the blade stays folded with nothing in reach', count(play(sim, 2, SELF), 'swing') === 0);
+  put(sim, 60, 0, 0);
+  ok('...and with something out ahead of it', count(play(sim, 2, SELF), 'swing') === 0);
+  dummy = put(sim, reach, 0, 0);
+  ev = play(sim, 2, SELF);
+  ok('...and swings, again and again, at what is in reach', count(ev, 'swing') >= 4 && 1e6 - dummy.hp === count(ev, 'swing') * cut, `${count(ev, 'swing')} swings`);
+  ok('...but not when it is told to hold', count(play(sim, 2, NONE), 'swing') <= 1);
+
+  // On the path the level brings things to the blade. A swing begun when the
+  // mark shows (wouldCut) cuts a turret flown past, at any speed.
+  let pathOk = true, selfOk = true;
+  for (const [mult, boost] of [[CFG.THROTTLE_MIN, false], [1, false], [CFG.THROTTLE_MAX, false], [CFG.THROTTLE_MAX, true]]) for (const self of [false, true]) {
+    const s = open();
+    s.player.throttle = s.player.mult = mult;
+    const e = bolt(s, 160, s.player.x + 5, s.player.y - 3);
+    play(s, 4.6, (q) => ({ ...NONE, dash: boost, autoBlade: self, blade: !self && q.enemies.some((k) => wouldCut(q, k)) }));
+    if (s.kills !== 1 || e.hp > 0) { if (self) selfOk = false; else pathOk = false; console.log(`  missed: throttle ${mult}${boost ? ' boosting' : ''}${self ? ', by itself' : ''}: turret at ${e.hp}`); }
+  }
+  ok('a turret flown past is cut down by a swing begun when the mark shows, at any speed', pathOk);
+  ok('...and by the blade swinging by itself', selfOk);
+  sim = open(); p = sim.player;
+  const passed = bolt(sim, 160, p.x + reach + CFG.TURRET_RADIUS + 2, p.y);
+  play(sim, 4.6, SELF);
+  ok('one that passes out of reach is left alone', passed.hp === CFG.TURRET_HP && p.bladeN === 0);
+
+  // In the arena the mech can close with the boss, and there the blade is
+  // worth more than the rifle: that is the reason to go in.
+  const fight = (mark, how, secs = 20) => {
+    const s = createSim(stage, { startArena: true, loadout: edge(mark) });
+    s.player.hull = 1e9; s.boss.hp = s.boss.maxHp = 1e6; s.arenaObstacles = [];
+    const close = (q) => ({ ...NONE, throttle: 1, y: clamp((q.boss.y - q.player.y) / 3, -1, 1) });
+    run(s, 6, how === 'far' ? NONE : close);
+    const before = s.boss.hp;
+    run(s, secs, (q, i) => (how === 'far' ? { ...NONE, blade: i % 12 < 6 } : { ...close(q), blade: how !== 'rifle' && i % 12 < 6, auto: how === 'rifle' }));
+    return { rate: (before - s.boss.hp) / secs, s };
+  };
+  const b1 = fight(1, 'blade'), b3 = fight(topMark('blade'), 'blade'), rifle = fight(1, 'rifle'), far = fight(1, 'far');
+  ok('in the arena the blade cuts the boss, swing after swing, once the mech has closed with it', b1.rate > 0.9 * cut / CFG.BLADE_TIME, `${b1.rate.toFixed(1)} a second`);
+  ok('...and does nothing from where the fight begins', far.rate === 0 && far.s.player.bladeN > 10);
+  ok('up close it is worth more than the rifle, though not several times as much', b1.rate > rifle.rate * 1.2 && b1.rate < rifle.rate * 2, `${b1.rate.toFixed(1)} against ${rifle.rate.toFixed(1)} a second`);
+  ok('a better blade does more', b3.rate > b1.rate * 1.5);
+  const again = fight(1, 'blade');
+  ok('a fight with the blade is the same every time', again.s.boss.hp === b1.s.boss.hp && again.s.player.s === b1.s.player.s);
+  console.log(`blade: at the boss ${b1.rate.toFixed(1)} damage a second, ${b3.rate.toFixed(1)} with the best, against the rifle's ${rifle.rate.toFixed(1)}`);
+}
+
 // --- Mines and gunships -----------------------------------------------------
 {
   const at = (type) => stage.spawns.find((sp) => sp.type === type);
@@ -806,6 +942,15 @@ for (const throttle of [-1, 0, 1]) {
   const { RESTART, ...inPlay } = PAD;
   ok('no gamepad button has two jobs at once', new Set(Object.values(inPlay)).size === Object.keys(inPlay).length && RESTART === PAD.LASERS);
   for (const d of devices) ok(`${d.kind === 'gamepad' ? d.pad : d.kind}: it says how to launch the lasers`, controlText(d).rows.some((r) => /lasers/i.test(r.text) && r.keys));
+  // The blade: its own key and button; on a touch screen it swings by itself, with the firing.
+  for (const d of devices) ok(`${d.kind === 'gamepad' ? d.pad : d.kind}: it says how the blade is swung`, controlText(d).rows.some((r) => /blade/i.test(r.text) && r.keys));
+  const rowOf = (pad, word) => controlText({ kind: 'gamepad', pad }).rows.find((r) => r.keys && new RegExp(word, 'i').test(r.text));
+  ok('the left face button swings the blade, whatever it is called', PAD.BLADE === 2 && rowOf('xbox', '^blade').keys.join() === 'X' && rowOf('switch', '^blade').keys.join() === 'Y' && rowOf('dualsense', '^blade').keys.join() === '□');
+  ok('...and no longer dashes: that is the right face button and the left bumper', rowOf('xbox', 'dash').keys.join(' ') === 'B or LB');
+  ok('on the keyboard L or F swings it', controlText({ kind: 'keyboard' }).rows.find((r) => /^blade/i.test(r.text)).keys.join(' ') === 'L or F');
+  ok('a touch screen has no key for it: the fire button\'s row says it swings by itself', /blade/i.test(controlText({ kind: 'touch' }).rows.find((r) => r.keys && r.keys[0] === 'Fire').text));
+  // With the blade on F, R restarts only from a card, and the keyboard says so.
+  ok('the keyboard says that R restarts from the pause card', / R /.test(controlText({ kind: 'keyboard' }).resume) && /while paused/.test(controlText({ kind: 'keyboard' }).rows.find((r) => r.keys && r.keys.includes('R')).text));
   ok('the hangar is opened by the button named for it', /^Y /.test(controlText({ kind: 'gamepad', pad: 'xbox' }).hangar) && /^X /.test(controlText({ kind: 'gamepad', pad: 'switch' }).hangar) && /^H /.test(controlText({ kind: 'keyboard' }).hangar));
 
   const v = { x: 0, y: 0 };
@@ -871,7 +1016,7 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   ok('every mark has a name and says what it gives', SLOTS.every((s) => s.name && s.marks.every((m) => m.name && m.does)));
   ok('a better mark costs more than the one before', ids.every((id) => CFG.PART_COST[id].slice(2).every((c, i, a) => c > 0 && (i === 0 || c > a[i - 1]))));
   ok('the primary has a mark for each weapon level', topMark('primary') === CFG.WEAPON_MAX);
-  for (const [key, id] of [['FRAME_HULL', 'frame'], ['BACK_RECHARGE', 'back'], ['BACK_DRAIN', 'back'], ['BACK_DASH_COOLDOWN', 'back'], ['SHIELD_CHARGES', 'armour'], ['SHIELD_RECHARGE', 'armour'], ['LASER_LOCKS', 'shoulders']]) {
+  for (const [key, id] of [['FRAME_HULL', 'frame'], ['BACK_RECHARGE', 'back'], ['BACK_DRAIN', 'back'], ['BACK_DASH_COOLDOWN', 'back'], ['SHIELD_CHARGES', 'armour'], ['SHIELD_RECHARGE', 'armour'], ['LASER_LOCKS', 'shoulders'], ['BLADE_REACH', 'blade'], ['BLADE_DAMAGE', 'blade']]) {
     ok(`${key} has a number for every mark`, CFG[key].length === topMark(id) + 1 && CFG[key].every((v) => Number.isFinite(v)));
   }
 
@@ -1007,7 +1152,9 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   const old = migrate({ v: 1, scrap: 12, parts: { primary: 2 } }, steps, 3);
   ok('an older save is migrated a version at a time', old.salvage === 120 && old.parts.primary === 2);
   const v1 = migrate({ v: 1, salvage: 345, parts: { frame: 3, primary: 2, back: 1, armour: 2 }, runs: 4, clears: 2, best: 15999 });
-  ok('a save from before the shoulders slot keeps everything, and gains it', v1.v === SAVE_VERSION && v1.salvage === 345 && v1.parts.frame === 3 && v1.parts.armour === 2 && v1.parts.shoulders === 1 && v1.best === 15999);
+  ok('a save from before the shoulders slot keeps everything, and gains it', v1.v === SAVE_VERSION && v1.salvage === 345 && v1.parts.frame === 3 && v1.parts.armour === 2 && v1.parts.shoulders === 1 && v1.parts.blade === 1 && v1.best === 15999);
+  const v2 = migrate({ v: 2, salvage: 90, parts: { frame: 2, primary: 3, back: 1, armour: 1, shoulders: 2 }, runs: 7, clears: 3, best: 16500 });
+  ok('a save from before the blade slot keeps everything, and gains it', v2.v === SAVE_VERSION && v2.salvage === 90 && v2.parts.frame === 2 && v2.parts.primary === 3 && v2.parts.shoulders === 2 && v2.parts.blade === 1 && v2.clears === 3 && v2.best === 16500);
   ok('there is a migration from every version to the next', Array.from({ length: SAVE_VERSION - 1 }, (_, i) => i + 1).every((v) => typeof MIGRATIONS[v] === 'function'));
   ok('a save too old to read gives a fresh one', migrate({ v: 0, salvage: 500 }, steps, 3).salvage === 0);
   ok('storage that refuses is survived', storeSave({ setItem() { throw new Error('full'); } }, mine) === false && storeSave(null, mine) === false && loadSave({ getItem() { throw new Error('no'); } }).salvage === 0 && loadSave(null).salvage === 0);

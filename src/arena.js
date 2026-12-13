@@ -10,6 +10,7 @@
 import { CFG } from './config.js';
 import { hurt, gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield, dropPickup } from './sim.js';
 import { stepLasers } from './lasers.js';
+import { stepBlade } from './blade.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = ['volley', 'cross', 'beam'];
@@ -62,7 +63,7 @@ function confine(p, a) {
   if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
 }
 
-// input: { x: strafe right, y: climb, throttle: towards the boss, fire, lasers, dash, auto }
+// input: { x: strafe right, y: climb, throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade }
 export function stepArena(sim, input, dt) {
   const p = sim.player, a = sim.stage.arena;
   sim.t += dt;
@@ -184,6 +185,7 @@ export function stepArena(sim, input, dt) {
   });
 
   stepLasers(sim, input, dt, sim.arenaObstacles, gapHalfWidth);
+  stepBlade(sim, input, dt);
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);
   if (sim.boss && sim.boss.hp <= 0) {

@@ -9,7 +9,10 @@
 // then two, whose lids lift as locks gather and fly open when the swarm leaves;
 // a higher mark of frame stands a
 // little taller with brighter lamps; the energy shield is a thin outline
-// while it has a charge, and flares when it takes a hit.
+// while it has a charge, and flares when it takes a hit. The blade lies folded
+// back under the left forearm; for a swing it turns out to point forward and
+// lights, the arm cuts across, and it folds away again. A better blade is
+// longer, and so is its light.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below the mech's middle, where the game
@@ -45,6 +48,8 @@ const SOLE = -3.4, SCALE = 0.8, LIFT = -SOLE * SCALE - 2.5;
 const POD = [0.71, 1.4, 0.36], POD_HIGH = [0.75, 1.74, 0.5];     // the laser pods' hinges
 const BINDER = [0.46, 0.98, 0.62], BINDER_LOW = [0.42, 0.56, 0.6];
 export const MUZZLE = [1.0, 0.32, -1.5];      // right-hand muzzle in body space, standing pose
+const BLADE = [1.0, -0.2, -0.8];              // the blade's hinge, under the forearm (the left arm carries it)
+const BLADE_LIGHT = [0, 3.3, 4.2, 5.1];       // how far its light reaches from the hinge, by the mark fitted
 
 // models: what loadModels(MECH_MODELS) returned.
 export function buildMech(models) {
@@ -130,6 +135,35 @@ export function buildMech(models) {
     bits.push({ side, g: bit });
   }
 
+  // The blade, modelled unfolded about its hinge: turned right over, it lies
+  // back along the arm. Its light is two crossed sheets, bright down the
+  // middle and narrowing to a point, there only while it is out.
+  const bladeMats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
+  const bladeArm = arms.find((arm) => arm.side < 0);
+  bladeArm.upper.rotation.order = 'YXZ';   // so that it can swing the arm across
+  const blade = segment(bladeArm.fore, O, O, m('blade'), bladeMats);
+  blade.position.set(0, BLADE[1] - ELBOW[1], BLADE[2] - ELBOW[2]);
+  const lightMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: PAL.blade.clone() }, uLevel: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uColor; uniform float uLevel, uTime; varying vec2 vUv;
+      void main() {
+        float w = 1.0 - 0.94 * smoothstep(0.5, 1.0, vUv.x);
+        float d = abs(vUv.y - 0.5) * 2.0 / w;
+        float core = pow(max(1.0 - d * 2.6, 0.0), 1.5), halo = pow(max(1.0 - d, 0.0), 2.4) * 0.3;
+        float along = smoothstep(0.0, 0.05, vUv.x) * (0.86 + 0.14 * sin(vUv.x * 34.0 - uTime * 46.0));
+        gl_FragColor = vec4((uColor * (core + halo) + vec3(1.6) * core * core) * along * uLevel, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const lights = [0, Math.PI / 2].map((roll) => {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateY(Math.PI / 2).rotateZ(roll), lightMat);
+    sheet.position.set(0, 0.03, -0.08);
+    sheet.visible = false;
+    blade.add(sheet);
+    return sheet;
+  });
+
   // A shield that shows while a dash makes the mech untouchable, and flares
   // when the energy shield takes a hit. While that has a charge it is only a
   // thin line round the edge (uEdge: the higher, the thinner), so it never
@@ -148,10 +182,14 @@ export function buildMech(models) {
   lean.add(shield);
 
   // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..3,
-  // shoulders: 1..2, frame: 1..4 }. The marks are the parts' (parts.js).
-  const fitted = { weapon: 0, back: 0, shoulders: 0, frame: 0 };
+  // shoulders: 1..2, frame: 1..4, blade: 1..3 }. The marks are the parts' (parts.js).
+  const fitted = { weapon: 0, back: 0, shoulders: 0, frame: 0, blade: 0 };
   let lampGain = 1;
-  function setLoadout({ weapon = 1, back = 1, shoulders = 1, frame = 1 }) {
+  function setLoadout({ weapon = 1, back = 1, shoulders = 1, frame = 1, blade: edge = 1 }) {
+    if (edge !== fitted.blade) {
+      fitted.blade = edge;
+      blade.scale.z = 1 + 0.14 * (edge - 1);
+    }
     if (weapon !== fitted.weapon) {
       fitted.weapon = weapon;
       for (const arm of arms) {
@@ -190,11 +228,13 @@ export function buildMech(models) {
   function shieldHit() { state.struck = 1; }
 
   const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
+  const REST = { out: 0, sweep: 0, lit: 0, side: 1 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
   //       thrust (0..), boost (0..1), safe (0..1: dash shield),
   //       guard (0..1: how much charge the energy shield holds),
-  //       locked (0..1: how many of the laser locks are taken) }
+  //       locked (0..1: how many of the laser locks are taken),
+  //       blade (how the blade stands: bladePose() in blade.js; none is folded away) }
   function animate(st) {
     const dt = st.dt;
     state.t += dt;
@@ -210,9 +250,13 @@ export function buildMech(models) {
     body.rotation.x = st.pitch;
     const flying = 1 - g;
 
-    // The head keeps looking where it is going; the waist takes up a little of the lean.
+    // The head keeps looking where it is going; the waist takes up a little of
+    // the lean, and turns with a swing of the blade.
+    const cut = st.blade || REST, across = -cut.sweep * cut.side;      // 1 drawn back to the left, -1 swung through to the right
     head.rotation.x = -st.pitch * 0.62;
     torso.rotation.x = st.pitch * -0.12 * flying;
+    torso.rotation.y = 0.3 * cut.out * across;
+    head.rotation.y = -0.7 * torso.rotation.y;
     body.position.y = lift + g * run * 0.12 * Math.abs(Math.sin(st.cycle));
 
     for (const leg of legs) {
@@ -232,6 +276,11 @@ export function buildMech(models) {
       // Guns stay level and forward whatever the body is doing.
       arm.upper.rotation.x = lerp(0.3, 0.1 + 0.22 * run * Math.sin(a), g) - st.pitch * 0.25;
       arm.upper.rotation.z = arm.side * lerp(0.16, 0.08, g);
+      if (arm === bladeArm) {
+        // The blade's arm comes up and out, and cuts across the front.
+        arm.upper.rotation.x = lerp(arm.upper.rotation.x, 0.85 - st.pitch * 0.25, cut.out);
+        arm.upper.rotation.y = cut.out * (0.2 + 0.95 * across);
+      }
       arm.fore.rotation.x = -st.pitch * 0.75 - arm.upper.rotation.x + lerp(0, 0.05, g);
       arm.fore.rotation.z = -arm.upper.rotation.z;
       arm.fore.position.z = arm.fore.userData.pivot[2] - arm.upper.userData.pivot[2] + arm.kick * 0.14;
@@ -245,6 +294,16 @@ export function buildMech(models) {
       b.main.rotation.set(0.5 + 0.35 * flying - 0.3 * state.flare - st.pitch * 0.5 * flying, 0, -b.side * out);
       b.low.rotation.set(1.15 + 0.2 * flying - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.55));
     }
+    // The blade turns out from under the arm, down and forward, and lights.
+    blade.rotation.x = -Math.PI * (1 - cut.out);
+    const lit = cut.lit;
+    for (const sheet of lights) {
+      sheet.visible = lit > 0.02;
+      sheet.scale.set(0.8, 0.8, BLADE_LIGHT[fitted.blade] * (0.25 + 0.75 * cut.out) / blade.scale.z);
+    }
+    lightMat.uniforms.uLevel.value = lit * (1.5 + 0.25 * (fitted.blade - 1));
+    lightMat.uniforms.uTime.value = state.t;
+    bladeMats.glow.color.setScalar((0.55 + 3.2 * lit) * lampGain);
     // Laser pods stay level, like the guns. Their lids lift a little with each
     // lock, and fly open and settle again at a launch.
     const open = Math.max(0.5 * state.locked, 1.15 * Math.min(1, state.volley * 1.8));

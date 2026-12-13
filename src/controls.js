@@ -6,12 +6,14 @@
 
 import { CFG } from './config.js';
 
-// Gamepad buttons by their place in the browser's standard layout. The top
-// face button launches the homing lasers in play; on the cards it restarts from
-// the pause card, and opens the hangar from the briefing and the result cards. In the hangar the fire button fits a part.
+// Gamepad buttons by their place in the browser's standard layout. The left
+// face button swings the blade. The top face button launches the homing lasers
+// in play; on the cards it restarts from the pause card, and opens the hangar
+// from the briefing and the result cards. In the hangar the fire button fits a
+// part.
 export const PAD = {
-  FIRE: 0, DASH: 1, DASH_B: 2, LASERS: 3, RESTART: 3,   // face buttons: bottom, right, left, top
-  DASH_C: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
+  FIRE: 0, DASH: 1, BLADE: 2, LASERS: 3, RESTART: 3,    // face buttons: bottom, right, left, top
+  DASH_B: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
   CAMERA: 8, PAUSE: 9,
   UP: 12, DOWN: 13,                                 // the d-pad, for the hangar's list
 };
@@ -55,6 +57,7 @@ export function stickVector(dx, dy, reach, out = { x: 0, y: 0 }, dead = 0.14) {
 const THROTTLE = "Throttle: sets the level's speed, and it stays there";
 const FIRE = 'Fire: a burst for each press. Hold on to charge a shot, and let go to fire it';
 const LASERS = 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all';
+const BLADE = 'Blade: a swing cuts whatever is in reach';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
@@ -72,7 +75,8 @@ export function controlText(device) {
         { keys: [b(PAD.FASTER), b(PAD.SLOWER), 'or', 'Right stick'], text: THROTTLE },
         { keys: [b(PAD.FIRE), 'or', b(PAD.FIRE_B)], text: FIRE },
         { keys: [b(PAD.LASERS)], text: LASERS },
-        { keys: [b(PAD.DASH), b(PAD.DASH_B), 'or', b(PAD.DASH_C)], text: DASH },
+        { keys: [b(PAD.BLADE)], text: BLADE },
+        { keys: [b(PAD.DASH), 'or', b(PAD.DASH_B)], text: DASH },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
         { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
@@ -96,7 +100,7 @@ export function controlText(device) {
         { label: 'Left thumb', text: 'Drag anywhere on the left of the screen to move up, left, down, right' },
         { keys: ['▲', '▼'], text: THROTTLE },
         { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost, for as long as the ring round it lasts' },
-        { keys: ['Fire'], text: 'The mech fires on its own. Hold the button to charge a shot, and let go to fire it. A tap stops the firing; another starts it again' },
+        { keys: ['Fire'], text: 'The mech fires on its own, and swings its blade at whatever comes in reach. Hold the button to charge a shot, and let go to fire it. A tap stops the firing and the blade; another starts them again' },
         { keys: ['Lasers'], text: 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all. The ring round it shows the locks' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
@@ -118,16 +122,17 @@ export function controlText(device) {
       { keys: ['↑', '↓', 'or', 'E', 'Q'], text: THROTTLE },
       { keys: ['Space', 'or', 'J'], text: FIRE },
       { keys: ['I', 'or', 'G'], text: LASERS },
+      { keys: ['L', 'or', 'F'], text: BLADE },
       { keys: ['Shift', 'or', 'K'], text: DASH },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },
-      { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart · mute' },
+      { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
       { keys: ['1', '–', '6'], text: 'Jump to a section (6 is the boss)' },
       { keys: ['V', '·', 'B'], text: "Swap the arena's climb and move keys · autopilot" },
     ],
     start: 'Press any key',
     launch: 'Press any key to launch',
-    resume: 'Press P to carry on',
+    resume: 'Press P to carry on · R to restart',
     retry: 'Press R to try again',
     again: 'Press R to fly it again',
     hangar: 'H opens the hangar',

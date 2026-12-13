@@ -55,6 +55,12 @@ export const CFG = {
   LASER_STAGGER: 0.035,     // each arrives this long after the one before
   LASER_FAN: 46,            // how fast they spread from the shoulders
   LASER_COAST: 0.3,         // seconds one flies on with its target gone
+  // The blade: a tap swings it, and it cuts whatever is in reach while it passes
+  BLADE_TIME: 0.42,         // seconds from the tap until it is folded away and can swing again
+  BLADE_WINDUP: 0.06,       // of that, before it cuts...
+  BLADE_CUT: 0.14,          // ...and while it does
+  BLADE_BACK: 2,            // it reaches this far behind the mech's middle, and ahead as far as the part fitted says
+  BLADE_SCORE: 1.5,         // what is brought down by the blade scores this many times over
   SHOT_SPEED: 280,          // relative to the mech
   SHOT_LIFE: 0.95,
   SHOT_RADIUS: 0.5,
@@ -131,6 +137,7 @@ export const CFG = {
     back: [0, 0, 150, 340],
     armour: [0, 0, 200, 440],
     shoulders: [0, 0, 280],
+    blade: [0, 0, 220, 460],
   },
   FRAME_HULL: [0, 0, 1, 2, 3],          // hull added to HULL
   BACK_RECHARGE: [0, 1, 1.5, 1.5],      // multiplies BOOST_RECHARGE
@@ -139,6 +146,8 @@ export const CFG = {
   SHIELD_CHARGES: [0, 0, 1, 2],         // hits the energy shield takes for the hull
   SHIELD_RECHARGE: [0, 0, 14, 10],      // seconds without being hit before a charge comes back
   LASER_LOCKS: [0, 4, 8],               // the most locks held at once
+  BLADE_REACH: [0, 7, 9, 11],           // how far from the mech's middle the blade cuts
+  BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
   SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80 },
