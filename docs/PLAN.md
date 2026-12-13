@@ -28,9 +28,10 @@ itself go faster.
   by section: wide in open sky, tight in a canyon or tunnel. Terrain is solid.
 - Camera sits behind and slightly above the mech, pulling back and widening
   with speed.
-- A side-on camera is a kept feature, switchable at any time. In it the
-  controls follow the screen: left and right are the throttle, and the throttle
-  keys move the mech away from and towards the camera.
+- A side-on camera is a kept feature, switchable at any time on the path. In
+  it the controls follow the screen: left and right are the throttle, and the
+  throttle keys move the mech away from and towards the camera. It belongs to
+  the path only; arenas do not have it.
 
 ## What throttle does to the design
 
@@ -67,6 +68,10 @@ five controls: two axes of movement, the throttle, fire and dash.
   upright. The HUD keeps clear of the notch and home bar.
 - Keys that exist for development (section jumps, the arena swap, autopilot,
   mute) stay on the keyboard only.
+- **The hangar** opens from the briefing and from a result card: H on the
+  keyboard, the top face button on a gamepad, a button on the card on touch.
+  Its list is worked with up and down and the fire button, or by tapping or
+  clicking a row. Launching is the way out.
 
 Open: a fullscreen button for touch (phones on Android can; iPhones cannot),
 and whether the dash button should show its cooldown and the boost gauge.
@@ -82,12 +87,49 @@ and whether the dash button should show its cooldown and the boost gauge.
 
 ## Core loop
 
-- Stages with a mid-boss on the scrolling path and a boss in an open arena,
-  written as data.
+- Stages that end with a boss in an open arena, and can have a mid-boss on
+  the scrolling path, written as data.
 - Moves: primary fire, homing-laser swarm, boost dash with brief
   invulnerability, energy blade, overdrive gauge filled by near-misses.
+- The mech holds its guns in its hands. It starts with one rifle, carried in
+  the right hand as in the start-screen picture. Nothing that shoots is built
+  onto the arms.
+- The blade is an attachment on the mech, not something it carries. It folds
+  back out of the way when not in use and swings out to strike.
 - In-stage pickups raise weapon level for the run.
 - Hangar between stages: spend salvage on permanent frame parts.
+
+## Progression: salvage, parts, threat
+
+- **Salvage** is what a run pays. Everything shot down is worth some: a
+  gunship several times a drone, the boss most of all, and variants more than
+  the plain kind. Clearing the stage banks all of it plus a bonus for the
+  rank; losing the mech banks half. A run begun part-way with a section key,
+  or flown by the autopilot, is practice and pays nothing.
+- **The hangar** spends it. The mech hangs there, wearing what is fitted, with
+  the list of slots beside it: the mark fitted, the next one, what that gives
+  and what it costs. Marks are bought in order and kept for good.
+- **Parts decide the loadout.** The frame sets the hull. The primary is the
+  weapon the mech launches with; power pickups still raise it for the run.
+  The back unit sets how the boost and dash behave. The armour is the energy
+  shield.
+- **The energy shield** takes a whole hit for the hull, whatever the hit, and
+  wins a charge back after a spell without being hit.
+- **Threat** is the stage's number and every mark fitted above the first. With
+  it some drones, turrets and gunships arrive as variants: armoured ones take
+  more to bring down; elites, from a little higher, also fire sooner and lead
+  the mech fully. Everything fires more often, and the boss has more hit
+  points, rests less and fires a longer volley. Its wind-ups, which are the
+  warning, do not shorten. Which enemy turns out a variant is fixed by the
+  seed, so a run is still the same every time.
+- **The save** is one object in the browser's storage: salvage, parts, runs,
+  clears, best score. It carries a version number, and an older save is
+  brought up to date a step at a time. A browser that refuses storage just
+  plays without it.
+
+Open: whether salvage should be seen during a run (it is only on the result
+card now); whether a part should be able to be taken off again to lower the
+threat; prices and the threat numbers, which are a first guess.
 
 ## Boss fights: open arenas
 
@@ -129,11 +171,12 @@ where the mech moves freely in every direction.
   x, y, z. Shots, collisions, enemies and upgrades are shared; only movement,
   camera and danger markers differ.
 
-Assumed, to confirm: mid-bosses stay on the scrolling path; duels with the
-rival ace are arena fights.
+Settled:
 
-Open: whether the side-on camera has any place in an arena (the prototype
-turns it off there).
+- Fights with a rival frame are arena fights. Not every arena boss is a rival
+  frame; the others are machines of their own kind, like the prototype boss.
+- A mid-boss can be fought on the scrolling path.
+- The side-on camera has no place in an arena. It is switched off there.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
 works through three attacks in turn. A volley of aimed shots, alternately led
@@ -148,16 +191,33 @@ and beam come twice.
 | Slot | Progression | Visual change |
 |---|---|---|
 | Frame | Mk I to Mk IV | Bigger silhouette, more and brighter energy lines, new head crest |
-| Primary | Rifle, twin rifle, beam | Gun model and muzzle effects change |
+| Primary | One rifle, a rifle in each hand, beam rifle | The gun in the hand changes, a second appears in the other hand, muzzle effects change |
+| Blade | Folding blade, longer and brighter blades | Folded back when stowed, swings out and lights to strike |
 | Shoulders | Laser emitters, swarm racks | Emitters bolt on and open when firing |
 | Back unit | Vanes, floating fin units, energy wings | Thruster ribbons multiply |
 | Armour | Energy shield over breakable plates | Shield flickers out, then plates come off |
 
+Built so far, with the models the slice already had:
+
+| Slot | Marks | Gives | Shows as |
+|---|---|---|---|
+| Frame | Mk I to Mk IV | A point of hull for each mark | Stands a little taller, a bigger head, brighter lamps |
+| Primary | Pulse rifle, twin rifles, lance array | The weapon level it launches with | One rifle on the right arm, one on each, long lances on each |
+| Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash | A second pair of binders; then floating fins |
+| Armour | Plate, energy shield, twin shield | One hit taken for the hull, then two, recharging sooner | A thin outline round the mech while charged, a flare when hit |
+
+The blade and the shoulders wait for their moves (the blade, the homing
+lasers). A new head crest, energy wings and plates that break off wait for
+models.
+
 ## Enemies that scale
 
 - A threat rating from stage plus loadout swaps grunts for armoured and elite
-  variants and tightens bullet patterns.
-- A rival ace returns each stage with upgrades mirroring the player's.
+  variants and tightens bullet patterns. Built: see Progression above.
+  Armoured variants are steel blue, elites amber, and both are a little
+  larger than the plain kind.
+- A rival ace returns each stage in a rival frame, with upgrades mirroring
+  the player's. Those fights are in arenas.
 
 ## Art direction
 
@@ -167,7 +227,8 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   ridges: a chest that comes forward to a prow, shoulder shields that sweep up
   and out to a point, a slim segmented waist, long pointed side skirts, legs
   with a blade down the shin and a calf that swells for its thruster, a
-  crested helm, wing binders on the back. Hovers in flight.
+  crested helm, wing binders on the back. Hovers in flight. A long rifle held
+  in the right hand; the forearms are clean armour, with no guns built on.
 - The player's colours: mid grey armour, dusty indigo panels, light grey
   inserts, small orange accents, a green-cyan visor. Enemies are charcoal and
   red with amber lamps; the station's own machines, and the boss, glow violet.
@@ -204,6 +265,9 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 - Rendering uses instanced meshes and pools. Target: 60 fps, 500+ shots.
 - Keyboard, gamepad and touch are all read into one plain set of controls
   before the simulation sees them. Saves in localStorage with migrations.
+- Parts and the save are plain rules too (`src/parts.js`, `src/save.js`), run
+  by the check. The simulation is handed a loadout and a threat rating; it
+  does not know about the save.
 
 ## Milestones
 
@@ -222,12 +286,21 @@ Original designs in the spirit of early-2000s high-speed mech action games.
    **Controls (built, to try on real devices):** gamepad and touch alongside
    the keyboard, with prompts that follow the device in use. Brought forward
    from Polish.
-4. **Progression:** hangar, parts, visual tiers, saves, threat scaling.
+4. **Progression (first pass built, to be tuned):** salvage, the hangar,
+   four slots of parts that show on the mech, the energy shield, saves with
+   migrations, and threat scaling with armoured and elite variants. Still to
+   come in it: the blade and shoulder slots, and the looks that need models.
 5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
-Homing lasers, blade, overdrive, the hangar and permanent upgrades, armour
-that breaks off, enemies from behind and their edge warnings, the path
-picking up again after a boss, music beyond a drone, saves.
+Homing lasers, blade, overdrive, armour that breaks off, enemies from behind
+and their edge warnings, the path picking up again after a boss, music beyond
+a drone.
+
+The held rifle. The game now has the right number of guns: one rifle, on the
+right arm, and a second on the left with the twin rifles. But they are still
+the slice's models, built onto the forearms. The mech is to be remodelled
+with open hands that hold them. (`mech_weapon2` is no longer used or loaded;
+the remodel replaces all three weapon models.)

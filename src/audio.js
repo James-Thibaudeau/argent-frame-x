@@ -90,6 +90,12 @@ export function createAudio() {
       else if (e.type === 'hit') noise(0.05, 0.12, 3000, 1500);
       else if (e.type === 'kill') { noise(0.35, 0.4, 1200, 120); tone('sine', 220, 50, 0.3, 0.3); }
       else if (e.type === 'hurt') { tone('sawtooth', 160, 40, 0.35, 0.4); noise(0.25, 0.35, 500, 100); }
+      else if (e.type === 'shield') { tone('sine', 1400, 300, 0.3, 0.3); noise(0.2, 0.25, 4000, 900); }
+      else if (e.type === 'shieldup') tone('sine', 500, 1500, 0.25, 0.12);
+      // In the hangar: a part goes on, or there is not the salvage for it.
+      else if (e.type === 'fitted') { [440, 660, 990].forEach((hz, i) => after(i * 60, () => tone('triangle', hz, hz, 0.14, 0.16))); after(180, () => noise(0.25, 0.14, 600, 4000)); }
+      else if (e.type === 'refused') tone('square', 150, 110, 0.14, 0.1);
+      else if (e.type === 'tick') tone('square', 900, 900, 0.03, 0.05);
       else if (e.type === 'dash') noise(0.2, 0.25, 600, 3500);
       else if (e.type === 'step') { noise(0.06, 0.16, 500, 120); tone('sine', 95, 50, 0.07, 0.2); }
       else if (e.type === 'land') { noise(0.22, 0.25 + 0.15 * e.hard, 700, 80); tone('sine', 120, 35, 0.25, 0.4); }

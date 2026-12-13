@@ -19,7 +19,7 @@
 
   <div id="hud">
     <div id="statusBox" class="panel">
-      <div class="row"><span class="label">Hull</span><span id="hull" class="pips"></span></div>
+      <div class="row"><span class="label">Hull</span><span id="hull" class="pips"></span><span id="shield" class="pips"></span></div>
       <div class="row"><span class="label">Arms</span><span id="weapon" class="pips"></span><span id="weaponName" class="label"></span></div>
     </div>
 
@@ -82,10 +82,13 @@
           <div id="rank"></div>
           <dl id="stats"></dl>
         </div>
+        <ol id="parts" hidden></ol>
         <p id="prompt"></p>
+        <p id="hint" class="label"></p>
         <div id="actions" hidden>
           <button id="actResume" type="button">Resume</button>
           <button id="actRestart" type="button">Restart</button>
+          <button id="actHangar" type="button">Hangar</button>
         </div>
       </div>
       <div id="help">

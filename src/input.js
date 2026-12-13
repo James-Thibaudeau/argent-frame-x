@@ -1,6 +1,9 @@
 // input.js — keyboard, gamepad and touch screen, read into one plain object
 // per step: { x, y, throttle, fire, dash }. One-off keys (camera, restart,
-// pause...) go to the handlers passed in. It also keeps track of which device
+// pause...) go to the handlers passed in, as do the three things a list on a
+// card needs: menu(-1 or 1) to move up or down it, confirm() to take what is
+// chosen, and hangar() to open the hangar, which answers true if it did (the
+// press then does nothing else). It also keeps track of which device
 // was used last, so the game can name the right buttons: `device` is
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: whose gamepad }, and
 // handlers.device is called when it changes.
@@ -38,7 +41,11 @@ export function createInput(handlers = {}) {
     if (e.repeat) return;
     down.add(e.code);
     use('keyboard');
+    if (e.code === 'KeyH' && handlers.hangar?.()) return;
     handlers.any?.();
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') handlers.menu?.(-1);
+    else if (e.code === 'KeyS' || e.code === 'ArrowDown') handlers.menu?.(1);
+    else if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'Enter') handlers.confirm?.();
     if (e.code === 'KeyC') handlers.camera?.();
     else if (e.code === 'KeyR') handlers.restart?.();
     else if (e.code === 'KeyP' || e.code === 'Escape') handlers.pause?.();
@@ -57,7 +64,7 @@ export function createInput(handlers = {}) {
   window.addEventListener('pointerup', () => handlers.gesture?.());
 
   const state = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
-  let padIndex = -1, padButtons = [], padBusy = false;
+  let padIndex = -1, padButtons = [], padBusy = false, padMenu = 0;
 
   // A gamepad is in use while a button is down or a stick is well over.
   // Sticks only count in the standard layout: elsewhere an axis may be a
@@ -83,7 +90,7 @@ export function createInput(handlers = {}) {
     for (const q of pads) {
       if (!q || !q.connected) continue;
       if (q.index === padIndex) pad = q;
-      else if (busy(q)) { pad = q; padIndex = q.index; padButtons = []; padBusy = false; break; }
+      else if (busy(q)) { pad = q; padIndex = q.index; padButtons = []; padBusy = false; padMenu = 0; break; }
     }
     if (!pad) padIndex = -1;
     else {
@@ -100,8 +107,15 @@ export function createInput(handlers = {}) {
       const now = pad.buttons.map((q) => q.pressed);
       if (now[PAD.PAUSE] && !padButtons[PAD.PAUSE]) handlers.start?.();
       if (now[PAD.CAMERA] && !padButtons[PAD.CAMERA]) handlers.camera?.();
-      if (now[PAD.RESTART] && !padButtons[PAD.RESTART]) handlers.menuRestart?.();
-      if (now.some(Boolean) && !padButtons.some(Boolean)) handlers.any?.();
+      // The top face button may open the hangar; if it does, that is all it does.
+      const took = now[PAD.RESTART] && !padButtons[PAD.RESTART] && handlers.menuRestart?.();
+      if (!took && now.some(Boolean) && !padButtons.some(Boolean)) handlers.any?.();
+      if (now[PAD.FIRE] && !padButtons[PAD.FIRE]) handlers.confirm?.();
+      // Up and down a list: the d-pad, or the stick pushed well over.
+      const sy = pad.mapping === 'standard' ? pad.axes[1] || 0 : 0;
+      const menu = now[PAD.UP] || sy < -0.6 ? -1 : now[PAD.DOWN] || sy > 0.6 ? 1 : 0;
+      if (menu && menu !== padMenu) handlers.menu?.(menu);
+      padMenu = menu;
       padButtons = now;
     }
 

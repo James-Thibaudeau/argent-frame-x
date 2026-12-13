@@ -1,9 +1,10 @@
 // render.js — puts the picture together each frame: places the mech, the
 // enemies, the boss, pickups and shots where the simulation says they are,
 // turns its events into effects, draws the reticle, danger rings and
-// drop-line, and runs the cameras (chase, side-on, the arena's lock-on, and a
-// slow orbit for the title). The models, scenery, effects and post-processing
-// themselves live in src/art. Reads the simulation; never changes it.
+// drop-line, and runs the cameras (chase, side-on, the arena's lock-on, a
+// slow orbit for the title, and a closer one for the hangar). The models,
+// scenery, effects and post-processing themselves live in src/art. Reads the
+// simulation; never changes it.
 
 import * as THREE from 'three';
 
@@ -39,6 +40,11 @@ const COL = {
 };
 const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet };
 const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
+// Variants (see sim.js): how their paint and lamps differ, and how much bigger they are.
+const VARIANT = {
+  armoured: { tint: new THREE.Color(1.5, 1.75, 2.3), lamp: 1, size: 1.14 },
+  elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
+};
 
 export async function createView(canvas, stage, rail) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -161,7 +167,19 @@ export async function createView(canvas, stage, rail) {
   function consume(events, sim) {
     const p = sim.player, arena = sim.mode === 'arena';
     for (const e of events) {
-      if (e.type === 'fire') mech.kick(e.weapon <= 1 ? p.side : 0);
+      if (e.type === 'fire') mech.kick(e.weapon <= 1 ? 1 : 0);
+      else if (e.type === 'shield') {
+        // The energy shield takes the hit: a flare round the mech, no red.
+        mech.shieldHit();
+        cam.shake = Math.max(cam.shake, 0.35);
+        spot(p.s, p.x, p.y, V1);
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        fx.ring(V1, vel, 4.5, PAL.cyan, 0.35, 1.5);
+        fx.sparks(V1, vel, 10, PAL.cyan, 16, 0.1, 0.35);
+      } else if (e.type === 'shieldup') {
+        spot(p.s, p.x, p.y, V1);
+        fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 3, PAL.cyan, 0.4, 0.7);
+      }
       else if (e.type === 'kill' && e.enemy === 'boss') {
         // It goes up in stages.
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
@@ -178,7 +196,8 @@ export async function createView(canvas, stage, rail) {
       } else if (e.type === 'kill') {
         spot(e.s, e.x, e.y, V1);
         const vel = e.enemy === 'flyer' || e.enemy === 'gunship' ? along(e.s, e.x, e.y, p.speed * 0.85) : null;
-        fx.explosion(V1, vel, KILL_SIZE[e.enemy] || 2.4, KILL_COLOR[e.enemy] || PAL.ember);
+        fx.explosion(V1, vel, (KILL_SIZE[e.enemy] || 2.4) * (e.variant ? 1.3 : 1), KILL_COLOR[e.enemy] || PAL.ember);
+        if (e.variant) fx.ring(V1, vel, 7, e.variant === 'elite' ? PAL.amber : PAL.white, 0.4, 1.1);
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
@@ -238,8 +257,12 @@ export async function createView(canvas, stage, rail) {
     }
   }
 
-  // sideOn: the side-on camera (scrolling stages only). title: the slow orbit behind the title card.
-  function render(sim, dt, sideOn, title) {
+  // sideOn: the side-on camera (scrolling stages only). front: false in play;
+  // 'title' is the slow orbit behind the start screen and the briefing;
+  // 'hangar' a closer one, with the mech in what the hangar's card leaves
+  // clear: `free` is that much of the picture's width, from the left.
+  function render(sim, dt, sideOn, front, free = 0) {
+    const title = !!front, hangar = front === 'hangar';
     const p = sim.player;
     const arena = sim.mode === 'arena';
     const boss = sim.boss;
@@ -255,7 +278,8 @@ export async function createView(canvas, stage, rail) {
     placeAt(p.s, p.x, p.y, mech.root.matrix);
     mech.root.matrixWorldNeedsUpdate = true;
     const onFloor = arena && p.grounded;
-    let side = p.vx, wantYaw = 0, wantPitch = -0.6, wantBank = -p.vx * 0.022, wantNod = p.vy * 0.014, ahead = 0, across = 0;
+    // In the hangar it hangs upright, to be looked over.
+    let side = p.vx, wantYaw = 0, wantPitch = hangar ? -0.1 : -0.6, wantBank = -p.vx * 0.022, wantNod = p.vy * 0.014, ahead = 0, across = 0;
     if (arena) {
       wantYaw = Math.atan2(-p.face.x, p.face.s);
       ahead = p.face.s * p.vs + p.face.x * p.vx;
@@ -277,13 +301,14 @@ export async function createView(canvas, stage, rail) {
     mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
     const over = Math.hypot(ahead, across);
     const push = arena ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
-    mech.setWeapon(p.weapon);
+    mech.setLoadout({ weapon: p.weapon, back: p.parts.back, frame: p.parts.frame });
     mech.animate({
       dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
       dirA: over > 0.5 ? ahead / over : 0, dirR: over > 0.5 ? across / over : 0,
       cycle: (p.stride / CFG.ARENA_STRIDE) * Math.PI,
       thrust: push + (p.dashT > 0 ? 1.2 : 0) + (p.boosting ? 1.3 : 0),
       boost: p.boosting ? 1 : 0, safe: p.dashT > 0 ? 1 : 0,
+      guard: p.shieldMax ? p.shield / p.shieldMax : 0,
     });
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
@@ -316,15 +341,16 @@ export async function createView(canvas, stage, rail) {
     foes.begin();
     spot(p.s, p.x, p.y, V2);
     for (const e of sim.enemies) {
-      const hot = e.flash > 0, tint = hot ? COL.hot : COL.white;
+      const kind = VARIANT[e.variant], big = kind ? kind.size : 1, lamp = kind ? kind.lamp : 1;
+      const hot = e.flash > 0, tint = hot ? COL.hot : kind ? kind.tint : COL.white;
       spot(e.s, e.x, e.y, V1);
       if (hot) fx.glow(V1, e.radius * 1.6, COL.white, 0.5);
       if (e.type === 'flyer' || e.type === 'gunship') {
         // They face the mech, and bank as they weave.
-        const k = e.type === 'gunship' ? 1.6 : 1.9, ready = e.fireCd < 0.3 && e.rel < 150;
+        const k = (e.type === 'gunship' ? 1.6 : 1.9) * big, ready = e.fireCd < 0.3 && e.rel < 150;
         M.identity().lookAt(V1, V2, up).setPosition(V1);
         M.multiply(M2.makeRotationZ(clamp(e.vx * 0.04, -0.7, 0.7))).scale(SC.set(k, k, k));
-        TMP.setScalar(ready ? 2.6 : 1);
+        TMP.setScalar((ready ? 2.6 : 1) * lamp);
         foes.put(e.type === 'gunship' ? 'gunship' : 'drone', M, tint, TMP);
         fx.glow(V1, e.radius * (ready ? 2.6 : 2), PAL.ember, ready ? 0.55 : 0.16);
       } else if (e.type === 'mine') {
@@ -342,11 +368,11 @@ export async function createView(canvas, stage, rail) {
         placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationZ(turnZ));
         V3.setFromMatrixColumn(M, 1);
         M2.copy(M);
-        M.multiply(new THREE.Matrix4().makeTranslation(0, -0.42 + 0.02 * sy, 0)).scale(SC.set(1.7, sy, 1.7));
+        M.multiply(new THREE.Matrix4().makeTranslation(0, -0.42 + 0.02 * sy, 0)).scale(SC.set(1.7 * big, sy, 1.7 * big));
         const ready = e.fireCd < 0.25 && e.s - p.s > CFG.TURRET_RANGE_NEAR && e.s - p.s < CFG.TURRET_RANGE_FAR;
-        TMP.setScalar(ready ? 2.8 : 1);
+        TMP.setScalar((ready ? 2.8 : 1) * lamp);
         foes.put('turretBase', M, tint, TMP);
-        M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(1.6, 1.6, 1.6));
+        M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(1.6 * big, 1.6 * big, 1.6 * big));
         foes.put('turretHead', M, tint, TMP);
         fx.glow(V1, ready ? 4.5 : 3.2, PAL.violet, ready ? 0.6 : 0.14);
       }
@@ -506,6 +532,7 @@ export async function createView(canvas, stage, rail) {
       }
     }
     dustGeo.attributes.position.needsUpdate = true;
+    dustLines.visible = !hangar;              // nothing rushes past a mech that hangs still
 
     // --- Camera ---
     // Chase: behind and above. It follows the mech only part of the way, so
@@ -566,12 +593,16 @@ export async function createView(canvas, stage, rail) {
       cPos.lerp(aPos, cam.arena); cLook.lerp(aLook, cam.arena); cUp.lerp(upV, cam.arena);
       fov = lerp(fov, aFov, cam.arena);
     }
-    // Title: a slow circle round the mech, low, looking up at it.
+    // Title: a slow circle round the mech, low, looking up at it. In the
+    // hangar it comes in closer and swings round the front and sides, where
+    // the parts show.
     cam.title = lerp(cam.title, title ? 1 : 0, title ? 1 : ease(3, dt));
+    cam.hangar = lerp(cam.hangar || 0, hangar ? 1 : 0, ease(4, dt));
     if (cam.title > 0.001) {
-      const a = clock * 0.22 + 2.4;
-      spot(p.s - Math.cos(a) * 8.5, p.x + Math.sin(a) * 8.5, p.y - 0.6 + 0.8 * Math.sin(clock * 0.13), sPos);
-      spot(p.s + 1.5, p.x, p.y + 0.5, sLook);
+      const h = cam.hangar;
+      const a = lerp(clock * 0.22 + 2.4, Math.PI + 2.2 * Math.sin(clock * 0.16), h), r = lerp(8.5, 10, h);
+      spot(p.s - Math.cos(a) * r, p.x + Math.sin(a) * r, p.y - 0.6 + 0.8 * Math.sin(clock * 0.13), sPos);
+      spot(p.s + 1.5 * (1 - h), p.x, p.y + 0.5 - 0.5 * h, sLook);
       cPos.lerp(sPos, cam.title); cLook.lerp(sLook, cam.title);
       fov = lerp(fov, 44, cam.title);
     }
@@ -583,6 +614,12 @@ export async function createView(canvas, stage, rail) {
     camera.position.copy(cPos);
     camera.up.copy(cUp).normalize();
     camera.lookAt(cLook);
+    // The hangar's card is on the right, so the mech is framed in the middle
+    // of what is left. With next to nothing left, it stays behind the card.
+    if (cam.hangar > 0.001 && free > 0.2) {
+      const halfWidth = Math.tan(fov * Math.PI / 360) * camera.position.distanceTo(cLook) * camera.aspect;
+      camera.translateX((1 - free) * halfWidth * cam.hangar);
+    }
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     world.sky.position.copy(camera.position);
 

@@ -1,10 +1,12 @@
-// hud.js — the DOM heads-up display (hull, weapon level, score, progress or
-// the boss's bar, speed), the things that pop up over it (section names, the
-// boss warning, pickup messages), the start screen (the title picture, which
-// also covers the loading) and the launch briefing / pause / result card.
+// hud.js — the DOM heads-up display (hull, shield, weapon level, score,
+// progress or the boss's bar, speed), the things that pop up over it (section
+// names, the boss warning, pickup messages), the start screen (the title
+// picture, which also covers the loading) and the cards: launch briefing,
+// pause, result, and the hangar with its list of parts.
 // The cards name the controls of whichever device is in use (controls()).
 
 import { CFG } from './config.js';
+import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,13 +20,16 @@ export function createHud(stage) {
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
     keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
+    toHangar: $('actHangar'), parts: $('parts'), hint: $('hint'), shield: $('shield'),
     splash: $('splash'), splashPrompt: $('splashPrompt'), splashNote: $('splashNote'),
     hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'),
     banner: $('banner'), bannerIndex: $('bannerIndex'), bannerName: $('bannerName'), warning: $('warning'), toasts: $('toasts'),
   };
-  for (let i = 0; i < CFG.HULL; i++) el.hull.appendChild(document.createElement('i'));
+  // Enough pips for the best frame and shield; the ones not fitted stay hidden.
+  for (let i = 0; i < CFG.HULL + Math.max(...CFG.FRAME_HULL); i++) el.hull.appendChild(document.createElement('i'));
+  for (let i = 0; i < Math.max(...CFG.SHIELD_CHARGES); i++) el.shield.appendChild(document.createElement('i'));
   for (let i = 0; i < CFG.WEAPON_MAX; i++) el.weapon.appendChild(document.createElement('i'));
-  const WEAPONS = ['', 'Pulse rifle', 'Twin rifles', 'Lance array'];
+  const WEAPONS = ['', ...SLOTS.find((s) => s.id === 'primary').marks.map((m) => m.name)];
   // Showing an element again from the start of its animation.
   const replay = (node) => { node.hidden = true; void node.offsetWidth; node.hidden = false; };
   function toast(text, kind) {
@@ -44,10 +49,13 @@ export function createHud(stage) {
   function update(sim, notes, bossScreen) {
     const p = sim.player;
     const arena = sim.mode === 'arena';
+    set('maxHull', p.maxHull, (v) => { [...el.hull.children].forEach((c, i) => { c.hidden = i >= v; }); });
     set('hull', p.hull, (v) => {
       [...el.hull.children].forEach((c, i) => c.classList.toggle('on', i < v));
       el.hull.classList.toggle('low', v <= 2);
     });
+    set('shieldMax', p.shieldMax, (v) => { [...el.shield.children].forEach((c, i) => { c.hidden = i >= v; }); });
+    set('shield', p.shield, (v) => { [...el.shield.children].forEach((c, i) => c.classList.toggle('on', i < v)); });
     set('weapon', p.weapon, (v) => {
       [...el.weapon.children].forEach((c, i) => c.classList.toggle('on', i < v));
       el.weaponName.textContent = WEAPONS[v];
@@ -76,7 +84,7 @@ export function createHud(stage) {
     set('speed', Math.round(p.speed), (v) => { el.speed.textContent = v; });
     set('boost', Math.round(p.boost * 50), (v) => { el.boost.style.width = `${v * 2}%`; });
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
-    set('dash', Math.round((1 - p.dashCd / CFG.DASH_COOLDOWN) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
+    set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     set('doorOn', !!door, (v) => { el.door.hidden = !v; });
@@ -102,6 +110,8 @@ export function createHud(stage) {
   function consume(events) {
     for (const e of events) {
       if (e.type === 'hurt') flash();
+      else if (e.type === 'shield') toast(e.left ? 'Shield hit' : 'Shield down', 'shield');
+      else if (e.type === 'shieldup') toast('Shield up', 'shield');
       else if (e.type === 'arena') { el.banner.hidden = true; replay(el.warning); }
       else if (e.type === 'phase') toast('Second phase', 'phase');
       else if (e.type === 'pickup') {
@@ -123,17 +133,11 @@ export function createHud(stage) {
     requestAnimationFrame(() => requestAnimationFrame(() => el.flash.classList.remove('on')));
   }
 
-  // A letter for the run: the score, with something off for hull lost.
-  function rank(sim) {
-    const v = sim.score * (0.7 + 0.3 * sim.player.hull / CFG.HULL);
-    return v > 15000 ? 'S' : v > 11000 ? 'A' : v > 7500 ? 'B' : 'C';
-  }
-
   // What the controls are called on the device in use (controlText() in
   // controls.js). Called again when the player picks up another device: the
   // list of controls is redrawn, and so is whichever card is up.
   const WORDS = new Set(['or', '·', '–']);
-  let names = null, touch = false, shown = null, shownSim = null;
+  let names = null, touch = false, shown = null, shownSim = null, shownMore = null;
   function controls(device, words) {
     names = words; touch = device.kind === 'touch';
     el.device.textContent = words.title;
@@ -149,23 +153,57 @@ export function createHud(stage) {
       dd.textContent = row.text;
       el.keys.append(dt, dd);
     }
-    card(shown, shownSim);
+    card(shown, shownSim, shownMore);
   }
-  // The card's own buttons, for a touch screen: { resume, restart }.
+  // The cards' own buttons: { resume, restart, hangar } for a touch screen,
+  // and pick(i) for a row of the hangar's list, which a mouse can press too.
+  let pick = () => {};
   function actions(handlers) {
     el.resume.addEventListener('click', () => handlers.resume());
     el.restart.addEventListener('click', () => handlers.restart());
+    el.toHangar.addEventListener('click', () => handlers.hangar());
+    // On the briefing a touch anywhere launches; one on this button must not.
+    el.toHangar.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pick = handlers.pick;
   }
 
-  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | null (hidden)
+  // The hangar's list: a row for each slot, then the way out. A row shows the
+  // mark fitted, the next one, what that gives and what it costs.
+  // more: { salvage, parts, cursor }.
+  function partsList(more) {
+    el.parts.textContent = '';
+    const row = (i, cls, cells) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button';
+      b.className = `part ${cls}${i === more.cursor ? ' sel' : ''}`;
+      for (const [c, text] of cells) {
+        const s = document.createElement('span');
+        s.className = c; s.textContent = text;
+        b.appendChild(s);
+      }
+      b.addEventListener('click', () => pick(i));
+      li.appendChild(b);
+      el.parts.appendChild(li);
+    };
+    SLOTS.forEach((slot, i) => {
+      const have = slot.marks[more.parts[slot.id] - 1], next = nextMark(more.parts, slot.id);
+      if (!next) row(i, 'top', [['slot', slot.name], ['mark', have.name], ['cost', 'Fitted'], ['does', have.does]]);
+      else row(i, next.cost > more.salvage ? 'dear' : '', [['slot', slot.name], ['mark', `${have.name}  ▸  ${next.name}`], ['cost', String(next.cost)], ['does', next.does]]);
+    });
+    row(SLOTS.length, 'go', [['slot', 'Launch']]);
+  }
+
+  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | null (hidden)
   // The first three are the start screen: the title picture with a line under
   // it. 'title' is the launch briefing, with the controls, over the level.
-  function card(kind, sim) {
-    shown = kind; shownSim = sim;
+  // more: for 'title', { threat }; for a result, { payout, salvage } (what the
+  // run paid and what is banked); for 'hangar', { salvage, threat, parts, cursor }.
+  function card(kind, sim, more) {
+    shown = kind; shownSim = sim; shownMore = more;
     const splash = kind === 'loading' || kind === 'failed' || kind === 'splash';
     el.splash.classList.toggle('off', !splash);
     el.overlay.hidden = !kind || splash;
-    el.hud.classList.toggle('off', splash || kind === 'title');
+    el.hud.classList.toggle('off', splash || kind === 'title' || kind === 'hangar');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
       el.splashPrompt.textContent = kind === 'loading' ? 'Loading' : names.start;
@@ -174,29 +212,48 @@ export function createHud(stage) {
       return;
     }
     if (!kind) return;
-    const front = kind === 'title', over = kind === 'dead' || kind === 'clear';
+    const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar';
+    const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
     const text = {
+      hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       title: ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
       pause: ['Paused', '', names.resume],
       dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? 'the reactor' : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
       clear: ['Stage clear', 'Reactor warden destroyed', names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
+    el.overlay.classList.toggle('hangar', hangar);
+    el.kicker.textContent = `Stage 01${threat}`;
+    el.parts.hidden = !hangar;
+    if (hangar && more) partsList(more);
+    // From the briefing and a result, the hangar is one press away.
+    el.hint.textContent = front || over ? names.hangar : '';
+    el.hint.hidden = !el.hint.textContent;
+    el.prompt.classList.toggle('still', hangar);
     el.title.textContent = text[0];
     el.subtitle.textContent = text[1];
     el.prompt.textContent = text[2];
     // On a touch screen the pause and result cards have buttons to press.
     el.prompt.hidden = !text[2];
-    el.actions.hidden = !touch || front;
+    el.actions.hidden = !touch || hangar;
     el.resume.hidden = kind !== 'pause';
+    el.restart.hidden = front;
+    el.toHangar.hidden = kind === 'pause';
     el.restart.textContent = kind === 'pause' ? 'Restart' : kind === 'dead' ? 'Try again' : 'Fly it again';
     el.kicker.hidden = !front;
-    el.help.hidden = over;
+    el.help.hidden = over || hangar;
     el.results.hidden = !over;
     if (over && sim) {
       el.rank.textContent = kind === 'clear' ? rank(sim) : '–';
       const rows = [['Score', Math.round(sim.score).toLocaleString('en-US')], ['Shot down', sim.kills],
-        ['Hull', `${sim.player.hull} / ${CFG.HULL}`], ['Time', `${sim.t.toFixed(1)} s`]];
+        ['Hull', `${sim.player.hull} / ${sim.player.maxHull}`], ['Time', `${sim.t.toFixed(1)} s`]];
+      if (more && more.payout) {
+        const pay = more.payout;
+        if (pay.practice) rows.push(['Salvage', 'Practice run']);
+        else if (pay.clear) rows.push(['Salvage', `+${pay.kept}`], [`Rank ${pay.rank} bonus`, `+${pay.bonus}`]);
+        else rows.push(['Salvage kept', `+${pay.kept} of ${pay.gathered}`]);
+        rows.push(['Banked', more.salvage]);
+      }
       el.stats.textContent = '';
       for (const [k, v] of rows) {
         const dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -206,5 +263,9 @@ export function createHud(stage) {
     }
   }
 
-  return { update, consume, reset, flash, card, controls, actions };
+  // How much of the window's width, from the left, the card leaves clear.
+  // The hangar's camera puts the mech there.
+  function clear() { return Math.max(0, $('card').getBoundingClientRect().left / window.innerWidth); }
+
+  return { update, consume, reset, flash, card, controls, actions, clear };
 }

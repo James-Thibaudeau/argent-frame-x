@@ -3,11 +3,14 @@
 // and the touch screen. Also which gamepad button does what, and the
 // arithmetic of the touch stick. No DOM, so the check can run it.
 
-// Gamepad buttons by their place in the browser's standard layout.
+// Gamepad buttons by their place in the browser's standard layout. The top
+// face button restarts from the pause card, and opens the hangar from the
+// briefing and the result cards. In the hangar the fire button fits a part.
 export const PAD = {
   FIRE: 0, DASH: 1, DASH_B: 2, RESTART: 3,          // face buttons: bottom, right, left, top
   DASH_C: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
   CAMERA: 8, PAUSE: 9,
+  UP: 12, DOWN: 13,                                 // the d-pad, for the hangar's list
 };
 
 // The label printed on each of those buttons, by maker.
@@ -73,6 +76,8 @@ export function controlText(device) {
       resume: `Press ${b(PAD.PAUSE)} to carry on · ${b(PAD.RESTART)} to restart`,
       retry: `Press ${b(PAD.PAUSE)} to try again`,
       again: `Press ${b(PAD.PAUSE)} to fly it again`,
+      hangar: `${b(PAD.RESTART)} opens the hangar`,
+      hangarKeys: `Left stick chooses · ${b(PAD.FIRE)} fits it · ${b(PAD.PAUSE)} launches`,
       sideOn: `Side-on camera (${b(PAD.CAMERA)})`,
       autopilot: 'Autopilot (B key)',
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
@@ -92,6 +97,8 @@ export function controlText(device) {
       start: 'Tap to start',
       launch: 'Tap to launch',
       resume: '', retry: '', again: '',          // the card has buttons instead
+      hangar: '',
+      hangarKeys: 'Tap a part to fit it',
       sideOn: 'Side-on camera',
       autopilot: 'Autopilot',
       arena: () => '',                           // the buttons say what they do
@@ -115,6 +122,8 @@ export function controlText(device) {
     resume: 'Press P to carry on',
     retry: 'Press R to try again',
     again: 'Press R to fly it again',
+    hangar: 'H opens the hangar',
+    hangarKeys: 'W S choose · Space fits it · R launches',
     sideOn: 'Side-on camera (C)',
     autopilot: 'Autopilot (B)',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
