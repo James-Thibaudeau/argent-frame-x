@@ -29,9 +29,9 @@ changing anything drawn, look at it in the browser too.
 
 ## Rules of the code
 
-- `src/sim.js`, `src/arena.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`
-  and `src/config.js` must not import three.js or touch the DOM, so the check can
-  run them in Node.
+- `src/sim.js`, `src/arena.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
+  `src/controls.js` and `src/config.js` must not import three.js or touch the
+  DOM, so the check can run them in Node.
 - The simulation works in path coordinates: `s` (distance along the path),
   `x` (lateral), `y` (vertical). Only `src/render.js` converts to world space.
   The path is cut off at the arena's gate and runs dead straight beyond it, so
@@ -71,6 +71,10 @@ changing anything drawn, look at it in the browser too.
   There W / S is forward and back, A / D left and right, and the throttle keys
   climb and dive. The mech can land on the floor and run, and take off again.
 - Stages are measured in distance, not time.
+- Keyboard, gamepad and touch all work, and whichever was used last is the one
+  the game names the buttons of. Any text that names a control comes from
+  `controlText()` in `src/controls.js`, never written into a card or the HUD.
+  On touch the mech fires on its own.
 - Art direction: early-2000s high-speed mech action, with original designs.
   Not cel-shaded. The player's mech is sleek, not boxy: long legs, a narrow
   waist, curved grey and indigo armour with sharp ridges, swept shoulder

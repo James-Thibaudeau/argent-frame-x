@@ -2,6 +2,7 @@
 // the boss's bar, speed), the things that pop up over it (section names, the
 // boss warning, pickup messages), the start screen (the title picture, which
 // also covers the loading) and the launch briefing / pause / result card.
+// The cards name the controls of whichever device is in use (controls()).
 
 import { CFG } from './config.js';
 
@@ -16,6 +17,7 @@ export function createHud(stage) {
     door: $('door'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
+    keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
     splash: $('splash'), splashPrompt: $('splashPrompt'), splashNote: $('splashNote'),
     hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'),
     banner: $('banner'), bannerIndex: $('bannerIndex'), bannerName: $('bannerName'), warning: $('warning'), toasts: $('toasts'),
@@ -127,17 +129,46 @@ export function createHud(stage) {
     return v > 15000 ? 'S' : v > 11000 ? 'A' : v > 7500 ? 'B' : 'C';
   }
 
+  // What the controls are called on the device in use (controlText() in
+  // controls.js). Called again when the player picks up another device: the
+  // list of controls is redrawn, and so is whichever card is up.
+  const WORDS = new Set(['or', '·', '–']);
+  let names = null, touch = false, shown = null, shownSim = null;
+  function controls(device, words) {
+    names = words; touch = device.kind === 'touch';
+    el.device.textContent = words.title;
+    el.keys.textContent = '';
+    for (const row of words.rows) {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      if (row.label) { dt.textContent = row.label; dt.className = 'plain'; }
+      else for (const k of row.keys) {
+        const node = document.createElement(WORDS.has(k) ? 'span' : 'kbd');
+        node.textContent = k;
+        dt.appendChild(node);
+      }
+      dd.textContent = row.text;
+      el.keys.append(dt, dd);
+    }
+    card(shown, shownSim);
+  }
+  // The card's own buttons, for a touch screen: { resume, restart }.
+  function actions(handlers) {
+    el.resume.addEventListener('click', () => handlers.resume());
+    el.restart.addEventListener('click', () => handlers.restart());
+  }
+
   // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | null (hidden)
   // The first three are the start screen: the title picture with a line under
   // it. 'title' is the launch briefing, with the controls, over the level.
   function card(kind, sim) {
+    shown = kind; shownSim = sim;
     const splash = kind === 'loading' || kind === 'failed' || kind === 'splash';
     el.splash.classList.toggle('off', !splash);
     el.overlay.hidden = !kind || splash;
     el.hud.classList.toggle('off', splash || kind === 'title');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
-      el.splashPrompt.textContent = kind === 'loading' ? 'Loading' : 'Press any key';
+      el.splashPrompt.textContent = kind === 'loading' ? 'Loading' : names.start;
       el.splashPrompt.classList.toggle('wait', kind === 'loading');
       el.splashNote.textContent = kind === 'failed' ? 'The models did not load. Run it with python3 tools/serve.py.' : '';
       return;
@@ -145,15 +176,20 @@ export function createHud(stage) {
     if (!kind) return;
     const front = kind === 'title', over = kind === 'dead' || kind === 'clear';
     const text = {
-      title: ['Station Meridian', 'Reach the reactor. Destroy its warden.', 'Press any key to launch'],
-      pause: ['Paused', '', 'Press P to carry on'],
-      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? 'the reactor' : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', 'Press R to try again'],
-      clear: ['Stage clear', 'Reactor warden destroyed', 'Press R to fly it again'],
+      title: ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
+      pause: ['Paused', '', names.resume],
+      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? 'the reactor' : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
+      clear: ['Stage clear', 'Reactor warden destroyed', names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
     el.title.textContent = text[0];
     el.subtitle.textContent = text[1];
     el.prompt.textContent = text[2];
+    // On a touch screen the pause and result cards have buttons to press.
+    el.prompt.hidden = !text[2];
+    el.actions.hidden = !touch || front;
+    el.resume.hidden = kind !== 'pause';
+    el.restart.textContent = kind === 'pause' ? 'Restart' : kind === 'dead' ? 'Try again' : 'Fly it again';
     el.kicker.hidden = !front;
     el.help.hidden = over;
     el.results.hidden = !over;
@@ -170,5 +206,5 @@ export function createHud(stage) {
     }
   }
 
-  return { update, consume, reset, flash, card };
+  return { update, consume, reset, flash, card, controls, actions };
 }

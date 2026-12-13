@@ -2,6 +2,8 @@
 // simulation at a fixed rate, hand its events to the view, sound and HUD.
 // The view loads its models first; until then the start screen says so. A
 // key on the start screen brings up the launch briefing; a key there launches.
+// Whichever of keyboard, gamepad and touch screen was used last is the one
+// the cards and notes name the buttons of.
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
@@ -10,6 +12,7 @@ import { createSim, step } from './sim.js';
 import { pilot } from './pilot.js';
 import { createView } from './render.js';
 import { createInput } from './input.js';
+import { controlText } from './controls.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
 
@@ -40,6 +43,13 @@ function begin(startS = 0) {
   hud.card(null);
 }
 
+function restart() { if (mode !== 'splash' && mode !== 'title') begin(); }
+function pause() {
+  if (mode === 'play') { mode = 'pause'; hud.card('pause'); }
+  else if (mode === 'pause') { mode = 'play'; hud.card(null); }
+}
+
+let text;                    // what the controls are called on the device in use
 const input = createInput({
   any() {
     audio.start();
@@ -49,12 +59,15 @@ const input = createInput({
       quietUntil = performance.now() + 450;
     } else if (mode === 'title' && performance.now() >= quietUntil) begin();
   },
+  gesture() { audio.start(); },
   camera() { sideOn = !sideOn; },
-  restart() { if (mode !== 'splash' && mode !== 'title') begin(); },
-  pause() {
-    if (mode === 'play') { mode = 'pause'; hud.card('pause'); }
-    else if (mode === 'pause') { mode = 'play'; hud.card(null); }
-  },
+  restart,
+  pause,
+  // A gamepad's start button: pause and carry on, or go again from a result.
+  start() { if (mode === 'over') begin(); else pause(); },
+  // ...and its restart button, which only works from a card.
+  menuRestart() { if (mode === 'pause' || mode === 'over') begin(); },
+  device(d) { text = controlText(d); hud.controls(d, text); },
   mute() { audio.toggleMute(); },
   autopilot() { autopilot = !autopilot; },
   arenaSwap() { arenaSwap = !arenaSwap; },
@@ -62,6 +75,9 @@ const input = createInput({
   jump(i) { if (stage.sections[i]) begin(Math.max(0, stage.sections[i].from - 120)); },
 });
 
+text = controlText(input.device);
+hud.controls(input.device, text);
+hud.actions({ resume: pause, restart });
 hud.card('splash');
 
 // Side-on, the keys follow the screen: left/right is along the level (the
@@ -118,11 +134,14 @@ function frame(now) {
     input.read();            // keeps gamepad buttons working on the cards
     acc = 0;
   }
+  input.setPlaying(mode === 'play');
+  input.setView(sim.mode === 'arena' ? 'arena' : sideOn ? 'side' : 'path');
 
   const notes = [];
-  if (sim.mode === 'arena') notes.push(arenaSwap ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down');
-  else if (sideOn) notes.push('Side-on camera (C)');
-  if (autopilot) notes.push('Autopilot (B)');
+  const arenaNote = sim.mode === 'arena' && text.arena(arenaSwap);
+  if (arenaNote) notes.push(arenaNote);
+  if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
+  if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen);
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
   // Behind the start screen and the launch briefing the level drifts by.
@@ -135,7 +154,7 @@ requestAnimationFrame(frame);
 // For poking at from the console, and for automated play-testing.
 window.argent = {
   get sim() { return sim; },
-  stage, rail, view, CFG,
+  stage, rail, view, CFG, input,
   begin,
   get mode() { return mode; },
   set autopilot(v) { autopilot = !!v; },

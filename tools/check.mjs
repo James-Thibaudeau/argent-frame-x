@@ -1,7 +1,7 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
 // simulation's rules (throttle, bounds, the blast door, a test pilot that has
-// to clear the stage).
+// to clear the stage), and what the controls are called on each device.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { makeStage } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength } from '../src/arena.js';
 import { pilot, slowPilot } from '../src/pilot.js';
+import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel } from '../src/controls.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0, passed = 0;
@@ -441,6 +442,49 @@ for (const throttle of [-1, 0, 1]) {
   step(sim, NONE, DT);
   dropped = sim.events.find((e) => e.type === 'drop');
   ok('a gunship leaves its cargo when shot down', !!dropped && dropped.kind === g.drop && sim.pickups.length === 1);
+}
+
+// --- Controls: every device names its own buttons ------------------------------
+{
+  // The ids are as browsers report them: Chrome, then Firefox or Safari.
+  const ids = {
+    switch: ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', '057e-2009-Pro Controller', 'Joy-Con L+R (STANDARD GAMEPAD Vendor: 057e Product: 200e)'],
+    dualsense: ['DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', '054c-0ce6-DualSense Wireless Controller', 'DualSense Wireless Controller Extended Gamepad'],
+    dualshock: ['Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'DUALSHOCK 4 Wireless Controller Extended Gamepad'],
+    xbox: ['Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', '045e-02ea-Microsoft X-Box One S pad'],
+    generic: ['USB Gamepad (Vendor: 0079 Product: 0011)', '', undefined],
+  };
+  for (const [family, list] of Object.entries(ids)) {
+    for (const id of list) ok(`a gamepad is recognised as ${family}`, padFamily(id) === family, `${id} -> ${padFamily(id)}`);
+  }
+  ok('every family of gamepad can be recognised', PAD_FAMILIES.every((f) => ids[f]));
+
+  const devices = [{ kind: 'keyboard', pad: 'generic' }, { kind: 'touch', pad: 'generic' }, ...PAD_FAMILIES.map((pad) => ({ kind: 'gamepad', pad }))];
+  for (const d of devices) {
+    const t = controlText(d), who = d.kind === 'gamepad' ? d.pad : d.kind;
+    const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
+      ...t.rows.flatMap((r) => [r.text, r.label || '', ...(r.keys || [])])];
+    ok(`${who}: nothing it says about the controls is missing`, said.every((v) => typeof v === 'string' && !/undefined|null/.test(v)));
+    ok(`${who}: every row has keys or a heading, and says what they do`, t.rows.length >= 5 && t.rows.every((r) => (r.label || r.keys.length) && r.text));
+    // A touch screen's cards have buttons, so they need no "press this" line.
+    ok(`${who}: it says how to start, carry on and go again`, !!t.start && !!t.launch && (d.kind === 'touch' ? !t.resume && !t.retry : !!t.resume && !!t.retry && !!t.again));
+  }
+  // The same button, by the name printed on it.
+  const fire = (pad) => controlText({ kind: 'gamepad', pad }).rows[2].keys[0];
+  const pauseLine = (pad) => controlText({ kind: 'gamepad', pad }).resume;
+  ok('the bottom face button fires, whatever it is called', fire('xbox') === 'A' && fire('switch') === 'B' && fire('dualsense') === '✕');
+  ok('pause is named as on the pad in hand', /Menu/.test(pauseLine('xbox')) && /\+/.test(pauseLine('switch')) && /Options/.test(pauseLine('dualshock')));
+  ok('no gamepad button has two jobs', new Set(Object.values(PAD)).size === Object.keys(PAD).length);
+
+  const v = { x: 0, y: 0 };
+  ok('the touch stick is at rest in the middle', stickVector(0, 0, 50, v).x === 0 && v.y === 0 && stickVector(4, -3, 50, v).x === 0 && v.y === 0);
+  stickVector(50, 0, 50, v);
+  ok('...full at its edge', Math.abs(v.x - 1) < 1e-9 && Math.abs(v.y) < 1e-9);
+  stickVector(0, -200, 50, v);
+  ok('...no more than full beyond it, and up the screen is up', Math.abs(v.y - 1) < 1e-9 && v.x === 0);
+  stickVector(-30, 30, 50, v);
+  ok('...and in between, part way, down and to the left', v.x < 0 && v.y < 0 && Math.abs(v.x - v.y) < 1e-9 && Math.hypot(v.x, v.y) > 0.5 && Math.hypot(v.x, v.y) < 1);
+  ok("the rocker is named for its job in each view", rockerLabel('path') === 'Speed' && rockerLabel('side') === 'Depth' && rockerLabel('arena') === 'Climb');
 }
 
 // --- Is the boss fair? A pilot with a person's reactions takes it on ---------
