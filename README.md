@@ -195,7 +195,7 @@ hear the sound: look at those in the browser.
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result / hangar cards |
-| `src/audio.js` | Synthesised sound: the engine and the one-shot sounds |
+| `src/audio.js` | Synthesised sound: the one-shot sounds |
 | `src/music.js` | The music: the path's track, the arena's, and the drone under both. Tempo, levels and layers are `MUSIC` in `config.js` |
 | `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |
 | `src/gallery.js`, `gallery.html` | The model viewer |
