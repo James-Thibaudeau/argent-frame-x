@@ -140,3 +140,54 @@ export const CFG = {
   THREAT_BOSS_HP: 0.05,     // the boss's hit points grow by this, per point
   THREAT_BOSS_VOLLEY: 3,    // ...and its volley gains a shot for every this many points
 };
+
+// The music (music.js has the notes themselves). Levels are peak gains on the
+// same scale as the one-shot sounds in audio.js, where a rifle shot is 0.05
+// and a kill 0.4. "Drive" is how hard the path's track is pushing: 0 at the
+// slowest throttle, 1 at the fastest, up to 1.5 in a boost.
+export const MUSIC = {
+  LEVEL: 0.8,               // the whole of the music, drone included; 0 turns it off
+  AHEAD: 0.2,               // seconds of notes scheduled ahead of the clock, no more
+  PATH_BPM: 150,
+  ARENA_BPM: 162,
+  LEAD_IN: 2,               // bars of build-up when the mech flies into the arena
+  REST: 5,                  // seconds of drone alone once the boss is down (the card comes first)
+  FADE: 0.12,               // how fast it dies away on a pause or a result card
+
+  // How quickly drive follows the level's speed, as time constants in seconds
+  DRIVE_RISE: 0.25,
+  DRIVE_FALL: 1.1,
+  ARENA_DRIVE_TIME: 1.8,    // slower in the arena, where the mech's speed jumps about
+  ARENA_PHASE_2: 0.4,       // added to drive when the boss turns red
+
+  // Each layer: [drive where it starts to come in, drive where it is all there]
+  PATH_LAYERS: {
+    four: [0.1, 0.3],       // a kick on every beat, not every other one
+    snare: [0.1, 0.3],
+    hat: [0.0, 0.3],        // between the beats
+    lead: [0.2, 0.45],
+    roll: [0.25, 0.6],      // the bass on every sixteenth
+    run: [0.45, 0.8],       // the arpeggio and hats on every sixteenth
+    break: [0.75, 1.0],     // extra snare and kick hits between the main ones
+    surge: [1.05, 1.3],     // boost only: the lead doubles an octave up, a ride cymbal
+  },
+  ARENA_LAYERS: {
+    run: [0.1, 0.6],        // the arpeggio and hats on every sixteenth
+    break: [0.5, 0.8],
+    surge: [0.65, 1.0],     // a kick on every beat and the ride: mostly the second phase
+  },
+
+  MIX: {
+    kick: 0.17, snare: 0.06, hat: 0.022, ride: 0.016, crash: 0.04, boom: 0.2,
+    bass: 0.075, arp: 0.022, lead: 0.022, pad: 0.011, stab: 0.02,
+    echo: 0.4,              // how much of the arpeggio, lead and stabs goes to the echo
+    drone: 0.03, droneArena: 0.05, droneIdle: 0.025,
+  },
+
+  // Sounds the player must not miss push the music down: [to this, for this many seconds]
+  DUCK: {
+    windup: [0.5, 0.8], beamlock: [0.4, 0.35], beam: [0.5, 0.5], phase: [0.35, 0.8],
+    minearm: [0.45, 0.4], mineburst: [0.65, 0.25], hurt: [0.4, 0.4], kill: [0.75, 0.2],
+    door: [0.5, 0.5], arena: [0.6, 2.1], pickup: [0.65, 0.35],
+  },
+};

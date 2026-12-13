@@ -1,11 +1,13 @@
 // audio.js — sound, all synthesised: an engine tone that rises with the
-// throttle, a low drone under it that turns tense in the boss's arena, and
-// short sounds for shots, hits, kills, pickups, mines, damage, dash and the
-// alarms. Starts on the first key press (browsers require that).
+// throttle, and short sounds for shots, hits, kills, pickups, mines, damage,
+// dash and the alarms. Starts on the first key press (browsers require that),
+// and is silent while the page is hidden. The music is music.js.
+
+import { createMusic } from './music.js';
 
 export function createAudio() {
   let ctx = null, master = null, engine = null, engineGain = null, engineFilter = null, noiseBuf = null;
-  let muted = false, pad = null, padGain = null, padFilter = null;
+  let muted = false, music = null;
   const after = (ms, fn) => setTimeout(fn, ms);
 
   function start() {
@@ -30,20 +32,11 @@ export function createAudio() {
     engine.connect(engineFilter).connect(engineGain).connect(master);
     engine.start();
 
-    // The drone: two low voices a fifth apart, slowly beating; the upper one
-    // drops to a tritone in the arena.
-    padFilter = ctx.createBiquadFilter();
-    padFilter.type = 'lowpass'; padFilter.frequency.value = 420; padFilter.Q.value = 2;
-    padGain = ctx.createGain();
-    padGain.gain.value = 0;
-    padFilter.connect(padGain).connect(master);
-    pad = [55, 55.4, 82.4, 110.3].map((f, i) => {
-      const o = ctx.createOscillator();
-      o.type = i < 2 ? 'sawtooth' : 'triangle';
-      o.frequency.value = f;
-      o.connect(padFilter); o.start();
-      return o;
-    });
+    music = createMusic(ctx, master, noiseBuf);
+
+    // No frames are drawn while the page is hidden, so nothing would ever
+    // change: stop the clock, and everything carries on from there on return.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
   }
 
   function tone(type, f0, f1, dur, gain) {
@@ -72,6 +65,7 @@ export function createAudio() {
 
   function consume(events) {
     if (!ctx) return;
+    music.consume(events);
     for (const e of events) {
       if (e.type === 'fire') {
         tone('square', 1300, 500, 0.06, 0.05);
@@ -123,10 +117,7 @@ export function createAudio() {
     engine.frequency.setTargetAtTime(38 + mult * 46, t, 0.08);
     engineFilter.frequency.setTargetAtTime(250 + mult * mult * 700, t, 0.08);
     engineGain.gain.setTargetAtTime(running ? 0.05 + mult * 0.04 : 0, t, 0.1);
-    padGain.gain.setTargetAtTime(running ? (tense ? 0.07 : 0.045) : 0.02, t, 0.6);
-    padFilter.frequency.setTargetAtTime(tense ? 700 : 300 + mult * 160, t, 0.5);
-    pad[2].frequency.setTargetAtTime(tense ? 77.8 : 82.4, t, 0.3);
-    pad[3].frequency.setTargetAtTime(tense ? 116.5 : 110.3, t, 0.3);
+    music.update(mult, running, tense);
   }
 
   function toggleMute() {

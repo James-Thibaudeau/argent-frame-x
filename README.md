@@ -122,6 +122,10 @@ It plays with the phone either way up, but is laid out for it on its side.
   of blades: an aimed volley, a cross of two shot rings, and a beam that
   tracks, locks, then fires. Pillars are cover. Below half hit points it turns
   red and everything is quicker.
+- **Music, made in code:** on the path, a track whose drums, bass, arpeggio and
+  tune fill in as the level speeds up; in the arena, a faster, darker one that
+  builds as the mech flies in and gets busier when the boss turns red. Warnings
+  and hits push it down for a moment.
 - A results card with a rank at the end, and the salvage the run paid.
 
 ## Progression
@@ -157,11 +161,11 @@ No browser needed. It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, weapon levels, pickups, mines and gunships,
 the arena's controls, that every boss attack is announced, that every device
-names its own buttons, and that an autopilot can clear the stage and beat the
-boss. It also checks the progression: what each part costs and does, the
-energy shield, what a run pays, that a save survives rubbish and old
-versions, what threat brings, and that the stage can still be cleared with
-everything fitted at full threat. It cannot see the picture or
+names its own buttons, how the music is scheduled, and that an autopilot can
+clear the stage and beat the boss. It also checks the progression: what each
+part costs and does, the energy shield, what a run pays, that a save survives
+rubbish and old versions, what threat brings, and that the stage can still be
+cleared with everything fitted at full threat. It cannot see the picture or
 hear the sound: look at those in the browser.
 
 ## Files
@@ -191,7 +195,8 @@ hear the sound: look at those in the browser.
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result / hangar cards |
-| `src/audio.js` | Synthesised sound |
+| `src/audio.js` | Synthesised sound: the engine and the one-shot sounds |
+| `src/music.js` | The music: the path's track, the arena's, and the drone under both. Tempo, levels and layers are `MUSIC` in `config.js` |
 | `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |

@@ -259,6 +259,21 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 - The world is panelled hull: plating, vents, hatches and lamp strips drawn
   into tiling textures, with lines of light that make speed visible.
 
+## Music
+
+Synthesised like the rest of the sound, and always under it: the player has to
+hear shots, hits and alarms first.
+
+- **Path:** 150 bpm in A minor, forty bars round. The tempo never changes;
+  speed is heard as layers coming in and tone opening up, from a half-time
+  kick, bass and arpeggio at 0.6x to full drums at 1.6x, with a ride cymbal
+  and the tune doubled an octave up only in a boost.
+- **Arena:** 162 bpm on A with the flat second and tritone. Two bars of build-up
+  as the mech flies in, then the drop. No rising notes or square waves, which
+  belong to the boss's warnings. Busier in the second phase; only the drone
+  once the boss is down.
+- Pausing fades it out, and it carries on from the top of that bar.
+
 ## Architecture
 
 - The simulation is plain JavaScript with no three.js, fixed timestep, and
@@ -286,7 +301,7 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 3. **Vertical slice (built, being tuned):** stage 1 ending in its arena boss,
    the first mech in the art style, four enemy types (drone, turret, mine,
    gunship), power and repair pickups, three weapon levels that change the
-   mech, HUD, audio.
+   mech, HUD, audio. Music (built, to be judged by ear): see Music.
    **Controls (built, to try on real devices):** gamepad and touch alongside
    the keyboard, with prompts that follow the device in use. Brought forward
    from Polish.
@@ -300,8 +315,7 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 ## Not in the slice yet
 
 Homing lasers, blade, overdrive, armour that breaks off, enemies from behind
-and their edge warnings, the path picking up again after a boss, music beyond
-a drone.
+and their edge warnings, the path picking up again after a boss.
 
 The held rifle. The game now has the right number of guns: one rifle, on the
 right arm, and a second on the left with the twin rifles. But they are still

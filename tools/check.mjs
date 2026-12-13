@@ -1,15 +1,16 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
 // simulation's rules (throttle, bounds, the blast door, a test pilot that has
-// to clear the stage), what the controls are called on each device, and the
-// progression: parts and what they do, salvage, the save, and threat.
+// to clear the stage), what the controls are called on each device, how the
+// music is scheduled, and the progression: parts and what they do, salvage, the
+// save, and threat.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { CFG } from '../src/config.js';
+import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
@@ -18,6 +19,7 @@ import { pilot, slowPilot } from '../src/pilot.js';
 import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, freshSave, migrate, loadSave, storeSave } from '../src/save.js';
+import { createMusic } from '../src/music.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0, passed = 0;
@@ -47,6 +49,70 @@ for (const dir of ['src', 'src/art', 'tools']) {
     try { execFileSync(process.execPath, ['--check', path.join(root, dir, f)], { stdio: 'pipe' }); passed++; }
     catch (e) { failed++; console.log(`FAIL  syntax ${dir}/${f}\n${e.stderr}`); }
   }
+}
+
+// --- The music ----------------------------------------------------------------
+// Played into a stand-in for the browser's audio that only writes down which
+// sounds start and stop when. How it sounds has to be judged by ear.
+{
+  const ctx = { currentTime: 0 }, made = [];
+  let bad = 0;                              // numbers the browser would refuse
+  const num = (...v) => { for (const n of v) if (!Number.isFinite(n)) bad++; };
+  const param = () => ({
+    value: 0, cancelScheduledValues: num, setValueAtTime: num, linearRampToValueAtTime: num, setTargetAtTime: num,
+    exponentialRampToValueAtTime(v, t) { num(v, t); if (!(v > 0)) bad++; },
+  });
+  const node = (source) => {
+    const n = { gain: param(), frequency: param(), detune: param(), Q: param(), delayTime: param(), connect: (to) => to };
+    if (source) {
+      n.start = (t) => { n.at = t ?? ctx.currentTime; n.asked = ctx.currentTime; made.push(n); };
+      n.stop = (t) => { num(t); n.end = t; };
+    }
+    return n;
+  };
+  ctx.createGain = ctx.createBiquadFilter = ctx.createDelay = () => node(false);
+  ctx.createOscillator = ctx.createBufferSource = () => node(true);
+
+  const music = createMusic(ctx, node(false), {});
+  const drone = made.splice(0).length;
+  // Runs the game's frames for a while and returns what was started meanwhile.
+  const play = (seconds, mult, running = true, tense = false) => {
+    made.length = 0;
+    for (let i = 0; i < seconds * 60; i++) { ctx.currentTime += 1 / 60; music.update(mult, running, tense); }
+    return made.slice();
+  };
+  const everything = [], keep = (list) => { everything.push(...list); return list; };
+
+  ok('only the drone before play', play(5, 1, false).length === 0 && drone === 4);
+  const song = 40 * 240 / MUSIC.PATH_BPM;
+  const slow = keep(play(song, CFG.THROTTLE_MIN)).length, cruise = keep(play(song, 1)).length;
+  const fast = keep(play(song, CFG.THROTTLE_MAX)).length, boost = keep(play(song, CFG.THROTTLE_MAX + CFG.BOOST_ADD)).length;
+  ok('the music fills out with speed', slow > 0 && cruise > slow * 1.2 && fast > cruise * 1.2 && boost > fast, `${slow}, ${cruise}, ${fast}, ${boost} sounds`);
+  ok('no notes while paused', keep(play(10, 1, false)).length === 0);
+  ok('the music comes back after a pause', keep(play(1, 1)).length > 5);
+
+  const usual = keep(play(2, 1)).length;
+  ctx.currentTime += 60;                    // a minute with no frames
+  made.length = 0; music.update(1, true, false);
+  ok('no burst of missed notes after a gap', made.length < usual / 2, `${made.length} at once, against ${usual} in two seconds`);
+
+  music.consume([{ type: 'arena' }]);
+  const leadIn = MUSIC.LEAD_IN * 240 / MUSIC.ARENA_BPM;
+  const intro = keep(play(leadIn, 1, true, true)).length, calm = keep(play(leadIn * 4, 0.6, true, true)).length / 4;
+  ok('the arena track builds up, then drops', intro > 0 && calm > intro * 1.5, `${intro} sounds, then ${calm} in the same time`);
+  music.consume([{ type: 'phase' }]);
+  play(5, 0.6, true, true);
+  const red = keep(play(leadIn * 4, 0.6, true, true)).length / 4;
+  ok('the second phase is busier', red > calm * 1.1, `${calm} then ${red}`);
+  music.consume([{ type: 'bossdown' }]);
+  ok('only the drone once the boss is down', keep(play(MUSIC.REST - 0.5, 0.6)).length === 0);
+  music.consume([{ type: 'clear' }]);
+  play(1, 0.6, false);
+  ok('another run starts the music again', keep(play(1, 1)).length > 5);
+
+  ok('notes are scheduled just ahead, never late', everything.every((n) => n.at >= n.asked && n.at <= n.asked + MUSIC.AHEAD + 1e-6));
+  ok('every note is stopped', everything.every((n) => n.end > n.at && n.end < n.at + 5));
+  ok('every number given to the audio is usable', bad === 0, `${bad} are not`);
 }
 
 // --- The path ---------------------------------------------------------------
