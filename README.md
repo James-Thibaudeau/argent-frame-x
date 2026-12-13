@@ -156,6 +156,7 @@ hear the sound: look at those in the browser.
 | `src/main.js` | Boot and the main loop |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
+| `assets/ui/title_mobile.jpg` | The tall picture a phone or tablet held upright gets instead (`style.css` picks it). `assets/ui/src/title_mobile_original.jpg` is it as generated, with the same three things still in it |
 | `assets/models/*.glb` | The models the game loads |
 | `assets/models/src/*.forma` | Their sources, for the Forma modelling tool |
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
