@@ -6,6 +6,7 @@
 import { CFG } from './config.js';
 import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
+import { stepLasers } from './lasers.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -59,6 +60,10 @@ export function createSim(stage, opts = {}) {
       // The trigger: time to the next pull, pulls left in the burst, whether a
       // press during it has lined up another, and the charge (0..1).
       fireCd: 0, fireHeld: false, burst: 0, queued: false, charge: 0,
+      // The homing lasers (lasers.js): the enemies locked, one entry for each
+      // lock, the most there can be, how far the next has got, and the time
+      // until they gather again after a launch.
+      locks: [], laserMax: kit.lasers, lockT: 0, laserCd: 0, laserHeld: false,
       weapon: opts.weapon || kit.weapon,   // 1 one rifle, 2 a rifle in each hand, 3 both and a lance
       // From the parts fitted: how the boost and dash behave, and the energy
       // shield (charges left, the most it holds, time until the next comes back).
@@ -332,7 +337,7 @@ export function stepShield(sim, dt) {
   sim.events.push({ type: 'shieldup', left: p.shield });
 }
 
-// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, dash: bool,
+// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, lasers, dash: bool,
 // auto: bool, the mech firing by itself (see trigger) }
 export function step(sim, input, dt) {
   if (sim.state !== 'play') return;
@@ -511,6 +516,7 @@ export function step(sim, input, dt) {
     near.push(o);
   }
 
+  stepLasers(sim, input, dt, near, gapHalfWidth);
   movePlayerShots(sim, dt, near);
   reapEnemies(sim);
   moveEnemyShots(sim, dt, near, (sh) => sh.s < p.s - 15);
@@ -537,7 +543,8 @@ export function step(sim, input, dt) {
 // --- Shared by the path and the arena ---------------------------------------
 
 // The mech's shots: move, hit enemies, stop at obstacles. A full charged shot
-// (it carries `hit`) goes on through an enemy, and harms each only once.
+// (it carries `hit`) goes on through an enemy, and harms each only once. A
+// homing laser (it carries `home`) harms only its target while that lives.
 export function movePlayerShots(sim, dt, obstacles) {
   for (let i = sim.pShots.length - 1; i >= 0; i--) {
     const sh = sim.pShots[i];
@@ -547,10 +554,10 @@ export function movePlayerShots(sim, dt, obstacles) {
     let dead = sh.life <= 0;
     if (!dead) {
       for (const e of sim.enemies) {
-        if (sh.hit && sh.hit.includes(e.id)) continue;
+        if ((sh.hit && sh.hit.includes(e.id)) || (sh.home && sh.home !== e)) continue;
         if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
         e.hp -= sh.dmg || 1; e.flash = 0.08;
-        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged' });
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser' });
         if (sh.hit) { sh.hit.push(e.id); continue; }
         dead = true;
         break;

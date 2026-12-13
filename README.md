@@ -28,9 +28,9 @@ The models are loaded with `fetch`, so opening `index.html` straight from disk
 does not work.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
-game's lighting: the mech in each pose, weapon level, back unit and frame
-mark, the enemies, the boss and the pickups. `?show=rival` is the rival ace's
-frame, standing; nothing in the game uses it yet.
+game's lighting: the mech in each pose, weapon level, back unit, frame mark
+and set of laser pods, the enemies, the boss and the pickups. `?show=rival` is
+the rival ace's frame, standing; nothing in the game uses it yet.
 
 ## Controls
 
@@ -43,6 +43,7 @@ pause and result cards and in the HUD's notes.
 | W A S D | Move up, left, down, right |
 | ↑ / ↓ or E / Q | Throttle: hold to raise or lower the level's speed; it stays where you leave it |
 | Space or J | Fire: a burst of three for each press. Hold on past the burst to charge a shot, and let go to fire it |
+| I or G | Homing lasers: sweep the reticle over targets to lock them, then press to launch one at each lock |
 | Shift or K | With a direction held: dash that way (passes through shots). With none: hold to boost |
 | C | Chase or side-on camera. Side-on, A / D is the throttle and ↑ / ↓ moves away from and towards the camera |
 | P | Pause |
@@ -63,6 +64,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Move | Left stick | Left stick | Left stick |
 | Throttle (climb and dive in the arena) | RT / LT, or right stick | R2 / L2, or right stick | ZR / ZL, or right stick |
 | Fire: a burst for each press; hold to charge a shot | A or RB | ✕ or R1 | B or R |
+| Homing lasers: launch at everything locked | Y | △ | X |
 | Dash or boost | B, X or LB | ○, □ or L1 | A, Y or L |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
@@ -78,6 +80,8 @@ play, and come up on any device the moment its screen is touched:
 - **Dash**: while moving, a dash that way; while still, hold to boost. The
   button dims and sweeps back as the dash recovers, and the ring round it is
   the boost gauge, red when there is too little to start one.
+- **Lasers**: a tap launches at everything locked. The ring round it fills a
+  piece for each lock, and the button dims while the emitters recover.
 - **Fire**: the mech fires on its own. Hold the button to charge a shot, and
   let go to fire it. A tap stops the firing, and another starts it again.
 - The corner brackets at the top right fill the screen with the game, and turn
@@ -114,6 +118,10 @@ It plays with the phone either way up, but is laid out for it on its side.
   and a charge builds, shown by the reticle closing in and a light at the
   muzzle; letting go fires one heavy shot. A full charge passes through what
   it hits. It is the answer to armoured enemies, gunships and the boss.
+- **Homing lasers:** sweeping the reticle over targets locks them, shown by
+  wedges round each and a row of pips in the HUD; one press sends a curving
+  laser at every lock. Further locks on the same target are slow, so they are
+  for crowds. A lock needs a clear line.
 - **A blast door** that starts closing as you enter its run. Cruising speed
   does not make it; about 1.3x and up does, and a boost can rescue a slow run.
 - **Reading 3D:** a two-ring reticle with aim assist, danger rings showing
@@ -140,7 +148,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   all of it and a bonus for the rank; losing the mech banks half. A run begun
   with a section key or flown by the autopilot is practice and pays nothing.
 - **The hangar** (H, from the briefing or a result card) shows the mech with
-  what is fitted, and sells the next mark of each of four slots:
+  what is fitted, and sells the next mark of each of five slots:
 
   | Slot | Marks | Gives |
   |---|---|---|
@@ -148,6 +156,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   | Primary | Pulse rifle, twin rifles, lance array | The weapon the mech launches with |
   | Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash |
   | Armour | Plate, energy shield, twin shield | A shield that takes one hit for the hull, then two, and recharges |
+  | Shoulders | Laser emitters, swarm racks | Four laser locks at once, then eight |
 
 - **Threat:** every mark fitted above the first raises it. With threat some
   drones, turrets and gunships arrive armoured (steel blue) or as elites
@@ -165,8 +174,8 @@ node tools/check.mjs
 
 No browser needed. It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
-arena, the blast door's timing, the trigger's bursts and charged shot, weapon
-levels, pickups, mines and gunships,
+arena, the blast door's timing, the trigger's bursts and charged shot, the
+homing lasers' locks and flight, weapon levels, pickups, mines and gunships,
 the arena's controls, that every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
 clear the stage and beat the boss. It also checks the progression: what each
@@ -181,9 +190,10 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stage as data: path points, tube size, obstacles, spawns |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena, obstacles, spawns |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, the boss and its attacks; no three.js |
+| `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
 | `src/save.js` | What is kept between visits, its version and migrations; no DOM (the storage is passed in) |
@@ -194,7 +204,7 @@ hear the sound: look at those in the browser.
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena |
-| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos |
+| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |
 | `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |

@@ -1,14 +1,15 @@
 // touch.js — the on-screen controls for a touch screen (#touch in
 // index.html): a stick that comes up under the left thumb, and by the right
-// thumb a rocker (throttle; climb and dive in the arena), the dash button and
-// the fire button, with fullscreen, camera and pause buttons above. They hold
-// the same { x, y, throttle, fire, dash } the keys do, and `auto`: the mech
+// thumb a rocker (throttle; climb and dive in the arena), the dash button, the
+// lasers button and the fire button, with fullscreen, camera and pause buttons above. They hold
+// the same { x, y, throttle, fire, lasers, dash } the keys do, and `auto`: the mech
 // firing by itself, which a tap on the fire button stops and starts. Holding
 // that button charges a shot. input.js adds them in.
 // The dash button is also a gauge: it dims and sweeps back as the dash
-// recovers, and the ring round it is the boost that is left.
+// recovers, and the ring round it is the boost that is left. The lasers button
+// is one too: the ring round it fills with a piece for each lock.
 
-import { stickVector, rockerLabel, dashGauge, fullscreenLabel } from './controls.js';
+import { stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from './controls.js';
 
 const REACH = 54;          // px from the stick's centre to full deflection
 const TAP = 250;           // ms: the fire button let go sooner than this was a tap, not a hold
@@ -48,8 +49,8 @@ function fullscreenButton(btn) {
 export function createTouch(handlers = {}) {
   const $ = (id) => document.getElementById(id);
   const root = $('touch'), zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob');
-  const rocker = $('rocker'), dashBtn = $('dashBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
-  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
+  const rocker = $('rocker'), dashBtn = $('dashBtn'), laserBtn = $('laserBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
+  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
   let auto = true;         // the fire latch: on a touch screen the mech fires on its own
   let wanted = false, playing = false;
 
@@ -112,6 +113,7 @@ export function createTouch(handlers = {}) {
     rocker.classList.toggle('down', state.throttle < 0);
   }, () => { state.throttle = 0; rocker.classList.remove('up', 'down'); });
   const dropDash = hold(dashBtn, () => { state.dash = true; }, () => { state.dash = false; });
+  const dropLasers = hold(laserBtn, () => { state.lasers = true; }, () => { state.lasers = false; });
 
   // The fire button: held, it is the trigger (which charges a shot); let go
   // again quickly, it was a tap, and switches the mech's own firing off or on.
@@ -126,10 +128,10 @@ export function createTouch(handlers = {}) {
   $('camBtn').addEventListener('pointerdown', () => handlers.camera?.());
   fullscreenButton($('fullBtn'));
 
-  // --- The gauge on the dash button, drawn as the HUD is: from the simulation,
+  // --- The gauges on the dash and lasers buttons, drawn as the HUD is: from the simulation,
   // and only what has changed.
   const sweep = $('dashSweep'), ring = $('boostRing');
-  const gauge = {}, drawn = { ready: -1, boost: -1 };
+  const gauge = {}, locks = {}, drawn = { ready: -1, boost: -1 };
   const arc = (el, key) => {
     const v = Math.round(gauge[key] * 100);
     if (drawn[key] !== v) { drawn[key] = v; el.style.strokeDasharray = `${v} 100`; }
@@ -141,12 +143,22 @@ export function createTouch(handlers = {}) {
     dashBtn.classList.toggle('cool', gauge.ready < 1);
     dashBtn.classList.toggle('low', gauge.low);
     dashBtn.classList.toggle('boosting', p.boosting);
+    lockGauge(p, locks);
+    const key = `${locks.locks}/${locks.max}`;
+    if (drawn.locks !== key) {
+      drawn.locks = key;
+      $('lockTrack').style.strokeDasharray = lockDashes(locks.max, locks.max);
+      $('lockRing').style.strokeDasharray = lockDashes(locks.locks, locks.max);
+      laserBtn.classList.toggle('armed', locks.locks > 0);
+      laserBtn.classList.toggle('full', locks.full);
+    }
+    laserBtn.classList.toggle('cool', locks.ready < 1);
   }
 
   // A long press must not bring up the browser's menu over the game.
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); dropFire(); }
+  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); dropLasers(); dropFire(); }
   function refresh() {
     const show = wanted && playing;
     if (root.hidden === !show) return;
@@ -155,7 +167,7 @@ export function createTouch(handlers = {}) {
   }
 
   return {
-    // The mech as it is now (sim.player), for the gauge on the dash button.
+    // The mech as it is now (sim.player), for the gauges on the buttons.
     update,
     // What the screen is holding. Nothing, while the controls are not up.
     read() { state.auto = auto && !root.hidden; return state; },

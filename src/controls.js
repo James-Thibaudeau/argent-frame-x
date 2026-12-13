@@ -1,16 +1,16 @@
 // controls.js — what each control is called on each device: the keyboard, a
 // gamepad (by maker, since the same button carries a different letter on each)
 // and the touch screen. Also which gamepad button does what, and the
-// arithmetic of the touch stick and of the dash button's gauge. No DOM, so the
+// arithmetic of the touch stick and of the dash and lasers buttons' gauges. No DOM, so the
 // check can run it.
 
 import { CFG } from './config.js';
 
 // Gamepad buttons by their place in the browser's standard layout. The top
-// face button restarts from the pause card, and opens the hangar from the
-// briefing and the result cards. In the hangar the fire button fits a part.
+// face button launches the homing lasers in play; on the cards it restarts from
+// the pause card, and opens the hangar from the briefing and the result cards. In the hangar the fire button fits a part.
 export const PAD = {
-  FIRE: 0, DASH: 1, DASH_B: 2, RESTART: 3,          // face buttons: bottom, right, left, top
+  FIRE: 0, DASH: 1, DASH_B: 2, LASERS: 3, RESTART: 3,   // face buttons: bottom, right, left, top
   DASH_C: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
   CAMERA: 8, PAUSE: 9,
   UP: 12, DOWN: 13,                                 // the d-pad, for the hangar's list
@@ -54,6 +54,7 @@ export function stickVector(dx, dy, reach, out = { x: 0, y: 0 }, dead = 0.14) {
 
 const THROTTLE = "Throttle: sets the level's speed, and it stays there";
 const FIRE = 'Fire: a burst for each press. Hold on to charge a shot, and let go to fire it';
+const LASERS = 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
@@ -70,6 +71,7 @@ export function controlText(device) {
         { keys: ['Left stick'], text: 'Move up, left, down, right' },
         { keys: [b(PAD.FASTER), b(PAD.SLOWER), 'or', 'Right stick'], text: THROTTLE },
         { keys: [b(PAD.FIRE), 'or', b(PAD.FIRE_B)], text: FIRE },
+        { keys: [b(PAD.LASERS)], text: LASERS },
         { keys: [b(PAD.DASH), b(PAD.DASH_B), 'or', b(PAD.DASH_C)], text: DASH },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
@@ -95,6 +97,7 @@ export function controlText(device) {
         { keys: ['▲', '▼'], text: THROTTLE },
         { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost, for as long as the ring round it lasts' },
         { keys: ['Fire'], text: 'The mech fires on its own. Hold the button to charge a shot, and let go to fire it. A tap stops the firing; another starts it again' },
+        { keys: ['Lasers'], text: 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all. The ring round it shows the locks' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
       ],
@@ -114,6 +117,7 @@ export function controlText(device) {
       { keys: ['W', 'A', 'S', 'D'], text: 'Move up, left, down, right' },
       { keys: ['↑', '↓', 'or', 'E', 'Q'], text: THROTTLE },
       { keys: ['Space', 'or', 'J'], text: FIRE },
+      { keys: ['I', 'or', 'G'], text: LASERS },
       { keys: ['Shift', 'or', 'K'], text: DASH },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },
@@ -148,6 +152,25 @@ export function dashGauge(p, out = {}) {
   out.boost = Math.min(1, Math.max(0, p.boost));
   out.low = p.boost < CFG.BOOST_MIN_START;
   return out;
+}
+
+// What its lasers button shows: the locks held, the most there can be, whether
+// that is all of them, and `ready`, 0..1, how far it has recovered from a launch.
+export function lockGauge(p, out = {}) {
+  out.locks = p.locks.length;
+  out.max = p.laserMax;
+  out.full = out.locks >= out.max;
+  out.ready = 1 - Math.min(1, Math.max(0, p.laserCd / CFG.LASER_RECOVER));
+  return out;
+}
+
+// The ring round that button, as a stroke-dasharray for a circle 100 round: n
+// of `max` equal pieces drawn, with a gap after each, and the rest left out.
+export function lockDashes(n, max, gap = 4) {
+  const piece = 100 / max, parts = [];
+  for (let i = 0; i < n; i++) parts.push(piece - gap, gap);
+  parts.push(0, +(100 - n * piece).toFixed(3));
+  return parts.join(' ');
 }
 
 // The fullscreen button carries a drawing, so this is its name for a screen reader.

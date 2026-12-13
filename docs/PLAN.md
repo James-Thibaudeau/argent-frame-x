@@ -46,7 +46,7 @@ itself go faster.
 ## Controls on every device
 
 Keyboard, gamepad and touch screen all fly the same mech through the same
-five controls: two axes of movement, the throttle, fire and dash.
+six controls: two axes of movement, the throttle, fire, dash and the lasers.
 
 - **Fire is a press, and a hold.** Each press fires a burst of three; a press
   during a burst lines up the next, so tapping in time fires as fast as the
@@ -61,11 +61,12 @@ five controls: two axes of movement, the throttle, fire and dash.
   what is printed on them. The maker is read from the id the browser reports
   (Xbox, DualSense, DualShock, Switch); an unknown pad is treated as an Xbox
   layout. Start pauses, and goes again from a result card; the top face button
-  restarts from the pause card. With several pads, the one last touched flies.
+  launches the lasers in play and restarts from the pause card. With several pads, the one last touched flies.
 - **Touch:** the left half of the screen is the stick, centred wherever the
   thumb lands and dragged along if the thumb overshoots. By the right thumb:
   a rocker for the throttle (climb and dive in the arena, depth in the side-on
-  view; it is labelled with its job), a dash button, and a fire latch. Firing
+  view; it is labelled with its job), a dash button, a lasers button, and a
+  fire latch. Firing
   is automatic on touch, because one thumb cannot hold fire and also reach
   dash and the throttle; a tap on the latch turns it off. Holding the latch
   charges a shot, and lifting fires it. Camera and pause buttons sit
@@ -74,6 +75,9 @@ five controls: two axes of movement, the throttle, fire and dash.
   sweep fills it again as the dash recovers. The ring round it, outside the
   thumb, is the boost gauge: it drains during a boost, refills, and turns red
   when there is too little to start one.
+- **The lasers button is its own gauge** too. The ring round it has a piece for
+  each lock the mech can hold, filling as they gather, and it dims while the
+  emitters recover.
 - **Fullscreen:** a button beside camera and pause, only where the browser
   offers it (Android phones do; iPhones do not, and never show it). It also
   asks for the screen to be held on its side, and carries on if refused.
@@ -108,15 +112,24 @@ five controls: two axes of movement, the throttle, fire and dash.
   than tapping for the same time, if it lands; a part charge is worth less
   than tapping. The reticle's near ring closes in as it builds (in the arena
   a ring closes on the boss), and a light gathers at the muzzle. It is for
-  armoured variants, gunships and bosses; the lasers will be for crowds.
-- The two moves still to build are both taps (decided, not built). Lasers:
-  locks gather by themselves as the reticle sweeps over targets, and the
-  button launches the swarm at everything locked. Blade: a tap swings it at
-  what is in reach. Keyboard: blade L or F, lasers I or G. Gamepad: blade on
-  the left face button, lasers on the top one; dash keeps the right face
-  button and the left bumper. Touch: one new button beside dash for the
-  lasers, which is its own gauge of locks; the blade swings by itself when
-  something is in reach, and the fire latch holds it back with the rifle.
+  armoured variants, gunships and bosses; the lasers are for crowds.
+- The homing lasers (built). Locks gather by themselves as the reticle sweeps
+  over targets, and a tap launches one laser at each lock. The first lock on a
+  target takes a moment and each further one on it much longer, and no target
+  takes more than it needs to bring it down, so a sweep across a formation
+  pays and staring at one big machine does not: against the boss they add
+  about a third of the rifle's damage. A lock needs a clear line and is lost
+  when its target is passed. The lasers fan out from the shoulders, curve in
+  and always reach a target that is still there, unless something solid is in
+  the way. After a launch the emitters rest before locks gather again. In the
+  arena the boss is always under the reticle, so locks on it simply build.
+  Keyboard I or G, the top face button on a gamepad, a button on touch. Locks
+  show as wedges round the target and as a row in the HUD. The autopilot never
+  uses them, so the check still proves a stage can be cleared without.
+- The blade is the move still to build (decided, not built): a tap swings it
+  at what is in reach. Keyboard: L or F. Gamepad: the left face button; dash
+  keeps the right face button and the left bumper. Touch: it swings by itself
+  when something is in reach, and the fire latch holds it back with the rifle.
   With F in use, R should restart only from the pause and result cards, as
   the gamepad's restart does.
 - The mech holds its guns in its hands. It starts with one rifle, carried in
@@ -155,7 +168,8 @@ five controls: two axes of movement, the throttle, fire and dash.
   brought up to date a step at a time. A browser that refuses storage just
   plays without it.
 
-Open: the charged shot's numbers, which are a first guess like the rest;
+Open: the charged shot's and the lasers' numbers, which are a first guess
+like the rest;
 whether salvage should be seen during a run (it is only on the result
 card now); whether a part should be able to be taken off again to lower the
 threat; prices and the threat numbers, which are a first guess.
@@ -234,9 +248,9 @@ Built so far, with the models the slice already had:
 | Primary | Pulse rifle, twin rifles, lance array | The weapon level it launches with | One rifle on the right arm, one on each, long lances on each |
 | Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash | A second pair of binders; then floating fins |
 | Armour | Plate, energy shield, twin shield | One hit taken for the hull, then two, recharging sooner | A thin outline round the mech while charged, a flare when hit |
+| Shoulders | Laser emitters, swarm racks | Four locks at once, then eight | A pod on each shoulder, then two; the lids open while anything is locked |
 
-The blade and the shoulders wait for their moves (the blade, the homing
-lasers). A new head crest, energy wings and plates that break off wait for
+The blade's slot waits for its move. A new head crest, energy wings and plates that break off wait for
 models.
 
 ## Enemies that scale
@@ -319,6 +333,15 @@ hear shots, hits and alarms first.
 - Parts and the save are plain rules too (`src/parts.js`, `src/save.js`), run
   by the check. The simulation is handed a loadout and a threat rating; it
   does not know about the save.
+- A stage is one definition in the `STAGES` list in `src/stage.js`: its name,
+  path, sections, arena and layout. Its place in the list is its number.
+  `makeStage(n)` builds it, and what it returns carries that stage's own tube
+  and section functions, so nothing else may assume which stage it was given.
+  To add a stage, add a definition to the end of the list; the check builds
+  every stage in it. Still written for stage 1 alone, to be opened up when
+  stage 2 is designed: the game always starts stage 1 (`src/main.js`), the
+  boss and the names on the cards are stage 1's, and the check flies only
+  stage 1.
 
 ## Milestones
 
@@ -338,15 +361,16 @@ hear shots, hits and alarms first.
    the keyboard, with prompts that follow the device in use. Brought forward
    from Polish.
 4. **Progression (first pass built, to be tuned):** salvage, the hangar,
-   four slots of parts that show on the mech, the energy shield, saves with
-   migrations, and threat scaling with armoured and elite variants. Still to
-   come in it: the blade and shoulder slots, and the looks that need models.
+   five slots of parts that show on the mech, the energy shield, the homing
+   lasers, saves with migrations, and threat scaling with armoured and elite
+   variants. Still to come in it: the blade and its slot, and the looks that
+   need models.
 5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
-Homing lasers, blade, overdrive, armour that breaks off, enemies from behind
+Blade, overdrive, armour that breaks off, enemies from behind
 and their edge warnings, the path picking up again after a boss.
 
 The held rifle. The game now has the right number of guns: one rifle, on the

@@ -7,12 +7,14 @@
 import { SLOTS, baseParts, topMark } from './parts.js';
 
 export const SAVE_KEY = 'argent-frame-x.save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
-// MIGRATIONS[n] turns a version n save into a version n + 1 save. There is
-// nothing older than version 1 yet; the next change to the format adds its
-// step here and raises SAVE_VERSION.
-export const MIGRATIONS = {};
+// MIGRATIONS[n] turns a version n save into a version n + 1 save. A change to
+// the format adds its step here and raises SAVE_VERSION.
+export const MIGRATIONS = {
+  // Version 2 has the shoulders slot, at its first mark.
+  1: (d) => ({ ...d, parts: { ...d.parts, shoulders: 1 } }),
+};
 
 export function freshSave() {
   return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, best: 0 };
