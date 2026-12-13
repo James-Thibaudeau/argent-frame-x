@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage } from '../src/stage.js';
+import { makeStage, STAGE_COUNT } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength } from '../src/arena.js';
 import { pilot, slowPilot } from '../src/pilot.js';
@@ -161,6 +161,36 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
     if (sp.type !== 'turret') continue;
     ok('turret inside the tube', Math.abs(sp.x) < stage.tubeHW(sp.s) && Math.abs(sp.y) < stage.tubeHH(sp.s), `turret at ${sp.s}`);
     ok('turret not inside an obstacle', !stage.obstacles.some((o) => sp.s > o.s0 - 3 && sp.s < o.s1 + 3 && o.kind === 'box' && sp.x > o.x0 - 2 && sp.x < o.x1 + 2 && sp.y > o.y0 - 2 && sp.y < o.y1 + 2), `turret at ${sp.s}`);
+  }
+}
+
+// --- The list of stages (src/stage.js) ---------------------------------------
+// What must hold for every stage in the list, whatever is in it. The blocks
+// around this one fly stage 1.
+{
+  const data = (st) => JSON.stringify(st);   // leaves out the functions
+  const refuses = (n) => { try { makeStage(n); return false; } catch (err) { return err instanceof RangeError; } };
+  ok('there is at least one stage', STAGE_COUNT >= 1);
+  ok('asking for no stage in particular gives stage 1', stage.number === 1 && data(makeStage()) === data(makeStage(1)));
+  ok('a stage that is not in the list is refused', refuses(0) && refuses(STAGE_COUNT + 1) && refuses(1.5) && refuses('1'));
+  for (let n = 1; n <= STAGE_COUNT; n++) {
+    const st = makeStage(n), A = st.arena, at = `stage ${n}`;
+    ok('a stage knows its number and name', st.number === n && typeof st.name === 'string' && st.name.length > 0, at);
+    ok('a stage is built the same every time', data(makeStage(n)) === data(st), at);
+    ok('a stage has everything the game reads from it', ['sectionIndex', 'sectionValue', 'tubeHW', 'tubeHH'].every((k) => typeof st[k] === 'function')
+      && [st.railPoints, st.sections, st.obstacles, st.spawns, A.pillars].every(Array.isArray) && st.length > 0, at);
+    ok('sections start at 0 and run in order, inside the stage', st.sections[0].from === 0
+      && st.sections.every((sec, i) => i === 0 || sec.from > st.sections[i - 1].from) && st.sections.at(-1).from <= st.length, at);
+    ok('every section has a kind, a size and a name', st.sections.every((sec) => ['open', 'canyon', 'tunnel'].includes(sec.kind)
+      && sec.hw > 0 && sec.hh > 0 && sec.name && sec.open + sec.wall === 1 && sec.roof <= sec.wall), at);
+    ok('the tube is the stage\'s own', st.sections.every((sec, i) => st.sectionIndex(sec.from) === i)
+      && st.tubeHW(0) === st.sections[0].hw && st.tubeHH(0) === st.sections[0].hh && st.sectionValue(0, 'hw') === st.tubeHW(0), at);
+    ok('the arena is past the end of the stage', A.entryS > st.length + 100 && A.cs === A.entryS + A.radius && A.topY > A.floorY, at);
+    ok('the path reaches the arena gate', Math.abs(makeRail(st.railPoints, 2, A.entryS).length - A.entryS) < 2.01, at);
+    ok('pillars stand inside the arena', A.pillars.length > 0 && A.pillars.every((p) =>
+      Math.hypot(Math.max(Math.abs(p.s0 - A.cs), Math.abs(p.s1 - A.cs)), Math.max(Math.abs(p.x0 - A.cx), Math.abs(p.x1 - A.cx))) < A.radius
+      && p.y0 === A.floorY && p.y1 === A.topY), at);
+    ok('a stage is not shared between builds', makeStage(n).arena !== A && makeStage(n).sections !== st.sections, at);
   }
 }
 

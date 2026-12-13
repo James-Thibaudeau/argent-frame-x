@@ -180,7 +180,7 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stage as data: path points, tube size, obstacles, spawns |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena, obstacles, spawns |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, the boss and its attacks; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
