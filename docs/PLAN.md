@@ -188,7 +188,9 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   shown while the models load. Then a launch briefing naming the stage and
   listing the controls, over the level drifting by. The picture is
   generated: its mech wears the game's grey and indigo but is not the game's
-  model, and its city is not the game's setting.
+  model, and its city is not the game's setting. A touch screen held upright
+  gets a tall picture of the same mech instead (`assets/ui/title_mobile.jpg`);
+  on its side, the wide one.
 - The world is panelled hull: plating, vents, hatches and lamp strips drawn
   into tiling textures, with lines of light that make speed visible.
 

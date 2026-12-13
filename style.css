@@ -161,6 +161,17 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #splashLeft { left: 22px; }
 #splashRight { right: 22px; }
 @media (max-width: 640px) { #splashRight { display: none; } }
+/* A phone or tablet held upright has a tall picture of its own, 9:16. It keeps
+   to the top of the screen, since its logo is at its head: on a screen wider
+   than the picture its foot goes, and on a taller one its foot fades out above
+   the prompt. Its sides give very little, the logo being nearly as wide as it. */
+@media (pointer: coarse) and (orientation: portrait) {
+  #splash { --w: min(max(100vw, 56.25vh), 104vw); --h: calc(var(--w) * 1.7778); }
+  #splashBack, #splashArt { background-image: url(assets/ui/title_mobile.jpg); }
+  #splashArt { top: min(0px, (100vh - var(--h)) * 0.1); transform-origin: 50% 14%;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.2%, #000 98.8%, transparent), linear-gradient(0deg, transparent, #000 7%);
+    mask-image: linear-gradient(90deg, transparent, #000 1.2%, #000 98.8%, transparent), linear-gradient(0deg, transparent, #000 7%); }
+}
 @media (prefers-reduced-motion: reduce) { #splashArt { animation: none; } }
 
 /* Boss fight: the progress bar becomes the boss's hit points. */
