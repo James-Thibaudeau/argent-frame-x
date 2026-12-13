@@ -5,7 +5,7 @@
 // that never moves is merged into a few big meshes.
 
 import * as THREE from 'three';
-import { sectionValue, FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
+import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
 import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
 
@@ -265,7 +265,7 @@ function buildSky() {
 // --- The world -----------------------------------------------------------------
 export function createWorld(scene, stage, rail, renderer) {
   const tools = pathTools(rail), { placeAt, P } = tools;
-  const A = stage.arena;
+  const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,

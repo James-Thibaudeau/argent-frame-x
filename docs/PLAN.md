@@ -329,6 +329,15 @@ hear shots, hits and alarms first.
 - Parts and the save are plain rules too (`src/parts.js`, `src/save.js`), run
   by the check. The simulation is handed a loadout and a threat rating; it
   does not know about the save.
+- A stage is one definition in the `STAGES` list in `src/stage.js`: its name,
+  path, sections, arena and layout. Its place in the list is its number.
+  `makeStage(n)` builds it, and what it returns carries that stage's own tube
+  and section functions, so nothing else may assume which stage it was given.
+  To add a stage, add a definition to the end of the list; the check builds
+  every stage in it. Still written for stage 1 alone, to be opened up when
+  stage 2 is designed: the game always starts stage 1 (`src/main.js`), the
+  boss and the names on the cards are stage 1's, and the check flies only
+  stage 1.
 
 ## Milestones
 
