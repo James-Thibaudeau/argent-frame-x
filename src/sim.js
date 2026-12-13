@@ -1,0 +1,503 @@
+// sim.js — the whole game state and its rules, stepped at a fixed rate.
+// Everything lives in path coordinates: s (distance along the path), x
+// (lateral), y (vertical). No three.js and no DOM, so `tools/check.mjs` can
+// run it headless. Rendering and sound read `sim` and `sim.events`.
+
+import { CFG } from './config.js';
+import { enterArena, stepArena } from './arena.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function rng(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// opts: seed, startS (begin part-way through), noEnemies (obstacles only),
+// startArena (begin at the arena's gate).
+export function createSim(stage, opts = {}) {
+  const startS = opts.startS || 0;
+  const sim = {
+    stage,
+    t: 0,
+    state: 'play',            // 'play' | 'dead' | 'clear'
+    mode: 'path',             // 'path' (scrolling) | 'arena' (free movement; see arena.js)
+    score: 0,
+    kills: 0,
+    rand: rng(opts.seed ?? 1),
+    noEnemies: !!opts.noEnemies,
+    player: {
+      s: startS, x: 0, y: 0, ps: startS, px: 0, py: 0,
+      vs: 0, vx: 0, vy: 0,    // vs is only used in the arena; on the path the level moves instead
+      face: { s: 1, x: 0 },   // which way the mech faces, flat; the arena turns it to the boss
+      throttle: 1,            // the setting; stays where it is left
+      mult: 1, speed: CFG.BASE_SPEED,   // what the level is actually doing (boosts, crashes)
+      boost: 1, boosting: false,
+      hull: CFG.HULL, inv: 0,
+      dashT: 0, dashS: 0, dashX: 0, dashY: 0, dashCd: 0, dashInv: 0, dashHeld: false,
+      fireCd: 0, side: 1,
+      weapon: opts.weapon || 1,   // 1 rifle, 2 twin rifle, 3 twin rifle and lance
+      grounded: false,        // arena only: standing or running on the floor
+      stride: 0,              // arena only: distance run, for footfalls and the legs
+    },
+    enemies: [],
+    pShots: [],
+    eShots: [],
+    pickups: [],              // { kind: 'power' | 'repair', s, x, y, vs, t }
+    obstacles: stage.obstacles.map((o) => ({
+      ...o,
+      closing: o.closing ? { ...o.closing, t0: -1, k: 0 } : null,
+    })),
+    spawnIdx: 0,
+    target: null,             // the enemy the reticle is on, if any
+    door: null,               // the closing door ahead, once it has started
+    arenaObstacles: stage.arena.pillars,
+    boss: null,               // the arena's boss while it lives
+    beam: null,               // the boss's beam while it aims or fires
+    clearT: 0,                // counts down after the boss falls
+    events: [],               // drained by whoever renders; see main.js
+    nextId: 1,
+  };
+  while (sim.spawnIdx < stage.spawns.length && stage.spawns[sim.spawnIdx].at < startS) sim.spawnIdx++;
+  if (opts.startArena) {
+    sim.player.s = sim.player.ps = stage.arena.entryS;
+    sim.spawnIdx = stage.spawns.length;
+    enterArena(sim);
+  }
+  return sim;
+}
+
+// Half-width of a gate's gap right now (a closing door's shrinks).
+export function gapHalfWidth(o) {
+  return o.closing ? o.gw * (1 - o.closing.k) : o.gw;
+}
+
+// Is a ball of radius r at (s, x, y) touching obstacle o?
+export function inObstacle(o, s, x, y, r) {
+  if (s < o.s0 - r || s > o.s1 + r) return false;
+  if (o.kind === 'box') return x > o.x0 - r && x < o.x1 + r && y > o.y0 - r && y < o.y1 + r;
+  return !(Math.abs(x - o.gx) < gapHalfWidth(o) - r && Math.abs(y - o.gy) < o.gh - r);
+}
+
+// Did a moving point pass within `radius` of a moving target this step?
+// Both carry their previous position (ps, px, py).
+export function sweptHit(a, b, radius) {
+  const x0 = a.ps - b.ps, y0 = a.px - b.px, z0 = a.py - b.py;
+  const dx = (a.s - b.s) - x0, dy = (a.x - b.x) - y0, dz = (a.y - b.y) - z0;
+  const dd = dx * dx + dy * dy + dz * dz;
+  const k = dd > 0 ? clamp(-(x0 * dx + y0 * dy + z0 * dz) / dd, 0, 1) : 0;
+  const cx = x0 + dx * k, cy = y0 + dy * k, cz = z0 + dz * k;
+  return cx * cx + cy * cy + cz * cz < radius * radius;
+}
+
+function spawn(sim, sp) {
+  const p = sim.player;
+  if (sp.type === 'flyer') {
+    sim.enemies.push({
+      id: sim.nextId++, type: 'flyer', hp: CFG.FLYER_HP, radius: CFG.FLYER_RADIUS,
+      rel: 280, hold: sp.hold, t: 0, life: sp.life,
+      bx: sp.bx, by: sp.by, ax: sp.ax, ay: sp.ay, wx: sp.wx, wy: sp.wy, ph: sp.ph,
+      s: p.s + 280, x: sp.bx, y: sp.by, ps: p.s + 280, px: sp.bx, py: sp.by,
+      vs: p.speed, vx: 0, vy: 0, fireCd: sp.fire, flash: 0,
+    });
+  } else if (sp.type === 'gunship') {
+    // A heavy flyer: holds further off, weaves slowly, fires fans.
+    sim.enemies.push({
+      id: sim.nextId++, type: 'gunship', hp: CFG.GUNSHIP_HP, radius: CFG.GUNSHIP_RADIUS, score: CFG.GUNSHIP_SCORE,
+      rel: 300, hold: sp.hold, t: 0, life: sp.life,
+      bx: sp.bx, by: sp.by, ax: sp.ax, ay: sp.ay, wx: sp.wx, wy: sp.wy, ph: sp.ph,
+      s: p.s + 300, x: sp.bx, y: sp.by, ps: p.s + 300, px: sp.bx, py: sp.by,
+      vs: p.speed, vx: 0, vy: 0, fireCd: sp.fire, flash: 0, volleys: 0,
+    });
+  } else if (sp.type === 'mine') {
+    sim.enemies.push({
+      id: sim.nextId++, type: 'mine', hp: CFG.MINE_HP, radius: CFG.MINE_RADIUS, score: CFG.MINE_SCORE,
+      s: sp.s, x: sp.x, y: sp.y, ps: sp.s, px: sp.x, py: sp.y,
+      vs: 0, vx: 0, vy: 0, fireCd: 0, flash: 0,
+      fuse: -1,               // counts down once armed
+    });
+  } else {
+    sim.enemies.push({
+      id: sim.nextId++, type: 'turret', hp: CFG.TURRET_HP, radius: CFG.TURRET_RADIUS,
+      where: sp.where,
+      s: sp.s, x: sp.x, y: sp.y, ps: sp.s, px: sp.x, py: sp.y,
+      vs: 0, vx: 0, vy: 0, fireCd: 0.4 + sim.rand() * 0.6, flash: 0,
+    });
+  }
+  if (sp.drop) sim.enemies[sim.enemies.length - 1].drop = sp.drop;
+}
+
+// What one pull of the trigger fires at each weapon level, as
+// [sideways offset in barrel-widths, damage, kind]. Level 1 alternates barrels.
+export function volley(p) {
+  if (p.weapon <= 1) { p.side = -p.side; return [[p.side, 1, 'bolt']]; }
+  if (p.weapon === 2) return [[-1, 1, 'bolt'], [1, 1, 'bolt']];
+  return [[-1, 1, 'bolt'], [1, 1, 'bolt'], [0, CFG.LANCE_DAMAGE, 'lance']];
+}
+
+// Something worth having is left where an enemy fell.
+export function dropPickup(sim, kind, s, x, y, vs) {
+  sim.pickups.push({ kind, s, x, y, ps: s, px: x, py: y, vs, t: 0 });
+  sim.events.push({ type: 'drop', kind, s, x, y });
+}
+
+// Pickups drift, are drawn to the mech when it comes near, and are taken on
+// touch. On the path one that falls behind is lost.
+export function stepPickups(sim, dt) {
+  const p = sim.player, arena = sim.mode === 'arena', a = sim.stage.arena;
+  for (let i = sim.pickups.length - 1; i >= 0; i--) {
+    const k = sim.pickups[i];
+    k.ps = k.s; k.px = k.x; k.py = k.y;
+    k.t += dt;
+    k.s += k.vs * dt;
+    if (arena) k.y = Math.max(a.floorY + 4, k.y - 7 * dt);      // settles where a runner can reach it
+    const ds = p.s - k.s, dx = p.x - k.x, dy = p.y - k.y;
+    const d = arena ? Math.hypot(ds, dx, dy) : Math.hypot(dx, dy);
+    if (d < CFG.PICKUP_PULL_RANGE && (arena || (ds > -45 && ds < 6)) && d > 0.01) {
+      const pull = Math.min(d, CFG.PICKUP_PULL_SPEED * dt);
+      if (arena) k.s += ds / d * pull;
+      k.x += dx / d * pull; k.y += dy / d * pull;
+    }
+    if (sweptHit(k, p, CFG.PICKUP_RADIUS)) {
+      sim.pickups.splice(i, 1);
+      let spare = false;
+      if (k.kind === 'power') {
+        if (p.weapon < CFG.WEAPON_MAX) p.weapon++;
+        else { spare = true; sim.score += CFG.POWER_SPARE_SCORE; }
+      } else if (p.hull < CFG.HULL) p.hull = Math.min(CFG.HULL, p.hull + CFG.REPAIR_AMOUNT);
+      else { spare = true; sim.score += CFG.REPAIR_SPARE_SCORE; }
+      sim.events.push({ type: 'pickup', kind: k.kind, spare, weapon: p.weapon, s: k.s, x: k.x, y: k.y });
+    } else if (!arena && k.s < p.s - 10) {
+      sim.pickups.splice(i, 1);
+      sim.events.push({ type: 'pickuplost', kind: k.kind });
+    }
+  }
+}
+
+// An enemy fires a shot aimed at where the mech will be when it arrives.
+// vs: the shot's own speed along the path, in world terms. ox, oy: aim that
+// far to one side of the mech (for fans).
+function enemyFire(sim, e, vs, ox = 0, oy = 0) {
+  const p = sim.player;
+  const closing = p.speed - vs;
+  const t = (e.s - p.s) / closing;
+  if (!(t > 0.05)) return;
+  let vx = (p.x + ox + p.vx * t * CFG.ENEMY_LEAD - e.x) / t;
+  let vy = (p.y + oy + p.vy * t * CFG.ENEMY_LEAD - e.y) / t;
+  const lat = Math.hypot(vx, vy);
+  if (lat > CFG.ENEMY_SHOT_LAT_MAX) { vx *= CFG.ENEMY_SHOT_LAT_MAX / lat; vy *= CFG.ENEMY_SHOT_LAT_MAX / lat; }
+  sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9 });
+  sim.events.push({ type: 'efire', s: e.s, x: e.x, y: e.y });
+}
+
+// The enemy nearest the aim line, within the assist cone.
+function pickTarget(sim) {
+  const p = sim.player;
+  let best = null, bestScore = 1;
+  for (const e of sim.enemies) {
+    const ds = e.s - p.s;
+    if (ds < CFG.ASSIST_NEAR || ds > CFG.ASSIST_FAR) continue;
+    const score = Math.hypot(e.x - p.x, e.y - p.y) / (CFG.ASSIST_BASE + ds * CFG.ASSIST_SPREAD);
+    if (score < bestScore) { bestScore = score; best = e; }
+  }
+  return best;
+}
+
+export function hurt(sim, amount, kind) {
+  const p = sim.player;
+  p.hull -= amount;
+  p.inv = CFG.HIT_INV;
+  sim.events.push({ type: 'hurt', kind });
+  if (p.hull <= 0) {
+    p.hull = 0;
+    sim.state = 'dead';
+    sim.events.push({ type: 'dead', s: p.s, x: p.x, y: p.y });
+  }
+}
+
+// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, dash: bool }
+export function step(sim, input, dt) {
+  if (sim.state !== 'play') return;
+  if (sim.mode === 'arena') { stepArena(sim, input, dt); return; }
+  const p = sim.player, stage = sim.stage;
+  sim.t += dt;
+  p.ps = p.s; p.px = p.x; p.py = p.y;
+
+  let ix = clamp(input.x || 0, -1, 1), iy = clamp(input.y || 0, -1, 1);
+  const il = Math.hypot(ix, iy);
+  if (il > 1) { ix /= il; iy /= il; }
+
+  // --- The dash button: with a direction it dashes; with none it boosts ------
+  p.inv = Math.max(0, p.inv - dt);
+  p.dashInv = Math.max(0, p.dashInv - dt);
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  const pressed = input.dash && !p.dashHeld;
+  p.dashHeld = !!input.dash;
+  if (pressed && il > 0.2) {
+    if (p.dashCd <= 0) {
+      p.dashT = CFG.DASH_TIME;
+      p.dashX = ix / il; p.dashY = iy / il;
+      p.dashCd = CFG.DASH_COOLDOWN;
+      p.dashInv = CFG.DASH_INV;
+      sim.events.push({ type: 'dash' });
+    }
+  } else if (pressed && p.boost >= CFG.BOOST_MIN_START) {
+    p.boosting = true;
+    sim.events.push({ type: 'boost' });
+  }
+  // A boost lasts while the button stays held and the gauge holds out; you
+  // can steer freely during it.
+  if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
+  p.boost = clamp(p.boost + (p.boosting ? -CFG.BOOST_DRAIN : CFG.BOOST_RECHARGE) * dt, 0, 1);
+
+  // --- Throttle: forward and back move the setting, and it stays there ------
+  const th = clamp(input.throttle || 0, -1, 1);
+  p.throttle = clamp(p.throttle + th * CFG.THROTTLE_LEVER_RATE * dt, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
+  const want = p.throttle + (p.boosting ? CFG.BOOST_ADD : 0);
+  const maxStep = (p.boosting ? CFG.BOOST_RATE : CFG.THROTTLE_RATE) * dt;
+  p.mult = clamp(p.mult + clamp(want - p.mult, -maxStep, maxStep), CFG.THROTTLE_MIN, CFG.THROTTLE_MAX + CFG.BOOST_ADD);
+  p.speed = CFG.BASE_SPEED * p.mult;
+  p.s += p.speed * dt;
+
+  // --- Moving across the tube ------------------------------------------------
+  if (p.dashT > 0) {
+    p.dashT -= dt;
+    const v = p.dashT > 0 ? CFG.DASH_SPEED : CFG.MOVE_SPEED;
+    p.vx = p.dashX * v; p.vy = p.dashY * v;
+  } else {
+    let dvx = ix * CFG.MOVE_SPEED - p.vx, dvy = iy * CFG.MOVE_SPEED - p.vy;
+    const dl = Math.hypot(dvx, dvy), maxDv = CFG.MOVE_ACCEL * dt;
+    if (dl > maxDv) { dvx *= maxDv / dl; dvy *= maxDv / dl; }
+    p.vx += dvx; p.vy += dvy;
+  }
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  const hw = stage.tubeHW(p.s) - CFG.PLAYER_RADIUS, hh = stage.tubeHH(p.s) - CFG.PLAYER_RADIUS;
+  if (p.x > hw) { p.x = hw; if (p.vx > 0) p.vx = 0; }
+  if (p.x < -hw) { p.x = -hw; if (p.vx < 0) p.vx = 0; }
+  if (p.y > hh) { p.y = hh; if (p.vy > 0) p.vy = 0; }
+  if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
+
+  // --- Closing doors -----------------------------------------------------
+  sim.door = null;
+  for (const o of sim.obstacles) {
+    const c = o.closing;
+    if (!c) continue;
+    if (c.t0 < 0 && p.s >= c.trigger) { c.t0 = sim.t; sim.events.push({ type: 'door' }); }
+    if (c.t0 >= 0) {
+      c.k = clamp((sim.t - c.t0) / c.time, 0, 1);
+      if (p.s < o.s1) sim.door = { distance: o.s0 - p.s, gap: gapHalfWidth(o), k: c.k };
+    }
+  }
+
+  // --- Spawns and enemies --------------------------------------------------
+  if (!sim.noEnemies) {
+    const spawns = stage.spawns;
+    while (sim.spawnIdx < spawns.length && spawns[sim.spawnIdx].at <= p.s) spawn(sim, spawns[sim.spawnIdx++]);
+  }
+  for (let i = sim.enemies.length - 1; i >= 0; i--) {
+    const e = sim.enemies[i];
+    e.ps = e.s; e.px = e.x; e.py = e.y;
+    e.flash = Math.max(0, e.flash - dt);
+    e.fireCd -= dt;
+    let gone = false;
+    if (e.type === 'flyer' || e.type === 'gunship') {
+      // Flyers hold a distance ahead of the mech, whatever speed it is doing.
+      e.t += dt;
+      const leaving = e.t > e.life;
+      e.rel += ((leaving ? 420 : e.hold) - e.rel) * (1 - Math.exp(-dt * (leaving ? 0.9 : 1.7)));
+      e.s = p.s + e.rel;
+      const ew = stage.tubeHW(e.s) - e.radius + 0.4, eh = stage.tubeHH(e.s) - e.radius + 0.4;
+      e.x = clamp(e.bx + e.ax * Math.sin(e.wx * e.t + e.ph), -ew, ew);
+      e.y = clamp(e.by + e.ay * Math.cos(e.wy * e.t + e.ph), -eh, eh);
+      e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
+      if (!leaving && e.rel < 150 && e.fireCd <= 0) {
+        if (e.type === 'gunship') {
+          // A fan across the mech, flat one time and upright the next.
+          const upright = e.volleys++ % 2 === 1, n = CFG.GUNSHIP_FAN;
+          for (let k = 0; k < n; k++) {
+            const off = (k - (n - 1) / 2) * CFG.GUNSHIP_FAN_SPREAD;
+            enemyFire(sim, e, p.speed - CFG.FLYER_SHOT_CLOSING, upright ? 0 : off, upright ? off : 0);
+          }
+          e.fireCd = CFG.GUNSHIP_FIRE_EVERY;
+        } else {
+          enemyFire(sim, e, p.speed - CFG.FLYER_SHOT_CLOSING);
+          e.fireCd = 1.5 + sim.rand() * 0.9;
+        }
+      }
+      gone = leaving && e.rel > 300;
+    } else if (e.type === 'mine') {
+      // Mines sit in the way. Come close and one arms, then bursts into a ring
+      // of shots spreading across the tube; shoot it first and it just dies.
+      const ds = e.s - p.s;
+      if (e.fuse < 0 && ds > 0 && ds < p.speed * CFG.MINE_TRIGGER) {
+        e.fuse = CFG.MINE_FUSE;
+        sim.events.push({ type: 'minearm', s: e.s, x: e.x, y: e.y });
+      } else if (e.fuse >= 0) {
+        e.fuse -= dt;
+        if (e.fuse <= 0) {
+          const n = CFG.MINE_RING_COUNT, turn = sim.rand() * 6.283;
+          for (let k = 0; k < n; k++) {
+            const a = turn + (k / n) * 6.283;
+            sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs: 0, vx: Math.cos(a) * CFG.MINE_RING_SPEED, vy: Math.sin(a) * CFG.MINE_RING_SPEED, life: 4 });
+          }
+          sim.events.push({ type: 'mineburst', s: e.s, x: e.x, y: e.y });
+          gone = true;
+        }
+      }
+      // Flying into one sets it off in your face.
+      if (!gone && sweptHit(p, e, e.radius + CFG.PLAYER_RADIUS * 0.7)) {
+        if (p.inv <= 0 && p.dashInv <= 0) hurt(sim, 1, 'crash');
+        sim.events.push({ type: 'mineburst', s: e.s, x: e.x, y: e.y });
+        gone = true;
+      }
+      gone = gone || ds < -12;
+    } else {
+      // Turrets are bolted to the world: go faster and they arrive sooner.
+      const ds = e.s - p.s;
+      if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0) {
+        enemyFire(sim, e, -CFG.TURRET_SHOT_SPEED);
+        e.fireCd = 1.15;
+      }
+      gone = ds < -12;
+    }
+    if (gone) sim.enemies.splice(i, 1);
+  }
+
+  // --- The mech fires ------------------------------------------------------
+  sim.target = pickTarget(sim);
+  p.fireCd -= dt;
+  if (p.fireCd < -dt) p.fireCd = 0;
+  if (input.fire && p.fireCd <= 0) {
+    p.fireCd += 1 / CFG.FIRE_RATE[p.weapon];
+    const tg = sim.target;
+    for (const [off, dmg, kind] of volley(p)) {
+      const sh = {
+        s: p.s + 1.5, x: p.x + off * 0.8, y: p.y + 0.2, ps: 0, px: 0, py: 0,
+        vs: p.speed + CFG.SHOT_SPEED, vx: 0, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
+      };
+      if (tg) {
+        // Lean the shot onto the target the reticle is on.
+        const t = (tg.s - sh.s) / (sh.vs - tg.vs);
+        if (t > 0.01) {
+          sh.vx = (tg.x + tg.vx * t - sh.x) / t;
+          sh.vy = (tg.y + tg.vy * t - sh.y) / t;
+        }
+      }
+      sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+      sim.pShots.push(sh);
+    }
+    sim.events.push({ type: 'fire', weapon: p.weapon });
+  }
+
+  // Obstacles near enough to matter this step.
+  const near = [];
+  for (const o of sim.obstacles) {
+    if (o.s1 < p.s - 20) continue;
+    if (o.s0 > p.s + 340) break;
+    near.push(o);
+  }
+
+  movePlayerShots(sim, dt, near);
+  reapEnemies(sim);
+  moveEnemyShots(sim, dt, near, (sh) => sh.s < p.s - 15);
+  stepPickups(sim, dt);
+
+  // --- Flying into things ---------------------------------------------------
+  // The level never stops, so a crash costs hull and speed and you carry on.
+  if (sim.state === 'play' && p.inv <= 0) {
+    for (const o of near) {
+      if (!inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8)) continue;
+      hurt(sim, o.closing ? 2 : 1, 'crash');
+      p.mult = CFG.THROTTLE_MIN;      // the setting is untouched, so speed builds back
+      p.boosting = false;
+      break;
+    }
+  }
+
+  if (sim.state !== 'play') return;
+  sim.score += p.speed * dt * 0.05 * p.mult;
+  // Through the gate: the scrolling stops and the boss fight begins.
+  if (p.s >= stage.arena.entryS) enterArena(sim);
+}
+
+// --- Shared by the path and the arena ---------------------------------------
+
+// The mech's shots: move, hit enemies, stop at obstacles.
+export function movePlayerShots(sim, dt, obstacles) {
+  for (let i = sim.pShots.length - 1; i >= 0; i--) {
+    const sh = sim.pShots[i];
+    sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+    sh.s += sh.vs * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    sh.life -= dt;
+    let dead = sh.life <= 0;
+    if (!dead) {
+      for (const e of sim.enemies) {
+        if (!sweptHit(sh, e, e.radius + CFG.SHOT_RADIUS)) continue;
+        dead = true;
+        e.hp -= sh.dmg || 1; e.flash = 0.08;
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type });
+        break;
+      }
+    }
+    if (!dead) {
+      for (const o of obstacles) {
+        if (inObstacle(o, sh.s, sh.x, sh.y, 0)) {
+          dead = true;
+          sim.events.push({ type: 'spark', s: sh.s, x: sh.x, y: sh.y });
+          break;
+        }
+      }
+    }
+    if (dead) sim.pShots.splice(i, 1);
+  }
+}
+
+// Enemies with no hit points left: remove, score, announce.
+export function reapEnemies(sim) {
+  for (let i = sim.enemies.length - 1; i >= 0; i--) {
+    const e = sim.enemies[i];
+    if (e.hp > 0) continue;
+    sim.enemies.splice(i, 1);
+    sim.kills++;
+    sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult);
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type });
+    // What it was carrying drifts on if it was flying, and stays put if it was fixed.
+    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
+    if (sim.target === e) sim.target = null;
+  }
+}
+
+// Enemy shots: move, hit the mech unless it is dashing or just hit, stop at
+// obstacles. gone(shot) says when one has left play.
+export function moveEnemyShots(sim, dt, obstacles, gone) {
+  const p = sim.player;
+  for (let i = sim.eShots.length - 1; i >= 0; i--) {
+    const sh = sim.eShots[i];
+    sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+    sh.s += sh.vs * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    sh.life -= dt;
+    let dead = sh.life <= 0 || gone(sh);
+    if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + CFG.ENEMY_SHOT_RADIUS)) {
+      if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, 'shot'); dead = true; }
+    }
+    if (!dead) {
+      for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }
+    }
+    if (dead) sim.eShots.splice(i, 1);
+  }
+}
+
+// Where and when an enemy shot will cross the mech's depth, at current speeds.
+// Returns false if it is already past. Used for the danger rings.
+export function crossing(sim, sh, out) {
+  const p = sim.player;
+  const closing = p.speed - sh.vs;
+  const t = (sh.s - p.s) / closing;
+  if (!(t > 0)) return false;
+  out.t = t; out.x = sh.x + sh.vx * t; out.y = sh.y + sh.vy * t;
+  return true;
+}

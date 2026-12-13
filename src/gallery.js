@@ -1,0 +1,147 @@
+// gallery.js — a viewer for the game's models, one at a time, in the game's
+// own light and post-processing. Open gallery.html. The address can set the
+// view: ?show=mech&weapon=3&pose=run&yaw=140&tilt=10&dist=9
+
+import * as THREE from 'three';
+import { makeEnvironment, addLights } from './art/lighting.js';
+import { createPost } from './art/post.js';
+import { buildMech } from './art/mech.js';
+import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
+import { PAINT, FOE_MATS } from './art/materials.js';
+import { createFoes } from './art/foes.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04070d);
+scene.environment = makeEnvironment(renderer);
+scene.environmentIntensity = 0.8;
+addLights(scene);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
+const post = createPost(renderer, scene, camera);
+
+// A floor to stand on, faint.
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: 0.7, metalness: 0.2 }));
+scene.add(floor);
+scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2)), new THREE.LineBasicMaterial({ color: 0x1a8fa6 })));
+
+// What can be shown: name -> () => { object, radius, floorY, update(dt, t, opts) }
+const models = await loadModels([...MECH_MODELS, ...FOE_MODELS], PAINT);
+const SHOWS = {
+  mech() {
+    const mech = buildMech(models);
+    let cycle = 0;
+    return {
+      object: mech.root, radius: 3.4, floorY: -2.5,
+      update(dt, t, o) {
+        mech.setWeapon(o.weapon);
+        const run = o.pose === 'run', fly = o.pose === 'fly';
+        if (run) cycle += dt * 50 / 4.5 * Math.PI;
+        if (Math.floor(t * 4) !== Math.floor((t - dt) * 4) && o.fire) mech.kick(0);
+        mech.animate({ dt, grounded: !fly, pitch: fly ? -0.5 : run ? -0.2 : -0.03, over: run ? 50 : 0, top: 50, dirA: 1, dirR: 0, cycle, thrust: fly ? 1.6 : 0.2, boost: o.boost, safe: o.safe });
+      },
+    };
+  },
+};
+// Enemies, shown one at a time as plain meshes.
+const foes = createFoes(scene, models);
+const still = (names, radius, floorY) => () => {
+  const g = new THREE.Group();
+  for (const name of names) {
+    g.add(new THREE.Mesh(models[name].hull, FOE_MATS.armor));
+    if (models[name].glow) g.add(new THREE.Mesh(models[name].glow, FOE_MATS.glow));
+  }
+  return { object: g, radius, floorY, update() {} };
+};
+SHOWS.drone = still(['drone'], 2.6, -1.2);
+SHOWS.gunship = still(['gunship'], 4.2, -2);
+SHOWS.mine = still(['mine'], 1.6, -1.8);
+SHOWS.turret = still(['turret_base', 'turret_head'], 2.4, -0.6);
+SHOWS.boss = () => {
+  const b = foes.boss, fake = { ai: 'idle', attack: 'volley', charge: 0, phase: 1, flash: 0 };
+  b.root.visible = true;
+  return {
+    object: b.root, radius: 12, floorY: -9,
+    update(dt, t, o) {
+      // Cycles through its wind-ups; B shows the second phase.
+      const k = (t % 9) / 3, i = Math.floor(k);
+      fake.attack = ['volley', 'cross', 'beam'][i];
+      fake.ai = k - i > 0.45 ? 'windup' : 'idle';
+      fake.charge = Math.max(0, (k - i - 0.45) / 0.55);
+      fake.phase = o.boost ? 2 : 1;
+      b.update(fake, dt);
+    },
+  };
+};
+for (const kind of ['power', 'repair']) {
+  SHOWS[kind] = () => {
+    const p = foes.pickups[kind][0];
+    p.root.visible = true; p.root.matrixAutoUpdate = true;
+    return { object: p.root, radius: 1.8, floorY: -2, update(dt, t) { p.spin(t); } };
+  };
+}
+
+const state = { show: q.get('show') || 'mech', weapon: num('weapon', 1), pose: q.get('pose') || 'stand', boost: num('boost', 0), safe: num('safe', 0), fire: num('fire', 0) };
+const view = { yaw: num('yaw', 150) * Math.PI / 180, tilt: num('tilt', 8) * Math.PI / 180, dist: num('dist', 0), spin: num('spin', 0) };
+let current = null;
+
+async function show(name) {
+  if (current) scene.remove(current.object);
+  current = await SHOWS[name]();
+  scene.add(current.object);
+  floor.position.y = current.floorY;
+  scene.children.find((c) => c.isLineSegments).position.y = current.floorY + 0.01;
+  if (!view.dist || name !== state.show) view.dist = current.radius * 3.4;
+  state.show = name;
+  const bar = document.getElementById('bar');
+  bar.innerHTML = Object.keys(SHOWS).map((k) => `<a href="?show=${k}" class="${k === name ? 'on' : ''}">${k}</a>`).join('');
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  post.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; });
+window.addEventListener('pointerup', () => { drag = null; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  view.yaw -= (e.clientX - drag[0]) * 0.008; view.tilt = Math.max(-1.3, Math.min(1.4, view.tilt + (e.clientY - drag[1]) * 0.006));
+  drag = [e.clientX, e.clientY];
+});
+canvas.addEventListener('wheel', (e) => { view.dist *= Math.exp(e.deltaY * 0.001); e.preventDefault(); }, { passive: false });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Digit1') state.weapon = 1; else if (e.code === 'Digit2') state.weapon = 2; else if (e.code === 'Digit3') state.weapon = 3;
+  else if (e.code === 'KeyF') state.pose = 'fly'; else if (e.code === 'KeyS') state.pose = 'stand'; else if (e.code === 'KeyR') state.pose = 'run';
+  else if (e.code === 'KeyB') state.boost = state.boost ? 0 : 1;
+});
+
+let last = performance.now(), t = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now; t += dt;
+  if (!current) return;
+  view.yaw += view.spin * dt;
+  current.update(dt, t, state);
+  const c = Math.cos(view.tilt);
+  camera.position.set(Math.sin(view.yaw) * c * view.dist, Math.sin(view.tilt) * view.dist + num('lookY', 0), Math.cos(view.yaw) * c * view.dist);
+  camera.lookAt(0, num('lookY', -0.3), 0);
+  post.render(dt);
+}
+
+resize();
+await show(SHOWS[state.show] ? state.show : 'mech');
+requestAnimationFrame(frame);
+window.gallery = { state, view, scene, camera, renderer, show };

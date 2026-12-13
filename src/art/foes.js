@@ -1,0 +1,217 @@
+// foes.js — the enemies, the boss and the pickups, as things the view can
+// draw. Enemies are pools of instanced models (drone, gunship, mine, turret
+// base and head); the boss is jointed (core, two arms that recoil, a halo of
+// six blades, an eye that shows what is coming); pickups are built here.
+// The view decides where everything is; nothing here reads the simulation
+// except the boss's own state.
+
+import * as THREE from 'three';
+import { FOE_MATS, MATS, PAL } from './materials.js';
+import { mirrored } from './models.js';
+import { Bins, box, torus, prep } from './kit.js';
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const WHITE = new THREE.Color(1, 1, 1);
+
+export const BOSS_SCALE = 1.1;
+
+export function createFoes(scene, models) {
+  // --- Instanced enemies ------------------------------------------------------
+  const pools = {};
+  const pool = (key, name, max) => {
+    const make = (geo, mat) => {
+      const m = new THREE.InstancedMesh(geo, mat, max);
+      m.count = 0; m.frustumCulled = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, WHITE);
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      scene.add(m);
+      return m;
+    };
+    pools[key] = { hull: make(models[name].hull, FOE_MATS.armor), glow: models[name].glow ? make(models[name].glow, FOE_MATS.glow) : null, n: 0, max };
+  };
+  pool('drone', 'drone', 48);
+  pool('gunship', 'gunship', 8);
+  pool('mine', 'mine', 48);
+  pool('turretBase', 'turret_base', 48);
+  pool('turretHead', 'turret_head', 48);
+
+  function begin() { for (const key in pools) pools[key].n = 0; }
+  // tint multiplies the paint (white for none); light multiplies the lamps.
+  function put(key, matrix, tint, light) {
+    const p = pools[key];
+    if (p.n >= p.max) return;
+    p.hull.setMatrixAt(p.n, matrix); p.hull.setColorAt(p.n, tint);
+    if (p.glow) { p.glow.setMatrixAt(p.n, matrix); p.glow.setColorAt(p.n, light); }
+    p.n++;
+  }
+  function end() {
+    for (const key in pools) {
+      const p = pools[key];
+      for (const m of [p.hull, p.glow]) {
+        if (!m) continue;
+        m.count = p.n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+
+  const boss = buildBoss(models);
+  scene.add(boss.root);
+
+  // --- Pickups: a few of each kind, shown as needed ---------------------------
+  const pickups = { power: [], repair: [] };
+  for (const kind of ['power', 'repair']) {
+    for (let i = 0; i < 4; i++) {
+      const p = buildPickup(kind);
+      p.root.visible = false;
+      p.root.matrixAutoUpdate = false;
+      scene.add(p.root);
+      pickups[kind].push(p);
+    }
+  }
+
+  return { begin, put, end, boss, pickups };
+}
+
+// --- The boss ---------------------------------------------------------------
+// Built facing -Z; the view turns it to the mech every frame.
+function buildBoss(models) {
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  root.visible = false;
+  const inner = new THREE.Group();
+  inner.scale.setScalar(BOSS_SCALE);
+  root.add(inner);
+  const hullMat = FOE_MATS.armor.clone(), glowMat = FOE_MATS.glow.clone();
+  const part = (model, parent) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(model.hull, hullMat));
+    if (model.glow) g.add(new THREE.Mesh(model.glow, glowMat));
+    parent.add(g);
+    return g;
+  };
+  part(models.boss_core, inner);
+  const arms = [
+    { side: 1, g: part(models.boss_arm, inner), kick: 0 },
+    { side: -1, g: part(mirrored(models.boss_arm), inner), kick: 0 },
+  ];
+  const halo = new THREE.Group();
+  halo.position.z = 4.4;
+  inner.add(halo);
+  const blades = [];
+  for (let i = 0; i < 6; i++) {
+    const g = part(models.boss_blade, halo);
+    g.rotation.order = 'ZXY';
+    blades.push(g);
+  }
+
+  // The eye: an iris of light that tightens and brightens through a wind-up.
+  const eyeMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: PAL.violet.clone() }, uCharge: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uCharge, uTime; varying vec3 vP;
+      void main() {
+        vec3 n = normalize(vP);
+        float r = acos(clamp(-n.z, -1.0, 1.0)) / 1.25;      // 0 at the middle of the lens
+        float ang = atan(n.y, n.x);
+        float edge = smoothstep(1.0, 0.72, r);
+        float iris = 0.55 + 0.45 * sin(ang * 26.0 + r * 7.0);
+        float rings = 0.5 + 0.5 * sin(r * 34.0 + uTime * 16.0);
+        float core = smoothstep(0.2 + 0.3 * uCharge, 0.0, r);
+        float pupil = smoothstep(0.1, 0.16, r);
+        vec3 c = uColor * edge * (0.35 + 0.65 * iris) * (0.45 + 1.6 * uCharge) * mix(1.0, 0.4 + rings, uCharge) * pupil;
+        c += vec3(3.0) * core * uCharge * uCharge;
+        gl_FragColor = vec4(c + vec3(0.01, 0.008, 0.014), 1.0);
+      }`,
+  });
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(1.42, 40, 24), eyeMat);
+  eye.position.set(0, 0.4, -3.05);
+  inner.add(eye);
+
+  const st = { t: 0, tilt: 0.55, spin: 0, spread: 6.6, next: 1, red: 0 };
+  const eyeColor = new THREE.Color();
+
+  // One of its cannons has just fired: they take turns to recoil.
+  function fired() {
+    const arm = arms.find((a) => a.side === st.next);
+    arm.kick = 1;
+    st.next = -st.next;
+  }
+
+  // boss: the simulation's boss. Returns the eye's colour (for its halo).
+  function update(boss, dt) {
+    st.t += dt;
+    const winding = boss.ai === 'windup' || boss.ai === 'attack';
+    const two = boss.phase === 2;
+    const charge = winding ? boss.charge : 0;
+    inner.position.y = 0.45 * Math.sin(st.t * 1.3);
+    inner.rotation.z = 0.03 * Math.sin(st.t * 0.9);
+
+    // The blades show the mood: swept back at rest, flat like a star before
+    // the cross, folded right back before the beam, and faster in phase two.
+    let tilt = two ? 0.38 : 0.55, spread = two ? 7.4 : 6.6;
+    if (winding) {
+      if (boss.attack === 'cross') { tilt = 0.05; spread = 8.2; }
+      else if (boss.attack === 'beam') { tilt = 1.2; spread = 5.6; }
+      else tilt = 0.8;
+    }
+    st.tilt = lerp(st.tilt, tilt, ease(5, dt));
+    st.spread = lerp(st.spread, spread, ease(5, dt));
+    st.spin += dt * (two ? 0.9 : 0.35) * (winding ? 2.4 : 1);
+    blades.forEach((g, i) => {
+      const a = st.spin + (i / 6) * Math.PI * 2;
+      g.position.set(Math.cos(a) * st.spread, Math.sin(a) * st.spread, 0);
+      g.rotation.set(st.tilt + 0.05 * Math.sin(st.t * 2 + i), 0, a - Math.PI / 2);
+    });
+    for (const arm of arms) {
+      arm.kick = Math.max(0, arm.kick - dt * 4);
+      arm.g.position.set(0, 0.25 * Math.sin(st.t * 1.1 + arm.side), arm.kick * 1.1);
+      arm.g.rotation.x = 0.04 * Math.sin(st.t * 0.8 + arm.side * 2) - arm.kick * 0.06;
+    }
+
+    hullMat.emissive.setScalar(boss.flash > 0 ? 0.3 : 0);
+    st.red = lerp(st.red, two ? 1 : 0, ease(2, dt));
+    glowMat.color.setRGB(lerp(1, 1.5, st.red), lerp(1, 0.7, st.red), lerp(1, 0.1, st.red)).multiplyScalar(1 + 0.8 * charge + 0.12 * Math.sin(st.t * 5));
+    eyeColor.copy(!winding ? (two ? PAL.red : PAL.violet) : boss.attack === 'volley' ? PAL.ember : boss.attack === 'cross' ? PAL.violet : PAL.red);
+    eyeMat.uniforms.uColor.value.lerp(eyeColor, ease(12, dt));
+    eyeMat.uniforms.uCharge.value = lerp(eyeMat.uniforms.uCharge.value, charge, ease(18, dt));
+    eyeMat.uniforms.uTime.value = st.t;
+    eye.scale.setScalar(1 + 0.12 * charge);
+    return eyeMat.uniforms.uColor.value;
+  }
+
+  return { root, update, fired, eyeAt: eye.position.clone().multiplyScalar(BOSS_SCALE) };
+}
+
+// --- Pickups ----------------------------------------------------------------
+// power: a green crystal in a gimbal. repair: a blue cross in a six-sided ring.
+function buildPickup(kind) {
+  const root = new THREE.Group(), spinA = new THREE.Group(), spinB = new THREE.Group(), core = new THREE.Group();
+  const color = kind === 'power' ? PAL.power : PAL.repair;
+  const coreBins = new Bins(), a = new Bins(), b = new Bins();
+  if (kind === 'power') {
+    coreBins.add('glow', prep(new THREE.OctahedronGeometry(0.62), color), undefined, { s: [1, 1.7, 1] });
+    coreBins.add('armor', box(0.2, 0.2, 0.2, PAL.navy, 0.03), undefined, { p: [0, 1.2, 0] });
+    coreBins.add('armor', box(0.2, 0.2, 0.2, PAL.navy, 0.03), undefined, { p: [0, -1.2, 0] });
+    a.add('armor', torus(1.45, 0.07, PAL.pearl, 40));
+    a.add('glow', torus(1.45, 0.03, color, 40), undefined, { s: [1, 1, 2.6] });
+    b.add('armor', torus(1.2, 0.06, PAL.steel, 36), undefined, { r: [Math.PI / 2, 0, 0] });
+  } else {
+    for (const r of [[0, 0, 0], [0, 0, Math.PI / 2], [0, Math.PI / 2, 0]]) coreBins.add('glow', box(1.5, 0.4, 0.4, color, 0.06), undefined, { r });
+    a.add('armor', torus(1.5, 0.09, PAL.pearl, 6), undefined, { r: [0, 0, Math.PI / 6] });
+    a.add('glow', torus(1.5, 0.035, color, 6), undefined, { r: [0, 0, Math.PI / 6], s: [1, 1, 3] });
+    b.add('armor', torus(1.22, 0.05, PAL.steel, 6), undefined, { r: [Math.PI / 2, 0, 0] });
+  }
+  core.add(coreBins.group(MATS)); spinA.add(a.group(MATS)); spinB.add(b.group(MATS));
+  root.add(core, spinA, spinB);
+  // t: seconds it has existed.
+  function spin(t) {
+    core.rotation.y = t * 2.2;
+    core.scale.setScalar(1 + 0.08 * Math.sin(t * 6));
+    spinA.rotation.set(t * 1.3, t * 0.9, 0);
+    spinB.rotation.set(0, -t * 1.7, t * 1.1);
+  }
+  return { root, spin, color };
+}

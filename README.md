@@ -1,0 +1,160 @@
+# Argent Frame X
+
+**Play it: https://www.hugshelp.ca/argent-frame-x/**
+
+A fast mech shooter for the browser. The level always scrolls along a path;
+the mech flies freely in 3D inside it, and pushing forward makes the level
+itself go faster. Each stage ends in an open arena, where the scrolling stops
+and you fight a boss with free movement. The full plan is in
+[docs/PLAN.md](docs/PLAN.md).
+
+This is the **vertical slice**: stage 1 from launch to its boss, with the
+first mech, four kinds of enemy, pickups, weapon levels, the HUD and sound.
+
+## Run it
+
+No build step and nothing to install. Serve the folder and open it:
+
+```bash
+python3 tools/serve.py
+```
+
+Then open http://localhost:8173. Use this server, not Python's plain
+`http.server`: it stops the browser keeping old copies of edited files. It
+needs a network connection the first time, to fetch three.js from the CDN.
+The models are loaded with `fetch`, so opening `index.html` straight from disk
+does not work.
+
+`http://localhost:8173/gallery.html` shows the models on their own, under the
+game's lighting: the mech in each pose and weapon level, the enemies, the
+boss and the pickups.
+
+## Controls
+
+| Key | Does |
+|---|---|
+| W A S D | Move up, left, down, right |
+| ↑ / ↓ or E / Q | Throttle: hold to raise or lower the level's speed; it stays where you leave it |
+| Space or J | Fire |
+| Shift or K | With a direction held: dash that way (passes through shots). With none: hold to boost |
+| C | Chase or side-on camera. Side-on, A / D is the throttle and ↑ / ↓ moves away from and towards the camera |
+| P | Pause |
+| R | Restart |
+| 1 – 6 | Jump to a section (6 is the boss arena) |
+| V | In the arena: swap what W / S and ↑ / ↓ do |
+| B | Autopilot on or off |
+| M | Mute |
+
+Gamepad: left stick moves, triggers (or right stick) throttle, A fires, B dashes or boosts.
+
+## What is in the slice
+
+- **A start screen:** the title picture, which also covers the loading. Any
+  key brings up the launch briefing, with the controls, over the level
+  drifting by; any key there launches.
+- **Stage 1, Station Meridian:** a curving path over a station's hull, down a
+  service trench, through a blast-door race and a roofed conduit, out across
+  the inner ring and through a gate into the reactor.
+- **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
+  Flyers hold formation relative to the mech; turrets, mines and obstacles
+  are fixed to the world and arrive sooner at speed.
+- **Four enemies:** drones that weave and fire, turrets bolted to floors, walls
+  and roofs, mines that arm when you come near and burst into a ring of
+  shots, and gunships that take a beating and fire spreads.
+- **Pickups:** some enemies drop a green crystal (raises the weapon a level) or
+  a blue cross (mends hull). They drift towards the mech when it passes near.
+  One you do not need is worth points.
+- **Three weapon levels, each visible on the mech:** a pulse rifle firing from
+  alternate arms; twin rifles, with a second pair of wing binders; and the
+  lance array, a heavy centre shot, with blades that float off the back.
+- **A blast door** that starts closing as you enter its run. Cruising speed
+  does not make it; about 1.3x and up does, and a boost can rescue a slow run.
+- **Reading 3D:** a two-ring reticle with aim assist, danger rings showing
+  where each incoming shot will cross the mech's depth, a drop-line and ring
+  on the floor below.
+- **The boss arena:** W / S moves forward and back (towards and away from the
+  boss), A / D left and right (circling it), and ↑ / ↓ or E / Q climbs and
+  dives. Dash works in any direction; boost with no direction is a burst at
+  the boss. The mech hovers where it is left; dive onto the floor and it lands
+  and runs, climb to take off.
+- **The reactor warden:** three attacks, each announced by its eye and its halo
+  of blades: an aimed volley, a cross of two shot rings, and a beam that
+  tracks, locks, then fires. Pillars are cover. Below half hit points it turns
+  red and everything is quicker.
+- A results card with a rank at the end.
+
+## Check it
+
+```bash
+node tools/check.mjs
+```
+
+No browser needed. It checks syntax, the path's geometry, the stage's data,
+the throttle and boost rules, that the mech stays inside the tube and the
+arena, the blast door's timing, weapon levels, pickups, mines and gunships,
+the arena's controls, that every boss attack is announced, and that an
+autopilot can clear the stage and beat the boss. It cannot see the picture or
+hear the sound: look at those in the browser.
+
+## Files
+
+| File | Owns |
+|---|---|
+| `src/config.js` | Every tunable number |
+| `src/rail.js` | The path, and path coordinates to world positions |
+| `src/stage.js` | The stage as data: path points, tube size, obstacles, spawns |
+| `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
+| `src/arena.js` | The boss fight: free movement, the boss and its attacks; no three.js |
+| `src/pilot.js` | The autopilot used by the check and the B key |
+| `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
+| `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
+| `src/art/materials.js` | The palette, the paint for each model material, shared materials |
+| `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
+| `src/art/mech.js` | The player's mech: its joints, poses, weapon levels and thrusters |
+| `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
+| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena |
+| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos |
+| `src/art/lighting.js` | Lights and the reflection environment |
+| `src/art/post.js` | Bloom, speed blur, colour grade |
+| `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |
+| `src/input.js` | Keyboard and gamepad |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result card |
+| `src/audio.js` | Synthesised sound |
+| `src/main.js` | Boot and the main loop |
+| `src/gallery.js`, `gallery.html` | The model viewer |
+| `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
+| `assets/models/*.glb` | The models the game loads |
+| `assets/models/src/*.forma` | Their sources, for the Forma modelling tool |
+| `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
+| `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
+| `tools/check.mjs` | The headless checks |
+| `tools/serve.py` | A local server that never lets the browser cache |
+
+## Models
+
+The mech, the enemies and the boss are modelled in Forma and exported as GLB
+(the scripts are in `assets/models/src`). A model's material names decide how
+the game treats each face: names starting `glow` are lamps, `frame` is the
+dark inner structure, and anything else is armour. The colours come from
+`PAINT` in `src/art/materials.js`, by material name, so repainting needs no
+re-export. Forma is Z-up with the front at +y; the exported GLB is Y-up,
+facing −Z. The mech is exported as separate parts (torso, thigh, shin and so
+on); `src/art/mech.js` holds the joint positions that assemble them.
+
+The player's mech is curved, so its Forma source is written by a script
+rather than by hand. `tools/mech_model.mjs` describes each shell as a few key
+cross-sections, each armour plate as an outline cut from a shell's skin, and
+each blade as an outline with bevelled edges. To change the mech, edit that
+file and run:
+
+```bash
+node tools/mech_model.mjs --export
+```
+
+It rewrites `assets/models/src/mech.forma` and exports every `mech_*.glb`.
+The export needs Forma's `forma-3d-mcp` on PATH, or its full path in the
+`FORMA_MCP` environment variable. Then look at the result in `gallery.html`.
+
+The models have no texture coordinates. The mech's panel seams, studs and
+wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on
+from three sides in each part's own space, so they stay put as the part moves.

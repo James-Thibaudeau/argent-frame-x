@@ -1,0 +1,86 @@
+# Argent Frame X
+
+A fast 3D mech shooter for the browser: three.js as plain ES modules from a CDN
+import map in `index.html`. **No build step, no package.json, nothing to
+install.**
+
+The repository is `James-Thibaudeau/argent-frame-x` on GitHub. GitHub Pages
+serves its `main` branch as it is, at https://www.hugshelp.ca/argent-frame-x/,
+so a push to `main` publishes the game: keep every path in the pages relative.
+The folder on disk may still be called `vesper-drive`, the old working title.
+
+## Start here
+
+- The design and milestones: `docs/PLAN.md`. Update it when the design changes.
+- Which file does what, and the controls: `README.md`. Every source file opens
+  with a comment saying what it owns.
+- Tunable numbers live in `src/config.js`; stage layout in `src/stage.js`.
+- Everything about how things look is in `src/art/`; `src/render.js` only
+  places it. `gallery.html` shows the models on their own.
+
+## Check your work
+
+```bash
+node tools/check.mjs
+```
+
+Run it after every change. It needs no browser. If you change a rule on
+purpose, change its check in the same edit. It cannot see the picture: after
+changing anything drawn, look at it in the browser too.
+
+## Rules of the code
+
+- `src/sim.js`, `src/arena.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`
+  and `src/config.js` must not import three.js or touch the DOM, so the check can
+  run them in Node.
+- The simulation works in path coordinates: `s` (distance along the path),
+  `x` (lateral), `y` (vertical). Only `src/render.js` converts to world space.
+  The path is cut off at the arena's gate and runs dead straight beyond it, so
+  inside the arena the same three numbers are plain x, y, z.
+- The simulation is deterministic: fixed step, seeded randomness, no
+  `Math.random` or clock reads.
+- Rendering reads the simulation and never changes it. One-off effects and
+  sounds come from `sim.events`.
+
+## Models
+
+- The mech, enemies and boss are modelled in Forma: sources in
+  `assets/models/src/*.forma`, exports in `assets/models/*.glb`. Change the
+  source and re-export; do not edit a GLB by hand.
+- Forma is Z-up with the front at +y. The GLB comes out Y-up facing -Z.
+- Material names matter: `glow*` is a lamp, `frame*` the dark inner structure,
+  anything else armour. Colours come from `PAINT` in `src/art/materials.js`.
+- The mech is separate parts; the joint positions are in `src/art/mech.js` and
+  must be kept in step with the model.
+- The player's mech is the exception to editing a `.forma` by hand:
+  `assets/models/src/mech.forma` is written by `tools/mech_model.mjs`. Change
+  the shapes there and run `node tools/mech_model.mjs --export` (needs Forma's
+  `forma-3d-mcp` on PATH or in `FORMA_MCP`). It exports each shape on its own
+  and merges them per part, because Forma's joins fail on overlapping curved
+  shells; do not add joins back.
+- The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
+  not stored in the models.
+
+## Design rules that are settled
+
+- On the scrolling path the mech moves freely on all three axes. Forward and
+  back are throttle: they set how fast the level goes by, between 0.6x and
+  1.6x, the setting stays where it is left, and the level never stops.
+- Dash with a direction is a dash; dash with none, held, is a boost.
+- The side-on camera is a kept feature; in it the controls follow the screen.
+- Stage bosses are open 3D arena fights with free movement, not scrolling.
+  There W / S is forward and back, A / D left and right, and the throttle keys
+  climb and dive. The mech can land on the floor and run, and take off again.
+- Stages are measured in distance, not time.
+- Art direction: early-2000s high-speed mech action, with original designs.
+  Not cel-shaded. The player's mech is sleek, not boxy: long legs, a narrow
+  waist, curved grey and indigo armour with sharp ridges, swept shoulder
+  shields and blades, panel-lined surfaces. Its colours and wing binders come
+  from the owner's reference image. Mechs have real feet (heel and toe), not
+  legs tapering to a point.
+
+## To run it
+
+`python3 tools/serve.py` (port 8173), or the `argent-frame-x` entry in
+`.claude/launch.json`. Not plain `python3 -m http.server`: the browser then
+keeps stale copies of modules that were not edited recently.

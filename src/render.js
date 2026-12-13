@@ -1,0 +1,614 @@
+// render.js — puts the picture together each frame: places the mech, the
+// enemies, the boss, pickups and shots where the simulation says they are,
+// turns its events into effects, draws the reticle, danger rings and
+// drop-line, and runs the cameras (chase, side-on, the arena's lock-on, and a
+// slow orbit for the title). The models, scenery, effects and post-processing
+// themselves live in src/art. Reads the simulation; never changes it.
+
+import * as THREE from 'three';
+
+import { CFG } from './config.js';
+import { FLOOR_MARGIN } from './stage.js';
+import { gapHalfWidth, crossing } from './sim.js';
+import { approach } from './arena.js';
+import { makeEnvironment, addLights } from './art/lighting.js';
+import { createPost } from './art/post.js';
+import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
+import { PAINT, PAL } from './art/materials.js';
+import { buildMech } from './art/mech.js';
+import { createFoes } from './art/foes.js';
+import { createWorld } from './art/world.js';
+import { createFx } from './art/fx.js';
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+const COL = {
+  sky: 0x04070d,
+  player: new THREE.Color(0.25, 1.5, 2.1),
+  shot: new THREE.Color(0.45, 1.7, 2.3),
+  lance: new THREE.Color(1.9, 1.5, 2.8),
+  enemyShot: new THREE.Color(2.6, 0.5, 0.9),
+  enemyHalo: new THREE.Color(0.8, 0.1, 0.28),
+  danger: new THREE.Color(2.2, 0.25, 0.2),
+  white: new THREE.Color(1, 1, 1),
+  hot: new THREE.Color(7, 7, 7),
+  dust: new THREE.Color(0.35, 0.6, 0.7),
+  trail: new THREE.Color(0.1, 0.55, 0.85),
+};
+const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet };
+const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
+
+export async function createView(canvas, stage, rail) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(COL.sky);
+  scene.fog = new THREE.Fog(COL.sky, 180, 1300);
+  scene.environment = makeEnvironment(renderer);
+  scene.environmentIntensity = 0.75;
+  addLights(scene);
+
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 6000);
+  const post = createPost(renderer, scene, camera);
+
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS], PAINT);
+  const world = createWorld(scene, stage, rail, renderer);
+  const { placeAt, floorY } = world, spot = world.world;
+  const foes = createFoes(scene, models);
+  const fx = createFx(scene);
+  const A = stage.arena;
+
+  const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), SC = new THREE.Vector3(), W = [0, 0, 0];
+  const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), VEL = new THREE.Vector3();
+  const upV = new THREE.Vector3();          // up in the arena
+  const pathUp = new THREE.Vector3();       // up where the mech is on the path
+  placeAt(A.cs, A.cx, 0, M); upV.setFromMatrixColumn(M, 1);
+
+  // --- The mech ---------------------------------------------------------------
+  const mech = buildMech(models);
+  mech.root.matrixAutoUpdate = false;
+  scene.add(mech.root);
+
+  // Drop-line and ring: where the mech is over the floor.
+  const dropGeo = new THREE.BufferGeometry();
+  dropGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const drop = new THREE.Line(dropGeo, new THREE.LineBasicMaterial({ color: COL.player, transparent: true, opacity: 0.3 }));
+  drop.frustumCulled = false;
+  const shadow = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.25, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: COL.player, transparent: true, opacity: 0.3, side: THREE.DoubleSide }));
+  const shade = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
+  shadow.matrixAutoUpdate = shade.matrixAutoUpdate = false;
+  scene.add(drop, shadow, shade);
+
+  // --- Instanced things ---------------------------------------------------------
+  const instanced = (geo, mat, max) => {
+    const m = new THREE.InstancedMesh(geo, mat, max);
+    m.count = 0; m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.setColorAt(0, COL.white);
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    scene.add(m);
+    return m;
+  };
+  const glowMat = (extra = {}) => new THREE.MeshBasicMaterial({ color: 0xffffff, ...extra });
+  // A bolt: a long splinter of light, pointing down local -Z.
+  const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, 2.7), glowMat(), 160);
+  const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
+  const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
+  rings.renderOrder = 5;
+  const TMP = new THREE.Color();
+  const done = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
+
+  // The boss's beam: a unit cylinder along local -Z, stretched to fit, with a white core.
+  const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 16, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2);
+  const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const beamMesh = new THREE.Mesh(beamGeo, beamMat()), beamCore = new THREE.Mesh(beamGeo, beamMat());
+  for (const m of [beamMesh, beamCore]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
+
+  // --- Reticle --------------------------------------------------------------
+  const reticleMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
+  const nearRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40), reticleMat(COL.player));
+  const farRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), reticleMat(COL.player));
+  const lockMark = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.42, 4), reticleMat(new THREE.Color(2.4, 2.0, 0.5)));
+  for (const m of [nearRing, farRing, lockMark]) { m.matrixAutoUpdate = false; m.renderOrder = 6; m.frustumCulled = false; scene.add(m); }
+
+  // --- Dust streaks: stretch with speed --------------------------------------
+  const DUST = 260;
+  const dust = [];
+  for (let i = 0; i < DUST; i++) dust.push({ s: -1e9, x: 0, y: 0 });
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 6), 3));
+  const dustLines = new THREE.LineSegments(dustGeo, new THREE.LineBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.4 }));
+  dustLines.frustumCulled = false;
+  scene.add(dustLines);
+  let dustSeed = 5;
+  const dustRand = () => { dustSeed = (dustSeed * 1664525 + 1013904223) >>> 0; return dustSeed / 4294967296; };
+
+  // --- State kept between frames ---------------------------------------------
+  const cam = { x: 0, y: 0, k: 0.4, side: 0, shake: 0, roll: 0, arena: 0, ds: -1, dx: 0, boost: 0, title: 0 };
+  const cPos = new THREE.Vector3(), cLook = new THREE.Vector3(), sPos = new THREE.Vector3(), sLook = new THREE.Vector3();
+  const aPos = new THREE.Vector3(), aLook = new THREE.Vector3(), cUp = new THREE.Vector3();
+  let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
+  const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
+  const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
+  const later = [];                                  // effects still to come: { t, run }
+  // Where the boss is on screen, for the HUD's off-screen arrow. x, y in -1..1.
+  const bossScreen = { show: false, x: 0, y: 0 };
+
+  function resize() {
+    const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+    renderer.setSize(w, h, false);
+    post.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // The world velocity of something moving along the path at `vs`.
+  function along(s, x, y, vs) {
+    spot(s, x, y, V2); spot(s + 1, x, y, V3);
+    return VEL.copy(V3).sub(V2).multiplyScalar(vs);
+  }
+
+  // Events from the simulation that have something to show.
+  function consume(events, sim) {
+    const p = sim.player, arena = sim.mode === 'arena';
+    for (const e of events) {
+      if (e.type === 'fire') mech.kick(e.weapon <= 1 ? p.side : 0);
+      else if (e.type === 'kill' && e.enemy === 'boss') {
+        // It goes up in stages.
+        const at = spot(e.s, e.x, e.y, new THREE.Vector3());
+        fx.explosion(at, null, 9, PAL.violet);
+        for (let i = 0; i < 7; i++) {
+          later.push({ t: 0.12 + i * 0.16, run: () => {
+            V1.copy(at).add(V2.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16));
+            fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.ember : PAL.violet);
+            cam.shake = Math.max(cam.shake, 0.6);
+          } });
+        }
+        later.push({ t: 1.3, run: () => { fx.explosion(at, null, 16, PAL.white); fx.ring(at, null, 60, PAL.violet, 1.1, 1.5); flash = 1; cam.shake = 1.2; } });
+        cam.shake = 1;
+      } else if (e.type === 'kill') {
+        spot(e.s, e.x, e.y, V1);
+        const vel = e.enemy === 'flyer' || e.enemy === 'gunship' ? along(e.s, e.x, e.y, p.speed * 0.85) : null;
+        fx.explosion(V1, vel, KILL_SIZE[e.enemy] || 2.4, KILL_COLOR[e.enemy] || PAL.ember);
+        if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
+      } else if (e.type === 'hit') {
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 1.1, COL.shot, 0.12, 1.2);
+        fx.sparks(V1, null, 4, COL.shot, 14, 0.1, 0.25);
+      } else if (e.type === 'spark') {
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 0.7, COL.shot, 0.1, 1);
+        fx.sparks(V1, null, 3, COL.shot, 10, 0.08, 0.2);
+      } else if (e.type === 'hurt') {
+        cam.shake = e.kind === 'shot' ? 0.6 : 1;
+        hurt = 1;
+        spot(p.s, p.x, p.y, V1);
+        fx.sparks(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 14, PAL.amber, 18, 0.12, 0.4);
+        fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 3.5, PAL.red, 0.3);
+      } else if (e.type === 'dead') {
+        spot(e.s, e.x, e.y, V1);
+        fx.explosion(V1, null, 5, COL.player);
+        flash = 0.5;
+      } else if (e.type === 'efire' && arena && sim.boss) foes.boss.fired();
+      else if (e.type === 'burst' || e.type === 'mineburst') {
+        spot(e.s, e.x, e.y, V1);
+        const big = e.type === 'burst';
+        fx.flash(V1, null, big ? 14 : 4, big ? PAL.violet : PAL.ember, 0.25, 1.4);
+        fx.ring(V1, null, big ? 22 : 7, big ? PAL.violet : PAL.ember, 0.45, 1.3);
+        if (!big) fx.sparks(V1, null, 10, PAL.ember, 16);
+      } else if (e.type === 'minearm') {
+        spot(e.s, e.x, e.y, V1);
+        fx.ring(V1, null, 5, PAL.red, 0.35, 1.2);
+      } else if (e.type === 'phase') {
+        spot(e.s, e.x, e.y, V1);
+        fx.explosion(V1, null, 8, PAL.red);
+        fx.ring(V1, null, 46, PAL.red, 0.9, 1.4);
+        cam.shake = 0.7; flash = Math.max(flash, 0.35);
+      } else if (e.type === 'beam') cam.shake = Math.max(cam.shake, 0.4);
+      else if (e.type === 'drop') {
+        spot(e.s, e.x, e.y, V1);
+        fx.ring(V1, null, 5, e.kind === 'power' ? PAL.power : PAL.repair, 0.5, 1);
+      } else if (e.type === 'pickup') {
+        const c = e.kind === 'power' ? PAL.power : PAL.repair;
+        spot(p.s, p.x, p.y, V1);
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        fx.ring(V1, vel, 7, c, 0.5, 1.4);
+        fx.ring(V1, vel, 12, c, 0.7, 0.8);
+        fx.flash(V1, vel, 5, c, 0.3, 1.2);
+        fx.sparks(V1, vel, 18, c, 20, 0.12, 0.6);
+      } else if (e.type === 'dash' || e.type === 'boost') {
+        spot(p.s, p.x, p.y, V1);
+        fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed * 0.6), e.type === 'dash' ? 3.2 : 4.5, PAL.cyan, 0.28, 1.2);
+      } else if (e.type === 'land') {
+        spot(e.s, e.x, e.y + 0.3, V1);
+        fx.dust(V1, upV, 14 + 10 * e.hard, COL.dust, 10 + 8 * e.hard, 0.9);
+        fx.ring(V1, null, 2.5 + 2 * e.hard, COL.dust, 0.3, 0.6);
+        cam.shake = Math.max(cam.shake, 0.22 * e.hard);
+      } else if (e.type === 'takeoff') { spot(e.s, e.x, e.y + 0.3, V1); fx.dust(V1, upV, 12, COL.dust, 12, 0.9); }
+      else if (e.type === 'step') { spot(e.s, e.x, e.y + 0.15, V1); fx.dust(V1, upV, 4, COL.dust, 4, 0.5); }
+    }
+  }
+
+  // sideOn: the side-on camera (scrolling stages only). title: the slow orbit behind the title card.
+  function render(sim, dt, sideOn, title) {
+    const p = sim.player;
+    const arena = sim.mode === 'arena';
+    const boss = sim.boss;
+    clock += dt;
+    if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
+    for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { later[i].run(); later.splice(i, 1); } }
+    placeAt(p.s, 0, 0, M); pathUp.setFromMatrixColumn(M, 1);
+    const up = arena ? upV : pathUp;
+
+    // --- The mech: placed on the path frame. On the path it banks into
+    // sideways movement; in the arena it also turns to face the boss and
+    // stands more upright, tipping forward as it flies at it.
+    placeAt(p.s, p.x, p.y, mech.root.matrix);
+    mech.root.matrixWorldNeedsUpdate = true;
+    const onFloor = arena && p.grounded;
+    let side = p.vx, wantYaw = 0, wantPitch = -0.6, wantBank = -p.vx * 0.022, wantNod = p.vy * 0.014, ahead = 0, across = 0;
+    if (arena) {
+      wantYaw = Math.atan2(-p.face.x, p.face.s);
+      ahead = p.face.s * p.vs + p.face.x * p.vx;
+      across = -p.face.x * p.vs + p.face.s * p.vx;
+      // Measured against top speed, so a dash does not roll the mech right over.
+      side = clamp(across / CFG.ARENA_SPEED, -1, 1);
+      const fwd = clamp(ahead / CFG.ARENA_SPEED, -0.4, 1);
+      wantPitch = onFloor ? -0.03 - 0.2 * fwd : -0.12 - 0.45 * fwd;
+      wantBank = -side * (onFloor ? 0.16 : 0.5);
+      wantNod = onFloor ? 0 : clamp(p.vy / CFG.ARENA_SPEED, -1, 1) * 0.35;
+      side *= 24;                                             // in the units the path uses, for the twist below
+    }
+    let turn = wantYaw - yaw;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));        // the short way round
+    yaw += turn * ease(14, dt);
+    pitch = lerp(pitch, wantPitch, ease(onFloor ? 12 : 6, dt));
+    leanZ = lerp(leanZ, wantBank, ease(12, dt));
+    leanX = lerp(leanX, wantNod, ease(12, dt));
+    mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
+    const over = Math.hypot(ahead, across);
+    const push = arena ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
+    mech.setWeapon(p.weapon);
+    mech.animate({
+      dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
+      dirA: over > 0.5 ? ahead / over : 0, dirR: over > 0.5 ? across / over : 0,
+      cycle: (p.stride / CFG.ARENA_STRIDE) * Math.PI,
+      thrust: push + (p.dashT > 0 ? 1.2 : 0) + (p.boosting ? 1.3 : 0),
+      boost: p.boosting ? 1 : 0, safe: p.dashT > 0 ? 1 : 0,
+    });
+    const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
+    mech.root.visible = shown;
+
+    // What it leaves in the air behind it.
+    trailT -= dt;
+    if (shown && !onFloor && dt > 0 && trailT <= 0) {
+      trailT = 0.012;
+      for (const sx of [-0.2, 0.2]) {
+        V1.set(sx, 0.2, 0.85).applyMatrix4(mech.lean.matrixWorld);
+        fx.spawn({ p: V1, size: p.boosting ? 0.55 : 0.34, grow: -0.7, color: COL.trail, gain: p.boosting ? 1.3 : 0.7, life: p.boosting ? 0.32 : 0.2, fade: 1.3 });
+      }
+    }
+
+    // Drop-line, ring and a dark patch on the floor below.
+    const fy = (arena ? A.floorY : floorY(p.s)) + 0.1;
+    const dp = dropGeo.attributes.position.array;
+    rail.toWorld(p.s, p.x, p.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
+    rail.toWorld(p.s, p.x, fy, W); dp[3] = W[0]; dp[4] = W[1]; dp[5] = W[2];
+    dropGeo.attributes.position.needsUpdate = true;
+    placeAt(p.s, p.x, fy, shadow.matrix);
+    const height = p.y - fy, patch = clamp(1.5 - height * 0.04, 0.5, 1.5);
+    placeAt(p.s, p.x, fy - 0.03, shade.matrix); shade.matrix.scale(SC.set(patch, 1, patch));
+    shade.material.opacity = clamp(0.6 - height * 0.02, 0.12, 0.6);
+    shadow.matrixWorldNeedsUpdate = shade.matrixWorldNeedsUpdate = true;
+    drop.visible = shadow.visible = shade.visible = shown;
+    drop.visible = shown && !onFloor;
+
+    // --- Enemies ---
+    foes.begin();
+    spot(p.s, p.x, p.y, V2);
+    for (const e of sim.enemies) {
+      const hot = e.flash > 0, tint = hot ? COL.hot : COL.white;
+      spot(e.s, e.x, e.y, V1);
+      if (hot) fx.glow(V1, e.radius * 1.6, COL.white, 0.5);
+      if (e.type === 'flyer' || e.type === 'gunship') {
+        // They face the mech, and bank as they weave.
+        const k = e.type === 'gunship' ? 1.6 : 1.9, ready = e.fireCd < 0.3 && e.rel < 150;
+        M.identity().lookAt(V1, V2, up).setPosition(V1);
+        M.multiply(M2.makeRotationZ(clamp(e.vx * 0.04, -0.7, 0.7))).scale(SC.set(k, k, k));
+        TMP.setScalar(ready ? 2.6 : 1);
+        foes.put(e.type === 'gunship' ? 'gunship' : 'drone', M, tint, TMP);
+        fx.glow(V1, e.radius * (ready ? 2.6 : 2), PAL.ember, ready ? 0.55 : 0.16);
+      } else if (e.type === 'mine') {
+        const armed = e.fuse >= 0, blink = armed ? (Math.floor(clock * 18) % 2 ? 4 : 0.5) : 0.8 + 0.3 * Math.sin(clock * 3 + e.id);
+        placeAt(e.s, e.x, e.y, M);
+        M.multiply(M2.makeRotationY(clock * 0.5 + e.id)).multiply(M2.makeRotationX(clock * 0.31 + e.id * 2)).scale(SC.set(1.5, 1.5, 1.5));
+        TMP.setScalar(blink);
+        foes.put('mine', M, tint, TMP);
+        fx.glow(V1, armed ? 5 : 3, PAL.red, armed ? (blink > 1 ? 0.8 : 0.15) : 0.12);
+      } else if (e.type === 'turret') {
+        // The base is bolted to whichever surface it sits on; the head tracks the mech.
+        const turnZ = e.where === 'roof' ? Math.PI : e.where === 'left' ? -Math.PI / 2 : e.where === 'right' ? Math.PI / 2 : 0;
+        const reach = e.where === 'floor' || e.where === 'roof' ? 0.6 + FLOOR_MARGIN : 0.6 + 2;
+        const sy = (reach - 0.42) / 0.58;
+        placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationZ(turnZ));
+        V3.setFromMatrixColumn(M, 1);
+        M2.copy(M);
+        M.multiply(new THREE.Matrix4().makeTranslation(0, -0.42 + 0.02 * sy, 0)).scale(SC.set(1.7, sy, 1.7));
+        const ready = e.fireCd < 0.25 && e.s - p.s > CFG.TURRET_RANGE_NEAR && e.s - p.s < CFG.TURRET_RANGE_FAR;
+        TMP.setScalar(ready ? 2.8 : 1);
+        foes.put('turretBase', M, tint, TMP);
+        M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(1.6, 1.6, 1.6));
+        foes.put('turretHead', M, tint, TMP);
+        fx.glow(V1, ready ? 4.5 : 3.2, PAL.violet, ready ? 0.6 : 0.14);
+      }
+    }
+    foes.end();
+
+    // --- The boss turns to face the mech; its eye and blades show what is coming.
+    foes.boss.root.visible = !!boss;
+    if (boss) {
+      spot(boss.s, boss.x, boss.y, V1);
+      const root = foes.boss.root;
+      root.matrix.identity().lookAt(V1, V2, upV).setPosition(V1);
+      root.matrixWorldNeedsUpdate = true;
+      const eyeColor = foes.boss.update(boss, dt);
+      const winding = boss.ai === 'windup' || boss.ai === 'attack';
+      V3.copy(foes.boss.eyeAt).applyMatrix4(root.matrix);
+      V3.add(V1.copy(camera.position).sub(V3).normalize().multiplyScalar(2.4));
+      fx.glow(V3, winding ? 2.4 + boss.charge * 5 + 0.3 * Math.sin(clock * 40) : 1.8, eyeColor, winding ? 0.3 + boss.charge * 0.6 : 0.22);
+    }
+
+    // The beam: a thin line while it tracks, brighter once locked, then the real thing.
+    const beam = sim.beam;
+    beamMesh.visible = beamCore.visible = !!beam;
+    if (beam) {
+      spot(beam.s, beam.x, beam.y, V1);
+      spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
+      const fire = beam.state === 'fire';
+      const r = fire ? CFG.BEAM_RADIUS * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
+      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, beam.len));
+      beamCore.matrix.copy(beamMesh.matrix).scale(SC.set(0.42, 0.42, 1));
+      beamMesh.matrixWorldNeedsUpdate = beamCore.matrixWorldNeedsUpdate = true;
+      beamCore.visible = fire;
+      if (fire) { beamMesh.material.color.setRGB(1.7, 0.5, 0.3); beamCore.material.color.setRGB(2.4, 2.0, 1.6); fx.glow(V1, 9, PAL.red, 0.9); fx.glow(V3, 7, PAL.ember, 0.7); }
+      else if (beam.state === 'lock') beamMesh.material.color.setRGB(3, 0.5, 0.2).multiplyScalar(Math.floor(clock * 20) % 2 ? 1 : 0.4);
+      else beamMesh.material.color.setRGB(1.0, 0.14, 0.1);
+    }
+
+    // --- Pickups ---
+    for (const kind of ['power', 'repair']) {
+      let i = 0;
+      for (const k of sim.pickups) {
+        if (k.kind !== kind || i >= foes.pickups[kind].length) continue;
+        const obj = foes.pickups[kind][i++];
+        obj.root.visible = true;
+        placeAt(k.s, k.x, k.y, obj.root.matrix);
+        obj.root.matrixWorldNeedsUpdate = true;
+        obj.spin(k.t);
+        fx.glow(spot(k.s, k.x, k.y, V1), 4.2 + 0.5 * Math.sin(k.t * 6), obj.color, 0.4);
+      }
+      for (; i < foes.pickups[kind].length; i++) foes.pickups[kind][i].root.visible = false;
+    }
+
+    // --- Shots ---
+    let n = 0;
+    for (const sh of sim.pShots) {
+      if (n >= 160) break;
+      spot(sh.s, sh.x, sh.y, V1);
+      spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3);
+      const lance = sh.kind === 'lance', k = lance ? 2.3 : 1;
+      M.identity().lookAt(V1, V3, up).setPosition(V1).scale(SC.set(k, k, lance ? 1.7 : 1));
+      pShots.setMatrixAt(n, M); pShots.setColorAt(n, lance ? COL.lance : COL.shot);
+      n++;
+      fx.glow(V1, lance ? 1.6 : 0.8, lance ? COL.lance : COL.shot, 0.3);
+    }
+    done(pShots, n);
+    n = 0;
+    let nr = 0;
+    for (const sh of sim.eShots) {
+      if (n >= 512) break;
+      const pulse = 1 + 0.15 * Math.sin(clock * 18 + sh.x);
+      placeAt(sh.s, sh.x, sh.y, M); M.scale(SC.set(pulse, pulse, pulse));
+      eShots.setMatrixAt(n, M); eShots.setColorAt(n, COL.enemyShot);
+      n++;
+      fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.7 * pulse, COL.enemyHalo, 1);
+      // Danger ring. It tightens and brightens as the shot arrives.
+      if (nr >= 96) continue;
+      if (arena) {
+        // In the open: where the shot will pass closest to the mech, if that is close.
+        if (approach(sim, sh, cross) && cross.t < 0.9 && cross.miss < 4.5) {
+          const k = 1 - cross.t / 0.9, size = 0.55 + cross.t * 0.8;
+          TMP.copy(COL.danger).multiplyScalar(0.12 + k * k * k * 1.3);
+          M.compose(spot(cross.s, cross.x, cross.y, V1), camera.quaternion, SC.set(size, size, 1));
+          rings.setMatrixAt(nr, M); rings.setColorAt(nr, TMP); nr++;
+        }
+      } else if (crossing(sim, sh, cross) && cross.t < 1.0) {
+        // On the path: where the shot will cross the mech's depth.
+        const k = 1 - cross.t, size = 0.55 + cross.t * 0.7;
+        TMP.copy(COL.danger).multiplyScalar(0.12 + k * k * k * 1.3);
+        placeAt(p.s, cross.x, cross.y, M); M.scale(SC.set(size, size, 1));
+        rings.setMatrixAt(nr, M); rings.setColorAt(nr, TMP); nr++;
+      }
+    }
+    done(eShots, n); done(rings, nr);
+
+    // --- Reticle. On the path: two rings down the aim line, the far one
+    // snapping to a target. In the arena: a lock on the boss, facing the camera.
+    const tg = sim.target;
+    if (arena) {
+      if (boss) {
+        // A small, dim diamond on the boss: it must not hide the eye's warnings.
+        const size = boss.radius * 0.5;
+        lockMark.matrix.compose(spot(boss.s, boss.x, boss.y, V1), camera.quaternion, SC.set(size, size, 1));
+      }
+      lockMark.material.color.setRGB(1.3, 1.1, 0.3);
+      lockMark.material.opacity = 0.5;
+      nearRing.visible = farRing.visible = false;
+      lockMark.visible = !!boss && sim.state === 'play' && !title;
+    } else {
+      lockMark.material.color.setRGB(2.4, 2.0, 0.5);
+      lockMark.material.opacity = 0.9;
+      placeAt(p.s + 38, p.x, p.y, nearRing.matrix); nearRing.matrix.scale(SC.set(1.5, 1.5, 1));
+      if (tg) {
+        placeAt(tg.s, tg.x, tg.y, farRing.matrix); farRing.matrix.scale(SC.set(2.3, 2.3, 1));
+        placeAt(tg.s, tg.x, tg.y, lockMark.matrix); lockMark.matrix.multiply(M2.makeRotationZ(clock * 2)).scale(SC.set(2.3, 2.3, 1));
+      } else {
+        placeAt(p.s + 105, p.x, p.y, farRing.matrix); farRing.matrix.scale(SC.set(2.4, 2.4, 1));
+      }
+      lockMark.visible = !!tg && !title;
+      nearRing.visible = farRing.visible = sim.state === 'play' && !title;
+    }
+    nearRing.matrixWorldNeedsUpdate = farRing.matrixWorldNeedsUpdate = lockMark.matrixWorldNeedsUpdate = true;
+
+    // Doors slide shut.
+    for (const d of world.doors) {
+      const g = gapHalfWidth(sim.obstacles[d.index]);
+      d.left.position.x = d.gx - g - d.half / 2;
+      d.right.position.x = d.gx + g + d.half / 2;
+    }
+
+    // Dust. On the path it is recycled ahead as it falls behind, and streaks
+    // with speed. In the arena it hangs in the air around the mech, so there
+    // is something to see yourself moving against.
+    const da = dustGeo.attributes.position.array;
+    if (arena) {
+      const ks = -p.vs * 0.05, kx = -p.vx * 0.05, ky = -p.vy * 0.05;
+      for (let i = 0; i < DUST; i++) {
+        const d = dust[i];
+        if (Math.abs(d.s - p.s) > 140 || Math.abs(d.x - p.x) > 140 || Math.abs(d.y - p.y) > 60) {
+          d.s = p.s + (dustRand() * 2 - 1) * 140;
+          d.x = p.x + (dustRand() * 2 - 1) * 140;
+          d.y = clamp(p.y + (dustRand() * 2 - 1) * 60, A.floorY + 1, A.topY);
+        }
+        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
+        rail.toWorld(d.s + ks, d.x + kx, d.y + ky + 0.25, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
+      }
+    } else {
+      const streak = 0.6 + p.mult * p.mult * 3.2;
+      for (let i = 0; i < DUST; i++) {
+        const d = dust[i];
+        if (d.s < p.s - 30 || d.s > p.s + 560) {
+          d.s = p.s + (d.s < p.s - 1e6 ? dustRand() * 560 : 500 + dustRand() * 60);
+          d.x = (dustRand() * 2 - 1) * (stage.tubeHW(d.s) + 1);
+          d.y = (dustRand() * 2 - 1) * (stage.tubeHH(d.s) + 1);
+        }
+        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
+        rail.toWorld(d.s + streak, d.x, d.y, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
+      }
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+
+    // --- Camera ---
+    // Chase: behind and above. It follows the mech only part of the way, so
+    // the mech moves on screen; and it falls back as speed rises, so opening
+    // the throttle reads as surging ahead.
+    const k = (p.mult - CFG.THROTTLE_MIN) / (CFG.THROTTLE_MAX - CFG.THROTTLE_MIN);
+    cam.k = lerp(cam.k, k, ease(3.2, dt));
+    cam.x = lerp(cam.x, p.x * 0.62, ease(9, dt));
+    cam.y = lerp(cam.y, p.y * 0.62, ease(9, dt));
+    cam.side = lerp(cam.side, sideOn && !arena ? 1 : 0, ease(5, dt));
+    const camS = p.s - (8.5 + 6 * cam.k);
+    const top = stage.tubeHH(camS) + FLOOR_MARGIN - 0.7;
+    spot(camS, cam.x, Math.min(cam.y + 2.9, top), cPos);
+    spot(p.s + 60, lerp(cam.x, p.x, 0.6), lerp(cam.y, p.y, 0.6) + 1.5, cLook);
+    placeAt(camS, 0, 0, M);
+    cam.roll = lerp(cam.roll, -side * 0.0035, ease(6, dt));
+    cUp.setFromMatrixColumn(M, 1).addScaledVector(V1.setFromMatrixColumn(M, 0), cam.roll);
+    let fov = 58 + 22 * cam.k;
+    if (cam.side > 0.001) {
+      // Side-on: off to the right, looking across the path.
+      spot(p.s + 14, 40, 5, sPos);
+      spot(p.s + 14, 0, 0, sLook);
+      cPos.lerp(sPos, cam.side); cLook.lerp(sLook, cam.side);
+      fov = lerp(fov, 52, cam.side);
+    }
+    // Arena: behind the mech on the line from the boss through it, looking
+    // between the two, so both stay in frame while you circle.
+    let ground = 0;
+    if (!arena) { cam.arena = 0; cam.ds = -1; cam.dx = 0; }
+    else {
+      ground = onFloor ? 1 : 0;
+      cam.ground = lerp(cam.ground || 0, ground, ease(14, dt));
+      cam.arena = lerp(cam.arena, 1, ease(2.4, dt));
+      const bs = p.s - focus.s, bx = p.x - focus.x, bd = Math.hypot(bs, bx);
+      if (bd > 2) {
+        const r = ease(6, dt);
+        cam.ds = lerp(cam.ds, bs / bd, r); cam.dx = lerp(cam.dx, bx / bd, r);
+        const l = Math.hypot(cam.ds, cam.dx) || 1;
+        cam.ds /= l; cam.dx /= l;
+      }
+      // It falls back and widens with speed, so going fast looks fast.
+      cam.boost = lerp(cam.boost, clamp(p.speed / CFG.ARENA_SPEED, 0, CFG.ARENA_BOOST) / CFG.ARENA_BOOST, ease(4, dt));
+      const back = 10.5 + 5 * cam.boost + 3 * cam.ground;      // further off on the ground, to see it run
+      let cs = p.s + cam.ds * back, cx = p.x + cam.dx * back;
+      const cr = Math.hypot(cs - A.cs, cx - A.cx), maxR = A.radius + 1;
+      if (cr > maxR) { cs = A.cs + (cs - A.cs) / cr * maxR; cx = A.cx + (cx - A.cx) / cr * maxR; }
+      const cy = Math.min(p.y + 3.2 - cam.ground, A.topY - 1);
+      const aFov = 60 + 20 * cam.boost + 4 * cam.ground;
+      // It looks at the point half-way to the boss, but no higher than keeps
+      // the mech's feet in the picture, unless the boss would leave the top.
+      const ls = lerp(p.s, focus.s, 0.5), lx = lerp(p.x, focus.x, 0.5);
+      const reach = Math.hypot(ls - cs, lx - cx) || 1, half = aFov * Math.PI / 360;
+      let tilt = Math.atan2(lerp(p.y, focus.y, 0.5) + 1 - cy, reach);
+      tilt = Math.min(tilt, 0.9 * half - Math.atan2(cy - (p.y - CFG.ARENA_STAND), Math.hypot(p.s - cs, p.x - cx) || 1));
+      tilt = Math.max(tilt, Math.atan2(focus.y - cy, Math.hypot(focus.s - cs, focus.x - cx) || 1) - 0.7 * half);
+      spot(cs, cx, cy, aPos);
+      spot(ls, lx, cy + Math.tan(tilt) * reach, aLook);
+      cPos.lerp(aPos, cam.arena); cLook.lerp(aLook, cam.arena); cUp.lerp(upV, cam.arena);
+      fov = lerp(fov, aFov, cam.arena);
+    }
+    // Title: a slow circle round the mech, low, looking up at it.
+    cam.title = lerp(cam.title, title ? 1 : 0, title ? 1 : ease(3, dt));
+    if (cam.title > 0.001) {
+      const a = clock * 0.22 + 2.4;
+      spot(p.s - Math.cos(a) * 8.5, p.x + Math.sin(a) * 8.5, p.y - 0.6 + 0.8 * Math.sin(clock * 0.13), sPos);
+      spot(p.s + 1.5, p.x, p.y + 0.5, sLook);
+      cPos.lerp(sPos, cam.title); cLook.lerp(sLook, cam.title);
+      fov = lerp(fov, 44, cam.title);
+    }
+    if (cam.shake > 0) {
+      cam.shake = Math.max(0, cam.shake - dt * 2.6);
+      const a = Math.min(1, cam.shake) * cam.shake * 0.9;
+      cPos.x += Math.sin(clock * 91) * a; cPos.y += Math.sin(clock * 113 + 1) * a; cPos.z += Math.sin(clock * 71 + 2) * a;
+    }
+    camera.position.copy(cPos);
+    camera.up.copy(cUp).normalize();
+    camera.lookAt(cLook);
+    if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    world.sky.position.copy(camera.position);
+
+    // Where the boss is on screen. If it is out of view the HUD points at it.
+    bossScreen.show = false;
+    if (arena && boss) {
+      camera.updateMatrixWorld();
+      spot(boss.s, boss.x, boss.y, V1).project(camera);
+      const behind = V1.z > 1;
+      if (behind || Math.abs(V1.x) > 0.95 || Math.abs(V1.y) > 0.95) {
+        const l = Math.hypot(V1.x, V1.y) || 1, flip = behind ? -1 : 1;
+        bossScreen.show = true;
+        bossScreen.x = V1.x / l * flip; bossScreen.y = V1.y / l * flip;
+      }
+    }
+
+    // --- The picture as a whole: speed blurs the edges, a hit flushes them red.
+    hurt = Math.max(0, hurt - dt * 2.2);
+    flash = Math.max(0, flash - dt * 1.6);
+    const rush = arena ? clamp(p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST) - 0.6, 0, 1) * 0.8 : Math.max(0, cam.k - 0.3) * 0.6 + (p.boosting ? 0.4 : 0);
+    post.grade.uBlur.value = lerp(post.grade.uBlur.value, title ? 0 : rush, ease(5, dt));
+    post.grade.uHurt.value = hurt * hurt;
+    post.grade.uFlash.value = flash * flash * 0.5;
+    fx.update(dt);
+    post.render(dt);
+  }
+
+  return { render, consume, resize, camera, scene, renderer, bossScreen, post };
+}

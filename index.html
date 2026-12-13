@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argent Frame X</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div id="statusBox" class="panel">
+      <div class="row"><span class="label">Hull</span><span id="hull" class="pips"></span></div>
+      <div class="row"><span class="label">Arms</span><span id="weapon" class="pips"></span><span id="weaponName" class="label"></span></div>
+    </div>
+
+    <div id="bossArrow" hidden></div>
+
+    <div id="progressBox">
+      <div id="progress"><i id="progressFill"></i></div>
+      <div id="section" class="label"></div>
+    </div>
+
+    <div id="scoreBox" class="panel">
+      <span class="label">Score</span>
+      <span id="score">0</span>
+      <span id="mult">x1.0</span>
+    </div>
+
+    <div id="throttleBox">
+      <div id="throttle"><i id="throttleFill"></i><b id="throttleSet"></b></div>
+      <div id="speed">60</div>
+      <div class="label">Speed</div>
+      <div id="boost" class="bar"><i id="boostFill"></i></div>
+      <div class="label">Boost</div>
+      <div id="dash" class="bar"><i id="dashFill"></i></div>
+      <div class="label">Dash</div>
+    </div>
+
+    <div id="door" hidden>
+      <div class="doorTitle">Blast door closing</div>
+      <div id="doorInfo"></div>
+    </div>
+
+    <div id="banner" hidden><b id="bannerIndex"></b><span id="bannerName"></span></div>
+    <div id="warning" hidden><div class="stripe"></div><div class="warnText">Warning</div><div id="warningName">Reactor warden</div><div class="stripe"></div></div>
+    <div id="toasts"></div>
+
+    <div id="note" class="label"></div>
+    <div id="flash"></div>
+  </div>
+
+  <div id="overlay" class="title" hidden>
+    <div id="card">
+      <div id="heading">
+        <p id="kicker">Stage 01</p>
+        <h1 id="title">Station Meridian</h1>
+        <p id="subtitle"></p>
+        <div id="results" hidden>
+          <div id="rank"></div>
+          <dl id="stats"></dl>
+        </div>
+        <p id="prompt"></p>
+      </div>
+      <div id="help">
+        <dl id="keys">
+          <dt>W A S D</dt><dd>Move up, left, down, right</dd>
+          <dt>↑ ↓ &nbsp;or&nbsp; E Q</dt><dd>Throttle: sets the level's speed, and it stays there</dd>
+          <dt>Space &nbsp;or&nbsp; J</dt><dd>Fire</dd>
+          <dt>Shift &nbsp;or&nbsp; K</dt><dd>With a direction: dash (passes through shots). With none: hold to boost</dd>
+          <dt>In the arena</dt><dd>W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run</dd>
+          <dt>C</dt><dd>Chase or side-on camera</dd>
+          <dt>P · R · M</dt><dd>Pause · restart · mute</dd>
+          <dt>1 – 6</dt><dd>Jump to a section (6 is the boss)</dd>
+          <dt>V · B</dt><dd>Swap the arena's climb and move keys · autopilot</dd>
+        </dl>
+        <p class="small">Green crystals raise your weapons. Blue crosses mend the hull.</p>
+        <p class="small">Pro Controller: left stick moves, ZR / ZL or right stick throttle, B or R fires, A, Y or L dashes or boosts, + pauses, − switches camera.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="splash">
+    <div id="splashBack"></div>
+    <div id="splashArt" role="img" aria-label="Argent Frame X"></div>
+    <div id="splashShade"></div>
+    <p id="splashNote"></p>
+    <p id="splashPrompt" class="wait">Loading</p>
+    <span id="splashLeft" class="label">High-speed mech action</span>
+    <span id="splashRight" class="label">Stage 01 · Station Meridian</span>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
