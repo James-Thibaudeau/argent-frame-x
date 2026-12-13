@@ -7,7 +7,6 @@ install.**
 The repository is `James-Thibaudeau/argent-frame-x` on GitHub. GitHub Pages
 serves its `main` branch as it is, at https://www.hugshelp.ca/argent-frame-x/,
 so a push to `main` publishes the game: keep every path in the pages relative.
-The folder on disk may still be called `vesper-drive`, the old working title.
 
 ## Start here
 
