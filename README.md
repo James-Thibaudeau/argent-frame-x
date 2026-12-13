@@ -74,9 +74,14 @@ play, and come up on any device the moment its screen is touched:
 - Drag anywhere on the left half to move: a stick appears under the thumb.
 - **▲ ▼** by the right thumb is the throttle, with the speed gauge beside it.
   In the arena it climbs and dives, and says so.
-- **Dash**: while moving, a dash that way; while still, hold to boost.
+- **Dash**: while moving, a dash that way; while still, hold to boost. The
+  button dims and sweeps back as the dash recovers, and the ring round it is
+  the boost gauge, red when there is too little to start one.
 - **Fire** is a latch. The mech fires on its own; tap to hold fire, tap again
   to open up.
+- The corner brackets at the top right fill the screen with the game, and turn
+  it on its side where the browser allows. Only where the browser can: not on
+  an iPhone.
 - **Cam** and **II** (pause) are at the top right. The pause and result cards
   have buttons to press, the briefing and result cards have one for the
   hangar, and in the hangar a tap on a part fits it.

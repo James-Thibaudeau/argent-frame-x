@@ -243,6 +243,17 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #stickBase.held #stickKnob { background: rgba(87, 230, 255, 0.4); box-shadow: 0 0 14px var(--line); }
 
 #touch #dashBtn { right: calc(22px + var(--sr)); bottom: calc(24px + var(--sb)); width: 92px; height: 92px; border-radius: 50%; font-size: 13px; }
+/* Its gauge: the sweep fills the button again as the dash recovers, and the
+   ring outside it, clear of the thumb, is the boost left. */
+#touch #dashBtn { isolation: isolate; overflow: visible; }
+#dashBtn svg { position: absolute; inset: -11px; z-index: -1; transform: rotate(-90deg); fill: none; pointer-events: none; overflow: visible; }
+#dashSweep { stroke: rgba(87, 230, 255, 0.3); stroke-width: 44; visibility: hidden; }
+#dashBtn .track { stroke: var(--dim); stroke-width: 1; }
+#boostRing { stroke: var(--line); stroke-width: 4; filter: drop-shadow(0 0 3px var(--line)); }
+#touch #dashBtn.cool { border-color: var(--dim); color: rgba(87, 230, 255, 0.65); background: rgba(4, 12, 22, 0.42); }
+#dashBtn.cool #dashSweep { visibility: visible; }
+#dashBtn.boosting #boostRing { stroke: var(--ink); stroke-width: 6; }
+#dashBtn.low #boostRing { stroke: var(--warn); filter: drop-shadow(0 0 3px var(--warn)); }
 #touch #fireBtn { right: calc(40px + var(--sr)); bottom: calc(130px + var(--sb)); width: 58px; height: 58px; border-radius: 50%; border-color: var(--dim); color: var(--dim); }
 /* Lit while the mech is firing on its own. */
 #touch #fireBtn.on { border-color: var(--warn); color: #ffd9cf; background: rgba(255, 90, 60, 0.22); box-shadow: 0 0 12px rgba(255, 90, 60, 0.7); text-shadow: 0 0 8px rgba(255, 90, 60, 0.9); }
@@ -254,6 +265,9 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #rocker.up b:first-child, #rocker.down b:last-child { color: var(--ink); opacity: 1; }
 #touchTop { position: absolute; top: calc(76px + var(--st)); right: calc(18px + var(--sr)); display: flex; gap: 10px; }
 #touch #touchTop button { position: static; width: 50px; height: 40px; border-color: var(--dim); }
+#fullBtn svg { display: block; width: 18px; height: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; filter: drop-shadow(0 0 3px var(--line)); }
+#fullBtn .leave, #fullBtn.on .enter { display: none; }
+#fullBtn.on .leave { display: inline; }
 
 /* With those up, the speed gauge moves beside the rocker that sets it and
    loses its captions, and the notes move up out of the right thumb's way. */

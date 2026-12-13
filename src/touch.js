@@ -1,15 +1,46 @@
 // touch.js — the on-screen controls for a touch screen (#touch in
 // index.html): a stick that comes up under the left thumb, and by the right
 // thumb a rocker (throttle; climb and dive in the arena), the dash button and
-// the fire latch, with camera and pause buttons above. They hold the same
-// { x, y, throttle, fire, dash } the keys do; input.js adds them in.
+// the fire latch, with fullscreen, camera and pause buttons above. They hold
+// the same { x, y, throttle, fire, dash } the keys do; input.js adds them in.
+// The dash button is also a gauge: it dims and sweeps back as the dash
+// recovers, and the ring round it is the boost that is left.
 
-import { stickVector, rockerLabel } from './controls.js';
+import { stickVector, rockerLabel, dashGauge, fullscreenLabel } from './controls.js';
 
 const REACH = 54;          // px from the stick's centre to full deflection
 
 // A finger that slides off a control still belongs to it until it lifts.
 function capture(el, id) { try { el.setPointerCapture(id); } catch { /* that pointer has already gone */ } }
+
+// The button that fills the screen with the game. It is only there where the
+// browser can do it (an iPhone cannot), and follows the browser's own word for
+// whether it has, since a swipe or the back button also leaves.
+function fullscreenButton(btn) {
+  const page = document.documentElement;
+  const enter = page.requestFullscreen || page.webkitRequestFullscreen;
+  const leave = document.exitFullscreen || document.webkitExitFullscreen;
+  btn.hidden = !(enter && leave && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  if (btn.hidden) return;
+  const isOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  async function toggle() {
+    try {
+      if (isOn()) { await leave.call(document); return; }
+      await enter.call(page, { navigationUI: 'hide' });
+      await screen.orientation?.lock?.('landscape');   // let go again by the browser on leaving
+    } catch { /* refused: the game plays on as it was */ }
+  }
+  // On the way up, not down: a browser does not count a finger landing as
+  // leave to go fullscreen. Not 'click' either, which a second finger never
+  // makes while the first is on the stick.
+  btn.addEventListener('pointerup', (e) => {
+    const r = btn.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) toggle();
+  });
+  function show() { btn.classList.toggle('on', isOn()); btn.setAttribute('aria-label', fullscreenLabel(isOn())); }
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, show);
+  show();
+}
 
 export function createTouch(handlers = {}) {
   const $ = (id) => document.getElementById(id);
@@ -84,6 +115,25 @@ export function createTouch(handlers = {}) {
   showFire();
   $('pauseBtn').addEventListener('pointerdown', () => handlers.pause?.());
   $('camBtn').addEventListener('pointerdown', () => handlers.camera?.());
+  fullscreenButton($('fullBtn'));
+
+  // --- The gauge on the dash button, drawn as the HUD is: from the simulation,
+  // and only what has changed.
+  const sweep = $('dashSweep'), ring = $('boostRing');
+  const gauge = {}, drawn = { ready: -1, boost: -1 };
+  const arc = (el, key) => {
+    const v = Math.round(gauge[key] * 100);
+    if (drawn[key] !== v) { drawn[key] = v; el.style.strokeDasharray = `${v} 100`; }
+  };
+  function update(p) {
+    if (root.hidden) return;
+    dashGauge(p, gauge);
+    arc(sweep, 'ready'); arc(ring, 'boost');
+    dashBtn.classList.toggle('cool', gauge.ready < 1);
+    dashBtn.classList.toggle('low', gauge.low);
+    dashBtn.classList.toggle('boosting', p.boosting);
+  }
+
   // A long press must not bring up the browser's menu over the game.
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -96,6 +146,8 @@ export function createTouch(handlers = {}) {
   }
 
   return {
+    // The mech as it is now (sim.player), for the gauge on the dash button.
+    update,
     // What the screen is holding. Nothing, while the controls are not up.
     read() { state.fire = auto && !root.hidden; return state; },
     // Up only while a touch screen is the device in use...
