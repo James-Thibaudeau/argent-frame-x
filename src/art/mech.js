@@ -2,9 +2,12 @@
 // and indigo armour with sharp ridges, swept shoulder shields, a crested helm,
 // wing binders on the back and real feet. Its parts are modelled in Forma
 // (assets/models/mech_*.glb, shaped by tools/mech_model.mjs); this file joints
-// them into a rig and poses it: flying, standing, running, firing. Each weapon
-// level changes how it looks: a rifle on each forearm, then twin rifles and a
-// second pair of binders, then long lances and floating blades.
+// them into a rig and poses it: flying, standing, running, firing. What is
+// fitted shows (setLoadout): the weapon level is one rifle on the right arm,
+// then one on each, then long lances; the back unit is one pair of binders,
+// then two, then floating fins as well; a higher mark of frame stands a
+// little taller with brighter lamps; the energy shield is a thin outline
+// while it has a charge, and flares when it takes a hit.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below the mech's middle, where the game
@@ -51,9 +54,11 @@ export function buildMech(models) {
   body.scale.setScalar(SCALE);
   body.position.y = LIFT;
 
-  segment(body, O, O, m('pelvis'));
-  const torso = segment(body, O, WAIST, m('torso'));
-  const head = segment(torso, WAIST, NECK, m('head'));
+  // Its lamps are its own, so a better frame can burn brighter.
+  const mats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
+  segment(body, O, O, m('pelvis'), mats);
+  const torso = segment(body, O, WAIST, m('torso'), mats);
+  const head = segment(torso, WAIST, NECK, m('head'), mats);
   head.scale.setScalar(1.12);
 
   // The binders' lights brighten when it boosts.
@@ -73,31 +78,31 @@ export function buildMech(models) {
   };
 
   const R = {}, L = {};
-  for (const name of ['upper', 'fore', 'weapon1', 'weapon2', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit']) { R[name] = m(name); L[name] = mirrored(m(name)); }
+  for (const name of ['upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit']) { R[name] = m(name); L[name] = mirrored(m(name)); }
 
   const arms = [], legs = [], binders = [], bits = [];
   for (const side of [1, -1]) {
     const P = side > 0 ? R : L;
     const at = (p) => (side > 0 ? p : flip(p));
 
-    const upper = segment(torso, WAIST, at(SHOULDER), P.upper);
-    const fore = segment(upper, at(SHOULDER), at(ELBOW), P.fore);
-    const guns = [null];
-    for (let level = 1; level <= 3; level++) guns.push(segment(fore, at(ELBOW), at(ELBOW), P[`weapon${level}`]));
+    const upper = segment(torso, WAIST, at(SHOULDER), P.upper, mats);
+    const fore = segment(upper, at(SHOULDER), at(ELBOW), P.fore, mats);
+    const rifle = segment(fore, at(ELBOW), at(ELBOW), P.weapon1, mats);
+    const lance = segment(fore, at(ELBOW), at(ELBOW), P.weapon3, mats);
     const flash = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshBasicMaterial({ color: PAL.cyanHot.clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     flash.position.set(at(MUZZLE)[0] - at(ELBOW)[0], MUZZLE[1] - ELBOW[1], MUZZLE[2] - ELBOW[2]);
     flash.visible = false;
     fore.add(flash);
-    arms.push({ side, upper, fore, guns, flash, kick: 0 });
+    arms.push({ side, upper, fore, rifle, lance, flash, kick: 0 });
 
-    const hip = segment(body, O, at(HIP), P.thigh);
-    const knee = segment(hip, at(HIP), at(KNEE), P.shin);
-    const ankle = segment(knee, at(KNEE), at(ANKLE), P.foot);
+    const hip = segment(body, O, at(HIP), P.thigh, mats);
+    const knee = segment(hip, at(HIP), at(KNEE), P.shin, mats);
+    const ankle = segment(knee, at(KNEE), at(ANKLE), P.foot, mats);
     legs.push({ side, hip, knee, ankle });
     flame(knee, at(KNEE), at([0.4, -2.28, 0.5]), [0, -0.34, 0.94], 0.09, 0.6);
     flame(torso, WAIST, [side * 0.2, 0.39, 0.89], [0, -0.24, 0.97], 0.1);
 
-    // Binders: the main pair always; a smaller second pair from weapon level 2.
+    // Binders: the main pair always; a smaller second pair from the second back unit.
     const main = segment(torso, WAIST, at(BINDER), P.binder, binderMats);
     const low = segment(torso, WAIST, at(BINDER_LOW), P.binder, binderMats);
     for (const g of [main, low]) for (const mesh of g.children) mesh.geometry.translate(...g.userData.pivot);   // the binder is modelled about its own root
@@ -105,17 +110,20 @@ export function buildMech(models) {
     flame(main, O, [side * 0.1, 0.07, 0.17], [0, -1, 0.15], 0.085, 0.8);
     binders.push({ side, main, low });
 
-    // Blades that float off the shoulders, from weapon level 3.
+    // Fins that float off the shoulders, from the third back unit.
     const bit = segment(torso, WAIST, O, P.bit, binderMats);
     bits.push({ side, g: bit });
   }
 
-  // A shield that shows while a dash makes the mech untouchable.
+  // A shield that shows while a dash makes the mech untouchable, and flares
+  // when the energy shield takes a hit. While that has a charge it is only a
+  // thin line round the edge (uEdge: the higher, the thinner), so it never
+  // hides what is in front of the mech.
   const shield = new THREE.Mesh(new THREE.SphereGeometry(2.9, 32, 20), new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: PAL.cyan.clone() }, uLevel: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uColor: { value: PAL.cyan.clone() }, uLevel: { value: 0 }, uTime: { value: 0 }, uEdge: { value: 2.2 } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `uniform vec3 uColor; uniform float uLevel, uTime; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main() { float rim = pow(clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2); float bands = 0.75 + 0.25 * sin(vP.y * 9.0 - uTime * 14.0);
+    fragmentShader: `uniform vec3 uColor; uniform float uLevel, uTime, uEdge; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main() { float rim = pow(clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), uEdge); float bands = 0.75 + 0.25 * sin(vP.y * 9.0 - uTime * 14.0);
         gl_FragColor = vec4(uColor * rim * bands * uLevel, 1.0); }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   }));
@@ -124,23 +132,47 @@ export function buildMech(models) {
   shield.visible = false;
   lean.add(shield);
 
-  let weapon = 0;
-  function setWeapon(level) {
-    if (level === weapon) return;
-    weapon = level;
-    for (const arm of arms) for (let i = 1; i <= 3; i++) arm.guns[i].visible = i === level;
-    for (const b of binders) b.low.visible = level >= 2;
-    for (const b of bits) b.g.visible = level >= 3;
+  // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..3,
+  // frame: 1..4 }. The marks are the parts' (parts.js).
+  const fitted = { weapon: 0, back: 0, frame: 0 };
+  let lampGain = 1;
+  function setLoadout({ weapon = 1, back = 1, frame = 1 }) {
+    if (weapon !== fitted.weapon) {
+      fitted.weapon = weapon;
+      for (const arm of arms) {
+        // One rifle is on the right arm; the left arm is bare until there are two.
+        arm.rifle.visible = weapon === 2 || (weapon === 1 && arm.side > 0);
+        arm.lance.visible = weapon >= 3;
+      }
+    }
+    if (back !== fitted.back) {
+      fitted.back = back;
+      for (const b of binders) b.low.visible = back >= 2;
+      for (const b of bits) b.g.visible = back >= 3;
+    }
+    if (frame !== fitted.frame) {
+      fitted.frame = frame;
+      const k = 1 + 0.035 * (frame - 1);
+      body.scale.setScalar(SCALE * k);
+      lift = -SOLE * SCALE * k - 2.5;        // its soles stay where the game expects them
+      head.scale.setScalar(1.12 + 0.03 * (frame - 1));
+      lampGain = 1 + 0.18 * (frame - 1);
+      mats.glow.color.setScalar(lampGain);
+    }
   }
-  setWeapon(1);
+  let lift = LIFT;
+  setLoadout({});
 
-  // One barrel (side 1 or -1) or both (0) has just fired.
+  // One arm (side 1 or -1) or both (0) has just fired.
   function kick(side) { for (const arm of arms) if (!side || arm.side === side) arm.kick = 1; }
+  // The energy shield has just taken a hit.
+  function shieldHit() { state.struck = 1; }
 
-  const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0 };
+  const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
-  //       thrust (0..), boost (0..1), safe (0..1: dash shield) }
+  //       thrust (0..), boost (0..1), safe (0..1: dash shield),
+  //       guard (0..1: how much charge the energy shield holds) }
   function animate(st) {
     const dt = st.dt;
     state.t += dt;
@@ -149,13 +181,15 @@ export function buildMech(models) {
     state.thrust = lerp(state.thrust, st.thrust * (1 - 0.8 * g), ease(10, dt));
     state.flare = lerp(state.flare, st.boost, ease(6, dt));
     state.shield = lerp(state.shield, st.safe, ease(st.safe > state.shield ? 40 : 9, dt));
+    state.guard = lerp(state.guard, st.guard || 0, ease(5, dt));
+    state.struck = Math.max(0, state.struck - dt * 2.4);
     body.rotation.x = st.pitch;
     const flying = 1 - g;
 
     // The head keeps looking where it is going; the waist takes up a little of the lean.
     head.rotation.x = -st.pitch * 0.62;
     torso.rotation.x = st.pitch * -0.12 * flying;
-    body.position.y = LIFT + g * run * 0.12 * Math.abs(Math.sin(st.cycle));
+    body.position.y = lift + g * run * 0.12 * Math.abs(Math.sin(st.cycle));
 
     for (const leg of legs) {
       const a = st.cycle + (leg.side > 0 ? 0 : Math.PI);
@@ -192,17 +226,23 @@ export function buildMech(models) {
       b.g.position.set(b.side * (2.25 + 0.08 * bob) - WAIST[0], 1.3 + 0.12 * bob - WAIST[1], 0.25 + 0.3 * state.flare - WAIST[2]);
       b.g.rotation.set(-Math.PI / 2 - st.pitch * 0.8, 0, -b.side * 0.12 * bob);
     });
-    binderMats.glow.color.setScalar(0.8 + 1.6 * state.flare + 0.1 * Math.sin(state.t * 7));
+    binderMats.glow.color.setScalar((0.8 + 1.6 * state.flare + 0.1 * Math.sin(state.t * 7)) * lampGain);
     flameMat.uniforms.uTime.value = state.t;
     for (const f of flames) {
       const len = (0.1 + state.thrust * 1.0) * f.userData.reach * (0.92 + 0.08 * Math.sin(state.t * 53 + f.userData.radius * 90));
       const wide = f.userData.radius * (1 + 0.25 * state.flare);
       f.scale.set(wide, Math.max(0.01, len), wide);
     }
-    shield.visible = state.shield > 0.02;
-    shield.material.uniforms.uLevel.value = state.shield * 1.6;
+    // The dash's shield is bright; the energy shield is a thin outline that
+    // flares, flickering, when it takes a hit.
+    const struck = state.struck * state.struck * (Math.floor(state.t * 30) % 2 ? 2.6 : 1.4);
+    const bright = Math.max(state.shield * 1.6, struck), outline = state.guard * (0.16 + 0.03 * Math.sin(state.t * 3));
+    const level = Math.max(bright, outline);
+    shield.visible = level > 0.02;
+    shield.material.uniforms.uEdge.value = bright > outline ? 2.2 : 10;
+    shield.material.uniforms.uLevel.value = level;
     shield.material.uniforms.uTime.value = state.t;
   }
 
-  return { root, lean, body, setWeapon, kick, animate };
+  return { root, lean, body, setLoadout, kick, shieldHit, animate };
 }

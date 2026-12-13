@@ -30,8 +30,12 @@ changing anything drawn, look at it in the browser too.
 ## Rules of the code
 
 - `src/sim.js`, `src/arena.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
-  `src/controls.js` and `src/config.js` must not import three.js or touch the
-  DOM, so the check can run them in Node.
+  `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not
+  import three.js or touch the DOM, so the check can run them in Node.
+- The simulation is handed a loadout and a threat rating (`src/parts.js`) and
+  knows nothing of the save. Only `src/main.js` reads and writes the save.
+- A change to what the save holds raises `SAVE_VERSION` and adds a step to
+  `MIGRATIONS` in `src/save.js`, so nobody's progress is thrown away.
 - The simulation works in path coordinates: `s` (distance along the path),
   `x` (lateral), `y` (vertical). Only `src/render.js` converts to world space.
   The path is cut off at the arena's gate and runs dead straight beyond it, so
@@ -67,6 +71,13 @@ changing anything drawn, look at it in the browser too.
   1.6x, the setting stays where it is left, and the level never stops.
 - Dash with a direction is a dash; dash with none, held, is a boost.
 - The side-on camera is a kept feature; in it the controls follow the screen.
+  It is for the path only: arenas do not have it.
+- Rival frame fights are arena fights, but not every arena boss is a rival
+  frame. A mid-boss can be on the path.
+- The player's mech holds its guns in its hands: one rifle to start, in the
+  right hand as in the start-screen picture, and upgrades can add a second in
+  the other hand. No gun is built onto the arms. The blade is an attachment
+  that folds back when not in use.
 - Stage bosses are open 3D arena fights with free movement, not scrolling.
   There W / S is forward and back, A / D left and right, and the throttle keys
   climb and dive. The mech can land on the floor and run, and take off again.

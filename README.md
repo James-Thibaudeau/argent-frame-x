@@ -10,6 +10,8 @@ and you fight a boss with free movement. The full plan is in
 
 This is the **vertical slice**: stage 1 from launch to its boss, with the
 first mech, four kinds of enemy, pickups, weapon levels, the HUD and sound.
+On top of it is the first pass of **progression**: runs pay salvage, a hangar
+spends it on parts that stay fitted, and better parts bring tougher enemies.
 
 ## Run it
 
@@ -26,8 +28,8 @@ The models are loaded with `fetch`, so opening `index.html` straight from disk
 does not work.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
-game's lighting: the mech in each pose and weapon level, the enemies, the
-boss and the pickups.
+game's lighting: the mech in each pose, weapon level, back unit and frame
+mark, the enemies, the boss and the pickups.
 
 ## Controls
 
@@ -43,7 +45,9 @@ pause and result cards and in the HUD's notes.
 | Shift or K | With a direction held: dash that way (passes through shots). With none: hold to boost |
 | C | Chase or side-on camera. Side-on, A / D is the throttle and ↑ / ↓ moves away from and towards the camera |
 | P | Pause |
-| R | Restart |
+| R | Restart; launch, from the hangar |
+| H | Open the hangar, from the briefing or a result card |
+| W / S, Space | In the hangar: choose a part, fit it |
 | 1 – 6 | Jump to a section (6 is the boss arena) |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
@@ -60,8 +64,9 @@ an Xbox pad) and uses the names printed on its buttons.
 | Fire | A or RB | ✕ or R1 | B or R |
 | Dash or boost | B, X or LB | ○, □ or L1 | A, Y or L |
 | Camera | View | Create (Share) | − |
-| Pause, and go again from a result | Menu | Options | + |
-| Restart, while paused | Y | △ | X |
+| Pause, go again from a result, launch from the hangar | Menu | Options | + |
+| Restart, while paused; the hangar, from the briefing or a result | Y | △ | X |
+| In the hangar: choose a part, fit it | Left stick or d-pad, A | Left stick or d-pad, ✕ | Left stick or d-pad, B |
 
 **Touch screen.** On a phone or tablet the controls are on the screen during
 play, and come up on any device the moment its screen is touched:
@@ -73,7 +78,8 @@ play, and come up on any device the moment its screen is touched:
 - **Fire** is a latch. The mech fires on its own; tap to hold fire, tap again
   to open up.
 - **Cam** and **II** (pause) are at the top right. The pause and result cards
-  have buttons to press.
+  have buttons to press, the briefing and result cards have one for the
+  hangar, and in the hangar a tap on a part fits it.
 
 It plays with the phone either way up, but is laid out for it on its side.
 
@@ -94,9 +100,9 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **Pickups:** some enemies drop a green crystal (raises the weapon a level) or
   a blue cross (mends hull). They drift towards the mech when it passes near.
   One you do not need is worth points.
-- **Three weapon levels, each visible on the mech:** a pulse rifle firing from
-  alternate arms; twin rifles, with a second pair of wing binders; and the
-  lance array, a heavy centre shot, with blades that float off the back.
+- **Three weapon levels, each visible on the mech:** one pulse rifle, on the
+  right arm; twin rifles, one on each arm; and the lance array, which adds a
+  heavy centre shot.
 - **A blast door** that starts closing as you enter its run. Cruising speed
   does not make it; about 1.3x and up does, and a boost can rescue a slow run.
 - **Reading 3D:** a two-ring reticle with aim assist, danger rings showing
@@ -111,7 +117,30 @@ It plays with the phone either way up, but is laid out for it on its side.
   of blades: an aimed volley, a cross of two shot rings, and a beam that
   tracks, locks, then fires. Pillars are cover. Below half hit points it turns
   red and everything is quicker.
-- A results card with a rank at the end.
+- A results card with a rank at the end, and the salvage the run paid.
+
+## Progression
+
+- **Salvage:** everything shot down is worth some. Clearing the stage banks
+  all of it and a bonus for the rank; losing the mech banks half. A run begun
+  with a section key or flown by the autopilot is practice and pays nothing.
+- **The hangar** (H, from the briefing or a result card) shows the mech with
+  what is fitted, and sells the next mark of each of four slots:
+
+  | Slot | Marks | Gives |
+  |---|---|---|
+  | Frame | Mk I to Mk IV | A point of hull for each mark |
+  | Primary | Pulse rifle, twin rifles, lance array | The weapon the mech launches with |
+  | Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash |
+  | Armour | Plate, energy shield, twin shield | A shield that takes one hit for the hull, then two, and recharges |
+
+- **Threat:** every mark fitted above the first raises it. With threat some
+  drones, turrets and gunships arrive armoured (steel blue) or as elites
+  (amber: they also fire sooner and lead you), everything fires more often,
+  and the boss is tougher. They are worth more salvage.
+- **The save** is kept in the browser's storage. To start again, clear this
+  site's data, or run `localStorage.removeItem('argent-frame-x.save')` in the
+  browser's console.
 
 ## Check it
 
@@ -124,7 +153,10 @@ the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, weapon levels, pickups, mines and gunships,
 the arena's controls, that every boss attack is announced, that every device
 names its own buttons, and that an autopilot can clear the stage and beat the
-boss. It cannot see the picture or
+boss. It also checks the progression: what each part costs and does, the
+energy shield, what a run pays, that a save survives rubbish and old
+versions, what threat brings, and that the stage can still be cleared with
+everything fitted at full threat. It cannot see the picture or
 hear the sound: look at those in the browser.
 
 ## Files
@@ -137,11 +169,13 @@ hear the sound: look at those in the browser.
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, the boss and its attacks; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
+| `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
+| `src/save.js` | What is kept between visits, its version and migrations; no DOM (the storage is passed in) |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
-| `src/art/mech.js` | The player's mech: its joints, poses, weapon levels and thrusters |
+| `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos |
@@ -151,9 +185,9 @@ hear the sound: look at those in the browser.
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
-| `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result card |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result / hangar cards |
 | `src/audio.js` | Synthesised sound |
-| `src/main.js` | Boot and the main loop |
+| `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
 | `assets/ui/title_mobile.jpg` | The tall picture a phone or tablet held upright gets instead (`style.css` picks it). `assets/ui/src/title_mobile_original.jpg` is it as generated, with the same three things still in it |

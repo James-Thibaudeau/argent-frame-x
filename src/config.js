@@ -33,7 +33,7 @@ export const CFG = {
   DASH_COOLDOWN: 0.65,
 
   // Player shots. The weapon has three levels, raised by power pickups:
-  // rifle (one barrel at a time), twin rifle, twin rifle with a lance between.
+  // one rifle (in the right hand), a rifle in each hand, both with a lance between.
   WEAPON_MAX: 3,
   FIRE_RATE: [0, 10, 8, 8],   // pulls of the trigger per second, by weapon level
   LANCE_DAMAGE: 1.5,
@@ -104,4 +104,39 @@ export const CFG = {
 
   // Score
   KILL_SCORE: 100,
+
+  // Parts (the catalogue is in parts.js). Each list is indexed by the part's
+  // mark, from 1; index 0 is unused.
+  PART_COST: {
+    frame: [0, 0, 120, 260, 480],
+    primary: [0, 0, 180, 420],
+    back: [0, 0, 150, 340],
+    armour: [0, 0, 200, 440],
+  },
+  FRAME_HULL: [0, 0, 1, 2, 3],          // hull added to HULL
+  BACK_RECHARGE: [0, 1, 1.5, 1.5],      // multiplies BOOST_RECHARGE
+  BACK_DRAIN: [0, 1, 1, 0.72],          // multiplies BOOST_DRAIN
+  BACK_DASH_COOLDOWN: [0, 1, 1, 0.8],   // multiplies DASH_COOLDOWN
+  SHIELD_CHARGES: [0, 0, 1, 2],         // hits the energy shield takes for the hull
+  SHIELD_RECHARGE: [0, 0, 14, 10],      // seconds without being hit before a charge comes back
+
+  // Salvage: what a run pays, to spend in the hangar
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80 },
+  SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
+  SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
+  RANK_SCORE: { S: 15000, A: 11000, B: 7500 },
+
+  // Threat: a rating from the stage and the parts fitted. With it some grunts
+  // arrive as armoured or elite variants, and everything fires more often.
+  THREAT_PER_STAGE: 4,
+  THREAT_ARMOURED: 0.08,    // share of grunts that are armoured, per point of threat
+  THREAT_ARMOURED_MAX: 0.5,
+  THREAT_ELITE_FROM: 3,     // no elites below this
+  THREAT_ELITE: 0.05,       // share that are elite, per point above that
+  THREAT_ELITE_MAX: 0.3,
+  ARMOURED: { hp: 1.75, score: 1.5, salvage: 1.5 },
+  ELITE: { hp: 1.5, score: 2.5, salvage: 2.5, fire: 0.6, lead: 1 },   // fire: its time between shots; lead: how fully it leads the mech
+  THREAT_FIRE: 0.035,       // every enemy fires this much more often, per point
+  THREAT_BOSS_HP: 0.05,     // the boss's hit points grow by this, per point
+  THREAT_BOSS_VOLLEY: 3,    // ...and its volley gains a shot for every this many points
 };

@@ -8,7 +8,7 @@
 // runs; climb and it takes off again.
 
 import { CFG } from './config.js';
-import { hurt, movePlayerShots, moveEnemyShots, reapEnemies, volley, stepPickups, dropPickup } from './sim.js';
+import { hurt, movePlayerShots, moveEnemyShots, reapEnemies, volley, stepPickups, stepShield, dropPickup } from './sim.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = ['volley', 'cross', 'beam'];
@@ -28,8 +28,10 @@ export function enterArena(sim) {
   p.face.s = 1; p.face.x = 0;
   p.grounded = false; p.stride = 0;
   confine(p, a);
+  // With threat the boss takes more to bring down.
+  const hp = Math.round(CFG.BOSS_HP * (1 + CFG.THREAT_BOSS_HP * sim.threat));
   const boss = {
-    id: sim.nextId++, type: 'boss', hp: CFG.BOSS_HP, maxHp: CFG.BOSS_HP, radius: CFG.BOSS_RADIUS, score: CFG.BOSS_SCORE,
+    id: sim.nextId++, type: 'boss', hp, maxHp: hp, radius: CFG.BOSS_RADIUS, score: CFG.BOSS_SCORE, salvage: CFG.SALVAGE.boss,
     s: a.cs, x: a.cx, y: a.topY - 12, ps: a.cs, px: a.cx, py: a.topY - 12,
     vs: 0, vx: 0, vy: 0, flash: 0, fireCd: 0,
     t: 0, orbit: Math.PI,     // starts on the gate's side of the middle
@@ -64,6 +66,7 @@ export function stepArena(sim, input, dt) {
   const p = sim.player, a = sim.stage.arena;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
+  stepShield(sim, dt);
 
   // After the boss falls there is a moment to watch it go, then the stage is clear.
   if (!sim.boss) {
@@ -98,7 +101,7 @@ export function stepArena(sim, input, dt) {
     if (p.dashCd <= 0) {
       p.dashT = CFG.DASH_TIME;
       p.dashS = ws / il; p.dashX = wx / il; p.dashY = wy / il;
-      p.dashCd = CFG.DASH_COOLDOWN;
+      p.dashCd = p.dashCooldown;
       p.dashInv = CFG.DASH_INV;
       sim.events.push({ type: 'dash' });
     }
@@ -107,7 +110,7 @@ export function stepArena(sim, input, dt) {
     sim.events.push({ type: 'boost' });
   }
   if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
-  p.boost = clamp(p.boost + (p.boosting ? -CFG.BOOST_DRAIN : CFG.BOOST_RECHARGE) * dt, 0, 1);
+  p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
 
   // --- Velocity ------------------------------------------------------------
   if (p.dashT > 0) {
@@ -208,6 +211,8 @@ export function stepArena(sim, input, dt) {
 //   cross  — two rings of shots, one flat and one upright, crossing at the mech;
 //   beam   — a thin line tracks the mech, locks, then fires along where it locked.
 // Below half hit points everything is quicker, and the cross and beam come twice.
+// With threat it rests less between attacks and its volley is longer; the
+// wind-ups, which are the warning, stay as they are.
 function stepBoss(sim, boss, dt) {
   const p = sim.player, a = sim.stage.arena;
   boss.ps = boss.s; boss.px = boss.x; boss.py = boss.y;
@@ -237,7 +242,7 @@ function stepBoss(sim, boss, dt) {
   if (boss.ai === 'intro' || boss.ai === 'idle' || boss.ai === 'recover') {
     boss.charge = 0;
     if (boss.aiT > 0) return;
-    if (boss.ai !== 'idle') { boss.ai = 'idle'; boss.aiT = quick ? 0.45 : 0.9; return; }
+    if (boss.ai !== 'idle') { boss.ai = 'idle'; boss.aiT = (quick ? 0.45 : 0.9) * sim.pace; return; }
     boss.attack = ATTACKS[boss.next++ % ATTACKS.length];
     boss.wave = 0;
     beginWindup(sim, boss, CFG.BOSS_WINDUP[boss.attack] * (quick ? 0.8 : 1));
@@ -254,7 +259,7 @@ function stepBoss(sim, boss, dt) {
     }
     if (boss.aiT > 0) return;
     boss.ai = 'attack';
-    if (boss.attack === 'volley') { boss.shotsLeft = quick ? 9 : 6; boss.shotCd = 0; }
+    if (boss.attack === 'volley') { boss.shotsLeft = (quick ? 9 : 6) + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY); boss.shotCd = 0; }
     else if (boss.attack === 'cross') { fireCross(sim, boss, 0); boss.aiT = 0.4; }
     else { sim.beam.state = 'fire'; boss.aiT = CFG.BEAM_TIME; sim.events.push({ type: 'beam' }); }
     return;

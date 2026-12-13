@@ -4,6 +4,7 @@
 // run it headless. Rendering and sound read `sim` and `sim.events`.
 
 import { CFG } from './config.js';
+import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -17,10 +18,22 @@ function rng(a) {
   };
 }
 
+// A number from 0 to 1 that depends only on the seed and n, and takes nothing
+// from sim.rand: what a spawn turns out to be must not shift everything after.
+function roll(seed, n) {
+  let h = Math.imul(n + 1, 0x9E3779B1) ^ Math.imul(seed + 1, 0x85EBCA6B);
+  h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12;
+  return (h >>> 0) / 4294967296;
+}
+
 // opts: seed, startS (begin part-way through), noEnemies (obstacles only),
-// startArena (begin at the arena's gate).
+// startArena (begin at the arena's gate), loadout (what the mech's parts give
+// it; see parts.js), threat (the threat rating), weapon (start at this level
+// whatever the loadout says).
 export function createSim(stage, opts = {}) {
   const startS = opts.startS || 0;
+  const kit = opts.loadout || loadout();
+  const threat = opts.threat || 0;
   const sim = {
     stage,
     t: 0,
@@ -28,6 +41,10 @@ export function createSim(stage, opts = {}) {
     mode: 'path',             // 'path' (scrolling) | 'arena' (free movement; see arena.js)
     score: 0,
     kills: 0,
+    salvage: 0,               // gathered this run; parts.js says what the run pays
+    seed: opts.seed ?? 1,
+    threat,
+    pace: 1 / (1 + CFG.THREAT_FIRE * threat),   // every enemy's time between shots is multiplied by this
     rand: rng(opts.seed ?? 1),
     noEnemies: !!opts.noEnemies,
     player: {
@@ -37,10 +54,15 @@ export function createSim(stage, opts = {}) {
       throttle: 1,            // the setting; stays where it is left
       mult: 1, speed: CFG.BASE_SPEED,   // what the level is actually doing (boosts, crashes)
       boost: 1, boosting: false,
-      hull: CFG.HULL, inv: 0,
+      hull: kit.hull, maxHull: kit.hull, inv: 0,
       dashT: 0, dashS: 0, dashX: 0, dashY: 0, dashCd: 0, dashInv: 0, dashHeld: false,
-      fireCd: 0, side: 1,
-      weapon: opts.weapon || 1,   // 1 rifle, 2 twin rifle, 3 twin rifle and lance
+      fireCd: 0,
+      weapon: opts.weapon || kit.weapon,   // 1 one rifle, 2 a rifle in each hand, 3 both and a lance
+      // From the parts fitted: how the boost and dash behave, and the energy
+      // shield (charges left, the most it holds, time until the next comes back).
+      parts: kit.parts,
+      boostRecharge: kit.boostRecharge, boostDrain: kit.boostDrain, dashCooldown: kit.dashCooldown,
+      shield: kit.shield, shieldMax: kit.shield, shieldRecharge: kit.shieldRecharge, shieldT: 0,
       grounded: false,        // arena only: standing or running on the floor
       stride: 0,              // arena only: distance run, for footfalls and the legs
     },
@@ -128,16 +150,37 @@ function spawn(sim, sp) {
       vs: 0, vx: 0, vy: 0, fireCd: 0.4 + sim.rand() * 0.6, flash: 0,
     });
   }
-  if (sp.drop) sim.enemies[sim.enemies.length - 1].drop = sp.drop;
+  const e = sim.enemies[sim.enemies.length - 1];
+  if (sp.drop) e.drop = sp.drop;
+  e.salvage = CFG.SALVAGE[e.type];
+  e.pace = sim.pace;
+  // With threat, some grunts arrive as variants: armoured ones take more to
+  // bring down; elites also fire sooner and lead the mech fully.
+  if (e.type !== 'mine' && sim.threat > 0) {
+    const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
+    const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
+    const r = roll(sim.seed, e.id);
+    const v = r < elite ? 'elite' : r < elite + armoured ? 'armoured' : null;
+    if (v) {
+      const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
+      e.variant = v;
+      e.hp = Math.ceil(e.hp * K.hp);
+      e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
+      e.salvage = Math.round(e.salvage * K.salvage);
+      if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
+    }
+  }
 }
 
 // What one pull of the trigger fires at each weapon level, as
-// [sideways offset in barrel-widths, damage, kind]. Level 1 alternates barrels.
-export function volley(p) {
-  if (p.weapon <= 1) { p.side = -p.side; return [[p.side, 1, 'bolt']]; }
-  if (p.weapon === 2) return [[-1, 1, 'bolt'], [1, 1, 'bolt']];
-  return [[-1, 1, 'bolt'], [1, 1, 'bolt'], [0, CFG.LANCE_DAMAGE, 'lance']];
-}
+// [sideways offset in barrel-widths, damage, kind]. Level 1 is the one rifle,
+// in the right hand.
+const VOLLEYS = [null,
+  [[1, 1, 'bolt']],
+  [[-1, 1, 'bolt'], [1, 1, 'bolt']],
+  [[-1, 1, 'bolt'], [1, 1, 'bolt'], [0, CFG.LANCE_DAMAGE, 'lance']],
+];
+export function volley(p) { return VOLLEYS[Math.min(p.weapon, CFG.WEAPON_MAX)]; }
 
 // Something worth having is left where an enemy fell.
 export function dropPickup(sim, kind, s, x, y, vs) {
@@ -168,7 +211,7 @@ export function stepPickups(sim, dt) {
       if (k.kind === 'power') {
         if (p.weapon < CFG.WEAPON_MAX) p.weapon++;
         else { spare = true; sim.score += CFG.POWER_SPARE_SCORE; }
-      } else if (p.hull < CFG.HULL) p.hull = Math.min(CFG.HULL, p.hull + CFG.REPAIR_AMOUNT);
+      } else if (p.hull < p.maxHull) p.hull = Math.min(p.maxHull, p.hull + CFG.REPAIR_AMOUNT);
       else { spare = true; sim.score += CFG.REPAIR_SPARE_SCORE; }
       sim.events.push({ type: 'pickup', kind: k.kind, spare, weapon: p.weapon, s: k.s, x: k.x, y: k.y });
     } else if (!arena && k.s < p.s - 10) {
@@ -186,8 +229,9 @@ function enemyFire(sim, e, vs, ox = 0, oy = 0) {
   const closing = p.speed - vs;
   const t = (e.s - p.s) / closing;
   if (!(t > 0.05)) return;
-  let vx = (p.x + ox + p.vx * t * CFG.ENEMY_LEAD - e.x) / t;
-  let vy = (p.y + oy + p.vy * t * CFG.ENEMY_LEAD - e.y) / t;
+  const lead = e.lead ?? CFG.ENEMY_LEAD;
+  let vx = (p.x + ox + p.vx * t * lead - e.x) / t;
+  let vy = (p.y + oy + p.vy * t * lead - e.y) / t;
   const lat = Math.hypot(vx, vy);
   if (lat > CFG.ENEMY_SHOT_LAT_MAX) { vx *= CFG.ENEMY_SHOT_LAT_MAX / lat; vy *= CFG.ENEMY_SHOT_LAT_MAX / lat; }
   sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9 });
@@ -207,16 +251,35 @@ function pickTarget(sim) {
   return best;
 }
 
+// The mech is hit. The energy shield, if it has a charge, takes the whole of
+// one hit for the hull.
 export function hurt(sim, amount, kind) {
   const p = sim.player;
-  p.hull -= amount;
   p.inv = CFG.HIT_INV;
+  p.shieldT = p.shieldRecharge;
+  if (p.shield > 0) {
+    p.shield--;
+    sim.events.push({ type: 'shield', left: p.shield });
+    return;
+  }
+  p.hull -= amount;
   sim.events.push({ type: 'hurt', kind });
   if (p.hull <= 0) {
     p.hull = 0;
     sim.state = 'dead';
     sim.events.push({ type: 'dead', s: p.s, x: p.x, y: p.y });
   }
+}
+
+// The energy shield wins a charge back after a while without being hit.
+export function stepShield(sim, dt) {
+  const p = sim.player;
+  if (p.shield >= p.shieldMax) return;
+  p.shieldT -= dt;
+  if (p.shieldT > 0) return;
+  p.shield++;
+  p.shieldT = p.shieldRecharge;
+  sim.events.push({ type: 'shieldup', left: p.shield });
 }
 
 // input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, dash: bool }
@@ -226,6 +289,7 @@ export function step(sim, input, dt) {
   const p = sim.player, stage = sim.stage;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
+  stepShield(sim, dt);
 
   let ix = clamp(input.x || 0, -1, 1), iy = clamp(input.y || 0, -1, 1);
   const il = Math.hypot(ix, iy);
@@ -241,7 +305,7 @@ export function step(sim, input, dt) {
     if (p.dashCd <= 0) {
       p.dashT = CFG.DASH_TIME;
       p.dashX = ix / il; p.dashY = iy / il;
-      p.dashCd = CFG.DASH_COOLDOWN;
+      p.dashCd = p.dashCooldown;
       p.dashInv = CFG.DASH_INV;
       sim.events.push({ type: 'dash' });
     }
@@ -252,7 +316,7 @@ export function step(sim, input, dt) {
   // A boost lasts while the button stays held and the gauge holds out; you
   // can steer freely during it.
   if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
-  p.boost = clamp(p.boost + (p.boosting ? -CFG.BOOST_DRAIN : CFG.BOOST_RECHARGE) * dt, 0, 1);
+  p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
 
   // --- Throttle: forward and back move the setting, and it stays there ------
   const th = clamp(input.throttle || 0, -1, 1);
@@ -322,10 +386,10 @@ export function step(sim, input, dt) {
             const off = (k - (n - 1) / 2) * CFG.GUNSHIP_FAN_SPREAD;
             enemyFire(sim, e, p.speed - CFG.FLYER_SHOT_CLOSING, upright ? 0 : off, upright ? off : 0);
           }
-          e.fireCd = CFG.GUNSHIP_FIRE_EVERY;
+          e.fireCd = CFG.GUNSHIP_FIRE_EVERY * e.pace;
         } else {
           enemyFire(sim, e, p.speed - CFG.FLYER_SHOT_CLOSING);
-          e.fireCd = 1.5 + sim.rand() * 0.9;
+          e.fireCd = (1.5 + sim.rand() * 0.9) * e.pace;
         }
       }
       gone = leaving && e.rel > 300;
@@ -360,7 +424,7 @@ export function step(sim, input, dt) {
       const ds = e.s - p.s;
       if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0) {
         enemyFire(sim, e, -CFG.TURRET_SHOT_SPEED);
-        e.fireCd = 1.15;
+        e.fireCd = 1.15 * e.pace;
       }
       gone = ds < -12;
     }
@@ -463,8 +527,9 @@ export function reapEnemies(sim) {
     if (e.hp > 0) continue;
     sim.enemies.splice(i, 1);
     sim.kills++;
+    sim.salvage += e.salvage || 0;
     sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult);
-    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type });
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
     if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;

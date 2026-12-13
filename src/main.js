@@ -4,11 +4,18 @@
 // key on the start screen brings up the launch briefing; a key there launches.
 // Whichever of keyboard, gamepad and touch screen was used last is the one
 // the cards and notes name the buttons of.
+//
+// It also keeps the save (src/save.js): a run pays salvage, the hangar spends
+// it on parts, and the parts fitted decide the mech's loadout and the threat
+// rating of the next run. The hangar is reached from the briefing and from a
+// result card, and left by launching.
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
 import { makeStage } from './stage.js';
 import { createSim, step } from './sim.js';
+import { SLOTS, buy, loadout, threat, payout } from './parts.js';
+import { loadSave, storeSave } from './save.js';
 import { pilot } from './pilot.js';
 import { createView } from './render.js';
 import { createInput } from './input.js';
@@ -29,15 +36,27 @@ try {
   throw err;
 }
 
-let sim = createSim(stage);
-let mode = 'splash';         // 'splash' | 'title' | 'play' | 'pause' | 'over'
+// The browser may refuse storage altogether (some private windows do); then
+// the save lasts as long as the page.
+let storage = null;
+try { storage = window.localStorage; } catch { /* not allowed */ }
+const save = loadSave(storage);
+const STAGE_NUMBER = 1;
+// What the parts fitted make of the next run.
+const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
+
+let sim = createSim(stage, kit());
+let mode = 'splash';         // 'splash' | 'title' | 'play' | 'pause' | 'over' | 'hangar'
 let quietUntil = 0;          // the press that leaves the start screen must not also launch
 let sideOn = false;
 let autopilot = false;
 let arenaSwap = false;       // arena controls: false = W/S forward and back, throttle keys climb; true = the other way
+let practice = false;        // a run begun part-way, or flown by the autopilot, pays no salvage
+let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
 
 function begin(startS = 0) {
-  sim = createSim(stage, { startS });
+  sim = createSim(stage, { startS, ...kit() });
+  practice = startS > 0 || autopilot;
   mode = 'play';
   hud.reset();
   hud.card(null);
@@ -49,27 +68,87 @@ function pause() {
   else if (mode === 'pause') { mode = 'play'; hud.card(null); }
 }
 
+// A run has ended: bank what it paid, and show the result.
+function settle() {
+  const pay = payout(sim);
+  if (practice) pay.total = pay.kept = pay.bonus = 0;
+  pay.practice = practice;
+  save.salvage += pay.total;
+  save.runs++;
+  if (pay.clear) save.clears++;
+  save.best = Math.max(save.best, Math.round(sim.score));
+  storeSave(storage, save);
+  mode = 'over';
+  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage });
+}
+
+// --- The hangar ---------------------------------------------------------------
+// The mech hangs where it was, wearing what is fitted, with the list beside it.
+function showHangar() {
+  hud.card('hangar', null, { salvage: save.salvage, threat: threat(STAGE_NUMBER, save.parts), parts: save.parts, cursor });
+}
+function dress() {
+  const s = sim.player.s;
+  sim = createSim(stage, kit());
+  sim.player.s = sim.player.ps = Math.min(s, 1100);
+}
+// The hangar opens from the briefing and from a result. True if it did.
+function openHangar() {
+  if (mode === 'title' ? performance.now() < quietUntil : mode !== 'over') return false;
+  audio.start();
+  mode = 'hangar';
+  cursor = SLOTS.length;
+  dress();
+  showHangar();
+  return true;
+}
+function menu(step) {
+  if (mode !== 'hangar') return;
+  cursor = (cursor + step + SLOTS.length + 1) % (SLOTS.length + 1);
+  audio.consume([{ type: 'tick' }]);
+  showHangar();
+}
+// Take a row of the list: fit that slot's next mark, or launch.
+function pick(i) {
+  if (mode !== 'hangar') return;
+  cursor = i;
+  if (i >= SLOTS.length) { begin(); return; }
+  if (buy(save, SLOTS[i].id)) {
+    storeSave(storage, save);
+    dress();
+    const fitted = [{ type: 'fitted' }, { type: 'pickup', kind: 'power' }];
+    view.consume(fitted, sim);
+    audio.consume(fitted.slice(0, 1));
+  } else audio.consume([{ type: 'refused' }]);
+  showHangar();
+}
+
 let text;                    // what the controls are called on the device in use
 const input = createInput({
   any() {
     audio.start();
     if (mode === 'splash') {
       mode = 'title';
-      hud.card('title');
+      hud.card('title', null, { threat: sim.threat });
       quietUntil = performance.now() + 450;
     } else if (mode === 'title' && performance.now() >= quietUntil) begin();
   },
+  hangar: openHangar,
+  menu,
+  confirm() { pick(cursor); },
   gesture() { audio.start(); },
   camera() { sideOn = !sideOn; },
   restart,
   pause,
-  // A gamepad's start button: pause and carry on, or go again from a result.
-  start() { if (mode === 'over') begin(); else pause(); },
-  // ...and its restart button, which only works from a card.
-  menuRestart() { if (mode === 'pause' || mode === 'over') begin(); },
+  // A gamepad's start button: pause and carry on, go again from a result, or
+  // launch from the hangar.
+  start() { if (mode === 'over' || mode === 'hangar') begin(); else pause(); },
+  // ...and its top face button, which only works from a card: it restarts
+  // from the pause card, and opens the hangar from the briefing or a result.
+  menuRestart() { if (mode === 'pause') { begin(); return true; } return openHangar(); },
   device(d) { text = controlText(d); hud.controls(d, text); },
   mute() { audio.toggleMute(); },
-  autopilot() { autopilot = !autopilot; },
+  autopilot() { autopilot = !autopilot; if (autopilot) practice = true; },
   arenaSwap() { arenaSwap = !arenaSwap; },
   // Number keys start at the beginning of a section (a little before it).
   jump(i) { if (stage.sections[i]) begin(Math.max(0, stage.sections[i].from - 120)); },
@@ -77,7 +156,7 @@ const input = createInput({
 
 text = controlText(input.device);
 hud.controls(input.device, text);
-hud.actions({ resume: pause, restart });
+hud.actions({ resume: pause, restart, hangar: openHangar, pick });
 hud.card('splash');
 
 // Side-on, the keys follow the screen: left/right is along the level (the
@@ -124,11 +203,7 @@ function frame(now) {
         hud.consume(sim.events);
         sim.events.length = 0;
       }
-      if (sim.state !== 'play') {
-        mode = 'over';
-        hud.card(sim.state, sim);
-        break;
-      }
+      if (sim.state !== 'play') { settle(); break; }
     }
   } else {
     input.read();            // keeps gamepad buttons working on the cards
@@ -145,18 +220,19 @@ function frame(now) {
   hud.update(sim, notes, view.bossScreen);
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
   // Behind the start screen and the launch briefing the level drifts by.
+  // In the hangar the mech hangs still, and the camera comes in close.
   const front = mode === 'splash' || mode === 'title';
   if (front) { sim.player.s = (sim.player.s + 25 * dt) % 1100; }
-  view.render(sim, mode === 'pause' ? 0 : dt, sideOn, front);
+  view.render(sim, mode === 'pause' ? 0 : dt, sideOn, mode === 'hangar' ? 'hangar' : front ? 'title' : false, mode === 'hangar' ? hud.clear() : 0);
 }
 requestAnimationFrame(frame);
 
 // For poking at from the console, and for automated play-testing.
 window.argent = {
   get sim() { return sim; },
-  stage, rail, view, CFG, input,
-  begin,
+  stage, rail, view, CFG, input, save,
+  begin, openHangar, pick,
   get mode() { return mode; },
-  set autopilot(v) { autopilot = !!v; },
+  set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },
 };
