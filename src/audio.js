@@ -1,12 +1,12 @@
-// audio.js — sound, all synthesised: an engine tone that rises with the
-// throttle, and short sounds for shots, hits, kills, pickups, mines, damage,
-// dash and the alarms. Starts on the first key press (browsers require that),
-// and is silent while the page is hidden. The music is music.js.
+// audio.js — sound, all synthesised: short sounds for shots, hits, kills,
+// pickups, mines, damage, dash and the alarms. Starts on the first key press
+// (browsers require that), and is silent while the page is hidden. The music,
+// which is what follows the throttle, is music.js.
 
 import { createMusic } from './music.js';
 
 export function createAudio() {
-  let ctx = null, master = null, engine = null, engineGain = null, engineFilter = null, noiseBuf = null;
+  let ctx = null, master = null, noiseBuf = null;
   let muted = false, music = null;
   const after = (ms, fn) => setTimeout(fn, ms);
 
@@ -22,15 +22,6 @@ export function createAudio() {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-
-    engine = ctx.createOscillator();
-    engine.type = 'sawtooth';
-    engineFilter = ctx.createBiquadFilter();
-    engineFilter.type = 'lowpass';
-    engineGain = ctx.createGain();
-    engineGain.gain.value = 0;
-    engine.connect(engineFilter).connect(engineGain).connect(master);
-    engine.start();
 
     music = createMusic(ctx, master, noiseBuf);
 
@@ -113,10 +104,6 @@ export function createAudio() {
   // paused or over, tense is true in the boss's arena.
   function update(mult, running, tense) {
     if (!ctx) return;
-    const t = ctx.currentTime;
-    engine.frequency.setTargetAtTime(38 + mult * 46, t, 0.08);
-    engineFilter.frequency.setTargetAtTime(250 + mult * mult * 700, t, 0.08);
-    engineGain.gain.setTargetAtTime(running ? 0.05 + mult * 0.04 : 0, t, 0.1);
     music.update(mult, running, tense);
   }
 
