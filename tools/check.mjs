@@ -1,7 +1,7 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
-// simulation's rules (throttle, bounds, the blast door, the trigger, a test
-// pilot that has to clear the stage), what the controls are called on each device, how the
+// simulation's rules (throttle, bounds, the blast door, the trigger, the
+// homing lasers, a test pilot that has to clear the stage), what the controls are called on each device, how the
 // music is scheduled, and the progression: parts and what they do, salvage, the
 // save, and threat.
 
@@ -15,10 +15,11 @@ import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength } from '../src/arena.js';
+import { clearLine, locksOn } from '../src/lasers.js';
 import { pilot, slowPilot } from '../src/pilot.js';
-import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, fullscreenLabel } from '../src/controls.js';
+import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
-import { SAVE_KEY, SAVE_VERSION, freshSave, migrate, loadSave, storeSave } from '../src/save.js';
+import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave } from '../src/save.js';
 import { createMusic } from '../src/music.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,7 +31,7 @@ function ok(name, cond, detail = '') {
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DT = CFG.STEP;
-const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
+const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
 
 function run(sim, seconds, input) {
   const n = Math.round(seconds / DT);
@@ -554,6 +555,140 @@ for (const throttle of [-1, 0, 1]) {
   ok('every device is told how to charge a shot', [{ kind: 'keyboard' }, { kind: 'gamepad', pad: 'xbox' }, { kind: 'touch' }].every((d) => controlText(d).rows.some((row) => /charge/i.test(row.text))));
 }
 
+// --- The homing lasers: locks gather under the reticle, a press launches them ---
+{
+  const open = (opts = {}) => { const sim = createSim(stage, { startS: 200, noEnemies: true, ...opts }); sim.player.hull = 1e9; return sim; };
+  const racks = loadout({ ...baseParts(), shoulders: topMark('shoulders') });
+  // A target that hangs in front of the mech, as a flyer does, and does nothing.
+  const put = (sim, ahead, x, y, hp = CFG.FLYER_HP, type = 'flyer') => {
+    const s = sim.player.s + ahead;
+    const e = { id: sim.nextId++, type, hp, radius: 2, s, x, y, ps: s, px: x, py: y, vs: 0, vx: 0, vy: 0, flash: 0, fireCd: 1e9, pace: 1, salvage: 1,
+      rel: ahead, hold: ahead, t: 0, life: 1e9, bx: x, by: y, ax: 0, ay: 0, wx: 0, wy: 0, ph: 0 };
+    sim.enemies.push(e);
+    return e;
+  };
+  const play = (sim, secs, input = NONE) => {
+    const events = [];
+    for (let i = 0; i < Math.round(secs / DT); i++) { step(sim, typeof input === 'function' ? input(sim) : input, DT); events.push(...sim.events); sim.events.length = 0; }
+    return events;
+  };
+  const count = (events, type) => events.filter((e) => e.type === type).length;
+  const GO = { ...NONE, lasers: true };
+
+  // Gathering.
+  let sim = open(), p = sim.player;
+  ok('with nothing in sight there is nothing to lock', count(play(sim, 1), 'lock') === 0 && p.locks.length === 0);
+  ok('...and a press launches nothing, and says so', count(play(sim, DT, GO), 'nolock') === 1 && sim.pShots.length === 0);
+  for (const x of [-3, 0, 3]) put(sim, 70, x, 0);
+  const wide = put(sim, 70, 14, 0);
+  let ev = play(sim, 4 * CFG.LOCK_TIME + 0.02);
+  ok('each target under the reticle is locked, once', count(ev, 'lock') === 3 && new Set(p.locks).size === 3, `${count(ev, 'lock')}`);
+  ev = play(sim, 2);
+  ok('a target takes no more locks than it needs, and one off to the side none', p.locks.length === 3 && locksOn(p, wide) === 0);
+  play(sim, 1, (s) => ({ ...NONE, x: clamp((14 - s.player.x) / 2, -1, 1) }));
+  ok('...until the reticle is swept over it, and the others keep theirs', locksOn(p, wide) === 1 && p.locks.length === 4);
+  put(sim, 70, 14, 3);
+  play(sim, 1);
+  ok('there are only so many locks', p.laserMax === CFG.LASER_LOCKS[1] && p.locks.length === p.laserMax);
+  const fallen = p.locks[0];
+  fallen.hp = 0;
+  play(sim, 2 * DT);
+  ok('a lock goes with its target', !p.locks.includes(fallen));
+
+  // Launching.
+  sim = open(); p = sim.player;
+  const flock = [-5, -2, 2, 5].map((x) => put(sim, 70, x, 0));
+  play(sim, 1);
+  ev = play(sim, DT, GO);
+  const away = sim.pShots.filter((sh) => sh.kind === 'laser');
+  ok('a press launches one laser for each lock, to both sides', count(ev, 'lasers') === 1 && away.length === 4 && p.locks.length === 0 && new Set(away.map((sh) => sh.home)).size === 4 && away.some((sh) => sh.vx > 10) && away.some((sh) => sh.vx < -10));
+  ev = play(sim, 1.2, GO);
+  ok('every laser finds its target', count(ev, 'kill') === 4 && flock.every((e) => e.hp <= 0) && sim.pShots.length === 0, `${count(ev, 'kill')} down`);
+  ok('holding the button launches once', count(ev, 'lasers') === 0 && count(ev, 'nolock') === 0);
+
+  sim = open(); p = sim.player;
+  put(sim, 70, 0, 0, 1e6);
+  play(sim, 0.5); play(sim, DT, GO);
+  ev = play(sim, CFG.LASER_RECOVER - 0.05);
+  ok('after a launch the locks take a while to start again', count(ev, 'lock') === 0);
+  ev = play(sim, 0.3);
+  ok('...and then they do', count(ev, 'lock') === 1);
+  ev = play(sim, CFG.LOCK_AGAIN * 3.2);
+  ok('one big target takes them one after another, slowly', count(ev, 'lock') === 3 && locksOn(p, sim.enemies[0]) === 4, `${count(ev, 'lock')}`);
+
+  // Whatever the target is doing, it is hit: weaving, and at any throttle.
+  let met = true;
+  for (const mult of [CFG.THROTTLE_MIN, 1, CFG.THROTTLE_MAX]) for (const far of [25, 80, 200]) {
+    const s = open({ loadout: racks });
+    s.player.throttle = s.player.mult = mult;
+    const e = put(s, far, 0, 0, 1e6);
+    Object.assign(e, { ax: 6, ay: 4, wx: 1.6, wy: 2 });
+    play(s, CFG.LOCK_TIME + 3 * CFG.LOCK_AGAIN + 0.6, (q) => ({ ...NONE, x: clamp(e.x - q.player.x, -1, 1), y: clamp(e.y - q.player.y, -1, 1) }));
+    const n = s.player.locks.length, hp = e.hp;
+    play(s, DT, GO); play(s, 2);
+    if (!n || hp - e.hp !== n * CFG.LASER_DAMAGE) { met = false; console.log(`  missed: throttle ${mult}, range ${far}: ${n} locks, ${hp - e.hp} damage`); }
+  }
+  ok('a laser meets its target however it weaves, at any range and speed', met);
+
+  // A target that falls first: its laser flies on and fades, and does not hang about.
+  sim = open(); p = sim.player;
+  const gone = put(sim, 70, 0, 0);
+  play(sim, 0.3); play(sim, 0.1, GO);
+  gone.hp = 0;
+  play(sim, CFG.LASER_COAST + 0.05);
+  ok('a laser whose target has gone fades', sim.pShots.length === 0);
+
+  // In a tube the fan stays inside it.
+  sim = createSim(stage, { startS: 4200, noEnemies: true, loadout: racks }); p = sim.player; p.hull = 1e9;
+  for (const x of [-2, 0, 2]) put(sim, 60, x, 0, 12);
+  sim.obstacles.length = 0;
+  play(sim, 5);
+  const sent = p.locks.length;
+  let inside = true;
+  play(sim, DT, GO);
+  play(sim, 1, (s) => { for (const sh of s.pShots) if (Math.abs(sh.x) > stage.tubeHW(sh.ps) + 0.3 || Math.abs(sh.y) > stage.tubeHH(sh.ps) + 0.3) inside = false; return NONE; });
+  ok('the fan does not leave through the walls', sent === 8 && inside, `${sent} sent`);
+
+  // Walls: no lock without a clear line.
+  const from = { s: 0, x: 0, y: 0 }, to = { s: 100, x: 10, y: 0 }, gap = (o) => o.gw;
+  const box = { kind: 'box', s0: 48, s1: 52, x0: 3, x1: 8, y0: -5, y1: 5 }, gate = { kind: 'gate', s0: 48, s1: 52, gx: 5, gy: 0, gw: 3, gh: 2 };
+  ok('a box on the line is in the way, and one beside it or beyond is not', !clearLine([box], from, to, gap) && clearLine([{ ...box, x0: 8, x1: 12 }], from, to, gap) && clearLine([{ ...box, s0: 120, s1: 125 }], from, to, gap));
+  ok('a gate is clear through its gap and not through its wall', clearLine([gate], from, to, gap) && !clearLine([{ ...gate, gx: -5 }], from, to, gap) && !clearLine([{ ...gate, gy: 6 }], from, to, gap));
+  const door = stage.obstacles.find((o) => o.kind === 'box');
+  sim = createSim(stage, { startS: door.s0 - 40, noEnemies: true });
+  sim.player.x = sim.player.px = (door.x0 + door.x1) / 2;
+  const behind = put(sim, 80, sim.player.x, 0);
+  play(sim, 0.4);
+  ok('nothing is locked through a pillar', sim.player.locks.length === 0 && sim.enemies.includes(behind));
+
+  // In the arena: the boss, one lock at a time, and a steady gain, not a better rifle.
+  const fight = (parts, secs) => {
+    const s = createSim(stage, { startArena: true, loadout: loadout({ ...baseParts(), shoulders: parts }) });
+    s.player.hull = 1e9; s.boss.hp = s.boss.maxHp = 1e6; s.arenaObstacles = [];
+    run(s, 3, NONE);
+    const hp = s.boss.hp;
+    run(s, secs, (q) => ({ ...NONE, lasers: q.player.locks.length === q.player.laserMax }));
+    return (hp - s.boss.hp) / secs;
+  };
+  const four = fight(1, 60), eight = fight(2, 60), rifle = CFG.FIRE_RATE[1];
+  ok('in the arena the lasers lock the boss and hit it', four > 1, `${four.toFixed(2)} a second`);
+  ok('...which adds to the rifle and does not replace it', four < rifle * 0.4 && eight < rifle * 0.45, `${four.toFixed(1)} and ${eight.toFixed(1)} a second against ${rifle}`);
+  ok('a better set of racks holds more locks', createSim(stage, { loadout: racks }).player.laserMax > createSim(stage).player.laserMax);
+
+  // The stage, flown by a pilot that uses them as they fill.
+  const swarmer = (s) => ({ ...pilot(s), lasers: s.player.locks.length >= 3 && !s.player.laserHeld });
+  const fly = (with_) => {
+    const s = createSim(stage);
+    let sent = 0;
+    for (let i = 0; i < 400 / DT && s.state === 'play'; i++) { step(s, with_ ? swarmer(s) : pilot(s), DT); for (const e of s.events) if (e.type === 'lasers') sent += e.n; s.events.length = 0; }
+    return { s, sent };
+  };
+  const w = fly(true), w2 = fly(true), wo = fly(false);
+  ok('a pilot using the lasers clears the stage, with no fewer shot down', w.s.state === 'clear' && w.s.kills >= wo.s.kills && w.sent > 20, `${w.s.state}, ${w.s.kills} against ${wo.s.kills}`);
+  ok('...and it is the same every time', w.s.score === w2.s.score && w.s.t === w2.s.t);
+  console.log(`lasers: pilot sent ${w.sent}, ${w.s.kills} kills against ${wo.s.kills} without, ${w.s.t.toFixed(1)}s against ${wo.s.t.toFixed(1)}s, score ${Math.round(w.s.score)} against ${Math.round(wo.s.score)};  boss ${four.toFixed(1)} and ${eight.toFixed(1)} damage a second`);
+}
+
 // --- Mines and gunships -----------------------------------------------------
 {
   const at = (type) => stage.spawns.find((sp) => sp.type === type);
@@ -637,7 +772,10 @@ for (const throttle of [-1, 0, 1]) {
   const pauseLine = (pad) => controlText({ kind: 'gamepad', pad }).resume;
   ok('the bottom face button fires, whatever it is called', fire('xbox') === 'A' && fire('switch') === 'B' && fire('dualsense') === '✕');
   ok('pause is named as on the pad in hand', /Menu/.test(pauseLine('xbox')) && /\+/.test(pauseLine('switch')) && /Options/.test(pauseLine('dualshock')));
-  ok('no gamepad button has two jobs', new Set(Object.values(PAD)).size === Object.keys(PAD).length);
+  // The top face button launches the lasers in play and works the cards.
+  const { RESTART, ...inPlay } = PAD;
+  ok('no gamepad button has two jobs at once', new Set(Object.values(inPlay)).size === Object.keys(inPlay).length && RESTART === PAD.LASERS);
+  for (const d of devices) ok(`${d.kind === 'gamepad' ? d.pad : d.kind}: it says how to launch the lasers`, controlText(d).rows.some((r) => /lasers/i.test(r.text) && r.keys));
   ok('the hangar is opened by the button named for it', /^Y /.test(controlText({ kind: 'gamepad', pad: 'xbox' }).hangar) && /^X /.test(controlText({ kind: 'gamepad', pad: 'switch' }).hangar) && /^H /.test(controlText({ kind: 'keyboard' }).hangar));
 
   const v = { x: 0, y: 0 };
@@ -679,6 +817,22 @@ for (const where of ['path', 'arena']) {
   ok(`${where}: ...and it says when there is too little to start another`, dashGauge(boost.player).low && dashGauge(boost.player).boost >= 0);
 }
 
+// --- The gauge on its lasers button ---------------------------------------------
+{
+  const p = { locks: [], laserMax: 4, laserCd: 0 };
+  let g = lockGauge(p);
+  ok('the lasers button starts empty and ready to gather', g.locks === 0 && g.max === 4 && g.ready === 1 && !g.full);
+  p.locks = [1, 2, 3, 4];
+  ok('...is full when every lock is taken', lockGauge(p).full);
+  p.locks = []; p.laserCd = CFG.LASER_RECOVER / 2;
+  g = lockGauge(p);
+  ok('...and sweeps back after a launch', g.ready === 0.5 && !g.full);
+  // Its ring is a run of equal pieces, one for each lock, of a circle 100 round.
+  const sum = (n, max) => lockDashes(n, max).split(' ').map(Number).reduce((a, b) => a + b, 0);
+  ok('its ring has a piece for each lock', lockDashes(3, 4).split(' ').length === 8 && lockDashes(4, 8).split(' ').length === 10);
+  ok('...and always goes once round', [[0, 4], [2, 4], [4, 4], [5, 8], [8, 8]].every(([n, max]) => Math.abs(sum(n, max) - 100) < 0.01), [[0, 4], [2, 4], [8, 8]].map(([n, m]) => lockDashes(n, m)).join(' | '));
+}
+
 // --- Parts: the catalogue, buying, and what each does -------------------------
 const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)]));
 {
@@ -687,7 +841,7 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   ok('every mark has a name and says what it gives', SLOTS.every((s) => s.name && s.marks.every((m) => m.name && m.does)));
   ok('a better mark costs more than the one before', ids.every((id) => CFG.PART_COST[id].slice(2).every((c, i, a) => c > 0 && (i === 0 || c > a[i - 1]))));
   ok('the primary has a mark for each weapon level', topMark('primary') === CFG.WEAPON_MAX);
-  for (const [key, id] of [['FRAME_HULL', 'frame'], ['BACK_RECHARGE', 'back'], ['BACK_DRAIN', 'back'], ['BACK_DASH_COOLDOWN', 'back'], ['SHIELD_CHARGES', 'armour'], ['SHIELD_RECHARGE', 'armour']]) {
+  for (const [key, id] of [['FRAME_HULL', 'frame'], ['BACK_RECHARGE', 'back'], ['BACK_DRAIN', 'back'], ['BACK_DASH_COOLDOWN', 'back'], ['SHIELD_CHARGES', 'armour'], ['SHIELD_RECHARGE', 'armour'], ['LASER_LOCKS', 'shoulders']]) {
     ok(`${key} has a number for every mark`, CFG[key].length === topMark(id) + 1 && CFG[key].every((v) => Number.isFinite(v)));
   }
 
@@ -822,6 +976,9 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   const steps = { 1: (d) => ({ ...d, salvage: d.scrap }), 2: (d) => ({ ...d, salvage: d.salvage * 10 }) };
   const old = migrate({ v: 1, scrap: 12, parts: { primary: 2 } }, steps, 3);
   ok('an older save is migrated a version at a time', old.salvage === 120 && old.parts.primary === 2);
+  const v1 = migrate({ v: 1, salvage: 345, parts: { frame: 3, primary: 2, back: 1, armour: 2 }, runs: 4, clears: 2, best: 15999 });
+  ok('a save from before the shoulders slot keeps everything, and gains it', v1.v === SAVE_VERSION && v1.salvage === 345 && v1.parts.frame === 3 && v1.parts.armour === 2 && v1.parts.shoulders === 1 && v1.best === 15999);
+  ok('there is a migration from every version to the next', Array.from({ length: SAVE_VERSION - 1 }, (_, i) => i + 1).every((v) => typeof MIGRATIONS[v] === 'function'));
   ok('a save too old to read gives a fresh one', migrate({ v: 0, salvage: 500 }, steps, 3).salvage === 0);
   ok('storage that refuses is survived', storeSave({ setItem() { throw new Error('full'); } }, mine) === false && storeSave(null, mine) === false && loadSave({ getItem() { throw new Error('no'); } }).salvage === 0 && loadSave(null).salvage === 0);
 }

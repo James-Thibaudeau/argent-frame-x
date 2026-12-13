@@ -1,5 +1,5 @@
 // audio.js — sound, all synthesised: short sounds for shots, hits, kills,
-// pickups, mines, damage, dash, the rifle's charge and the alarms. Starts on the first key press
+// pickups, mines, damage, dash, the rifle's charge, the lasers and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
@@ -96,6 +96,13 @@ export function createAudio() {
         tone('sine', 170, 45, 0.32, 0.3 * e.power);
         noise(0.26, 0.18 + 0.2 * e.power, 3200, 300);
       }
+      // Locks climb a scale, so how many there are can be heard; the last rings.
+      else if (e.type === 'lock') { const hz = 1050 * Math.pow(2, Math.min(e.n, 8) * 2 / 12); tone('triangle', hz, hz, 0.06, 0.09); if (e.full) after(60, () => tone('triangle', hz * 1.5, hz * 1.5, 0.16, 0.09)); }
+      else if (e.type === 'nolock') tone('square', 190, 150, 0.06, 0.05);
+      else if (e.type === 'lasers') {
+        for (let i = 0; i < Math.min(e.n, 6); i++) after(i * 28, () => tone('sawtooth', 2100 - i * 90, 320, 0.26, 0.045));
+        noise(0.34, 0.2, 900, 5200);
+      }
       else if (e.type === 'pickup') {
         const f = e.kind === 'power' ? [660, 880, 1320] : [523, 659, 784];
         f.forEach((hz, i) => after(i * 70, () => tone('triangle', hz, hz, 0.16, 0.16)));
@@ -105,7 +112,7 @@ export function createAudio() {
       else if (e.type === 'pickuplost') tone('sine', 500, 220, 0.2, 0.06);
       else if (e.type === 'minearm') { tone('square', 1900, 1900, 0.05, 0.1); after(110, () => tone('square', 1900, 1900, 0.05, 0.1)); after(220, () => tone('square', 2500, 2500, 0.08, 0.1)); }
       else if (e.type === 'mineburst') { noise(0.3, 0.4, 1800, 150); tone('sine', 180, 40, 0.25, 0.3); }
-      else if (e.type === 'hit') { if (e.heavy) { noise(0.16, 0.3, 2200, 300); tone('sine', 240, 70, 0.16, 0.2); } else noise(0.05, 0.12, 3000, 1500); }
+      else if (e.type === 'hit') { if (e.laser) { noise(0.1, 0.16, 4200, 900); tone('sine', 700, 180, 0.1, 0.09); } else if (e.heavy) { noise(0.16, 0.3, 2200, 300); tone('sine', 240, 70, 0.16, 0.2); } else noise(0.05, 0.12, 3000, 1500); }
       else if (e.type === 'kill') { noise(0.35, 0.4, 1200, 120); tone('sine', 220, 50, 0.3, 0.3); }
       else if (e.type === 'hurt') { tone('sawtooth', 160, 40, 0.35, 0.4); noise(0.25, 0.35, 500, 100); }
       else if (e.type === 'shield') { tone('sine', 1400, 300, 0.3, 0.3); noise(0.2, 0.25, 4000, 900); }

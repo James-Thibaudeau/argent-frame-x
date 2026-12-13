@@ -1,6 +1,6 @@
 // render.js — puts the picture together each frame: places the mech, the
 // enemies, the boss, pickups and shots where the simulation says they are,
-// turns its events into effects, draws the reticle, danger rings and
+// turns its events into effects, draws the reticle, laser locks, danger rings and
 // drop-line, and runs the cameras (chase, side-on, the arena's lock-on, a
 // slow orbit for the title, and a closer one for the hangar). The models,
 // scenery, effects and post-processing themselves live in src/art. Reads the
@@ -12,6 +12,7 @@ import { CFG } from './config.js';
 import { FLOOR_MARGIN } from './stage.js';
 import { gapHalfWidth, crossing } from './sim.js';
 import { approach } from './arena.js';
+import { locksOn } from './lasers.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
@@ -31,6 +32,10 @@ const COL = {
   shot: new THREE.Color(0.45, 1.7, 2.3),
   lance: new THREE.Color(1.9, 1.5, 2.8),
   charged: new THREE.Color(1.5, 2.6, 2.9),
+  laser: new THREE.Color(0.34, 0.62, 2.7),
+  lock: new THREE.Color(0.5, 0.75, 2.0),
+  lockFull: new THREE.Color(1.0, 1.2, 2.2),
+  laserHot: new THREE.Color(1.3, 1.7, 3.0),
   enemyShot: new THREE.Color(2.6, 0.5, 0.9),
   enemyHalo: new THREE.Color(0.8, 0.1, 0.28),
   danger: new THREE.Color(2.2, 0.25, 0.2),
@@ -42,6 +47,7 @@ const COL = {
 const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet };
 const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
 // Variants (see sim.js): how their paint and lamps differ, and how much bigger they are.
+const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
 const VARIANT = {
   armoured: { tint: new THREE.Color(1.5, 1.75, 2.3), lamp: 1, size: 1.14 },
   elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
@@ -109,6 +115,10 @@ export async function createView(canvas, stage, rail) {
   const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
   const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
   rings.renderOrder = 5;
+  // Laser locks: round each target a run of small wedges pointing in, one for each lock.
+  const wedge = new THREE.CircleGeometry(0.34, 3).scale(1, 0.8, 1).rotateZ(Math.PI);
+  const lockMarks = instanced(wedge, glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 24);
+  lockMarks.renderOrder = 6;
   const TMP = new THREE.Color();
   const done = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
 
@@ -144,6 +154,10 @@ export async function createView(canvas, stage, rail) {
   let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
   const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
   const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
+  // Each laser's trail: where it has been lately, in path coordinates, newest
+  // last. A trail outlives its laser and fades.
+  const trails = new Map();                          // shot -> { pts: [{ s, x, y, age }], live }
+  const lockedAt = new Map();                        // enemy -> when its last lock was taken, for the wedges to close in
   const later = [];                                  // effects still to come: { t, run }
   // Where the boss is on screen, for the HUD's off-screen arrow. x, y in -1..1.
   const bossScreen = { show: false, x: 0, y: 0 };
@@ -185,6 +199,15 @@ export async function createView(canvas, stage, rail) {
         fx.flash(V1, vel, 1.4 + 1.6 * e.power, COL.charged, 0.14, 1.5);
         fx.ring(V1, vel, 1 + 1.4 * e.power, COL.charged, 0.22, 0.7);
         if (e.full) cam.shake = Math.max(cam.shake, 0.3);
+      } else if (e.type === 'lasers') {
+        // The swarm leaves: a burst of light at each shoulder.
+        mech.volley();
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        for (const side of [-1, 1]) {
+          spot(p.s - p.face.x * side * 1.1, p.x + p.face.s * side * 1.1, p.y + 1, V1);
+          fx.flash(V1, vel, 1.6 + 0.15 * e.n, COL.laserHot, 0.2, 1.1);
+        }
+        cam.shake = Math.max(cam.shake, 0.12 + 0.02 * e.n);
       } else if (e.type === 'charged') {
         const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
         fx.ring(muzzle(sim, V1), vel, 1.6, COL.charged, 0.25, 0.9);
@@ -222,7 +245,10 @@ export async function createView(canvas, stage, rail) {
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
-        if (e.heavy) {
+        if (e.laser) {
+          fx.flash(V1, null, 2.2, COL.laserHot, 0.16, 1.3);
+          fx.sparks(V1, null, 8, COL.laser, 20, 0.12, 0.35);
+        } else if (e.heavy) {
           fx.flash(V1, null, 3.2, COL.charged, 0.18, 1.6);
           fx.ring(V1, null, 5, COL.charged, 0.3, 1.1);
           fx.sparks(V1, null, 12, COL.charged, 22, 0.12, 0.35);
@@ -328,7 +354,7 @@ export async function createView(canvas, stage, rail) {
     mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
     const over = Math.hypot(ahead, across);
     const push = arena ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
-    mech.setLoadout({ weapon: p.weapon, back: p.parts.back, frame: p.parts.frame });
+    mech.setLoadout({ weapon: p.weapon, back: p.parts.back, shoulders: p.parts.shoulders, frame: p.parts.frame });
     mech.animate({
       dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
       dirA: over > 0.5 ? ahead / over : 0, dirR: over > 0.5 ? across / over : 0,
@@ -336,6 +362,7 @@ export async function createView(canvas, stage, rail) {
       thrust: push + (p.dashT > 0 ? 1.2 : 0) + (p.boosting ? 1.3 : 0),
       boost: p.boosting ? 1 : 0, safe: p.dashT > 0 ? 1 : 0,
       guard: p.shieldMax ? p.shield / p.shieldMax : 0,
+      locked: p.laserMax ? p.locks.length / p.laserMax : 0,
     });
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
@@ -454,8 +481,17 @@ export async function createView(canvas, stage, rail) {
 
     // --- Shots ---
     let n = 0;
+    for (const t of trails.values()) t.live = false;
     for (const sh of sim.pShots) {
       if (n >= 160) break;
+      if (sh.kind === 'laser') {
+        let t = trails.get(sh);
+        if (!t) trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true });
+        t.live = true;
+        if (dt > 0) t.pts.push({ s: sh.s, x: sh.x, y: sh.y, age: 0 });
+        fx.glow(spot(sh.s, sh.x, sh.y, V1), 0.95, COL.laserHot, 0.6);
+        continue;
+      }
       spot(sh.s, sh.x, sh.y, V1);
       spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3);
       // A charged shot is the same splinter, much fatter the fuller the charge.
@@ -467,6 +503,15 @@ export async function createView(canvas, stage, rail) {
       fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
     }
     done(pShots, n);
+    // The lasers' trails. On the path they are carried along with the mech for
+    // most of its speed, so the curves are seen as curves and not drawn out.
+    const carry = arena ? 0 : p.speed * 0.75 * dt;
+    for (const [sh, t] of trails) {
+      for (const q of t.pts) { q.age += dt; q.s += t.live && q === t.pts[t.pts.length - 1] ? 0 : carry; }
+      while (t.pts.length && t.pts[0].age > TRAIL) t.pts.shift();
+      if (!t.live && t.pts.length < 2) { trails.delete(sh); continue; }
+      fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / TRAIL); }, 0.5, COL.laser, camera.position);
+    }
     // A charge gathering at the muzzle. Full, it flickers.
     const charge = sim.state === 'play' && !title ? p.charge : 0;
     if (charge > 0) fx.glow(muzzle(sim, V1), (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
@@ -531,6 +576,33 @@ export async function createView(canvas, stage, rail) {
       lockMark.visible = !!tg && !title;
       nearRing.visible = farRing.visible = sim.state === 'play' && !title;
     }
+    // The locks: a wedge for each, set round the target, closing in as it is
+    // taken. They turn slowly, and flicker white once there is no room for more.
+    let nl = 0;
+    const armed = sim.state === 'play' && !title;
+    for (const e of lockedAt.keys()) if (!p.locks.includes(e)) lockedAt.delete(e);
+    if (armed) {
+      for (const e of new Set(p.locks)) {
+        const have = locksOn(p, e), seen = lockedAt.get(e);
+        if (!seen || seen.have !== have) lockedAt.set(e, { have, t: clock });
+        const since = clock - lockedAt.get(e).t;
+        spot(e.s, e.x, e.y, V1);
+        // Never too small to see however far off the target is, nor big enough
+        // on the boss to hide its eye's warnings.
+        const size = Math.max(e.radius, 0.032 * V2.copy(V1).sub(camera.position).length());
+        const out = size * (1.3 + 0.9 * Math.max(0, 1 - since * 6)), mark = Math.min(size, 2.6);
+        const full = p.locks.length >= p.laserMax && Math.floor(clock * 10) % 2 === 1;
+        TMP.copy(full ? COL.lockFull : COL.lock);
+        // One lock is a pair of wedges, so that it reads as a mark and not a speck.
+        const shown = Math.max(2, have);
+        for (let i = 0; i < shown && nl < 24; i++) {
+          M.compose(V1, camera.quaternion, SC.set(1, 1, 1)).multiply(M2.makeRotationZ(clock * 1.2 + (i / shown) * Math.PI * 2));
+          M.multiply(M2.makeTranslation(out, 0, 0)).scale(SC.set(mark, mark, 1));
+          lockMarks.setMatrixAt(nl, M); lockMarks.setColorAt(nl, TMP); nl++;
+        }
+      }
+    }
+    done(lockMarks, nl);
     nearRing.matrixWorldNeedsUpdate = farRing.matrixWorldNeedsUpdate = lockMark.matrixWorldNeedsUpdate = true;
 
     // Doors slide shut.

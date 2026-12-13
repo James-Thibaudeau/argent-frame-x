@@ -2,7 +2,8 @@
 // round boxes, sidesteps shots about to hit, and opens the throttle for the
 // blast door. In the arena it circles the boss at a distance, firing, and
 // dashes when a shot is about to arrive or the beam has locked. It leaves the
-// rifle firing by itself (`auto`), and never charges a shot. The headless
+// rifle firing by itself (`auto`), and never charges a shot or launches the
+// lasers, so what it can clear can be cleared without them. The headless
 // check uses it to prove the stage and the boss can be beaten; in the game the
 // B key hands it the controls.
 

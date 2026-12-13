@@ -44,6 +44,17 @@ export const CFG = {
   CHARGE_DAMAGE: [0, 12, 18, 32],   // of a full charge, by weapon level; less charge does that much less
   CHARGE_RADIUS: 1.3,       // of a full charge; a full one also passes through what it hits
   CHARGE_RECOVER: 0.25,     // seconds before the rifle fires again after one
+  // Homing lasers: locks gather under the reticle, and a press launches one at each
+  LASER_DAMAGE: 3,          // each; enough for a plain drone
+  LOCK_TIME: 0.12,          // seconds under the reticle for a target's first lock
+  LOCK_AGAIN: 0.8,          // ...and for each further one on the same target
+  LOCK_WIDER: 1.35,         // the cone that locks, against the aim assist's (ASSIST_BASE and so on)
+  LASER_RECOVER: 1.6,       // seconds after a launch before locks gather again
+  LASER_FLIGHT: 0.5,        // seconds to reach a target at no distance...
+  LASER_SPEED: 380,         // ...and a second more for each this many units away
+  LASER_STAGGER: 0.035,     // each arrives this long after the one before
+  LASER_FAN: 46,            // how fast they spread from the shoulders
+  LASER_COAST: 0.3,         // seconds one flies on with its target gone
   SHOT_SPEED: 280,          // relative to the mech
   SHOT_LIFE: 0.95,
   SHOT_RADIUS: 0.5,
@@ -119,6 +130,7 @@ export const CFG = {
     primary: [0, 0, 180, 420],
     back: [0, 0, 150, 340],
     armour: [0, 0, 200, 440],
+    shoulders: [0, 0, 280],
   },
   FRAME_HULL: [0, 0, 1, 2, 3],          // hull added to HULL
   BACK_RECHARGE: [0, 1, 1.5, 1.5],      // multiplies BOOST_RECHARGE
@@ -126,6 +138,7 @@ export const CFG = {
   BACK_DASH_COOLDOWN: [0, 1, 1, 0.8],   // multiplies DASH_COOLDOWN
   SHIELD_CHARGES: [0, 0, 1, 2],         // hits the energy shield takes for the hull
   SHIELD_RECHARGE: [0, 0, 14, 10],      // seconds without being hit before a charge comes back
+  LASER_LOCKS: [0, 4, 8],               // the most locks held at once
 
   // Salvage: what a run pays, to spend in the hangar
   SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80 },

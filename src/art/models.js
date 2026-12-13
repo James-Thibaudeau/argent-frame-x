@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const FOE_MODELS = ['drone', 'turret_base', 'turret_head', 'mine', 'gunship', 'boss_core', 'boss_arm', 'boss_blade'];
-export const MECH_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit'].map((n) => `mech_${n}`);
+export const MECH_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid'].map((n) => `mech_${n}`);
 
 const CREASE = 0.6;      // edges sharper than this (radians) stay hard
 const GLOW_GAIN = 0.55;  // lamps were modelled brighter than the game's bloom wants

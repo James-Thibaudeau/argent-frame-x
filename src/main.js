@@ -47,7 +47,7 @@ const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, 
 
 let sim = createSim(stage, kit());
 let mode = 'splash';         // 'splash' | 'title' | 'play' | 'pause' | 'over' | 'hangar'
-let quietUntil = 0;          // the press that leaves the start screen must not also launch
+let quietUntil = 0;          // until then a card takes no press: the one that brought it up was for something else
 let sideOn = false;
 let autopilot = false;
 let arenaSwap = false;       // arena controls: false = W/S forward and back, throttle keys climb; true = the other way
@@ -79,6 +79,7 @@ function settle() {
   save.best = Math.max(save.best, Math.round(sim.score));
   storeSave(storage, save);
   mode = 'over';
+  quietUntil = performance.now() + 700;   // a last press for the lasers must not open the hangar
   hud.card(sim.state, sim, { payout: pay, salvage: save.salvage });
 }
 
@@ -94,7 +95,7 @@ function dress() {
 }
 // The hangar opens from the briefing and from a result. True if it did.
 function openHangar() {
-  if (mode === 'title' ? performance.now() < quietUntil : mode !== 'over') return false;
+  if ((mode !== 'title' && mode !== 'over') || performance.now() < quietUntil) return false;
   audio.start();
   mode = 'hangar';
   cursor = SLOTS.length;
@@ -162,12 +163,12 @@ hud.card('splash');
 // Side-on, the keys follow the screen: left/right is along the level (the
 // throttle), and the throttle keys move the mech away from and towards the
 // camera. Up and down are the same in both views.
-const mapped = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
+const mapped = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
 function sideOnControls(held) {
   mapped.x = -held.throttle;          // forward key = away from the camera
   mapped.y = held.y;
   mapped.throttle = held.x;
-  mapped.fire = held.fire; mapped.auto = held.auto; mapped.dash = held.dash;
+  mapped.fire = held.fire; mapped.auto = held.auto; mapped.lasers = held.lasers; mapped.dash = held.dash;
   return mapped;
 }
 
@@ -179,7 +180,7 @@ function arenaControls(held) {
   mapped.x = held.x;
   mapped.y = arenaSwap ? held.y : held.throttle;
   mapped.throttle = arenaSwap ? held.throttle : held.y;
-  mapped.fire = held.fire; mapped.auto = held.auto; mapped.dash = held.dash;
+  mapped.fire = held.fire; mapped.auto = held.auto; mapped.lasers = held.lasers; mapped.dash = held.dash;
   return mapped;
 }
 

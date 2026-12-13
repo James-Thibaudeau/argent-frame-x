@@ -1,0 +1,143 @@
+// lasers.js — the homing lasers: locks gather by themselves on what the reticle
+// is swept over, and a press launches one laser at each. The same on the path
+// and in the arena. A laser is one of the mech's shots (sim.pShots, kind
+// 'laser') that carries its target in `home` and is steered here; sim.js moves
+// it and works out what it hits. No three.js.
+//
+// The first lock on a target is quick and each further one on the same target
+// slow, so the lasers are for crowds, not for one big machine. An enemy takes
+// no more locks than it needs to bring it down, and a lock needs a clear line.
+
+import { CFG } from './config.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// How many of the locks are on this enemy.
+export function locksOn(p, e) {
+  let n = 0;
+  for (const q of p.locks) if (q === e) n++;
+  return n;
+}
+
+// Is there nothing solid on the straight line from a to b? gapOf: a gate's
+// half-width now (gapHalfWidth in sim.js; a closing door's shrinks).
+export function clearLine(obstacles, a, b, gapOf) {
+  const ds = b.s - a.s, dx = b.x - a.x, dy = b.y - a.y;
+  for (const o of obstacles) {
+    if (o.s1 < Math.min(a.s, b.s) || o.s0 > Math.max(a.s, b.s)) continue;
+    if (o.kind === 'gate') {
+      for (const s of [o.s0, o.s1]) {
+        const k = Math.abs(ds) > 1e-9 ? clamp((s - a.s) / ds, 0, 1) : 0;
+        if (Math.abs(a.x + dx * k - o.gx) > gapOf(o) || Math.abs(a.y + dy * k - o.gy) > o.gh) return false;
+      }
+      continue;
+    }
+    // A box: the part of the line inside it on all three axes at once, if any.
+    let t0 = 0, t1 = 1;
+    for (const [p, d, lo, hi] of [[a.s, ds, o.s0, o.s1], [a.x, dx, o.x0, o.x1], [a.y, dy, o.y0, o.y1]]) {
+      if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) t1 = -1; continue; }
+      const u = (lo - p) / d, v = (hi - p) / d;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    }
+    if (t0 <= t1) return false;
+  }
+  return true;
+}
+
+// The enemy the next lock would go to: one under the reticle that can take
+// another, those with none first, then the nearest the aim line. In the arena
+// the mech always faces the boss, so that is always under the reticle.
+function nextLock(sim, obstacles, gapOf) {
+  const p = sim.player, arena = sim.mode === 'arena';
+  let best = null, bestScore = Infinity;
+  for (const e of sim.enemies) {
+    const ds = e.s - p.s, have = locksOn(p, e);
+    if (have * CFG.LASER_DAMAGE >= e.hp) continue;
+    let score = 0;
+    if (!arena) {
+      if (ds < CFG.ASSIST_NEAR || ds > CFG.ASSIST_FAR) continue;
+      score = Math.hypot(e.x - p.x, e.y - p.y) / ((CFG.ASSIST_BASE + ds * CFG.ASSIST_SPREAD) * CFG.LOCK_WIDER);
+      if (score > 1) continue;
+    }
+    if (have) score += 10;
+    if (score < bestScore && clearLine(obstacles, p, e, gapOf)) { bestScore = score; best = e; }
+  }
+  return best;
+}
+
+// One laser at each lock. They leave the shoulders fanned out to both sides,
+// and arrive one after another.
+function launch(sim) {
+  const p = sim.player, n = p.locks.length, fs = p.face.s, fx = p.face.x;
+  const arena = sim.mode === 'arena';
+  const vs = arena ? p.vs : p.speed, perSide = Math.ceil(n / 2);
+  p.locks.forEach((e, i) => {
+    const side = i % 2 ? -1 : 1;
+    const a = 0.35 + ((i >> 1) + 0.5) / perSide * 1.9;        // from nearly straight up, round to a little below level
+    const out = side * Math.sin(a) * CFG.LASER_FAN, up = Math.cos(a) * CFG.LASER_FAN, on = CFG.LASER_FAN * 0.5;
+    const s = p.s - fx * side, x = p.x + fs * side, y = p.y + 0.9;
+    const flight = CFG.LASER_FLIGHT + Math.hypot(e.s - s, e.x - x, e.y - y) / CFG.LASER_SPEED + i * CFG.LASER_STAGGER;
+    sim.pShots.push({
+      s, x, y, ps: s, px: x, py: y,
+      vs: vs + fs * on - fx * out, vx: p.vx + fx * on + fs * out, vy: p.vy + up,
+      dmg: CFG.LASER_DAMAGE, kind: 'laser', off: side, home: e, flight, life: flight + CFG.LASER_COAST,
+    });
+  });
+  sim.events.push({ type: 'lasers', n });
+  p.locks = [];
+  p.lockT = 0;
+  p.laserCd = CFG.LASER_RECOVER;
+}
+
+// Turn each laser so that it meets its target when its flight runs out: the
+// steady push that gets it there from where it is now, worked out again every
+// step. One whose target has gone flies straight on and fades.
+function steer(sim, dt) {
+  const arena = sim.mode === 'arena', a = sim.stage.arena;
+  for (const sh of sim.pShots) {
+    if (sh.kind !== 'laser' || !sh.home) continue;
+    const e = sh.home;
+    if (!sim.enemies.includes(e)) { sh.home = null; sh.life = Math.min(sh.life, CFG.LASER_COAST); continue; }
+    const t = sh.flight, ds = e.s - sh.s, dx = e.x - sh.x, dy = e.y - sh.y;
+    sh.flight -= dt;
+    if (t <= dt * 1.5) { sh.vs = ds / dt; sh.vx = dx / dt; sh.vy = dy / dt; continue; }
+    const k = 2 * dt / (t * t);
+    sh.vs += k * (ds - (sh.vs - e.vs) * t);
+    sh.vx += k * (dx - (sh.vx - e.vx) * t);
+    sh.vy += k * (dy - (sh.vy - e.vy) * t);
+    // The fan must not carry it out through the walls or the floor.
+    const hw = arena ? Infinity : sim.stage.tubeHW(sh.s), hh = arena ? 0 : sim.stage.tubeHH(sh.s);
+    const lo = arena ? a.floorY + 0.5 : -hh, hi = arena ? a.topY - 0.5 : hh;
+    if (!arena) sh.vx = (clamp(sh.x + sh.vx * dt, -hw, hw) - sh.x) / dt;
+    sh.vy = (clamp(sh.y + sh.vy * dt, lo, hi) - sh.y) / dt;
+  }
+}
+
+// Once a step, after the enemies have moved and before the shots do.
+// obstacles: those near enough to matter.
+export function stepLasers(sim, input, dt, obstacles, gapOf) {
+  const p = sim.player, arena = sim.mode === 'arena';
+  const pressed = !!input.lasers && !p.laserHeld;
+  p.laserHeld = !!input.lasers;
+  p.laserCd = Math.max(0, p.laserCd - dt);
+  // A lock goes with its target, or when the mech has flown past it.
+  p.locks = p.locks.filter((e) => sim.enemies.includes(e) && (arena || e.s > p.s + 2));
+
+  if (pressed) {
+    if (p.locks.length) launch(sim);
+    else sim.events.push({ type: 'nolock' });
+  }
+  if (p.laserCd <= 0 && p.locks.length < p.laserMax) {
+    const e = nextLock(sim, obstacles, gapOf);
+    if (!e) p.lockT = 0;
+    else {
+      p.lockT += dt;
+      if (p.lockT >= (locksOn(p, e) ? CFG.LOCK_AGAIN : CFG.LOCK_TIME)) {
+        p.lockT = 0;
+        p.locks.push(e);
+        sim.events.push({ type: 'lock', n: p.locks.length, full: p.locks.length === p.laserMax, s: e.s, x: e.x, y: e.y });
+      }
+    }
+  }
+  steer(sim, dt);
+}
