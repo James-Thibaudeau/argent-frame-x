@@ -36,7 +36,14 @@ export const CFG = {
   // one rifle (in the right hand), a rifle in each hand, both with a lance between.
   WEAPON_MAX: 3,
   FIRE_RATE: [0, 10, 8, 8],   // pulls of the trigger per second, by weapon level
+  BURST: 3,                 // pulls fired by one press of the button
   LANCE_DAMAGE: 1.5,
+  // The charged shot: hold the button on past the burst, and let go
+  CHARGE_TIME: 0.65,        // seconds from the end of the burst to a full charge
+  CHARGE_MIN: 0.4,          // let go with less charge than this and nothing is fired
+  CHARGE_DAMAGE: [0, 12, 18, 32],   // of a full charge, by weapon level; less charge does that much less
+  CHARGE_RADIUS: 1.3,       // of a full charge; a full one also passes through what it hits
+  CHARGE_RECOVER: 0.25,     // seconds before the rifle fires again after one
   SHOT_SPEED: 280,          // relative to the mech
   SHOT_LIFE: 0.95,
   SHOT_RADIUS: 0.5,

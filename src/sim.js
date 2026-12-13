@@ -56,7 +56,9 @@ export function createSim(stage, opts = {}) {
       boost: 1, boosting: false,
       hull: kit.hull, maxHull: kit.hull, inv: 0,
       dashT: 0, dashS: 0, dashX: 0, dashY: 0, dashCd: 0, dashInv: 0, dashHeld: false,
-      fireCd: 0,
+      // The trigger: time to the next pull, pulls left in the burst, whether a
+      // press during it has lined up another, and the charge (0..1).
+      fireCd: 0, fireHeld: false, burst: 0, queued: false, charge: 0,
       weapon: opts.weapon || kit.weapon,   // 1 one rifle, 2 a rifle in each hand, 3 both and a lance
       // From the parts fitted: how the boost and dash behave, and the energy
       // shield (charges left, the most it holds, time until the next comes back).
@@ -180,7 +182,55 @@ const VOLLEYS = [null,
   [[-1, 1, 'bolt'], [1, 1, 'bolt']],
   [[-1, 1, 'bolt'], [1, 1, 'bolt'], [0, CFG.LANCE_DAMAGE, 'lance']],
 ];
-export function volley(p) { return VOLLEYS[Math.min(p.weapon, CFG.WEAPON_MAX)]; }
+
+// The trigger, the same on the path and in the arena. A press fires a burst of
+// pulls, and a press during a burst lines up one more, so a steady tapping
+// keeps the rifle going. Held on past the burst the rifle goes quiet and a
+// charge builds; letting go fires it as one heavy shot, which at full charge
+// passes through what it hits. input.auto is the mech pulling the trigger by
+// itself, steadily (a touch screen, the autopilot): a hold then goes straight
+// to charging. shoot(off, dmg, kind) makes one shot, aimed, and returns it.
+export function trigger(sim, input, dt, shoot) {
+  const p = sim.player, w = Math.min(p.weapon, CFG.WEAPON_MAX);
+  const held = !!input.fire, auto = !!input.auto;
+  const pressed = held && !p.fireHeld, letGo = !held && p.fireHeld;
+  p.fireHeld = held;
+  p.fireCd -= dt;
+  if (p.fireCd < -dt) p.fireCd = 0;
+
+  if (letGo && p.charge > 0) {
+    const power = p.charge;
+    p.charge = 0;
+    if (power < CFG.CHARGE_MIN) sim.events.push({ type: 'chargedrop' });
+    else {
+      const full = power >= 1;
+      const sh = shoot(w > 1 ? 0 : 1, CFG.CHARGE_DAMAGE[w] * power, 'charged');
+      sh.power = power;
+      sh.radius = CFG.SHOT_RADIUS + (CFG.CHARGE_RADIUS - CFG.SHOT_RADIUS) * power;
+      if (full) sh.hit = [];              // the enemies it has already gone through
+      p.burst = 0; p.queued = false;
+      p.fireCd = CFG.CHARGE_RECOVER;
+      sim.events.push({ type: 'chargefire', weapon: p.weapon, power, full });
+      return;
+    }
+  }
+
+  if (auto) { if (!held && p.burst === 0) p.burst = 1; }
+  else if (pressed) { if (p.burst > 0) p.queued = true; else p.burst = CFG.BURST; }
+  if (p.burst === 0 && p.queued) { p.burst = CFG.BURST; p.queued = false; }
+
+  if (p.fireCd > 0) return;
+  if (p.burst > 0) {
+    p.burst--;
+    p.fireCd += 1 / CFG.FIRE_RATE[w];
+    for (const [off, dmg, kind] of VOLLEYS[w]) shoot(off, dmg, kind);
+    sim.events.push({ type: 'fire', weapon: p.weapon });
+  } else if (held && p.charge < 1) {
+    if (p.charge === 0) sim.events.push({ type: 'charging' });
+    p.charge = Math.min(1, p.charge + dt / CFG.CHARGE_TIME);
+    if (p.charge >= 1) sim.events.push({ type: 'charged' });
+  }
+}
 
 // Something worth having is left where an enemy fell.
 export function dropPickup(sim, kind, s, x, y, vs) {
@@ -282,7 +332,8 @@ export function stepShield(sim, dt) {
   sim.events.push({ type: 'shieldup', left: p.shield });
 }
 
-// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, dash: bool }
+// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, dash: bool,
+// auto: bool, the mech firing by itself (see trigger) }
 export function step(sim, input, dt) {
   if (sim.state !== 'play') return;
   if (sim.mode === 'arena') { stepArena(sim, input, dt); return; }
@@ -433,29 +484,24 @@ export function step(sim, input, dt) {
 
   // --- The mech fires ------------------------------------------------------
   sim.target = pickTarget(sim);
-  p.fireCd -= dt;
-  if (p.fireCd < -dt) p.fireCd = 0;
-  if (input.fire && p.fireCd <= 0) {
-    p.fireCd += 1 / CFG.FIRE_RATE[p.weapon];
-    const tg = sim.target;
-    for (const [off, dmg, kind] of volley(p)) {
-      const sh = {
-        s: p.s + 1.5, x: p.x + off * 0.8, y: p.y + 0.2, ps: 0, px: 0, py: 0,
-        vs: p.speed + CFG.SHOT_SPEED, vx: 0, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
-      };
-      if (tg) {
-        // Lean the shot onto the target the reticle is on.
-        const t = (tg.s - sh.s) / (sh.vs - tg.vs);
-        if (t > 0.01) {
-          sh.vx = (tg.x + tg.vx * t - sh.x) / t;
-          sh.vy = (tg.y + tg.vy * t - sh.y) / t;
-        }
+  const tg = sim.target;
+  trigger(sim, input, dt, (off, dmg, kind) => {
+    const sh = {
+      s: p.s + 1.5, x: p.x + off * 0.8, y: p.y + 0.2, ps: 0, px: 0, py: 0,
+      vs: p.speed + CFG.SHOT_SPEED, vx: 0, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
+    };
+    if (tg) {
+      // Lean the shot onto the target the reticle is on.
+      const t = (tg.s - sh.s) / (sh.vs - tg.vs);
+      if (t > 0.01) {
+        sh.vx = (tg.x + tg.vx * t - sh.x) / t;
+        sh.vy = (tg.y + tg.vy * t - sh.y) / t;
       }
-      sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
-      sim.pShots.push(sh);
     }
-    sim.events.push({ type: 'fire', weapon: p.weapon });
-  }
+    sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+    sim.pShots.push(sh);
+    return sh;
+  });
 
   // Obstacles near enough to matter this step.
   const near = [];
@@ -490,7 +536,8 @@ export function step(sim, input, dt) {
 
 // --- Shared by the path and the arena ---------------------------------------
 
-// The mech's shots: move, hit enemies, stop at obstacles.
+// The mech's shots: move, hit enemies, stop at obstacles. A full charged shot
+// (it carries `hit`) goes on through an enemy, and harms each only once.
 export function movePlayerShots(sim, dt, obstacles) {
   for (let i = sim.pShots.length - 1; i >= 0; i--) {
     const sh = sim.pShots[i];
@@ -500,10 +547,12 @@ export function movePlayerShots(sim, dt, obstacles) {
     let dead = sh.life <= 0;
     if (!dead) {
       for (const e of sim.enemies) {
-        if (!sweptHit(sh, e, e.radius + CFG.SHOT_RADIUS)) continue;
-        dead = true;
+        if (sh.hit && sh.hit.includes(e.id)) continue;
+        if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
         e.hp -= sh.dmg || 1; e.flash = 0.08;
-        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type });
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged' });
+        if (sh.hit) { sh.hit.push(e.id); continue; }
+        dead = true;
         break;
       }
     }

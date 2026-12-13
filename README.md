@@ -41,7 +41,7 @@ pause and result cards and in the HUD's notes.
 |---|---|
 | W A S D | Move up, left, down, right |
 | ↑ / ↓ or E / Q | Throttle: hold to raise or lower the level's speed; it stays where you leave it |
-| Space or J | Fire |
+| Space or J | Fire: a burst of three for each press. Hold on past the burst to charge a shot, and let go to fire it |
 | Shift or K | With a direction held: dash that way (passes through shots). With none: hold to boost |
 | C | Chase or side-on camera. Side-on, A / D is the throttle and ↑ / ↓ moves away from and towards the camera |
 | P | Pause |
@@ -61,7 +61,7 @@ an Xbox pad) and uses the names printed on its buttons.
 |---|---|---|---|
 | Move | Left stick | Left stick | Left stick |
 | Throttle (climb and dive in the arena) | RT / LT, or right stick | R2 / L2, or right stick | ZR / ZL, or right stick |
-| Fire | A or RB | ✕ or R1 | B or R |
+| Fire: a burst for each press; hold to charge a shot | A or RB | ✕ or R1 | B or R |
 | Dash or boost | B, X or LB | ○, □ or L1 | A, Y or L |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
@@ -77,8 +77,8 @@ play, and come up on any device the moment its screen is touched:
 - **Dash**: while moving, a dash that way; while still, hold to boost. The
   button dims and sweeps back as the dash recovers, and the ring round it is
   the boost gauge, red when there is too little to start one.
-- **Fire** is a latch. The mech fires on its own; tap to hold fire, tap again
-  to open up.
+- **Fire**: the mech fires on its own. Hold the button to charge a shot, and
+  let go to fire it. A tap stops the firing, and another starts it again.
 - The corner brackets at the top right fill the screen with the game, and turn
   it on its side where the browser allows. Only where the browser can: not on
   an iPhone.
@@ -108,6 +108,11 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **Three weapon levels, each visible on the mech:** one pulse rifle, on the
   right arm; twin rifles, one on each arm; and the lance array, which adds a
   heavy centre shot.
+- **A trigger with two uses:** each press fires a burst of three, so a steady
+  tapping keeps the rifle going. Held on past the burst, the rifle goes quiet
+  and a charge builds, shown by the reticle closing in and a light at the
+  muzzle; letting go fires one heavy shot. A full charge passes through what
+  it hits. It is the answer to armoured enemies, gunships and the boss.
 - **A blast door** that starts closing as you enter its run. Cruising speed
   does not make it; about 1.3x and up does, and a boost can rescue a slow run.
 - **Reading 3D:** a two-ring reticle with aim assist, danger rings showing
@@ -159,7 +164,8 @@ node tools/check.mjs
 
 No browser needed. It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
-arena, the blast door's timing, weapon levels, pickups, mines and gunships,
+arena, the blast door's timing, the trigger's bursts and charged shot, weapon
+levels, pickups, mines and gunships,
 the arena's controls, that every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
 clear the stage and beat the boss. It also checks the progression: what each

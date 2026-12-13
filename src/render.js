@@ -30,6 +30,7 @@ const COL = {
   player: new THREE.Color(0.25, 1.5, 2.1),
   shot: new THREE.Color(0.45, 1.7, 2.3),
   lance: new THREE.Color(1.9, 1.5, 2.8),
+  charged: new THREE.Color(1.5, 2.6, 2.9),
   enemyShot: new THREE.Color(2.6, 0.5, 0.9),
   enemyHalo: new THREE.Color(0.8, 0.1, 0.28),
   danger: new THREE.Color(2.2, 0.25, 0.2),
@@ -163,11 +164,31 @@ export async function createView(canvas, stage, rail) {
     return VEL.copy(V3).sub(V2).multiplyScalar(vs);
   }
 
+  // About where the rifle's muzzle is (between the two, with a rifle in each
+  // hand): where a charge gathers and the charged shot leaves from.
+  function muzzle(sim, out) {
+    const p = sim.player, side = p.weapon > 1 ? 0 : 0.8;
+    if (sim.mode !== 'arena') return spot(p.s + 2.6, p.x + side, p.y + 0.2, out);
+    return spot(p.s + p.face.s * 2.6 - p.face.x * side, p.x + p.face.x * 2.6 + p.face.s * side, p.y + 0.2, out);
+  }
+
   // Events from the simulation that have something to show.
   function consume(events, sim) {
     const p = sim.player, arena = sim.mode === 'arena';
     for (const e of events) {
       if (e.type === 'fire') mech.kick(e.weapon <= 1 ? 1 : 0);
+      else if (e.type === 'chargefire') {
+        // The charged shot leaves: the rifle kicks, and the gathered light bursts.
+        mech.kick(e.weapon <= 1 ? 1 : 0);
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        muzzle(sim, V1);
+        fx.flash(V1, vel, 1.4 + 1.6 * e.power, COL.charged, 0.14, 1.5);
+        fx.ring(V1, vel, 1 + 1.4 * e.power, COL.charged, 0.22, 0.7);
+        if (e.full) cam.shake = Math.max(cam.shake, 0.3);
+      } else if (e.type === 'charged') {
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        fx.ring(muzzle(sim, V1), vel, 1.6, COL.charged, 0.25, 0.9);
+      }
       else if (e.type === 'shield') {
         // The energy shield takes the hit: a flare round the mech, no red.
         mech.shieldHit();
@@ -201,8 +222,14 @@ export async function createView(canvas, stage, rail) {
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
-        fx.flash(V1, null, 1.1, COL.shot, 0.12, 1.2);
-        fx.sparks(V1, null, 4, COL.shot, 14, 0.1, 0.25);
+        if (e.heavy) {
+          fx.flash(V1, null, 3.2, COL.charged, 0.18, 1.6);
+          fx.ring(V1, null, 5, COL.charged, 0.3, 1.1);
+          fx.sparks(V1, null, 12, COL.charged, 22, 0.12, 0.35);
+        } else {
+          fx.flash(V1, null, 1.1, COL.shot, 0.12, 1.2);
+          fx.sparks(V1, null, 4, COL.shot, 14, 0.1, 0.25);
+        }
       } else if (e.type === 'spark') {
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 0.7, COL.shot, 0.1, 1);
@@ -431,13 +458,18 @@ export async function createView(canvas, stage, rail) {
       if (n >= 160) break;
       spot(sh.s, sh.x, sh.y, V1);
       spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3);
-      const lance = sh.kind === 'lance', k = lance ? 2.3 : 1;
-      M.identity().lookAt(V1, V3, up).setPosition(V1).scale(SC.set(k, k, lance ? 1.7 : 1));
-      pShots.setMatrixAt(n, M); pShots.setColorAt(n, lance ? COL.lance : COL.shot);
+      // A charged shot is the same splinter, much fatter the fuller the charge.
+      const lance = sh.kind === 'lance', big = sh.kind === 'charged';
+      const k = big ? 2 + 3 * sh.power : lance ? 2.3 : 1, c = big ? COL.charged : lance ? COL.lance : COL.shot;
+      M.identity().lookAt(V1, V3, up).setPosition(V1).scale(SC.set(k, k, big ? 1.5 : lance ? 1.7 : 1));
+      pShots.setMatrixAt(n, M); pShots.setColorAt(n, c);
       n++;
-      fx.glow(V1, lance ? 1.6 : 0.8, lance ? COL.lance : COL.shot, 0.3);
+      fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
     }
     done(pShots, n);
+    // A charge gathering at the muzzle. Full, it flickers.
+    const charge = sim.state === 'play' && !title ? p.charge : 0;
+    if (charge > 0) fx.glow(muzzle(sim, V1), (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
     n = 0;
     let nr = 0;
     for (const sh of sim.eShots) {
@@ -469,7 +501,11 @@ export async function createView(canvas, stage, rail) {
 
     // --- Reticle. On the path: two rings down the aim line, the far one
     // snapping to a target. In the arena: a lock on the boss, facing the camera.
+    // The near ring is also the charge: it closes in as the charge builds, and
+    // in the arena it appears round the boss to do so.
     const tg = sim.target;
+    const closed = 1 - 0.62 * charge + (charge >= 1 ? 0.04 * Math.sin(clock * 50) : 0);
+    nearRing.material.color.copy(COL.player).lerp(COL.charged, charge);
     if (arena) {
       if (boss) {
         // A small, dim diamond on the boss: it must not hide the eye's warnings.
@@ -478,12 +514,14 @@ export async function createView(canvas, stage, rail) {
       }
       lockMark.material.color.setRGB(1.3, 1.1, 0.3);
       lockMark.material.opacity = 0.5;
-      nearRing.visible = farRing.visible = false;
+      if (boss && charge > 0) nearRing.matrix.compose(spot(boss.s, boss.x, boss.y, V1), camera.quaternion, SC.set(boss.radius * 1.5 * closed, boss.radius * 1.5 * closed, 1));
+      nearRing.visible = !!boss && charge > 0;
+      farRing.visible = false;
       lockMark.visible = !!boss && sim.state === 'play' && !title;
     } else {
       lockMark.material.color.setRGB(2.4, 2.0, 0.5);
       lockMark.material.opacity = 0.9;
-      placeAt(p.s + 38, p.x, p.y, nearRing.matrix); nearRing.matrix.scale(SC.set(1.5, 1.5, 1));
+      placeAt(p.s + 38, p.x, p.y, nearRing.matrix); nearRing.matrix.scale(SC.set(1.5 * closed, 1.5 * closed, 1));
       if (tg) {
         placeAt(tg.s, tg.x, tg.y, farRing.matrix); farRing.matrix.scale(SC.set(2.3, 2.3, 1));
         placeAt(tg.s, tg.x, tg.y, lockMark.matrix); lockMark.matrix.multiply(M2.makeRotationZ(clock * 2)).scale(SC.set(2.3, 2.3, 1));

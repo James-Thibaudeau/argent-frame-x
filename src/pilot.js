@@ -1,7 +1,8 @@
 // pilot.js — a simple autopilot: aims at the nearest enemy, threads gates, goes
 // round boxes, sidesteps shots about to hit, and opens the throttle for the
 // blast door. In the arena it circles the boss at a distance, firing, and
-// dashes when a shot is about to arrive or the beam has locked. The headless
+// dashes when a shot is about to arrive or the beam has locked. It leaves the
+// rifle firing by itself (`auto`), and never charges a shot. The headless
 // check uses it to prove the stage and the boss can be beaten; in the game the
 // B key hands it the controls.
 
@@ -17,9 +18,9 @@ const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
 // long ago, like a person. Without it the autopilot reacts at once.
 function arenaPilot(sim, slow) {
   const p = sim.player, boss = sim.boss;
-  const input = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
+  const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
   if (!boss) return input;
-  input.fire = true;
+  input.auto = true;
   // Circle one way, then the other, at about 70 units, bobbing with the boss.
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
   input.throttle = clamp((Math.hypot(boss.s - p.s, boss.x - p.x) - 70) / 12, -1, 1);
@@ -48,7 +49,7 @@ export function pilot(sim) {
   const p = sim.player, st = sim.stage;
   // Flat out for the door, back to base speed afterwards.
   const setting = sim.door ? CFG.THROTTLE_MAX : 1;
-  const input = { x: 0, y: 0, throttle: clamp((setting - p.throttle) * 8, -1, 1), fire: true, dash: false };
+  const input = { x: 0, y: 0, throttle: clamp((setting - p.throttle) * 8, -1, 1), fire: false, auto: true, dash: false };
   let tx = p.x * 0.5, ty = p.y * 0.5;
 
   let aim = null;
