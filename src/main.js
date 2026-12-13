@@ -62,7 +62,9 @@ function begin(startS = 0) {
   hud.card(null);
 }
 
-function restart() { if (mode !== 'splash' && mode !== 'title') begin(); }
+// From a card only (pause, a result, the hangar): in play its key is too near
+// the blade's to be allowed to throw a run away.
+function restart() { if (mode === 'pause' || mode === 'over' || mode === 'hangar') begin(); }
 function pause() {
   if (mode === 'play') { mode = 'pause'; hud.card('pause'); }
   else if (mode === 'pause') { mode = 'play'; hud.card(null); }
@@ -163,12 +165,12 @@ hud.card('splash');
 // Side-on, the keys follow the screen: left/right is along the level (the
 // throttle), and the throttle keys move the mech away from and towards the
 // camera. Up and down are the same in both views.
-const mapped = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
+const mapped = {};
 function sideOnControls(held) {
+  Object.assign(mapped, held);        // the buttons are the same in every view
   mapped.x = -held.throttle;          // forward key = away from the camera
   mapped.y = held.y;
   mapped.throttle = held.x;
-  mapped.fire = held.fire; mapped.auto = held.auto; mapped.lasers = held.lasers; mapped.dash = held.dash;
   return mapped;
 }
 
@@ -177,10 +179,9 @@ function sideOnControls(held) {
 // right (which circles it). The throttle keys climb and dive; diving onto the
 // floor lands. V swaps the two pairs, for comparison.
 function arenaControls(held) {
-  mapped.x = held.x;
+  Object.assign(mapped, held);
   mapped.y = arenaSwap ? held.y : held.throttle;
   mapped.throttle = arenaSwap ? held.throttle : held.y;
-  mapped.fire = held.fire; mapped.auto = held.auto; mapped.lasers = held.lasers; mapped.dash = held.dash;
   return mapped;
 }
 

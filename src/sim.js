@@ -7,6 +7,7 @@ import { CFG } from './config.js';
 import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
 import { stepLasers } from './lasers.js';
+import { stepBlade } from './blade.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -64,6 +65,11 @@ export function createSim(stage, opts = {}) {
       // lock, the most there can be, how far the next has got, and the time
       // until they gather again after a launch.
       locks: [], laserMax: kit.lasers, lockT: 0, laserCd: 0, laserHeld: false,
+      // The blade (blade.js): how far it reaches and how deep it cuts, the time
+      // left in the swing, how many swings there have been, what this one has
+      // cut, and whether a press during it has lined up another.
+      bladeReach: kit.bladeReach, bladeDamage: kit.bladeDamage,
+      bladeT: 0, bladeN: 0, bladeHit: [], bladeHeld: false, bladeQueued: false,
       weapon: opts.weapon || kit.weapon,   // 1 one rifle, 2 a rifle in each hand, 3 both and a lance
       // From the parts fitted: how the boost and dash behave, and the energy
       // shield (charges left, the most it holds, time until the next comes back).
@@ -337,8 +343,9 @@ export function stepShield(sim, dt) {
   sim.events.push({ type: 'shieldup', left: p.shield });
 }
 
-// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, lasers, dash: bool,
-// auto: bool, the mech firing by itself (see trigger) }
+// input: { x, y: -1..1 across the tube, throttle: -1..1 moves the speed setting, fire, lasers, blade, dash: bool,
+// auto: bool, the mech firing by itself (see trigger); autoBlade: bool, and
+// swinging its blade by itself (see blade.js) }
 export function step(sim, input, dt) {
   if (sim.state !== 'play') return;
   if (sim.mode === 'arena') { stepArena(sim, input, dt); return; }
@@ -517,6 +524,7 @@ export function step(sim, input, dt) {
   }
 
   stepLasers(sim, input, dt, near, gapHalfWidth);
+  stepBlade(sim, input, dt);
   movePlayerShots(sim, dt, near);
   reapEnemies(sim);
   moveEnemyShots(sim, dt, near, (sh) => sh.s < p.s - 15);
@@ -584,8 +592,9 @@ export function reapEnemies(sim) {
     sim.enemies.splice(i, 1);
     sim.kills++;
     sim.salvage += e.salvage || 0;
-    sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult);
-    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant });
+    // What the blade brought down scores more.
+    sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult * (e.bladed ? CFG.BLADE_SCORE : 1));
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
     if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;

@@ -4,7 +4,8 @@
 // lasers button and the fire button, with fullscreen, camera and pause buttons above. They hold
 // the same { x, y, throttle, fire, lasers, dash } the keys do, and `auto`: the mech
 // firing by itself, which a tap on the fire button stops and starts. Holding
-// that button charges a shot. input.js adds them in.
+// that button charges a shot. There is no button for the blade: while `auto`
+// is on, the mech swings it at whatever comes in reach. input.js adds them in.
 // The dash button is also a gauge: it dims and sweeps back as the dash
 // recovers, and the ring round it is the boost that is left. The lasers button
 // is one too: the ring round it fills with a piece for each lock.

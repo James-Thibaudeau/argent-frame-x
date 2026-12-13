@@ -1,8 +1,11 @@
 // gallery.js — a viewer for the game's models, one at a time, in the game's
 // own light and post-processing. Open gallery.html. The address can set the
-// view: ?show=mech&weapon=3&back=2&shoulders=2&frame=4&guard=1&pose=run&yaw=140&tilt=10&dist=9
+// view: ?show=mech&weapon=3&back=2&shoulders=2&frame=4&blade=3&guard=1&pose=run&yaw=140&tilt=10&dist=9
+// &swing=1 swings the blade over and over; &swing=0.4 holds it that far through a swing.
 
 import * as THREE from 'three';
+import { CFG } from './config.js';
+import { bladePose } from './blade.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { buildMech } from './art/mech.js';
@@ -38,6 +41,7 @@ const SHOWS = {
   mech() {
     const mech = buildMech(models);
     let cycle = 0;
+    const arm = { bladeT: 0, bladeN: 0 }, pose = {};
     return {
       object: mech.root, radius: 3.4, floorY: -2.5,
       update(dt, t, o) {
@@ -46,7 +50,11 @@ const SHOWS = {
         if (run) cycle += dt * 50 / 4.5 * Math.PI;
         if (Math.floor(t * 4) !== Math.floor((t - dt) * 4) && o.fire) mech.kick(0);
         if (Math.floor(t / 2) !== Math.floor((t - dt) / 2) && o.fire) mech.volley();
-        mech.animate({ dt, grounded: !fly, pitch: fly ? -0.5 : run ? -0.2 : -0.03, over: run ? 50 : 0, top: 50, dirA: 1, dirR: 0, cycle, thrust: fly ? 1.6 : 0.2, boost: o.boost, safe: o.safe, guard: o.guard, locked: o.locked });
+        // A swing every second and a bit, or held part-way through one.
+        if (o.swing > 0 && o.swing < 1) { arm.bladeT = CFG.BLADE_TIME * (1 - o.swing); arm.bladeN = 1; }
+        else if (o.swing) { const k = t % 1.2; arm.bladeT = Math.max(0, CFG.BLADE_TIME - k); arm.bladeN = Math.floor(t / 1.2) + 1; }
+        else arm.bladeT = 0;
+        mech.animate({ dt, grounded: !fly, pitch: fly ? -0.5 : run ? -0.2 : -0.03, over: run ? 50 : 0, top: 50, dirA: 1, dirR: 0, cycle, thrust: fly ? 1.6 : 0.2, boost: o.boost, safe: o.safe, guard: o.guard, locked: o.locked, blade: bladePose(arm, pose) });
       },
     };
   },
@@ -94,7 +102,7 @@ for (const kind of ['power', 'repair']) {
   };
 }
 
-const state = { show: q.get('show') || 'mech', weapon: num('weapon', 1), back: num('back', 1), shoulders: num('shoulders', 1), locked: num('locked', 0), frame: num('frame', 1), guard: num('guard', 0), pose: q.get('pose') || 'stand', boost: num('boost', 0), safe: num('safe', 0), fire: num('fire', 0) };
+const state = { show: q.get('show') || 'mech', weapon: num('weapon', 1), back: num('back', 1), shoulders: num('shoulders', 1), locked: num('locked', 0), frame: num('frame', 1), blade: num('blade', 1), swing: num('swing', 0), guard: num('guard', 0), pose: q.get('pose') || 'stand', boost: num('boost', 0), safe: num('safe', 0), fire: num('fire', 0) };
 const view = { yaw: num('yaw', 150) * Math.PI / 180, tilt: num('tilt', 8) * Math.PI / 180, dist: num('dist', 0), spin: num('spin', 0) };
 let current = null;
 
@@ -137,6 +145,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyO') state.locked = state.locked ? 0 : 1;
   else if (e.code === 'KeyM') state.frame = state.frame % 4 + 1;
   else if (e.code === 'KeyG') state.guard = state.guard ? 0 : 1;
+  else if (e.code === 'KeyX') state.swing = state.swing ? 0 : 1;
+  else if (e.code === 'KeyE') state.blade = state.blade % 3 + 1;
 });
 
 let last = performance.now(), t = 0;

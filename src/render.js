@@ -1,6 +1,6 @@
 // render.js — puts the picture together each frame: places the mech, the
 // enemies, the boss, pickups and shots where the simulation says they are,
-// turns its events into effects, draws the reticle, laser locks, danger rings and
+// turns its events into effects, draws the reticle, laser locks, the blade's cut, danger rings and
 // drop-line, and runs the cameras (chase, side-on, the arena's lock-on, a
 // slow orbit for the title, and a closer one for the hangar). The models,
 // scenery, effects and post-processing themselves live in src/art. Reads the
@@ -13,6 +13,7 @@ import { FLOOR_MARGIN } from './stage.js';
 import { gapHalfWidth, crossing } from './sim.js';
 import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
+import { bladePose, wouldCut } from './blade.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
@@ -36,6 +37,8 @@ const COL = {
   lock: new THREE.Color(0.5, 0.75, 2.0),
   lockFull: new THREE.Color(1.0, 1.2, 2.2),
   laserHot: new THREE.Color(1.3, 1.7, 3.0),
+  blade: PAL.blade,
+  bladeHot: new THREE.Color(1.6, 3.0, 2.3),
   enemyShot: new THREE.Color(2.6, 0.5, 0.9),
   enemyHalo: new THREE.Color(0.8, 0.1, 0.28),
   danger: new THREE.Color(2.2, 0.25, 0.2),
@@ -48,6 +51,8 @@ const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, t
 const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
 // Variants (see sim.js): how their paint and lamps differ, and how much bigger they are.
 const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
+const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
+const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
 const VARIANT = {
   armoured: { tint: new THREE.Color(1.5, 1.75, 2.3), lamp: 1, size: 1.14 },
   elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
@@ -117,7 +122,7 @@ export async function createView(canvas, stage, rail) {
   rings.renderOrder = 5;
   // Laser locks: round each target a run of small wedges pointing in, one for each lock.
   const wedge = new THREE.CircleGeometry(0.34, 3).scale(1, 0.8, 1).rotateZ(Math.PI);
-  const lockMarks = instanced(wedge, glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 24);
+  const lockMarks = instanced(wedge, glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), MARKS);
   lockMarks.renderOrder = 6;
   const TMP = new THREE.Color();
   const done = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
@@ -159,6 +164,8 @@ export async function createView(canvas, stage, rail) {
   const trails = new Map();                          // shot -> { pts: [{ s, x, y, age }], live }
   const lockedAt = new Map();                        // enemy -> when its last lock was taken, for the wedges to close in
   const later = [];                                  // effects still to come: { t, run }
+  const slashes = [];                                // the blade's cuts still in the air: { age, side }
+  const bladeNow = {};                               // how the blade stands this frame
   // Where the boss is on screen, for the HUD's off-screen arrow. x, y in -1..1.
   const bossScreen = { show: false, x: 0, y: 0 };
 
@@ -211,7 +218,7 @@ export async function createView(canvas, stage, rail) {
       } else if (e.type === 'charged') {
         const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
         fx.ring(muzzle(sim, V1), vel, 1.6, COL.charged, 0.25, 0.9);
-      }
+      } else if (e.type === 'swing') slashes.push({ age: 0, side: e.n % 2 ? 1 : -1 });
       else if (e.type === 'shield') {
         // The energy shield takes the hit: a flare round the mech, no red.
         mech.shieldHit();
@@ -242,10 +249,17 @@ export async function createView(canvas, stage, rail) {
         const vel = e.enemy === 'flyer' || e.enemy === 'gunship' ? along(e.s, e.x, e.y, p.speed * 0.85) : null;
         fx.explosion(V1, vel, (KILL_SIZE[e.enemy] || 2.4) * (e.variant ? 1.3 : 1), KILL_COLOR[e.enemy] || PAL.ember);
         if (e.variant) fx.ring(V1, vel, 7, e.variant === 'elite' ? PAL.amber : PAL.white, 0.4, 1.1);
+        if (e.blade) fx.ring(V1, vel, 11, COL.blade, 0.45, 1.3);
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
-        if (e.laser) {
+        if (e.blade) {
+          // The blade bites: brighter and bigger than any shot landing.
+          fx.flash(V1, null, 4, COL.bladeHot, 0.2, 1.7);
+          fx.ring(V1, null, 6, COL.blade, 0.3, 1.2);
+          fx.sparks(V1, null, 18, COL.blade, 30, 0.13, 0.4);
+          cam.shake = Math.max(cam.shake, 0.28);
+        } else if (e.laser) {
           fx.flash(V1, null, 2.2, COL.laserHot, 0.16, 1.3);
           fx.sparks(V1, null, 8, COL.laser, 20, 0.12, 0.35);
         } else if (e.heavy) {
@@ -354,7 +368,7 @@ export async function createView(canvas, stage, rail) {
     mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
     const over = Math.hypot(ahead, across);
     const push = arena ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
-    mech.setLoadout({ weapon: p.weapon, back: p.parts.back, shoulders: p.parts.shoulders, frame: p.parts.frame });
+    mech.setLoadout({ weapon: p.weapon, back: p.parts.back, shoulders: p.parts.shoulders, frame: p.parts.frame, blade: p.parts.blade });
     mech.animate({
       dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
       dirA: over > 0.5 ? ahead / over : 0, dirR: over > 0.5 ? across / over : 0,
@@ -363,6 +377,7 @@ export async function createView(canvas, stage, rail) {
       boost: p.boosting ? 1 : 0, safe: p.dashT > 0 ? 1 : 0,
       guard: p.shieldMax ? p.shield / p.shieldMax : 0,
       locked: p.laserMax ? p.locks.length / p.laserMax : 0,
+      blade: bladePose(p, bladeNow),
     });
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
@@ -374,6 +389,27 @@ export async function createView(canvas, stage, rail) {
       for (const sx of [-0.2, 0.2]) {
         V1.set(sx, 0.2, 0.85).applyMatrix4(mech.lean.matrixWorld);
         fx.spawn({ p: V1, size: p.boosting ? 0.55 : 0.34, grow: -0.7, color: COL.trail, gain: p.boosting ? 1.3 : 0.7, life: p.boosting ? 0.32 : 0.2, fade: 1.3 });
+      }
+    }
+
+    // The blade's cut: an arc of light across the front of the mech, out near
+    // its reach, drawn as the blade passes and fading behind it. It alternates:
+    // one swing goes left to right and dips, the next comes back.
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const sl = slashes[i];
+      sl.age += dt;
+      const head = clamp((sl.age - CFG.BLADE_WINDUP) / CFG.BLADE_CUT, 0, 1);
+      const fade = 1 - clamp((sl.age - CFG.BLADE_WINDUP - CFG.BLADE_CUT) / SLASH_FADE, 0, 1);
+      if (fade <= 0 || !shown) { slashes.splice(i, 1); continue; }
+      if (head <= 0) continue;
+      const reach = p.bladeReach * 0.88, fs = p.face.s, fx_ = p.face.x, N = 16;
+      for (const [r, width, color] of [[reach, 1.7, COL.blade], [reach * 0.72, 1.0, COL.bladeHot]]) {
+        fx.ribbon(N, (j, out) => {
+          const u = (j / (N - 1)) * head, a = sl.side * (1.5 - 3 * u);       // round from one side to the other
+          const ahead = Math.cos(a) * r, left = Math.sin(a) * r;
+          spot(p.s + fs * ahead + fx_ * left, p.x + fx_ * ahead - fs * left, p.y + 0.4 + 0.28 * left * sl.side, out);
+          return fade * (0.25 + 0.75 * u / head) * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.04 + 0.92 * u))));
+        }, width, color, camera.position);
       }
     }
 
@@ -595,10 +631,24 @@ export async function createView(canvas, stage, rail) {
         TMP.copy(full ? COL.lockFull : COL.lock);
         // One lock is a pair of wedges, so that it reads as a mark and not a speck.
         const shown = Math.max(2, have);
-        for (let i = 0; i < shown && nl < 24; i++) {
+        for (let i = 0; i < shown && nl < MARKS; i++) {
           M.compose(V1, camera.quaternion, SC.set(1, 1, 1)).multiply(M2.makeRotationZ(clock * 1.2 + (i / shown) * Math.PI * 2));
           M.multiply(M2.makeTranslation(out, 0, 0)).scale(SC.set(mark, mark, 1));
           lockMarks.setMatrixAt(nl, M); lockMarks.setColorAt(nl, TMP); nl++;
+        }
+      }
+    }
+    // What a swing of the blade begun now would cut: three wedges, still, in
+    // the blade's colour.
+    if (armed && p.bladeT <= 0) {
+      for (const e of sim.enemies) {
+        if (nl + 3 > MARKS || !wouldCut(sim, e)) continue;
+        spot(e.s, e.x, e.y, V1);
+        const size = Math.max(e.radius, 0.032 * V2.copy(V1).sub(camera.position).length()), mark = Math.min(size, 2.6) * 1.25;
+        for (let i = 0; i < 3; i++) {
+          M.compose(V1, camera.quaternion, SC.set(1, 1, 1)).multiply(M2.makeRotationZ(Math.PI / 2 + (i / 3) * Math.PI * 2));
+          M.multiply(M2.makeTranslation(size * 0.95, 0, 0)).scale(SC.set(mark, mark, 1));
+          lockMarks.setMatrixAt(nl, M); lockMarks.setColorAt(nl, COL.bladeHot); nl++;
         }
       }
     }
