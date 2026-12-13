@@ -62,6 +62,9 @@ changing anything drawn, look at it in the browser too.
   `forma-3d-mcp` on PATH or in `FORMA_MCP`). It exports each shape on its own
   and merges them per part, because Forma's joins fail on overlapping curved
   shells; do not add joins back.
+- The rival's frame is written the same way, by `tools/rival_model.mjs`
+  (`--export` as above). It also writes `src/art/rival_joints.js`: change the
+  joints in the script, not there.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
   not stored in the models.
 

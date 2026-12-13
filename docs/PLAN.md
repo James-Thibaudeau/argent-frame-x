@@ -260,7 +260,11 @@ models.
   Armoured variants are steel blue, elites amber, and both are a little
   larger than the plain kind.
 - A rival ace returns each stage in a rival frame, with upgrades mirroring
-  the player's. Those fights are in arenas.
+  the player's. Those fights are in arenas. The frame is modelled and jointed
+  (`src/art/rival.js`, seen in the gallery) but not yet in the game: charcoal
+  and red, a beaked helm under one tall horn, shoulder cowls that hang to a
+  point, a blade down each forearm, a tail, clawed feet, four vanes on the
+  back set in an X, and a lance rifle in the right hand.
 
 ## Art direction
 

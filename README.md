@@ -29,7 +29,8 @@ does not work.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
 game's lighting: the mech in each pose, weapon level, back unit, frame mark
-and set of laser pods, the enemies, the boss and the pickups.
+and set of laser pods, the enemies, the boss and the pickups. `?show=rival` is
+the rival ace's frame, standing; nothing in the game uses it yet.
 
 ## Controls
 
@@ -220,6 +221,9 @@ hear the sound: look at those in the browser.
 | `assets/models/*.glb` | The models the game loads |
 | `assets/models/src/*.forma` | Their sources, for the Forma modelling tool |
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
+| `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
+| `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
+| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig and stood up, and where its joints are. Shown in the gallery only |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
 | `tools/serve.py` | A local server that never lets the browser cache |
@@ -248,6 +252,12 @@ node tools/mech_model.mjs --export
 It rewrites `assets/models/src/mech.forma` and exports every `mech_*.glb`.
 The export needs Forma's `forma-3d-mcp` on PATH, or its full path in the
 `FORMA_MCP` environment variable. Then look at the result in `gallery.html`.
+
+The rival's frame is made the same way: `node tools/rival_model.mjs --export`
+rewrites `assets/models/src/rival.forma` and exports every `rival_*.glb`. Its
+joint positions are set in that script, which lists them at the top of
+`rival.forma` and writes them, in the game's axes, to
+`src/art/rival_joints.js` for the rig in `src/art/rival.js`.
 
 The models have no texture coordinates. The mech's panel seams, studs and
 wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on

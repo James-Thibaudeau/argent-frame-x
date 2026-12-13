@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { buildMech } from './art/mech.js';
+import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
 import { PAINT, FOE_MATS } from './art/materials.js';
 import { createFoes } from './art/foes.js';
@@ -48,6 +49,11 @@ const SHOWS = {
         mech.animate({ dt, grounded: !fly, pitch: fly ? -0.5 : run ? -0.2 : -0.03, over: run ? 50 : 0, top: 50, dirA: 1, dirR: 0, cycle, thrust: fly ? 1.6 : 0.2, boost: o.boost, safe: o.safe, guard: o.guard, locked: o.locked });
       },
     };
+  },
+  // The rival's frame, standing. Its models are loaded when it is first asked for.
+  async rival() {
+    const rival = buildRival(await loadModels(RIVAL_MODELS, PAINT));
+    return { object: rival.root, radius: 3.6, floorY: -2.5, update(dt, t) { rival.stand(t); } };
   },
 };
 // Enemies, shown one at a time as plain meshes.
