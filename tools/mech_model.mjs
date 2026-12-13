@@ -620,6 +620,35 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
   ]);
 }
 
+// EMITTER: the homing lasers' pod, which rides between the collar and the
+// shoulder shield, and its lid, hinged at the back. Both are about the hinge,
+// at the pod's back edge, top. Under the lid is a row of four cells.
+{
+  const pod = [
+    [-0.1, 0, -0.1, 0.05, 0.05, 0.035, 0.04, 0],
+    [0.1, 0, -0.09, 0.12, 0.12, 0.075, 0.08, 0],
+    [0.5, 0, -0.085, 0.135, 0.135, 0.075, 0.085, 0],
+    [0.78, 0, -0.1, 0.085, 0.085, 0.05, 0.055, 0],
+  ];
+  const E = { p: 3.6, axis: 'y', edge: 0.03, edgeW: 0.6 };
+  part('emitter', [
+    ['indigo', [tube(pod, { ...E, count: 7, segs: 32 })]],
+    ['frame', [
+      box(0.19, 0.56, 0.05, [0, 0.36, -0.012], 0.01),
+      box(0.09, 0.2, 0.2, [0, 0.28, -0.22], 0.02),
+      cyl(0.04, 0.22, 'x', [0, 0, -0.01], 14),
+    ]],
+    ['steel', [cyl(0.055, 0.05, 'y', [0, 0.78, -0.1], 16), cyl(0.05, 0.14, 'x', [0, 0.28, -0.3], 14)]],
+    ['cyan', [box(0.13, 0.085, 0.02, [[0, 0.16, 0.014], [0, 0.29, 0.014], [0, 0.42, 0.014], [0, 0.55, 0.014]]), cyl(0.036, 0.02, 'y', [0, 0.805, -0.1], 14)]],
+  ]);
+  const lid = smooth([[-0.1, 0.02, 'c'], [0.0, 0.07], [0.34, 0.1], [0.74, 0.03, 'c'], [0.7, 0.012, 'c'], [0.32, 0.045], [0.0, 0.03]], 2);
+  part('lid', [
+    ['grey', [fin(lid, 'side', -0.115, 0.115, 0.012)]],
+    ['light', [fin([[0.06, 0.075], [0.34, 0.118], [0.6, 0.07], [0.34, 0.06]], 'side', -0.05, 0.05, 0.01)]],
+    ['orange', [box(0.232, 0.05, 0.02, [0, 0.12, 0.066])]],
+  ]);
+}
+
 // ---- write the source -----------------------------------------------------------------
 // Every shape is a Forma part of its own, named <part>_<paint>_<n>; a mech part
 // is all of its shapes together. Forma is never asked to join them (its joins
@@ -629,7 +658,7 @@ const lines = [
   '# mech.forma — the player\'s mech, one group of shapes per rigid piece of its rig.',
   '# WRITTEN BY tools/mech_model.mjs: change the shapes there and run it again;',
   '# edits made here are lost. Front towards +y, up +z. Each shape sits where it',
-  '# belongs on the standing mech (binder and bit about their own roots). The game',
+  '# belongs on the standing mech (binder, bit, emitter and lid about their own roots). The game',
   '# repaints by material name, so the colours here only serve previews.',
   '',
 ];

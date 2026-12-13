@@ -5,6 +5,7 @@
   --warn: #ff5a3c;
   --power: #5dffb0;
   --repair: #6fb6ff;
+  --lock: #8fa8ff;
   --ink: #d9f7ff;
   --bg: #04070d;
   --display: "Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", Arial, sans-serif;
@@ -27,7 +28,7 @@ body {
 .label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--line); opacity: 0.85; }
 .panel { position: absolute; top: calc(18px + var(--st)); padding: 8px 12px; border: 1px solid var(--dim); border-top-color: var(--line); background: linear-gradient(180deg, rgba(4, 14, 24, 0.6), rgba(4, 10, 18, 0.25)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
 
-#statusBox { left: calc(18px + var(--sl)); display: grid; gap: 7px; }
+#statusBox { left: calc(18px + var(--sl)); display: grid; gap: 4px; }
 .row { display: flex; align-items: center; gap: 12px; }
 .row .label:first-child { width: 4.2ch; }
 .pips { display: flex; gap: 4px; }
@@ -40,6 +41,11 @@ body {
 #shield i.on { background: var(--repair); box-shadow: 0 0 10px var(--repair); }
 #weapon i { width: 22px; height: 9px; border-color: var(--power); }
 #weapon i.on { background: var(--power); box-shadow: 0 0 10px var(--power); }
+#locks { gap: 5px; padding: 2px 0; }
+#locks i { width: 9px; height: 9px; transform: rotate(45deg); border-color: var(--lock); }
+#locks i.on { background: var(--lock); box-shadow: 0 0 8px var(--lock); }
+#locks.full i.on { background: var(--ink); }
+#locks.wait i { opacity: 0.35; }
 #weaponName { color: var(--power); min-width: 10ch; }
 #statusBox.gain { animation: gain 0.5s ease-out; }
 @keyframes gain { 0% { background: rgba(93, 255, 176, 0.5); } }
@@ -212,7 +218,7 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 
 /* Narrow windows: the progress bar drops below the two top panels, and the cards tighten. */
 @media (max-width: 900px) {
-  #progressBox { top: 92px; width: min(70vw, 460px); }
+  #progressBox { top: 102px; width: min(70vw, 460px); }
   #card { padding: 20px 22px; }
   #title { font-size: 30px; }
   #keys { font-size: 11px; gap: 5px 12px; }
@@ -227,7 +233,8 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 @media (max-width: 900px) and (min-width: 720px) { #progressBox { top: calc(22px + var(--st)); width: calc(100vw - 600px - var(--sl) - var(--sr)); } }
 
 /* The touch screen's controls: a stick that comes up under the left thumb, and
-   round the right thumb the dash button, the fire latch and the rocker. Up
+   round the right thumb the dash button, the lasers button beside it, the fire
+   latch and the rocker. Up
    only while a touch screen is in use, and only during play. */
 #touch { position: fixed; inset: 0; touch-action: none; text-shadow: 0 0 8px rgba(87, 230, 255, 0.6); }
 #touch[hidden] { display: none; }
@@ -254,10 +261,18 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #dashBtn.cool #dashSweep { visibility: visible; }
 #dashBtn.boosting #boostRing { stroke: var(--ink); stroke-width: 6; }
 #dashBtn.low #boostRing { stroke: var(--warn); filter: drop-shadow(0 0 3px var(--warn)); }
+/* The lasers: the ring round the button is the locks, a piece for each. */
+#touch #laserBtn { right: calc(132px + var(--sr)); bottom: calc(24px + var(--sb)); width: 66px; height: 66px; border-radius: 50%; border-color: var(--dim); font-size: 10px; letter-spacing: 0.1em; text-indent: 0.1em; color: var(--dim); isolation: isolate; overflow: visible; }
+#laserBtn svg { position: absolute; inset: -8px; z-index: -1; transform: rotate(-90deg); fill: none; pointer-events: none; overflow: visible; }
+#lockTrack { stroke: var(--lock); stroke-opacity: 0.35; stroke-width: 2; }
+#lockRing { stroke: var(--lock); stroke-width: 5; filter: drop-shadow(0 0 3px var(--lock)); }
+#touch #laserBtn.armed { border-color: var(--lock); color: var(--ink); background: rgba(143, 168, 255, 0.2); }
+#touch #laserBtn.full { background: rgba(143, 168, 255, 0.42); box-shadow: 0 0 14px var(--lock); }
+#laserBtn.cool #lockTrack { stroke-opacity: 0.15; }
 #touch #fireBtn { right: calc(40px + var(--sr)); bottom: calc(130px + var(--sb)); width: 58px; height: 58px; border-radius: 50%; border-color: var(--dim); color: var(--dim); }
 /* Lit while the mech is firing on its own. */
 #touch #fireBtn.on { border-color: var(--warn); color: #ffd9cf; background: rgba(255, 90, 60, 0.22); box-shadow: 0 0 12px rgba(255, 90, 60, 0.7); text-shadow: 0 0 8px rgba(255, 90, 60, 0.9); }
-#rocker { right: calc(130px + var(--sr)); bottom: calc(24px + var(--sb)); width: 62px; height: 148px; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; text-align: center; }
+#rocker { right: calc(214px + var(--sr)); bottom: calc(24px + var(--sb)); width: 62px; height: 148px; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; text-align: center; }
 #rocker b { font-size: 20px; font-weight: 400; text-indent: 0; opacity: 0.8; }
 #rocker span { font-size: 9px; width: 100%; padding: 3px 0; border-top: 1px solid var(--dim); border-bottom: 1px solid var(--dim); }
 #rocker.up { background: linear-gradient(180deg, rgba(87, 230, 255, 0.42) 0 45%, rgba(4, 12, 22, 0.42) 45%); }
@@ -271,12 +286,12 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 
 /* With those up, the speed gauge moves beside the rocker that sets it and
    loses its captions, and the notes move up out of the right thumb's way. */
-body[data-device="touch"] #throttleBox { left: auto; right: calc(200px + var(--sr)); bottom: calc(24px + var(--sb)); width: 54px; }
+body[data-device="touch"] #throttleBox { left: auto; right: calc(284px + var(--sr)); bottom: calc(24px + var(--sb)); width: 54px; }
 body[data-device="touch"] #throttleBox .label { display: none; }
 body[data-device="touch"] #throttle { height: 84px; margin-bottom: 4px; }
 body[data-device="touch"] #speed { font-size: 16px; }
 body[data-device="touch"] .bar { margin: 8px 4px 4px; }
-body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + var(--sl)); top: calc(84px + var(--st)); text-align: left; }
+body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + var(--sl)); top: calc(98px + var(--st)); text-align: left; }
 @media (max-width: 719px) { body[data-device="touch"] #progressBox { top: calc(130px + var(--st)); } }
 
 /* A phone on its side is short: the briefing keeps its two columns, and every card tightens to fit. */
@@ -289,13 +304,14 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #results { margin-bottom: 12px; }
   #rank { font-size: 72px; }
   #actions button { padding: 10px 20px; }
-  /* The hangar's list goes two abreast, with Launch across the foot, and
-     the card keeps to the right so the mech still shows beside it. */
+  /* The hangar's list goes two abreast, with Launch in the last space, or
+     across the foot if there is none, and the card keeps to the right so the mech still shows beside it. */
   #overlay.hangar { justify-items: end; padding-right: calc(12px + var(--sr)); }
   #overlay.hangar #card { width: min(70vw, 620px); }
   .part .does { font-size: 10px; }
   #parts { grid-template-columns: 1fr 1fr; gap: 5px 8px; margin-bottom: 8px; }
-  #parts li:last-child { grid-column: 1 / -1; }
+  #parts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #parts li:last-child .part { height: 100%; align-content: center; }
   .part { padding: 5px 10px; gap: 1px 10px; font-size: 11px; }
   .part .mark, .part .cost { font-size: 12px; }
   .part.go { padding: 8px; }
@@ -306,11 +322,16 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
 }
 
 /* A phone upright: the two top panels lose their words to fit side by side,
-   the gauge goes above the rocker, and the briefing suggests turning it. */
+   the rocker goes above the lasers button and the gauge above that, the stick
+   moves over to make room, and the briefing suggests turning it. */
 @media (max-width: 520px) {
   #weaponName, #scoreBox .label { display: none; }
   #score { min-width: 0; font-size: 18px; }
-  body[data-device="touch"] #throttleBox { right: calc(134px + var(--sr)); bottom: calc(182px + var(--sb)); }
+  #rocker { right: calc(134px + var(--sr)); bottom: calc(108px + var(--sb)); }
+  #stickBase { left: calc(40px + var(--sl)); }
+  #touchTop { top: calc(92px + var(--st)); }
+  body[data-device="touch"] #progressBox { top: calc(144px + var(--st)); }
+  body[data-device="touch"] #throttleBox { right: calc(134px + var(--sr)); bottom: calc(266px + var(--sb)); }
 }
 #turnHint { display: none; color: var(--line); opacity: 0.9; }
 @media (orientation: portrait) { body[data-device="touch"] #turnHint { display: block; } }

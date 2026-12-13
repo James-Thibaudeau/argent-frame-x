@@ -1,4 +1,4 @@
-// hud.js — the DOM heads-up display (hull, shield, weapon level, score,
+// hud.js — the DOM heads-up display (hull, shield, weapon level, laser locks, score,
 // progress or the boss's bar, speed), the things that pop up over it (section
 // names, the boss warning, pickup messages), the start screen (the title
 // picture, which also covers the loading) and the cards: launch briefing,
@@ -22,13 +22,14 @@ export function createHud(stage) {
     keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
     toHangar: $('actHangar'), parts: $('parts'), hint: $('hint'), shield: $('shield'),
     splash: $('splash'), splashPrompt: $('splashPrompt'), splashNote: $('splashNote'),
-    hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'),
+    hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'), locks: $('locks'),
     banner: $('banner'), bannerIndex: $('bannerIndex'), bannerName: $('bannerName'), warning: $('warning'), toasts: $('toasts'),
   };
   // Enough pips for the best frame and shield; the ones not fitted stay hidden.
   for (let i = 0; i < CFG.HULL + Math.max(...CFG.FRAME_HULL); i++) el.hull.appendChild(document.createElement('i'));
   for (let i = 0; i < Math.max(...CFG.SHIELD_CHARGES); i++) el.shield.appendChild(document.createElement('i'));
   for (let i = 0; i < CFG.WEAPON_MAX; i++) el.weapon.appendChild(document.createElement('i'));
+  for (let i = 0; i < Math.max(...CFG.LASER_LOCKS); i++) el.locks.appendChild(document.createElement('i'));
   const WEAPONS = ['', ...SLOTS.find((s) => s.id === 'primary').marks.map((m) => m.name)];
   // Showing an element again from the start of its animation.
   const replay = (node) => { node.hidden = true; void node.offsetWidth; node.hidden = false; };
@@ -60,6 +61,10 @@ export function createHud(stage) {
       [...el.weapon.children].forEach((c, i) => c.classList.toggle('on', i < v));
       el.weaponName.textContent = WEAPONS[v];
     });
+    set('lockMax', p.laserMax, (v) => { [...el.locks.children].forEach((c, i) => { c.hidden = i >= v; }); });
+    set('locks', p.locks.length, (v) => { [...el.locks.children].forEach((c, i) => c.classList.toggle('on', i < v)); });
+    set('lockFull', p.locks.length >= p.laserMax, (v) => { el.locks.classList.toggle('full', v); });
+    set('lockWait', p.laserCd > 0, (v) => { el.locks.classList.toggle('wait', v); });
     // A section's name comes up as you cross into it.
     if (!arena && sim.state === 'play') {
       set('sectionIndex', stage.sectionIndex(p.s), (v) => {

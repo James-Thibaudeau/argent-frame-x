@@ -21,6 +21,7 @@
     <div id="statusBox" class="panel">
       <div class="row"><span class="label">Hull</span><span id="hull" class="pips"></span><span id="shield" class="pips"></span></div>
       <div class="row"><span class="label">Arms</span><span id="weapon" class="pips"></span><span id="weaponName" class="label"></span></div>
+      <div class="row"><span class="label">Lock</span><span id="locks" class="pips"></span></div>
     </div>
 
     <div id="bossArrow" hidden></div>
@@ -70,6 +71,7 @@
     </div>
     <div id="rocker" role="group" aria-label="Throttle"><b>▲</b><span id="rockerLabel">Speed</span><b>▼</b></div>
     <button id="fireBtn" type="button" aria-pressed="true">Fire</button>
+    <button id="laserBtn" type="button"><svg viewBox="-44 -44 88 88" aria-hidden="true"><circle id="lockTrack" r="40" pathLength="100"/><circle id="lockRing" r="40" pathLength="100"/></svg>Lasers</button>
     <button id="dashBtn" type="button"><svg viewBox="-56 -56 112 112" aria-hidden="true"><circle id="dashSweep" r="22" pathLength="100"/><circle class="track" r="52"/><circle id="boostRing" r="52" pathLength="100"/></svg>Dash</button>
   </div>
 

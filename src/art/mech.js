@@ -5,7 +5,9 @@
 // them into a rig and poses it: flying, standing, running, firing. What is
 // fitted shows (setLoadout): the weapon level is one rifle on the right arm,
 // then one on each, then long lances; the back unit is one pair of binders,
-// then two, then floating fins as well; a higher mark of frame stands a
+// then two, then floating fins as well; the shoulders are one laser pod a side,
+// then two, whose lids lift as locks gather and fly open when the swarm leaves;
+// a higher mark of frame stands a
 // little taller with brighter lamps; the energy shield is a thin outline
 // while it has a charge, and flares when it takes a hit.
 //
@@ -40,6 +42,7 @@ const WAIST = [0, -0.1, 0], NECK = [0, 1.2, 0];
 const SHOULDER = [0.95, 0.85, 0], ELBOW = [1.0, 0, 0];
 const HIP = [0.4, -0.55, 0], KNEE = [0.4, -1.72, -0.02], ANKLE = [0.4, -3.12, 0];
 const SOLE = -3.4, SCALE = 0.8, LIFT = -SOLE * SCALE - 2.5;
+const POD = [0.71, 1.4, 0.36], POD_HIGH = [0.75, 1.74, 0.5];     // the laser pods' hinges
 const BINDER = [0.46, 0.98, 0.62], BINDER_LOW = [0.42, 0.56, 0.6];
 export const MUZZLE = [1.0, 0.32, -1.5];      // right-hand muzzle in body space, standing pose
 
@@ -64,6 +67,9 @@ export function buildMech(models) {
   // The binders' lights brighten when it boosts.
   const binderMats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
 
+  // The laser pods' cells brighten as locks gather.
+  const podMats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
+
   const flameMat = flameMaterial(PAL.cyan);
   const flameGeo = new THREE.ConeGeometry(1, 1, 10, 1, true).translate(0, 0.5, 0);
   const flames = [];
@@ -78,9 +84,9 @@ export function buildMech(models) {
   };
 
   const R = {}, L = {};
-  for (const name of ['upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit']) { R[name] = m(name); L[name] = mirrored(m(name)); }
+  for (const name of ['upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid']) { R[name] = m(name); L[name] = mirrored(m(name)); }
 
-  const arms = [], legs = [], binders = [], bits = [];
+  const arms = [], legs = [], binders = [], bits = [], pods = [];
   for (const side of [1, -1]) {
     const P = side > 0 ? R : L;
     const at = (p) => (side > 0 ? p : flip(p));
@@ -110,6 +116,15 @@ export function buildMech(models) {
     flame(main, O, [side * 0.1, 0.07, 0.17], [0, -1, 0.15], 0.085, 0.8);
     binders.push({ side, main, low });
 
+    // Laser pods, between the collar and the shoulder shield: one, and a second
+    // above it from the second mark. Modelled about the hinge, so hung as they are.
+    [POD, POD_HIGH].forEach((place, high) => {
+      const pod = segment(torso, WAIST, O, P.emitter, podMats), lid = segment(pod, O, O, P.lid, mats);
+      pod.position.set(side * place[0] - WAIST[0], place[1] - WAIST[1], place[2] - WAIST[2]);
+      if (high) pod.scale.setScalar(0.86);
+      pods.push({ side, high, pod, lid });
+    });
+
     // Fins that float off the shoulders, from the third back unit.
     const bit = segment(torso, WAIST, O, P.bit, binderMats);
     bits.push({ side, g: bit });
@@ -133,10 +148,10 @@ export function buildMech(models) {
   lean.add(shield);
 
   // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..3,
-  // frame: 1..4 }. The marks are the parts' (parts.js).
-  const fitted = { weapon: 0, back: 0, frame: 0 };
+  // shoulders: 1..2, frame: 1..4 }. The marks are the parts' (parts.js).
+  const fitted = { weapon: 0, back: 0, shoulders: 0, frame: 0 };
   let lampGain = 1;
-  function setLoadout({ weapon = 1, back = 1, frame = 1 }) {
+  function setLoadout({ weapon = 1, back = 1, shoulders = 1, frame = 1 }) {
     if (weapon !== fitted.weapon) {
       fitted.weapon = weapon;
       for (const arm of arms) {
@@ -149,6 +164,10 @@ export function buildMech(models) {
       fitted.back = back;
       for (const b of binders) b.low.visible = back >= 2;
       for (const b of bits) b.g.visible = back >= 3;
+    }
+    if (shoulders !== fitted.shoulders) {
+      fitted.shoulders = shoulders;
+      for (const b of pods) b.pod.visible = !b.high || shoulders >= 2;
     }
     if (frame !== fitted.frame) {
       fitted.frame = frame;
@@ -165,14 +184,17 @@ export function buildMech(models) {
 
   // One arm (side 1 or -1) or both (0) has just fired.
   function kick(side) { for (const arm of arms) if (!side || arm.side === side) arm.kick = 1; }
+  // The laser pods have just launched.
+  function volley() { state.volley = 1; }
   // The energy shield has just taken a hit.
   function shieldHit() { state.struck = 1; }
 
-  const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0 };
+  const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
   //       thrust (0..), boost (0..1), safe (0..1: dash shield),
-  //       guard (0..1: how much charge the energy shield holds) }
+  //       guard (0..1: how much charge the energy shield holds),
+  //       locked (0..1: how many of the laser locks are taken) }
   function animate(st) {
     const dt = st.dt;
     state.t += dt;
@@ -182,6 +204,8 @@ export function buildMech(models) {
     state.flare = lerp(state.flare, st.boost, ease(6, dt));
     state.shield = lerp(state.shield, st.safe, ease(st.safe > state.shield ? 40 : 9, dt));
     state.guard = lerp(state.guard, st.guard || 0, ease(5, dt));
+    state.locked = lerp(state.locked, st.locked || 0, ease(9, dt));
+    state.volley = Math.max(0, state.volley - dt * 1.5);
     state.struck = Math.max(0, state.struck - dt * 2.4);
     body.rotation.x = st.pitch;
     const flying = 1 - g;
@@ -221,6 +245,14 @@ export function buildMech(models) {
       b.main.rotation.set(0.5 + 0.35 * flying - 0.3 * state.flare - st.pitch * 0.5 * flying, 0, -b.side * out);
       b.low.rotation.set(1.15 + 0.2 * flying - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.55));
     }
+    // Laser pods stay level, like the guns. Their lids lift a little with each
+    // lock, and fly open and settle again at a launch.
+    const open = Math.max(0.5 * state.locked, 1.15 * Math.min(1, state.volley * 1.8));
+    for (const b of pods) {
+      b.pod.rotation.set(-st.pitch * 0.62, 0, -b.side * 0.1);
+      b.lid.rotation.x = open;
+    }
+    podMats.glow.color.setScalar((0.5 + 1.1 * state.locked + 3 * state.volley * state.volley) * lampGain);
     bits.forEach((b, i) => {
       const bob = Math.sin(state.t * 2.6 + i * 1.7);
       b.g.position.set(b.side * (2.25 + 0.08 * bob) - WAIST[0], 1.3 + 0.12 * bob - WAIST[1], 0.25 + 0.3 * state.flare - WAIST[2]);
@@ -244,5 +276,5 @@ export function buildMech(models) {
     shield.material.uniforms.uTime.value = state.t;
   }
 
-  return { root, lean, body, setLoadout, kick, shieldHit, animate };
+  return { root, lean, body, setLoadout, kick, volley, shieldHit, animate };
 }

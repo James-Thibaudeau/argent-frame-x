@@ -1,11 +1,13 @@
 // fx.js — everything that flashes and fades: explosions, sparks, shock rings,
 // dust, thruster trails, and the soft halos round lights. One draw call: every
 // particle is a small card that faces the camera (or, for sparks, lies along
-// its own flight), added to the picture rather than painted over it.
+// its own flight), added to the picture rather than painted over it. A second
+// draw call is for ribbons: unbroken curves of light, the lasers' trails.
 
 import * as THREE from 'three';
 
 const MAX = 3072;
+const RIBBON_MAX = 4096;      // corners, two to a point
 const GLOW = 0, RING = 1, STREAK = 2;
 
 export function createFx(scene) {
@@ -59,6 +61,54 @@ export function createFx(scene) {
     aPos.setXYZW(n, x, y, z, size); aVel.setXYZW(n, vx, vy, vz, kind); aCol.setXYZ(n, r, g, b);
     n++;
   };
+
+  // --- Ribbons: strips that turn to face the camera, soft at both edges.
+  const rGeo = new THREE.BufferGeometry();
+  const rPos = new THREE.BufferAttribute(new Float32Array(RIBBON_MAX * 3), 3);
+  const rCol = new THREE.BufferAttribute(new Float32Array(RIBBON_MAX * 3), 3);
+  const rAcross = new THREE.BufferAttribute(new Float32Array(RIBBON_MAX).map((_, i) => (i % 2 ? 1 : -1)), 1);
+  const rIndex = new THREE.BufferAttribute(new Uint16Array(RIBBON_MAX * 3), 1);
+  for (const a of [rPos, rCol, rIndex]) a.setUsage(THREE.DynamicDrawUsage);
+  rGeo.setAttribute('position', rPos); rGeo.setAttribute('aCol', rCol); rGeo.setAttribute('aAcross', rAcross);
+  rGeo.setIndex(rIndex); rGeo.setDrawRange(0, 0);
+  const rMesh = new THREE.Mesh(rGeo, new THREE.ShaderMaterial({
+    vertexShader: 'attribute vec3 aCol; attribute float aAcross; varying vec3 vCol; varying float vA; void main() { vCol = aCol; vA = aAcross; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vCol; varying float vA;
+      void main() { float e = max(1.0 - abs(vA), 0.0); gl_FragColor = vec4(vCol * (0.55 * e * e + 1.6 * pow(e, 7.0)), 1.0); }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  rMesh.frustumCulled = false; rMesh.renderOrder = 4;
+  scene.add(rMesh);
+  let rv = 0, ri = 0;         // corners and indices written this frame
+  const T = new THREE.Vector3(), E = new THREE.Vector3(), S = new THREE.Vector3();
+  // One ribbon, for this frame only, through `count` points. at(i, out) puts
+  // point i in `out` (a Vector3) and returns how strong it is there, 0..1:
+  // that is its width, of `width`, and its brightness. eye: the camera's place.
+  const pts = [];
+  function ribbon(count, at, width, color, eye) {
+    if (count < 2 || rv + count * 2 > RIBBON_MAX) return;
+    for (let i = 0; i < count; i++) { if (!pts[i]) pts[i] = { p: new THREE.Vector3(), f: 0 }; pts[i].f = at(i, pts[i].p); }
+    const first = rv;
+    S.set(0, 0, 0);
+    for (let i = 0; i < count; i++) {
+      const { p, f } = pts[i];
+      T.copy(pts[Math.min(count - 1, i + 1)].p).sub(pts[Math.max(0, i - 1)].p);
+      E.copy(eye).sub(p);
+      T.cross(E);
+      // Seen end on it has no side of its own, and keeps the one before.
+      if (T.lengthSq() > 1e-6) S.copy(T).normalize();
+      const w = width * (0.25 + 0.75 * f), g = f * f;
+      for (const side of [-1, 1]) {
+        rPos.setXYZ(rv, p.x + S.x * w * side, p.y + S.y * w * side, p.z + S.z * w * side);
+        rCol.setXYZ(rv, color.r * g, color.g * g, color.b * g);
+        rv++;
+      }
+      if (i > 0) {
+        const a = first + i * 2 - 2;
+        for (const k of [a, a + 1, a + 2, a + 1, a + 3, a + 2]) rIndex.array[ri++] = k;
+      }
+    }
+  }
 
   // o: { p: Vector3, v: Vector3 or null, size, grow (how much bigger by the end),
   //      color, gain, life, kind, drag, stretch (streak seconds), fade (power) }
@@ -124,7 +174,10 @@ export function createFx(scene) {
     geo.instanceCount = n;
     aPos.needsUpdate = aVel.needsUpdate = aCol.needsUpdate = true;
     n = 0;
+    rGeo.setDrawRange(0, ri);
+    if (rv) rPos.needsUpdate = rCol.needsUpdate = rIndex.needsUpdate = true;
+    rv = ri = 0;
   }
 
-  return { spawn, glow, sparks, ring, flash, explosion, dust, update, GLOW, RING, STREAK };
+  return { spawn, glow, ribbon, sparks, ring, flash, explosion, dust, update, GLOW, RING, STREAK };
 }
