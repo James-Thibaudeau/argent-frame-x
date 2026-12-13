@@ -1,6 +1,12 @@
-// input.js — keyboard and gamepad, read into one plain object per step:
-// { x, y, throttle, fire, dash }. One-off keys (camera, restart, pause...)
-// go to the handlers passed in.
+// input.js — keyboard, gamepad and touch screen, read into one plain object
+// per step: { x, y, throttle, fire, dash }. One-off keys (camera, restart,
+// pause...) go to the handlers passed in. It also keeps track of which device
+// was used last, so the game can name the right buttons: `device` is
+// { kind: 'keyboard' | 'gamepad' | 'touch', pad: whose gamepad }, and
+// handlers.device is called when it changes.
+
+import { PAD, padFamily } from './controls.js';
+import { createTouch } from './touch.js';
 
 const DEAD = 0.16;
 const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
@@ -10,11 +16,28 @@ export function createInput(handlers = {}) {
   const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyJ', 'KeyK', 'Space',
     'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
+  const touch = createTouch({ pause: () => handlers.pause?.(), camera: () => handlers.camera?.() });
+
+  // A phone or tablet starts on its touch controls; anything else on the keys.
+  const device = { kind: window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard', pad: 'generic' };
+  function show() {
+    document.body.dataset.device = device.kind;
+    touch.use(device.kind === 'touch');
+  }
+  function use(kind, pad = device.pad) {
+    if (device.kind === kind && device.pad === pad) return;
+    device.kind = kind; device.pad = pad;
+    show();
+    handlers.device?.(device);
+  }
+  show();
+
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if (e.repeat) return;
     down.add(e.code);
+    use('keyboard');
     handlers.any?.();
     if (e.code === 'KeyC') handlers.camera?.();
     else if (e.code === 'KeyR') handlers.restart?.();
@@ -26,10 +49,23 @@ export function createInput(handlers = {}) {
   });
   window.addEventListener('keyup', (e) => down.delete(e.code));
   window.addEventListener('blur', () => down.clear());
-  window.addEventListener('pointerdown', () => handlers.any?.());
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') use('touch');   // a mouse click says nothing either way
+    handlers.any?.();
+  });
+  // Browsers only let sound start from a finger lifting, not from it landing.
+  window.addEventListener('pointerup', () => handlers.gesture?.());
 
   const state = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
-  let padButtons = [];
+  let padIndex = -1, padButtons = [], padBusy = false;
+
+  // A gamepad is in use while a button is down or a stick is well over.
+  // Sticks only count in the standard layout: elsewhere an axis may be a
+  // trigger that rests at full.
+  function busy(pad) {
+    if (pad.buttons.some((q) => q.pressed)) return true;
+    return pad.mapping === 'standard' && pad.axes.slice(0, 4).some((v) => Math.abs(v) > 0.5);
+  }
 
   function read() {
     const k = (c) => (down.has(c) ? 1 : 0);
@@ -39,25 +75,39 @@ export function createInput(handlers = {}) {
     let fire = !!(k('Space') || k('KeyJ'));
     let dash = !!(k('ShiftLeft') || k('ShiftRight') || k('KeyK'));
 
-    // Gamepad: left stick moves, triggers (or right stick) throttle,
-    // A / right bumper fires, B / X / left bumper dashes.
+    // Gamepad: left stick moves, triggers (or right stick) throttle, bottom
+    // face button / right bumper fires, right or left face button / left
+    // bumper dashes. With more than one connected, the one last touched flies.
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const pad of pads) {
-      if (!pad || !pad.connected) continue;
+    let pad = null;
+    for (const q of pads) {
+      if (!q || !q.connected) continue;
+      if (q.index === padIndex) pad = q;
+      else if (busy(q)) { pad = q; padIndex = q.index; padButtons = []; padBusy = false; break; }
+    }
+    if (!pad) padIndex = -1;
+    else {
       const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
       x += dz(pad.axes[0] || 0);
       y -= dz(pad.axes[1] || 0);
-      throttle += b(7) - b(6) - dz(pad.axes[3] || 0);
-      fire = fire || b(0) > 0.5 || b(5) > 0.5;
-      dash = dash || b(1) > 0.5 || b(2) > 0.5 || b(4) > 0.5;
-      // Start pauses, Select toggles the camera.
+      throttle += b(PAD.FASTER) - b(PAD.SLOWER) - dz(pad.axes[3] || 0);
+      fire = fire || b(PAD.FIRE) > 0.5 || b(PAD.FIRE_B) > 0.5;
+      dash = dash || b(PAD.DASH) > 0.5 || b(PAD.DASH_B) > 0.5 || b(PAD.DASH_C) > 0.5;
+      // Taking it up again switches the prompts over to its buttons.
+      const nowBusy = busy(pad);
+      if (nowBusy && !padBusy) use('gamepad', padFamily(pad.id));
+      padBusy = nowBusy;
       const now = pad.buttons.map((q) => q.pressed);
-      if (now[9] && !padButtons[9]) handlers.pause?.();
-      if (now[8] && !padButtons[8]) handlers.camera?.();
+      if (now[PAD.PAUSE] && !padButtons[PAD.PAUSE]) handlers.start?.();
+      if (now[PAD.CAMERA] && !padButtons[PAD.CAMERA]) handlers.camera?.();
+      if (now[PAD.RESTART] && !padButtons[PAD.RESTART]) handlers.menuRestart?.();
       if (now.some(Boolean) && !padButtons.some(Boolean)) handlers.any?.();
       padButtons = now;
-      break;
     }
+
+    const t = touch.read();
+    x += t.x; y += t.y; throttle += t.throttle;
+    fire = fire || t.fire; dash = dash || t.dash;
 
     state.x = Math.max(-1, Math.min(1, x));
     state.y = Math.max(-1, Math.min(1, y));
@@ -66,5 +116,5 @@ export function createInput(handlers = {}) {
     return state;
   }
 
-  return { read };
+  return { read, device, use, setPlaying: touch.setPlaying, setView: touch.setView };
 }

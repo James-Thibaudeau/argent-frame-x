@@ -1,0 +1,108 @@
+// touch.js — the on-screen controls for a touch screen (#touch in
+// index.html): a stick that comes up under the left thumb, and by the right
+// thumb a rocker (throttle; climb and dive in the arena), the dash button and
+// the fire latch, with camera and pause buttons above. They hold the same
+// { x, y, throttle, fire, dash } the keys do; input.js adds them in.
+
+import { stickVector, rockerLabel } from './controls.js';
+
+const REACH = 54;          // px from the stick's centre to full deflection
+
+// A finger that slides off a control still belongs to it until it lifts.
+function capture(el, id) { try { el.setPointerCapture(id); } catch { /* that pointer has already gone */ } }
+
+export function createTouch(handlers = {}) {
+  const $ = (id) => document.getElementById(id);
+  const root = $('touch'), zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob');
+  const rocker = $('rocker'), dashBtn = $('dashBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
+  const state = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
+  let auto = true;         // the fire latch: on a touch screen the mech fires on its own
+  let wanted = false, playing = false;
+
+  // --- The stick: centred where the thumb lands, and dragged along if the
+  // thumb goes past its edge, so a reversal never has far to travel.
+  let stickId = null, ox = 0, oy = 0;
+  const vec = { x: 0, y: 0 };
+  function stickMove(e) {
+    let dx = e.clientX - ox, dy = e.clientY - oy;
+    const d = Math.hypot(dx, dy);
+    if (d > REACH) {
+      ox += dx * (1 - REACH / d); oy += dy * (1 - REACH / d);
+      dx = e.clientX - ox; dy = e.clientY - oy;
+    }
+    stickVector(dx, dy, REACH, vec);
+    state.x = vec.x; state.y = vec.y;
+    base.style.left = `${ox}px`; base.style.top = `${oy}px`;
+    knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+  }
+  function stickEnd() {
+    stickId = null;
+    state.x = state.y = 0;
+    base.classList.remove('held');
+    base.style.left = base.style.top = '';      // back to its resting place
+    knob.style.transform = '';
+  }
+  zone.addEventListener('pointerdown', (e) => {
+    if (stickId !== null) return;
+    stickId = e.pointerId; ox = e.clientX; oy = e.clientY;
+    capture(zone, e.pointerId);
+    base.classList.add('held');
+    stickMove(e);
+  });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    zone.addEventListener(type, (e) => { if (e.pointerId === stickId) stickEnd(); });
+  }
+
+  // --- A button that is held: one finger owns it until that finger lifts.
+  function hold(el, on, off) {
+    let id = null;
+    const end = (e) => { if (e.pointerId === id) { id = null; el.classList.remove('held'); off(); } };
+    el.addEventListener('pointerdown', (e) => {
+      if (id !== null) return;
+      id = e.pointerId;
+      capture(el, e.pointerId);
+      el.classList.add('held');
+      on(e);
+    });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === id) on(e); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, end);
+    return () => { if (id !== null) { id = null; el.classList.remove('held'); off(); } };
+  }
+  // The rocker is one piece: its upper half is up, its lower half down, and a
+  // thumb can slide from one to the other without lifting.
+  const dropRocker = hold(rocker, (e) => {
+    const r = rocker.getBoundingClientRect();
+    state.throttle = e.clientY < r.top + r.height / 2 ? 1 : -1;
+    rocker.classList.toggle('up', state.throttle > 0);
+    rocker.classList.toggle('down', state.throttle < 0);
+  }, () => { state.throttle = 0; rocker.classList.remove('up', 'down'); });
+  const dropDash = hold(dashBtn, () => { state.dash = true; }, () => { state.dash = false; });
+
+  function showFire() { fireBtn.classList.toggle('on', auto); fireBtn.setAttribute('aria-pressed', String(auto)); }
+  fireBtn.addEventListener('pointerdown', () => { auto = !auto; showFire(); });
+  showFire();
+  $('pauseBtn').addEventListener('pointerdown', () => handlers.pause?.());
+  $('camBtn').addEventListener('pointerdown', () => handlers.camera?.());
+  // A long press must not bring up the browser's menu over the game.
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); }
+  function refresh() {
+    const show = wanted && playing;
+    if (root.hidden === !show) return;
+    root.hidden = !show;
+    if (!show) release();
+  }
+
+  return {
+    // What the screen is holding. Nothing, while the controls are not up.
+    read() { state.fire = auto && !root.hidden; return state; },
+    // Up only while a touch screen is the device in use...
+    use(on) { wanted = on; refresh(); },
+    // ...and only during play: the cards have their own buttons.
+    setPlaying(on) { playing = on; refresh(); },
+    // The rocker's job changes with the view: 'path' | 'side' | 'arena'.
+    setView(view) { const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
+  };
+}

@@ -31,6 +31,10 @@ boss and the pickups.
 
 ## Controls
 
+Keyboard, gamepad and touch screen all work, and can be swapped at any time:
+the game names the buttons of whichever was used last, on the briefing, the
+pause and result cards and in the HUD's notes.
+
 | Key | Does |
 |---|---|
 | W A S D | Move up, left, down, right |
@@ -45,13 +49,39 @@ boss and the pickups.
 | B | Autopilot on or off |
 | M | Mute |
 
-Gamepad: left stick moves, triggers (or right stick) throttle, A fires, B dashes or boosts.
+**Gamepad.** The game works out whose it is from what the browser reports
+(Xbox, DualSense, DualShock, Switch; anything else is treated as laid out like
+an Xbox pad) and uses the names printed on its buttons.
+
+| Does | Xbox | PlayStation | Switch |
+|---|---|---|---|
+| Move | Left stick | Left stick | Left stick |
+| Throttle (climb and dive in the arena) | RT / LT, or right stick | R2 / L2, or right stick | ZR / ZL, or right stick |
+| Fire | A or RB | ✕ or R1 | B or R |
+| Dash or boost | B, X or LB | ○, □ or L1 | A, Y or L |
+| Camera | View | Create (Share) | − |
+| Pause, and go again from a result | Menu | Options | + |
+| Restart, while paused | Y | △ | X |
+
+**Touch screen.** On a phone or tablet the controls are on the screen during
+play, and come up on any device the moment its screen is touched:
+
+- Drag anywhere on the left half to move: a stick appears under the thumb.
+- **▲ ▼** by the right thumb is the throttle, with the speed gauge beside it.
+  In the arena it climbs and dives, and says so.
+- **Dash**: while moving, a dash that way; while still, hold to boost.
+- **Fire** is a latch. The mech fires on its own; tap to hold fire, tap again
+  to open up.
+- **Cam** and **II** (pause) are at the top right. The pause and result cards
+  have buttons to press.
+
+It plays with the phone either way up, but is laid out for it on its side.
 
 ## What is in the slice
 
 - **A start screen:** the title picture, which also covers the loading. Any
-  key brings up the launch briefing, with the controls, over the level
-  drifting by; any key there launches.
+  key, button or tap brings up the launch briefing, with the controls of the
+  device in hand, over the level drifting by; another launches.
 - **Stage 1, Station Meridian:** a curving path over a station's hull, down a
   service trench, through a blast-door race and a roofed conduit, out across
   the inner ring and through a gate into the reactor.
@@ -92,8 +122,9 @@ node tools/check.mjs
 No browser needed. It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, weapon levels, pickups, mines and gunships,
-the arena's controls, that every boss attack is announced, and that an
-autopilot can clear the stage and beat the boss. It cannot see the picture or
+the arena's controls, that every boss attack is announced, that every device
+names its own buttons, and that an autopilot can clear the stage and beat the
+boss. It cannot see the picture or
 hear the sound: look at those in the browser.
 
 ## Files
@@ -117,7 +148,9 @@ hear the sound: look at those in the browser.
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |
 | `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |
-| `src/input.js` | Keyboard and gamepad |
+| `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
+| `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
+| `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result card |
 | `src/audio.js` | Synthesised sound |
 | `src/main.js` | Boot and the main loop |

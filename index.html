@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Argent Frame X</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">
@@ -59,6 +59,19 @@
     <div id="flash"></div>
   </div>
 
+  <!-- The touch screen's controls (src/touch.js). Under the cards, over the HUD. -->
+  <div id="touch" hidden>
+    <div id="stickZone"></div>
+    <div id="stickBase"><i id="stickKnob"></i></div>
+    <div id="touchTop">
+      <button id="camBtn" type="button" aria-label="Switch camera">Cam</button>
+      <button id="pauseBtn" type="button" aria-label="Pause">II</button>
+    </div>
+    <div id="rocker" role="group" aria-label="Throttle"><b>▲</b><span id="rockerLabel">Speed</span><b>▼</b></div>
+    <button id="fireBtn" type="button" aria-pressed="true">Fire</button>
+    <button id="dashBtn" type="button">Dash</button>
+  </div>
+
   <div id="overlay" class="title" hidden>
     <div id="card">
       <div id="heading">
@@ -70,21 +83,16 @@
           <dl id="stats"></dl>
         </div>
         <p id="prompt"></p>
+        <div id="actions" hidden>
+          <button id="actResume" type="button">Resume</button>
+          <button id="actRestart" type="button">Restart</button>
+        </div>
       </div>
       <div id="help">
-        <dl id="keys">
-          <dt>W A S D</dt><dd>Move up, left, down, right</dd>
-          <dt>↑ ↓ &nbsp;or&nbsp; E Q</dt><dd>Throttle: sets the level's speed, and it stays there</dd>
-          <dt>Space &nbsp;or&nbsp; J</dt><dd>Fire</dd>
-          <dt>Shift &nbsp;or&nbsp; K</dt><dd>With a direction: dash (passes through shots). With none: hold to boost</dd>
-          <dt>In the arena</dt><dd>W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run</dd>
-          <dt>C</dt><dd>Chase or side-on camera</dd>
-          <dt>P · R · M</dt><dd>Pause · restart · mute</dd>
-          <dt>1 – 6</dt><dd>Jump to a section (6 is the boss)</dd>
-          <dt>V · B</dt><dd>Swap the arena's climb and move keys · autopilot</dd>
-        </dl>
+        <p id="deviceName" class="label"></p>
+        <dl id="keys"></dl>
+        <p id="turnHint" class="small">Best with the phone on its side.</p>
         <p class="small">Green crystals raise your weapons. Blue crosses mend the hull.</p>
-        <p class="small">Pro Controller: left stick moves, ZR / ZL or right stick throttle, B or R fires, A, Y or L dashes or boosts, + pauses, − switches camera.</p>
       </div>
     </div>
   </div>

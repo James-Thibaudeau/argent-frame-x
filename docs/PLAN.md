@@ -42,6 +42,35 @@ itself go faster.
 - Set pieces: closing blast doors to race, a mid-boss to catch, pursuers to
   outrun.
 
+## Controls on every device
+
+Keyboard, gamepad and touch screen all fly the same mech through the same
+five controls: two axes of movement, the throttle, fire and dash.
+
+- **Whichever was used last is the one in use.** A key, a gamepad button or
+  stick, or a touch on the screen switches over at once, mid-game included.
+  The briefing, the pause and result cards and the HUD's notes name that
+  device's controls. A phone or tablet starts on touch, anything else on keys.
+- **Gamepad:** buttons are assigned by where they are on the pad, and named by
+  what is printed on them. The maker is read from the id the browser reports
+  (Xbox, DualSense, DualShock, Switch); an unknown pad is treated as an Xbox
+  layout. Start pauses, and goes again from a result card; the top face button
+  restarts from the pause card. With several pads, the one last touched flies.
+- **Touch:** the left half of the screen is the stick, centred wherever the
+  thumb lands and dragged along if the thumb overshoots. By the right thumb:
+  a rocker for the throttle (climb and dive in the arena, depth in the side-on
+  view; it is labelled with its job), a dash button, and a fire latch. Firing
+  is automatic on touch, because one thumb cannot hold fire and also reach
+  dash and the throttle; the latch turns it off. Camera and pause buttons sit
+  under the score. The cards have buttons instead of "press a key" lines.
+- The touch controls are laid out for a phone on its side, and still work
+  upright. The HUD keeps clear of the notch and home bar.
+- Keys that exist for development (section jumps, the arena swap, autopilot,
+  mute) stay on the keyboard only.
+
+Open: a fullscreen button for touch (phones on Android can; iPhones cannot),
+and whether the dash button should show its cooldown and the boost gauge.
+
 ## Making 3D readable
 
 - Aiming: a two-ring reticle projected ahead of the mech. Shots converge
@@ -171,8 +200,8 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   offset, vertical offset. Collision is swept because of the speeds. Arenas use
   plain x, y, z with the same shots and collisions.
 - Rendering uses instanced meshes and pools. Target: 60 fps, 500+ shots.
-- Keyboard and gamepad first, touch later. Saves in localStorage with
-  migrations.
+- Keyboard, gamepad and touch are all read into one plain set of controls
+  before the simulation sees them. Saves in localStorage with migrations.
 
 ## Milestones
 
@@ -188,12 +217,15 @@ Original designs in the spirit of early-2000s high-speed mech action games.
    the first mech in the art style, four enemy types (drone, turret, mine,
    gunship), power and repair pickups, three weapon levels that change the
    mech, HUD, audio.
+   **Controls (built, to try on real devices):** gamepad and touch alongside
+   the keyboard, with prompts that follow the device in use. Brought forward
+   from Polish.
 4. **Progression:** hangar, parts, visual tiers, saves, threat scaling.
 5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces.
-6. **Polish:** gamepad and touch, options, performance, deploy.
+6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
 Homing lasers, blade, overdrive, the hangar and permanent upgrades, armour
 that breaks off, enemies from behind and their edge warnings, the path
-picking up again after a boss, music beyond a drone, touch controls, saves.
+picking up again after a boss, music beyond a drone, saves.

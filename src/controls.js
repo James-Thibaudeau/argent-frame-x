@@ -1,0 +1,128 @@
+// controls.js — what each control is called on each device: the keyboard, a
+// gamepad (by maker, since the same button carries a different letter on each)
+// and the touch screen. Also which gamepad button does what, and the
+// arithmetic of the touch stick. No DOM, so the check can run it.
+
+// Gamepad buttons by their place in the browser's standard layout.
+export const PAD = {
+  FIRE: 0, DASH: 1, DASH_B: 2, RESTART: 3,          // face buttons: bottom, right, left, top
+  DASH_C: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
+  CAMERA: 8, PAUSE: 9,
+};
+
+// The label printed on each of those buttons, by maker.
+const NAMES = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'],
+  dualsense: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options'],
+  dualshock: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'],
+  switch: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+'],
+  generic: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start'],
+};
+export const PAD_FAMILIES = Object.keys(NAMES);
+const PAD_TITLES = {
+  xbox: 'Xbox controller', dualsense: 'DualSense controller', dualshock: 'DualShock controller',
+  switch: 'Switch controller', generic: 'Gamepad',
+};
+
+// Whose gamepad this is, from the id the browser reports. Browsers word the id
+// differently, but the maker's USB number or the product name is always in it.
+// One it cannot place is treated as laid out like an Xbox pad, as most are.
+export function padFamily(id = '') {
+  const s = String(id).toLowerCase();
+  if (/057e|nintendo|pro controller|joy-?con|switch/.test(s)) return 'switch';
+  if (/0ce6|0df2|dualsense/.test(s)) return 'dualsense';
+  if (/054c|dualshock|playstation|ps[345]\b/.test(s)) return 'dualshock';
+  if (/045e|xbox|x-box|xinput/.test(s)) return 'xbox';
+  return 'generic';
+}
+
+// The touch stick: how far the thumb is from where it came down, as -1..1 on
+// each axis with up positive. A small dead zone in the middle; full at `reach`.
+export function stickVector(dx, dy, reach, out = { x: 0, y: 0 }, dead = 0.14) {
+  const d = Math.hypot(dx, dy);
+  const m = Math.min(1, Math.max(0, (d / reach - dead) / (1 - dead)));
+  out.x = d > 0 ? (dx / d) * m : 0;
+  out.y = d > 0 ? (-dy / d) * m : 0;
+  return out;
+}
+
+const THROTTLE = "Throttle: sets the level's speed, and it stays there";
+const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
+
+// Everything the game says about its controls, for one device:
+// { kind: 'keyboard' | 'gamepad' | 'touch', pad: one of PAD_FAMILIES }.
+// In `rows`, `keys` is a list of key caps; 'or', '·' and '–' between them are
+// plain words. A row with `label` instead has a heading in place of keys.
+export function controlText(device) {
+  if (device.kind === 'gamepad') {
+    const n = NAMES[device.pad] || NAMES.generic;
+    const b = (i) => n[i];
+    return {
+      title: PAD_TITLES[device.pad] || PAD_TITLES.generic,
+      rows: [
+        { keys: ['Left stick'], text: 'Move up, left, down, right' },
+        { keys: [b(PAD.FASTER), b(PAD.SLOWER), 'or', 'Right stick'], text: THROTTLE },
+        { keys: [b(PAD.FIRE), 'or', b(PAD.FIRE_B)], text: 'Fire' },
+        { keys: [b(PAD.DASH), b(PAD.DASH_B), 'or', b(PAD.DASH_C)], text: DASH },
+        { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
+        { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
+        { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
+      ],
+      start: 'Press any button',
+      launch: 'Press any button to launch',
+      resume: `Press ${b(PAD.PAUSE)} to carry on · ${b(PAD.RESTART)} to restart`,
+      retry: `Press ${b(PAD.PAUSE)} to try again`,
+      again: `Press ${b(PAD.PAUSE)} to fly it again`,
+      sideOn: `Side-on camera (${b(PAD.CAMERA)})`,
+      autopilot: 'Autopilot (B key)',
+      arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
+    };
+  }
+  if (device.kind === 'touch') {
+    return {
+      title: 'Touch screen',
+      rows: [
+        { label: 'Left thumb', text: 'Drag anywhere on the left of the screen to move up, left, down, right' },
+        { keys: ['▲', '▼'], text: THROTTLE },
+        { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost' },
+        { keys: ['Fire'], text: 'The mech fires on its own. Tap to hold fire, tap again to open up' },
+        { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
+        { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
+      ],
+      start: 'Tap to start',
+      launch: 'Tap to launch',
+      resume: '', retry: '', again: '',          // the card has buttons instead
+      sideOn: 'Side-on camera',
+      autopilot: 'Autopilot',
+      arena: () => '',                           // the buttons say what they do
+    };
+  }
+  return {
+    title: 'Keyboard',
+    rows: [
+      { keys: ['W', 'A', 'S', 'D'], text: 'Move up, left, down, right' },
+      { keys: ['↑', '↓', 'or', 'E', 'Q'], text: THROTTLE },
+      { keys: ['Space', 'or', 'J'], text: 'Fire' },
+      { keys: ['Shift', 'or', 'K'], text: DASH },
+      { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
+      { keys: ['C'], text: 'Chase or side-on camera' },
+      { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart · mute' },
+      { keys: ['1', '–', '6'], text: 'Jump to a section (6 is the boss)' },
+      { keys: ['V', '·', 'B'], text: "Swap the arena's climb and move keys · autopilot" },
+    ],
+    start: 'Press any key',
+    launch: 'Press any key to launch',
+    resume: 'Press P to carry on',
+    retry: 'Press R to try again',
+    again: 'Press R to fly it again',
+    sideOn: 'Side-on camera (C)',
+    autopilot: 'Autopilot (B)',
+    arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
+  };
+}
+
+// The words on the touch screen's rocker, which does a different job in each
+// view: the throttle on the path, depth in the side-on view, height in the arena.
+export function rockerLabel(view) {
+  return view === 'arena' ? 'Climb' : view === 'side' ? 'Depth' : 'Speed';
+}
