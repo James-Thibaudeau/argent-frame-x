@@ -260,11 +260,94 @@ models.
   Armoured variants are steel blue, elites amber, and both are a little
   larger than the plain kind.
 - A rival ace returns each stage in a rival frame, with upgrades mirroring
-  the player's. Those fights are in arenas. The frame is modelled and jointed
+  the player's. Those fights are in arenas. Its first is stage 2's, on the
+  carrier's deck. The frame is modelled and jointed
   (`src/art/rival.js`, seen in the gallery) but not yet in the game: charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
   point, a blade down each forearm, a tail, clawed feet, four vanes on the
   back set in an X, and a lance rifle in the right hand.
+
+## Stage 2: Ilmara Coast (planned, not built)
+
+A jungle planet the enemy has landed on. The stage runs from the treetops,
+down among the trunks, out onto a long beach, across open sea, and ends on
+the flight deck of their carrier. The names are working names.
+
+About 9400 long, a quarter more than stage 1: a little over two and a half
+minutes at 1.0x. The sea needs the length to feel like a crossing, and it is
+the stretch where the throttle is opened widest.
+
+**The day runs out as the stage does.** Light is set by distance, like
+everything else, so a fast run sees the same sunset as a slow one.
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | Canopy | open, 24 x 13 | Bright afternoon | Over the treetops, which are the floor. Flyers come up out of the leaves; a few giant trees stand above the rest and are in the way. The first gunship. |
+| 1100 | Trunk run | canyon, 15 x 11 | Daylight in shafts | Down through a break in the canopy. The walls are ranks of giant trunks. Trunks to weave between, fallen ones to go over or under, turrets strapped to the trees, mines hung on vines. Near the end the enemy fells a tree across the way: race under it. |
+| 2900 | Deep wood | tunnel, 11 x 8 | Green gloom, turning amber | The canopy closes overhead. Root arches with a gap to thread, turrets on every surface, plants that glow. Shorter than stage 1's conduit. |
+| 4300 | Beach | open, 28 x 10 | Sundown | Out of the dark into low gold light. The path turns and runs along the shore: tree line on one side, surf on the other. The enemy's beachhead: turrets in the sand, landed dropships to fly round, gunships lifting off. A repair before the crossing. |
+| 6000 | Open water | open, 30 x 15 | Sun on the horizon, then dusk | The path turns out to sea, into the sun, with the carrier a shape against it. The widest tube in the game, with water for a floor. Big flyer waves launched from the carrier, picket boats, floating mines, and the barrage (below). |
+| 8600 | The wake | open, 22 x 12 | Night | Up the carrier's wake under its running lights. Point-defence guns on the stern, the last escorts, then a climb over the stern and through the shield onto the deck. |
+
+- **The barrage** is this stage's set piece, as the blast door is stage 1's.
+  The carrier's main guns lay a line of shells across the tube. A bright
+  line on the water shows where, and tightens until they land; then a wall
+  of water stands there for a moment. Each line is aimed at where the mech
+  will be at the speed it is flying, so holding the throttle flies into it:
+  speed up to be past before it lands, or brake and let it land ahead. The
+  first lines leave a gap at one side, so steering works too; later ones
+  span the tube, and the last come as a pair that brackets the mech, where
+  holding speed is the safe choice and changing it is not.
+- **The felled tree** is the closing gate with a new look: a trunk coming
+  down across the trunk run.
+- **Nothing new to model for the path.** Turrets on trunks, in the sand and
+  on picket boats are the turret; floating mines are the mine. The trees,
+  beach, sea, dropships and carrier are scenery, made in code.
+- **Night suits the end.** Shots, lasers and the barrage lines read best
+  against dark water, and the carrier arrives as lamps before it is a shape.
+
+### The arena: the carrier's flight deck
+
+Night, under floodlights. The bound is the carrier's shield, a dome: the mech
+got in through it and cannot leave until the fight is over. The deck is the
+floor, so landing and running matter here more than in stage 1. Cover is the
+ship's own: the island tower off to one side, which is large, two raised
+blast deflectors, and a stack of parked craft. Not a ring of equal pillars.
+
+The boss (settled): **the rival ace, in the rival frame, for the first time.** The
+frame is modelled and waiting, a deck is a duelling ground, and it is the
+fight the blade is for. It lands and runs as the player's mech does.
+
+- **Lance volley:** it dashes sideways and fires its rifle, shots alternately
+  led and not, as the prototype boss's are.
+- **Blade rush:** a line from it to the mech locks, then it comes down the
+  line with both forearm blades out. Cover stops it. It is open for a moment
+  afterwards: the time to fire a charge or to swing.
+- **The ship's guns:** below half, the deck guns fire on marked circles while
+  the duel goes on.
+- **Second phase:** the four vanes open, everything is quicker, the rush
+  comes twice, and it launches a laser swarm of its own, which a dash or a
+  piece of cover breaks.
+- It is not destroyed. Beaten, it breaks off and leaves, to come back later.
+
+### What it needs built
+
+- More than one stage in the game: choosing the stage, its name on the
+  cards, and the check flying every stage (see Architecture).
+- A look for each stage and section. The scenery is the station's hull now;
+  it has to be built from what the stage says it is. Trees, sand, water with
+  spray and a wake, a daylight sky, and the light changing along the path.
+  This is the largest part.
+- A `barrage` tool for layouts, with the autopilot taught to fly it so the
+  check can still clear the stage.
+- Arena cover given as a list of boxes of any size, and a boss chosen by the
+  stage.
+- The rival's fight: its movement and three attacks, and the frame put into
+  the game.
+
+Open: the rival's attacks, which are a first proposal; whether the sea beyond the deck's edge should be lower ground the fight can
+drop to, rather than the deck filling the dome; whether this is stage 2 or
+later; a tune of its own for the path; the names.
 
 ## Art direction
 
@@ -365,7 +448,8 @@ hear shots, hits and alarms first.
    lasers, saves with migrations, and threat scaling with armoured and elite
    variants. Still to come in it: the blade and its slot, and the looks that
    need models.
-5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces.
+5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces. Stage 2
+   is planned: see Stage 2: Ilmara Coast.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
