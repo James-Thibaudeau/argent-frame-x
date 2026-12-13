@@ -53,6 +53,7 @@ export function stickVector(dx, dy, reach, out = { x: 0, y: 0 }, dead = 0.14) {
 }
 
 const THROTTLE = "Throttle: sets the level's speed, and it stays there";
+const FIRE = 'Fire: a burst for each press. Hold on to charge a shot, and let go to fire it';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
@@ -68,7 +69,7 @@ export function controlText(device) {
       rows: [
         { keys: ['Left stick'], text: 'Move up, left, down, right' },
         { keys: [b(PAD.FASTER), b(PAD.SLOWER), 'or', 'Right stick'], text: THROTTLE },
-        { keys: [b(PAD.FIRE), 'or', b(PAD.FIRE_B)], text: 'Fire' },
+        { keys: [b(PAD.FIRE), 'or', b(PAD.FIRE_B)], text: FIRE },
         { keys: [b(PAD.DASH), b(PAD.DASH_B), 'or', b(PAD.DASH_C)], text: DASH },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
@@ -93,7 +94,7 @@ export function controlText(device) {
         { label: 'Left thumb', text: 'Drag anywhere on the left of the screen to move up, left, down, right' },
         { keys: ['▲', '▼'], text: THROTTLE },
         { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost, for as long as the ring round it lasts' },
-        { keys: ['Fire'], text: 'The mech fires on its own. Tap to hold fire, tap again to open up' },
+        { keys: ['Fire'], text: 'The mech fires on its own. Hold the button to charge a shot, and let go to fire it. A tap stops the firing; another starts it again' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
       ],
@@ -112,7 +113,7 @@ export function controlText(device) {
     rows: [
       { keys: ['W', 'A', 'S', 'D'], text: 'Move up, left, down, right' },
       { keys: ['↑', '↓', 'or', 'E', 'Q'], text: THROTTLE },
-      { keys: ['Space', 'or', 'J'], text: 'Fire' },
+      { keys: ['Space', 'or', 'J'], text: FIRE },
       { keys: ['Shift', 'or', 'K'], text: DASH },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },

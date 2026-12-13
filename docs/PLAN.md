@@ -48,6 +48,11 @@ itself go faster.
 Keyboard, gamepad and touch screen all fly the same mech through the same
 five controls: two axes of movement, the throttle, fire and dash.
 
+- **Fire is a press, and a hold.** Each press fires a burst of three; a press
+  during a burst lines up the next, so tapping in time fires as fast as the
+  rifle can. Held on past the burst, the rifle goes quiet and a charge builds
+  for a little under a second; letting go fires it. See Core loop.
+
 - **Whichever was used last is the one in use.** A key, a gamepad button or
   stick, or a touch on the screen switches over at once, mid-game included.
   The briefing, the pause and result cards and the HUD's notes name that
@@ -62,7 +67,8 @@ five controls: two axes of movement, the throttle, fire and dash.
   a rocker for the throttle (climb and dive in the arena, depth in the side-on
   view; it is labelled with its job), a dash button, and a fire latch. Firing
   is automatic on touch, because one thumb cannot hold fire and also reach
-  dash and the throttle; the latch turns it off. Camera and pause buttons sit
+  dash and the throttle; a tap on the latch turns it off. Holding the latch
+  charges a shot, and lifting fires it. Camera and pause buttons sit
   under the score. The cards have buttons instead of "press a key" lines.
 - **The dash button is its own gauge.** It dims when a dash is spent and a
   sweep fills it again as the dash recovers. The ring round it, outside the
@@ -93,8 +99,26 @@ five controls: two axes of movement, the throttle, fire and dash.
 
 - Stages that end with a boss in an open arena, and can have a mid-boss on
   the scrolling path, written as data.
-- Moves: primary fire, homing-laser swarm, boost dash with brief
-  invulnerability, energy blade, overdrive gauge filled by near-misses.
+- Moves: primary fire, the charged shot, homing-laser swarm, boost dash with
+  brief invulnerability, energy blade, overdrive gauge filled by near-misses.
+- The charged shot (built) is one heavy shot from the rifle. Its damage grows
+  with the charge and with the weapon level; below a least charge nothing is
+  fired. A full charge is wider and passes through what it hits, harming each
+  enemy once. Against one target a full charge is worth about a fifth more
+  than tapping for the same time, if it lands; a part charge is worth less
+  than tapping. The reticle's near ring closes in as it builds (in the arena
+  a ring closes on the boss), and a light gathers at the muzzle. It is for
+  armoured variants, gunships and bosses; the lasers will be for crowds.
+- The two moves still to build are both taps (decided, not built). Lasers:
+  locks gather by themselves as the reticle sweeps over targets, and the
+  button launches the swarm at everything locked. Blade: a tap swings it at
+  what is in reach. Keyboard: blade L or F, lasers I or G. Gamepad: blade on
+  the left face button, lasers on the top one; dash keeps the right face
+  button and the left bumper. Touch: one new button beside dash for the
+  lasers, which is its own gauge of locks; the blade swings by itself when
+  something is in reach, and the fire latch holds it back with the rifle.
+  With F in use, R should restart only from the pause and result cards, as
+  the gamepad's restart does.
 - The mech holds its guns in its hands. It starts with one rifle, carried in
   the right hand as in the start-screen picture. Nothing that shoots is built
   onto the arms.
@@ -131,7 +155,8 @@ five controls: two axes of movement, the throttle, fire and dash.
   brought up to date a step at a time. A browser that refuses storage just
   plays without it.
 
-Open: whether salvage should be seen during a run (it is only on the result
+Open: the charged shot's numbers, which are a first guess like the rest;
+whether salvage should be seen during a run (it is only on the result
 card now); whether a part should be able to be taken off again to lower the
 threat; prices and the threat numbers, which are a first guess.
 
@@ -283,7 +308,10 @@ hear shots, hits and alarms first.
   plain x, y, z with the same shots and collisions.
 - Rendering uses instanced meshes and pools. Target: 60 fps, 500+ shots.
 - Keyboard, gamepad and touch are all read into one plain set of controls
-  before the simulation sees them. Saves in localStorage with migrations.
+  before the simulation sees them. Fire is the button held or not; the
+  simulation works out presses, bursts and the charge from that, so it stays
+  the same every time. A touch screen and the autopilot instead ask for the
+  rifle to fire by itself. Saves in localStorage with migrations.
 - Parts and the save are plain rules too (`src/parts.js`, `src/save.js`), run
   by the check. The simulation is handed a loadout and a threat rating; it
   does not know about the save.

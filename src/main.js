@@ -162,12 +162,12 @@ hud.card('splash');
 // Side-on, the keys follow the screen: left/right is along the level (the
 // throttle), and the throttle keys move the mech away from and towards the
 // camera. Up and down are the same in both views.
-const mapped = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
+const mapped = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
 function sideOnControls(held) {
   mapped.x = -held.throttle;          // forward key = away from the camera
   mapped.y = held.y;
   mapped.throttle = held.x;
-  mapped.fire = held.fire; mapped.dash = held.dash;
+  mapped.fire = held.fire; mapped.auto = held.auto; mapped.dash = held.dash;
   return mapped;
 }
 
@@ -179,7 +179,7 @@ function arenaControls(held) {
   mapped.x = held.x;
   mapped.y = arenaSwap ? held.y : held.throttle;
   mapped.throttle = arenaSwap ? held.throttle : held.y;
-  mapped.fire = held.fire; mapped.dash = held.dash;
+  mapped.fire = held.fire; mapped.auto = held.auto; mapped.dash = held.dash;
   return mapped;
 }
 

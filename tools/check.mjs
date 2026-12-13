@@ -1,7 +1,7 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
-// simulation's rules (throttle, bounds, the blast door, a test pilot that has
-// to clear the stage), what the controls are called on each device, how the
+// simulation's rules (throttle, bounds, the blast door, the trigger, a test
+// pilot that has to clear the stage), what the controls are called on each device, how the
 // music is scheduled, and the progression: parts and what they do, salvage, the
 // save, and threat.
 
@@ -30,7 +30,7 @@ function ok(name, cond, detail = '') {
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DT = CFG.STEP;
-const NONE = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
+const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
 
 function run(sim, seconds, input) {
   const n = Math.round(seconds / DT);
@@ -423,7 +423,7 @@ for (const throttle of [-1, 0, 1]) {
     const shots = [];
     for (let i = 0; i < Math.round(secs / DT); i++) {
       const before = new Set(sim.pShots);
-      step(sim, { ...NONE, fire: true }, DT);
+      step(sim, { ...NONE, auto: true }, DT);
       for (const sh of sim.pShots) if (!before.has(sh)) shots.push({ ...sh });
       sim.events.length = 0;
     }
@@ -461,6 +461,99 @@ for (const throttle of [-1, 0, 1]) {
   ok('a pickup flown past is lost', lost && far.player.weapon === 1 && far.pickups.length === 0);
 }
 
+// --- The trigger: a burst on a press, a charged shot on a hold -----------------
+{
+  const open = (weapon = 1, opts = {}) => { const sim = createSim(stage, { startS: 200, noEnemies: true, weapon, ...opts }); sim.player.hull = 1e9; return sim; };
+  // Play a list of [seconds, what is held], gathering the shots and events.
+  const play = (sim, script) => {
+    const shots = [], events = [];
+    for (const [secs, input] of script) {
+      for (let i = 0; i < Math.round(secs / DT); i++) {
+        const before = new Set(sim.pShots);
+        step(sim, { ...NONE, ...input }, DT);
+        for (const sh of sim.pShots) if (!before.has(sh)) shots.push({ ...sh, t: sim.t });
+        events.push(...sim.events);
+        sim.events.length = 0;
+      }
+    }
+    return { shots, events, count: (type) => events.filter((e) => e.type === type).length };
+  };
+  const HOLD = { fire: true }, OFF = {}, AUTO = { auto: true };
+  const gap = 1 / CFG.FIRE_RATE[1], burstTime = CFG.BURST * gap;
+  const charged = (r) => r.shots.filter((sh) => sh.kind === 'charged');
+
+  let r = play(open(), [[0.05, HOLD], [1, OFF]]);
+  ok('a press fires a burst of three, however briefly it is held', CFG.BURST === 3 && r.shots.length === CFG.BURST && r.shots.every((sh) => sh.kind === 'bolt'), `${r.shots.length} shots`);
+  ok('...at the rifle\'s own rate', r.shots.every((sh, i) => i === 0 || Math.abs(sh.t - r.shots[i - 1].t - gap) < DT * 1.5));
+  r = play(open(1, { startArena: true }), [[0.05, HOLD], [1, OFF]]);
+  ok('...and in the arena too', r.shots.length === CFG.BURST);
+
+  const taps = (every, secs) => { const script = []; for (let t = 0; t < secs - 1e-9; t += every) script.push([every / 2, HOLD], [every / 2, OFF]); return script; };
+  r = play(open(), taps(burstTime, 3));
+  ok('a tap for each burst keeps the rifle firing as fast as holding used to', Math.abs(r.shots.length - 3 * CFG.FIRE_RATE[1]) <= 1, `${r.shots.length} shots in 3 s`);
+  ok('...and tapping never charges', r.count('charging') === 0 && charged(r).length === 0);
+  r = play(open(), taps(burstTime / 2, 3));
+  ok('tapping faster lines up the next burst, and fires no faster', Math.abs(r.shots.length - 3 * CFG.FIRE_RATE[1]) <= CFG.BURST, `${r.shots.length} shots in 3 s`);
+
+  // Holding on: the burst, then quiet while the charge builds.
+  let sim = open();
+  r = play(sim, [[burstTime + CFG.CHARGE_TIME / 2, HOLD]]);
+  ok('held past the burst, a charge builds', r.shots.length === CFG.BURST && r.count('charging') === 1 && sim.player.charge > 0.4 && sim.player.charge < 0.6, `charge ${sim.player.charge.toFixed(2)}`);
+  r = play(sim, [[CFG.CHARGE_TIME, HOLD]]);
+  ok('...the rifle stays quiet, and the charge fills and stops', r.shots.length === 0 && sim.player.charge === 1 && r.count('charged') === 1);
+  r = play(sim, [[0.05, OFF]]);
+  let big = charged(r)[0];
+  ok('letting go fires the charged shot, once', r.shots.length === 1 && !!big && r.count('chargefire') === 1 && sim.player.charge === 0);
+  ok('a full charge does its whole damage, is wider than a bolt, and passes through', !!big && big.dmg === CFG.CHARGE_DAMAGE[1] && big.radius === CFG.CHARGE_RADIUS && Array.isArray(big.hit));
+  r = play(sim, [[0.5, HOLD]]);
+  ok('the rifle takes a moment to fire again after it', r.shots.length > 0 && r.shots[0].t - big.t >= CFG.CHARGE_RECOVER - DT * 1.5, `${(r.shots[0]?.t - big.t).toFixed(3)} s`);
+
+  sim = open();
+  r = play(sim, [[burstTime + CFG.CHARGE_TIME * 0.7, HOLD], [0.05, OFF]]);
+  const part = charged(r)[0];
+  ok('let go early, the shot is weaker and stops at what it hits', !!part && part.dmg > 0 && part.dmg < CFG.CHARGE_DAMAGE[1] * 0.8 && part.radius < CFG.CHARGE_RADIUS && !part.hit, part ? `${part.dmg.toFixed(1)}` : 'none');
+  sim = open();
+  r = play(sim, [[burstTime + CFG.CHARGE_TIME * CFG.CHARGE_MIN * 0.5, HOLD], [0.05, OFF]]);
+  ok('let go too early, nothing is fired and the charge is gone', charged(r).length === 0 && r.count('chargedrop') === 1 && sim.player.charge === 0);
+
+  // What it is worth, against one target that every shot reaches.
+  const worth = [1, 2, 3].map((w) => {
+    const pullDmg = play(open(w), [[0.01, HOLD], [0.02, OFF]]).shots.reduce((n, sh) => n + sh.dmg, 0);
+    const tap = pullDmg * CFG.FIRE_RATE[w], burst = CFG.BURST / CFG.FIRE_RATE[w];
+    const cycle = (k) => (pullDmg * CFG.BURST + CFG.CHARGE_DAMAGE[w] * k) / (burst + CFG.CHARGE_TIME * k + CFG.CHARGE_RECOVER);
+    return { tap, full: cycle(1), least: cycle(CFG.CHARGE_MIN) };
+  });
+  ok('a full charge beats tapping against one target; the least charge does not', worth.every((v) => v.full > v.tap * 1.1 && v.full < v.tap * 1.5 && v.least < v.tap), JSON.stringify(worth));
+  ok('the charged shot grows with the weapon level', CFG.CHARGE_DAMAGE[1] < CFG.CHARGE_DAMAGE[2] && CFG.CHARGE_DAMAGE[2] < CFG.CHARGE_DAMAGE[3]);
+
+  // Two targets in a line: a full charge goes through the first to the second.
+  const line = (hold) => {
+    const sim = open(), p = sim.player;
+    const dummy = (id, ds) => ({ id, type: 'turret', hp: 100, radius: CFG.TURRET_RADIUS, s: p.s + ds, x: p.x, y: p.y + 0.2, ps: p.s + ds, px: p.x, py: p.y + 0.2, vs: 0, vx: 0, vy: 0, fireCd: 1e9, flash: 0, pace: 1, salvage: 0 });
+    sim.enemies.push(dummy(1, 190), dummy(2, 215));
+    const r = play(sim, [[hold, HOLD], [0.6, OFF]]);
+    return { near: 100 - sim.enemies[0].hp, far: 100 - sim.enemies[1].hp, heavy: r.events.filter((e) => e.type === 'hit' && e.heavy).length };
+  };
+  let l = line(burstTime + CFG.CHARGE_TIME + 0.1);
+  ok('a full charge passes through one enemy into the next, and harms each once', l.near === CFG.BURST + CFG.CHARGE_DAMAGE[1] && l.far === CFG.CHARGE_DAMAGE[1] && l.heavy === 2, JSON.stringify(l));
+  l = line(burstTime + CFG.CHARGE_TIME * 0.7);
+  ok('a part charge stops at the first', l.near > CFG.BURST && l.far === 0 && l.heavy === 1, JSON.stringify(l));
+
+  // The mech firing by itself: a touch screen, and the autopilot.
+  r = play(open(), [[2, AUTO]]);
+  ok('firing by itself is steady, at the rifle\'s rate, and never charges', Math.abs(r.shots.length - 2 * CFG.FIRE_RATE[1]) <= 1 && r.count('charging') === 0, `${r.shots.length} shots in 2 s`);
+  sim = open();
+  play(sim, [[0.5, AUTO]]);
+  r = play(sim, [[gap + CFG.CHARGE_TIME + 0.05, { auto: true, fire: true }]]);
+  ok('...and a hold then goes straight to charging, with no burst first', r.shots.length <= 1 && sim.player.charge === 1, `${r.shots.length} shots, charge ${sim.player.charge.toFixed(2)}`);
+  r = play(sim, [[1, AUTO]]);
+  ok('...and the rifle carries on by itself after the charged shot', charged(r).length === 1 && r.shots.length > 1 + 0.5 * CFG.FIRE_RATE[1]);
+  const flown = createSim(stage), fought = createSim(stage, { startArena: true });
+  run(fought, 3, NONE);
+  ok('the autopilot leaves the rifle firing by itself, and never holds the trigger', [pilot(flown), pilot(fought)].every((i) => i.auto === true && i.fire === false));
+  ok('every device is told how to charge a shot', [{ kind: 'keyboard' }, { kind: 'gamepad', pad: 'xbox' }, { kind: 'touch' }].every((d) => controlText(d).rows.some((row) => /charge/i.test(row.text))));
+}
+
 // --- Mines and gunships -----------------------------------------------------
 {
   const at = (type) => stage.spawns.find((sp) => sp.type === type);
@@ -479,7 +572,7 @@ for (const throttle of [-1, 0, 1]) {
     const seen = {};
     let ring = 0, armedAt = -1, burstAt = -1;
     for (let i = 0; i < Math.round(4.5 / DT); i++) {
-      step(sim, { ...NONE, x: fire ? clamp((6 - sim.player.x) / 2, -1, 1) : 0, fire }, DT);
+      step(sim, { ...NONE, x: fire ? clamp((6 - sim.player.x) / 2, -1, 1) : 0, auto: fire }, DT);
       for (const e of sim.events) { seen[e.type] = (seen[e.type] || 0) + 1; if (e.type === 'minearm') armedAt = sim.t; if (e.type === 'mineburst') { burstAt = sim.t; ring = sim.eShots.length; } }
       sim.events.length = 0;
     }
@@ -694,7 +787,7 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   ok('a cleared run pays everything gathered, and more for its rank', won.state === 'clear' && pay.clear && pay.gathered === won.salvage && pay.kept === pay.gathered && pay.bonus === CFG.SALVAGE_RANK[rank(won)] && pay.total === pay.kept + pay.bonus, JSON.stringify(pay));
   ok('salvage is gathered from what is shot down', won.salvage >= won.kills * Math.min(...Object.values(CFG.SALVAGE)) && won.salvage >= CFG.SALVAGE.boss + 60, `${won.salvage} from ${won.kills} kills`);
   const lost = createSim(stage, { startS: 5700 }); run(lost, 6, (s) => ({ ...pilot(s), dash: false })); lost.player.hull = 1;
-  run(lost, 400, { ...NONE, fire: true });
+  run(lost, 400, { ...NONE, auto: true });
   const pay2 = payout(lost);
   ok('a lost mech keeps part of what it gathered, and no bonus', lost.state === 'dead' && !pay2.clear && pay2.bonus === 0 && pay2.kept === Math.floor(lost.salvage * CFG.SALVAGE_KEPT) && pay2.total === pay2.kept && pay2.rank === null, JSON.stringify(pay2));
   const cheapest = Math.min(...SLOTS.map((s) => CFG.PART_COST[s.id][2]));

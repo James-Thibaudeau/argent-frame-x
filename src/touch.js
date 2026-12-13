@@ -1,14 +1,17 @@
 // touch.js — the on-screen controls for a touch screen (#touch in
 // index.html): a stick that comes up under the left thumb, and by the right
 // thumb a rocker (throttle; climb and dive in the arena), the dash button and
-// the fire latch, with fullscreen, camera and pause buttons above. They hold
-// the same { x, y, throttle, fire, dash } the keys do; input.js adds them in.
+// the fire button, with fullscreen, camera and pause buttons above. They hold
+// the same { x, y, throttle, fire, dash } the keys do, and `auto`: the mech
+// firing by itself, which a tap on the fire button stops and starts. Holding
+// that button charges a shot. input.js adds them in.
 // The dash button is also a gauge: it dims and sweeps back as the dash
 // recovers, and the ring round it is the boost that is left.
 
 import { stickVector, rockerLabel, dashGauge, fullscreenLabel } from './controls.js';
 
 const REACH = 54;          // px from the stick's centre to full deflection
+const TAP = 250;           // ms: the fire button let go sooner than this was a tap, not a hold
 
 // A finger that slides off a control still belongs to it until it lifts.
 function capture(el, id) { try { el.setPointerCapture(id); } catch { /* that pointer has already gone */ } }
@@ -46,7 +49,7 @@ export function createTouch(handlers = {}) {
   const $ = (id) => document.getElementById(id);
   const root = $('touch'), zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob');
   const rocker = $('rocker'), dashBtn = $('dashBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
-  const state = { x: 0, y: 0, throttle: 0, fire: false, dash: false };
+  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
   let auto = true;         // the fire latch: on a touch screen the mech fires on its own
   let wanted = false, playing = false;
 
@@ -88,7 +91,7 @@ export function createTouch(handlers = {}) {
   // --- A button that is held: one finger owns it until that finger lifts.
   function hold(el, on, off) {
     let id = null;
-    const end = (e) => { if (e.pointerId === id) { id = null; el.classList.remove('held'); off(); } };
+    const end = (e) => { if (e.pointerId === id) { id = null; el.classList.remove('held'); off(e); } };
     el.addEventListener('pointerdown', (e) => {
       if (id !== null) return;
       id = e.pointerId;
@@ -110,8 +113,14 @@ export function createTouch(handlers = {}) {
   }, () => { state.throttle = 0; rocker.classList.remove('up', 'down'); });
   const dropDash = hold(dashBtn, () => { state.dash = true; }, () => { state.dash = false; });
 
+  // The fire button: held, it is the trigger (which charges a shot); let go
+  // again quickly, it was a tap, and switches the mech's own firing off or on.
   function showFire() { fireBtn.classList.toggle('on', auto); fireBtn.setAttribute('aria-pressed', String(auto)); }
-  fireBtn.addEventListener('pointerdown', () => { auto = !auto; showFire(); });
+  let fireAt = 0;
+  const dropFire = hold(fireBtn, (e) => { if (!state.fire) { state.fire = true; fireAt = e.timeStamp; } }, (e) => {
+    state.fire = false;
+    if (e && e.type === 'pointerup' && e.timeStamp - fireAt < TAP) { auto = !auto; showFire(); }
+  });
   showFire();
   $('pauseBtn').addEventListener('pointerdown', () => handlers.pause?.());
   $('camBtn').addEventListener('pointerdown', () => handlers.camera?.());
@@ -137,7 +146,7 @@ export function createTouch(handlers = {}) {
   // A long press must not bring up the browser's menu over the game.
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); }
+  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); dropFire(); }
   function refresh() {
     const show = wanted && playing;
     if (root.hidden === !show) return;
@@ -149,7 +158,7 @@ export function createTouch(handlers = {}) {
     // The mech as it is now (sim.player), for the gauge on the dash button.
     update,
     // What the screen is holding. Nothing, while the controls are not up.
-    read() { state.fire = auto && !root.hidden; return state; },
+    read() { state.auto = auto && !root.hidden; return state; },
     // Up only while a touch screen is the device in use...
     use(on) { wanted = on; refresh(); },
     // ...and only during play: the cards have their own buttons.

@@ -8,7 +8,7 @@
 // runs; climb and it takes off again.
 
 import { CFG } from './config.js';
-import { hurt, movePlayerShots, moveEnemyShots, reapEnemies, volley, stepPickups, stepShield, dropPickup } from './sim.js';
+import { hurt, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield, dropPickup } from './sim.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = ['volley', 'cross', 'beam'];
@@ -61,7 +61,7 @@ function confine(p, a) {
   if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
 }
 
-// input: { x: strafe right, y: climb, throttle: towards the boss, fire, dash }
+// input: { x: strafe right, y: climb, throttle: towards the boss, fire, dash, auto }
 export function stepArena(sim, input, dt) {
   const p = sim.player, a = sim.stage.arena;
   sim.t += dt;
@@ -166,26 +166,21 @@ export function stepArena(sim, input, dt) {
   if (boss) stepBoss(sim, boss, dt);
 
   // --- The mech fires: every shot goes at the boss, led for its movement ------
-  p.fireCd -= dt;
-  if (p.fireCd < -dt) p.fireCd = 0;
-  if (input.fire && p.fireCd <= 0) {
-    p.fireCd += 1 / CFG.FIRE_RATE[p.weapon];
-    for (const [off, dmg, kind] of volley(p)) {
-      const sh = {
-        s: p.s + fs * 1.5 + rs * off * 0.8, x: p.x + fx * 1.5 + rx * off * 0.8, y: p.y + 0.2,
-        ps: 0, px: 0, py: 0, vs: fs * CFG.SHOT_SPEED, vx: fx * CFG.SHOT_SPEED, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
-      };
-      if (boss) {
-        const t = Math.hypot(boss.s - sh.s, boss.x - sh.x, boss.y - sh.y) / CFG.SHOT_SPEED;
-        const as = boss.s + boss.vs * t - sh.s, ax = boss.x + boss.vx * t - sh.x, ay = boss.y + boss.vy * t - sh.y;
-        const al = Math.hypot(as, ax, ay) || 1;
-        sh.vs = as / al * CFG.SHOT_SPEED; sh.vx = ax / al * CFG.SHOT_SPEED; sh.vy = ay / al * CFG.SHOT_SPEED;
-      }
-      sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
-      sim.pShots.push(sh);
+  trigger(sim, input, dt, (off, dmg, kind) => {
+    const sh = {
+      s: p.s + fs * 1.5 + rs * off * 0.8, x: p.x + fx * 1.5 + rx * off * 0.8, y: p.y + 0.2,
+      ps: 0, px: 0, py: 0, vs: fs * CFG.SHOT_SPEED, vx: fx * CFG.SHOT_SPEED, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
+    };
+    if (boss) {
+      const t = Math.hypot(boss.s - sh.s, boss.x - sh.x, boss.y - sh.y) / CFG.SHOT_SPEED;
+      const as = boss.s + boss.vs * t - sh.s, ax = boss.x + boss.vx * t - sh.x, ay = boss.y + boss.vy * t - sh.y;
+      const al = Math.hypot(as, ax, ay) || 1;
+      sh.vs = as / al * CFG.SHOT_SPEED; sh.vx = ax / al * CFG.SHOT_SPEED; sh.vy = ay / al * CFG.SHOT_SPEED;
     }
-    sim.events.push({ type: 'fire', weapon: p.weapon });
-  }
+    sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+    sim.pShots.push(sh);
+    return sh;
+  });
 
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);

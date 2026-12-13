@@ -1,8 +1,9 @@
 // audio.js — sound, all synthesised: short sounds for shots, hits, kills,
-// pickups, mines, damage, dash and the alarms. Starts on the first key press
+// pickups, mines, damage, dash, the rifle's charge and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
+import { CFG } from './config.js';
 import { createMusic } from './music.js';
 
 export function createAudio() {
@@ -54,6 +55,29 @@ export function createAudio() {
     src.start(t); src.stop(t + dur + 0.02);
   }
 
+  // The rifle's charge building: a note that rises for as long as a full charge
+  // takes, and is cut short if the button is let go sooner.
+  let rising = null;
+  function chargeUp() {
+    chargeEnd();
+    const t = ctx.currentTime, dur = CFG.CHARGE_TIME, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(160, t);
+    o.frequency.exponentialRampToValueAtTime(880, t + dur);
+    g.gain.setValueAtTime(0.004, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    o.connect(g).connect(master);
+    o.start(t); o.stop(t + dur + 0.14);
+    rising = { o, g };
+  }
+  function chargeEnd() {
+    if (!rising) return;
+    const t = ctx.currentTime, { o, g } = rising;
+    rising = null;
+    try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.02, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.04); o.stop(t + 0.06); } catch { /* it had already finished */ }
+  }
+
   function consume(events) {
     if (!ctx) return;
     music.consume(events);
@@ -62,6 +86,15 @@ export function createAudio() {
         tone('square', 1300, 500, 0.06, 0.05);
         if (e.weapon >= 2) tone('square', 1700, 700, 0.05, 0.03);
         if (e.weapon >= 3) { tone('sawtooth', 520, 140, 0.12, 0.07); noise(0.08, 0.06, 2400, 800); }
+      }
+      else if (e.type === 'charging') chargeUp();
+      else if (e.type === 'chargedrop') chargeEnd();
+      else if (e.type === 'charged') tone('sine', 1760, 1760, 0.14, 0.12);
+      else if (e.type === 'chargefire') {
+        chargeEnd();
+        tone('sawtooth', 760, 90, 0.3, 0.1 + 0.12 * e.power);
+        tone('sine', 170, 45, 0.32, 0.3 * e.power);
+        noise(0.26, 0.18 + 0.2 * e.power, 3200, 300);
       }
       else if (e.type === 'pickup') {
         const f = e.kind === 'power' ? [660, 880, 1320] : [523, 659, 784];
@@ -72,7 +105,7 @@ export function createAudio() {
       else if (e.type === 'pickuplost') tone('sine', 500, 220, 0.2, 0.06);
       else if (e.type === 'minearm') { tone('square', 1900, 1900, 0.05, 0.1); after(110, () => tone('square', 1900, 1900, 0.05, 0.1)); after(220, () => tone('square', 2500, 2500, 0.08, 0.1)); }
       else if (e.type === 'mineburst') { noise(0.3, 0.4, 1800, 150); tone('sine', 180, 40, 0.25, 0.3); }
-      else if (e.type === 'hit') noise(0.05, 0.12, 3000, 1500);
+      else if (e.type === 'hit') { if (e.heavy) { noise(0.16, 0.3, 2200, 300); tone('sine', 240, 70, 0.16, 0.2); } else noise(0.05, 0.12, 3000, 1500); }
       else if (e.type === 'kill') { noise(0.35, 0.4, 1200, 120); tone('sine', 220, 50, 0.3, 0.3); }
       else if (e.type === 'hurt') { tone('sawtooth', 160, 40, 0.35, 0.4); noise(0.25, 0.35, 500, 100); }
       else if (e.type === 'shield') { tone('sine', 1400, 300, 0.3, 0.3); noise(0.2, 0.25, 4000, 900); }
