@@ -130,5 +130,5 @@ export function createInput(handlers = {}) {
     return state;
   }
 
-  return { read, device, use, setPlaying: touch.setPlaying, setView: touch.setView };
+  return { read, device, use, setPlaying: touch.setPlaying, setView: touch.setView, showPlayer: touch.update };
 }

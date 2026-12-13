@@ -15,7 +15,7 @@ import { makeStage } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength } from '../src/arena.js';
 import { pilot, slowPilot } from '../src/pilot.js';
-import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel } from '../src/controls.js';
+import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, freshSave, migrate, loadSave, storeSave } from '../src/save.js';
 
@@ -490,6 +490,34 @@ for (const throttle of [-1, 0, 1]) {
   stickVector(-30, 30, 50, v);
   ok('...and in between, part way, down and to the left', v.x < 0 && v.y < 0 && Math.abs(v.x - v.y) < 1e-9 && Math.hypot(v.x, v.y) > 0.5 && Math.hypot(v.x, v.y) < 1);
   ok("the rocker is named for its job in each view", rockerLabel('path') === 'Speed' && rockerLabel('side') === 'Depth' && rockerLabel('arena') === 'Climb');
+  ok('the fullscreen button is named for what it will do', fullscreenLabel(false) && fullscreenLabel(true) && fullscreenLabel(false) !== fullscreenLabel(true));
+}
+
+// --- The gauge on the touch screen's dash button ------------------------------
+for (const where of ['path', 'arena']) {
+  const fresh = () => createSim(stage, where === 'arena' ? { startArena: true } : {});
+  const dash = fresh();
+  let g = dashGauge(dash.player);
+  ok(`${where}: the dash button starts ready, its ring full`, g.ready === 1 && g.boost === 1 && !g.low);
+  run(dash, DT, { ...NONE, x: 1, dash: true });
+  ok(`${where}: a dash empties the sweep and leaves the ring`, dashGauge(dash.player).ready < 0.05 && dashGauge(dash.player).boost === 1);
+  run(dash, CFG.DASH_COOLDOWN / 2, NONE);
+  g = dashGauge(dash.player);
+  ok(`${where}: ...it sweeps back as the dash recovers`, g.ready > 0.4 && g.ready < 0.6, `${g.ready}`);
+  run(dash, CFG.DASH_COOLDOWN, NONE);
+  ok(`${where}: ...and is full when the dash is ready`, dashGauge(dash.player).ready === 1);
+
+  // A better back unit shortens the cooldown, and the sweep must keep to it.
+  const tuned = createSim(stage, { startArena: where === 'arena', loadout: loadout({ ...baseParts(), back: topMark('back') }) });
+  run(tuned, DT, { ...NONE, x: 1, dash: true });
+  ok(`${where}: the sweep keeps to the mech's own cooldown`, tuned.player.dashCooldown < CFG.DASH_COOLDOWN && dashGauge(tuned.player).ready < 0.05, `${dashGauge(tuned.player).ready}`);
+
+  const boost = fresh();
+  run(boost, 1, { ...NONE, dash: true });
+  g = dashGauge(boost.player);
+  ok(`${where}: a boost drains the ring and leaves the sweep`, g.ready === 1 && Math.abs(g.boost - (1 - CFG.BOOST_DRAIN)) < 0.02 && !g.low, `${g.boost}`);
+  run(boost, 1.1, { ...NONE, dash: true });
+  ok(`${where}: ...and it says when there is too little to start another`, dashGauge(boost.player).low && dashGauge(boost.player).boost >= 0);
 }
 
 // --- Parts: the catalogue, buying, and what each does -------------------------

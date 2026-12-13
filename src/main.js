@@ -218,6 +218,7 @@ function frame(now) {
   if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen);
+  input.showPlayer(sim.player);
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.

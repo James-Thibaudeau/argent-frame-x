@@ -1,7 +1,10 @@
 // controls.js — what each control is called on each device: the keyboard, a
 // gamepad (by maker, since the same button carries a different letter on each)
 // and the touch screen. Also which gamepad button does what, and the
-// arithmetic of the touch stick. No DOM, so the check can run it.
+// arithmetic of the touch stick and of the dash button's gauge. No DOM, so the
+// check can run it.
+
+import { CFG } from './config.js';
 
 // Gamepad buttons by their place in the browser's standard layout. The top
 // face button restarts from the pause card, and opens the hangar from the
@@ -89,7 +92,7 @@ export function controlText(device) {
       rows: [
         { label: 'Left thumb', text: 'Drag anywhere on the left of the screen to move up, left, down, right' },
         { keys: ['▲', '▼'], text: THROTTLE },
-        { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost' },
+        { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost, for as long as the ring round it lasts' },
         { keys: ['Fire'], text: 'The mech fires on its own. Tap to hold fire, tap again to open up' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
@@ -134,4 +137,19 @@ export function controlText(device) {
 // view: the throttle on the path, depth in the side-on view, height in the arena.
 export function rockerLabel(view) {
   return view === 'arena' ? 'Climb' : view === 'side' ? 'Depth' : 'Speed';
+}
+
+// What the touch screen's dash button shows of the mech (sim.player), each
+// 0..1: `ready`, how far the dash has recovered, and `boost`, what is left in
+// the gauge. `low` is when that is too little to start a boost with.
+export function dashGauge(p, out = {}) {
+  out.ready = 1 - Math.min(1, Math.max(0, p.dashCd / p.dashCooldown));
+  out.boost = Math.min(1, Math.max(0, p.boost));
+  out.low = p.boost < CFG.BOOST_MIN_START;
+  return out;
+}
+
+// The fullscreen button carries a drawing, so this is its name for a screen reader.
+export function fullscreenLabel(on) {
+  return on ? 'Leave full screen' : 'Full screen';
 }

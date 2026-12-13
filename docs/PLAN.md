@@ -64,6 +64,13 @@ five controls: two axes of movement, the throttle, fire and dash.
   is automatic on touch, because one thumb cannot hold fire and also reach
   dash and the throttle; the latch turns it off. Camera and pause buttons sit
   under the score. The cards have buttons instead of "press a key" lines.
+- **The dash button is its own gauge.** It dims when a dash is spent and a
+  sweep fills it again as the dash recovers. The ring round it, outside the
+  thumb, is the boost gauge: it drains during a boost, refills, and turns red
+  when there is too little to start one.
+- **Fullscreen:** a button beside camera and pause, only where the browser
+  offers it (Android phones do; iPhones do not, and never show it). It also
+  asks for the screen to be held on its side, and carries on if refused.
 - The touch controls are laid out for a phone on its side, and still work
   upright. The HUD keeps clear of the notch and home bar.
 - Keys that exist for development (section jumps, the arena swap, autopilot,
@@ -72,9 +79,6 @@ five controls: two axes of movement, the throttle, fire and dash.
   keyboard, the top face button on a gamepad, a button on the card on touch.
   Its list is worked with up and down and the fire button, or by tapping or
   clicking a row. Launching is the way out.
-
-Open: a fullscreen button for touch (phones on Android can; iPhones cannot),
-and whether the dash button should show its cooldown and the boost gauge.
 
 ## Making 3D readable
 
