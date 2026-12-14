@@ -12,20 +12,31 @@
 // A boss is an enemy like any other (type 'boss', with `kind` naming which),
 // so shots, lasers and the blade need to know nothing more.
 //
+// One made of parts is not itself a target. It has `parts`, each an enemy
+// with hit points of its own, and it decides for itself when it is beaten.
+// The mech is locked on one part at a time (sim.target): the nearest to begin
+// with, then whichever the lock control moves it to, and when that part is
+// destroyed the nearest of those left. It may also have a `hull`, which is
+// solid and turns shots aside (body.js).
+//
 // The mech hovers where it is left. Fly down onto the floor, or onto a piece
-// of cover, and it lands and runs; climb and it takes off again.
+// of cover, and it lands and runs; climb and it takes off again. With its
+// power out (power.js) it cannot hover: it falls, and runs, until that is back.
 
 import { CFG } from './config.js';
-import { gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield } from './sim.js';
+import { footfalls, gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield } from './sim.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { warden } from './warden.js';
 import { rival } from './rival.js';
+import { walker } from './walker.js';
+import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
+import { drop, run, stepPower } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives.
-export const BOSSES = { warden, rival };
+export const BOSSES = { warden, rival, walker };
 
 // The mech flies through the gate: the scroll speed becomes its own velocity,
 // and the boss makes its entrance.
@@ -43,10 +54,55 @@ export function enterArena(sim) {
   p.grounded = false; p.stride = 0;
   confine(p, a);
   const boss = BOSSES[a.boss].spawn(sim, a);
-  sim.enemies.push(boss);
+  sim.enemies.push(...(boss.parts || [boss]));
   sim.boss = boss;
-  sim.target = boss;
+  sim.target = boss.parts ? nearestPart(sim) : boss;
   sim.events.push({ type: 'arena' });
+}
+
+// --- The lock, on a boss made of parts ----------------------------------------
+// The parts still standing are the enemies there are.
+const parts = (sim) => sim.enemies.filter((e) => sim.boss.parts.includes(e));
+
+function nearestPart(sim) {
+  const p = sim.player;
+  let best = null, least = Infinity;
+  for (const e of parts(sim)) {
+    const d = Math.hypot(e.s - p.s, e.x - p.x);
+    if (d < least) { least = d; best = e; }
+  }
+  return best;
+}
+
+// The next one round to the right of the one it is on, as the mech sees them,
+// and from the last of them back to the first on the left.
+export function nextPart(sim) {
+  const p = sim.player, on = sim.target;
+  if (!on) return nearestPart(sim);
+  const fs = on.s - p.s, fx = on.x - p.x;
+  let best = on, least = Infinity;
+  for (const e of parts(sim)) {
+    if (e === on) continue;
+    const ds = e.s - p.s, dx = e.x - p.x;
+    let turn = Math.atan2(dx * fs - ds * fx, ds * fs + dx * fx);      // to the right is positive
+    if (turn <= 1e-6) turn += 2 * Math.PI;
+    if (turn < least) { least = turn; best = e; }
+  }
+  return best;
+}
+
+// The control that moves it on: once for each press.
+function stepLock(sim, input) {
+  const p = sim.player, pressed = !!input.lock && !p.lockHeld;
+  p.lockHeld = !!input.lock;
+  if (!sim.boss || !sim.boss.parts || !pressed || !sim.target) return;
+  const to = nextPart(sim);
+  if (to !== sim.target) lockOn(sim, to);
+}
+
+function lockOn(sim, e) {
+  sim.target = e;
+  if (e) sim.events.push({ type: 'relock', s: e.s, x: e.x, y: e.y, name: e.name });
 }
 
 // Keep the mech inside the arena. On the floor it stands on its feet, so its
@@ -81,12 +137,15 @@ export function confine(p, a) {
   if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
 }
 
-// input: { x: strafe right, y: climb, throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade }
+// input: { x: strafe right, y: climb, throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade,
+// lock: on to the next part of a boss that has them }
 export function stepArena(sim, input, dt) {
   const p = sim.player, a = sim.stage.arena;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
+  stepPower(sim, dt);
   stepShield(sim, dt);
+  stepLock(sim, input);
 
   // After the boss falls there is a moment to watch it go, then the stage is clear.
   if (!sim.boss) {
@@ -95,49 +154,58 @@ export function stepArena(sim, input, dt) {
   }
 
   // --- Facing: the mech keeps turned towards the boss ------------------------
-  const boss = sim.boss;
-  if (boss) {
-    const ds = boss.s - p.s, dx = boss.x - p.x, d = Math.hypot(ds, dx);
-    if (d > 3) { p.face.s = ds / d; p.face.x = dx / d; }
+  // `mark` is what it faces and fires at: the boss, or the part it is locked
+  // on. It has to turn from one part to another, and does not jump to it.
+  const boss = sim.boss, mark = boss && boss.parts ? sim.target || boss : boss;
+  if (mark) {
+    const ds = mark.s - p.s, dx = mark.x - p.x, d = Math.hypot(ds, dx);
+    if (d > 3) {
+      if (boss.parts) turn(p.face, ds / d, dx / d, CFG.WALKER_TURN * dt);
+      else { p.face.s = ds / d; p.face.x = dx / d; }
+    }
   }
   const fs = p.face.s, fx = p.face.x;       // forward, flat
   const rs = -fx, rx = fs;                  // right, flat
 
   // --- What the stick is asking for, as a direction in the arena --------------
-  // On the ground there is no further down to go.
+  // On the ground there is no further down to go. With the power out there is
+  // no up or down at all.
   const ia = clamp(input.throttle || 0, -1, 1), ir = clamp(input.x || 0, -1, 1);
-  const iu = clamp(input.y || 0, p.grounded ? 0 : -1, 1);
+  const iu = p.power ? clamp(input.y || 0, p.grounded ? 0 : -1, 1) : 0;
   let ws = fs * ia + rs * ir, wx = fx * ia + rx * ir, wy = iu;
   let il = Math.hypot(ws, wx, wy);
   if (il > 1) { ws /= il; wx /= il; wy /= il; il = 1; }
 
   // --- The dash button: with a direction it dashes, with none it boosts ------
+  // With the power out the dash is a sidestep, from its feet, and there is no
+  // boost.
   p.inv = Math.max(0, p.inv - dt);
   p.dashInv = Math.max(0, p.dashInv - dt);
   p.dashCd = Math.max(0, p.dashCd - dt);
   const pressed = input.dash && !p.dashHeld;
   p.dashHeld = !!input.dash;
   if (pressed && il > 0.2) {
-    if (p.dashCd <= 0) {
+    if (p.dashCd <= 0 && (p.power || p.grounded)) {
       p.dashT = CFG.DASH_TIME;
       p.dashS = ws / il; p.dashX = wx / il; p.dashY = wy / il;
       p.dashCd = p.dashCooldown;
       p.dashInv = CFG.DASH_INV;
       sim.events.push({ type: 'dash' });
     }
-  } else if (pressed && p.boost >= CFG.BOOST_MIN_START) {
+  } else if (pressed && p.power && p.boost >= CFG.BOOST_MIN_START) {
     p.boosting = true;
     sim.events.push({ type: 'boost' });
   }
   if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
-  p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
+  if (p.power) p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
 
   // --- Velocity ------------------------------------------------------------
   if (p.dashT > 0) {
     p.dashT -= dt;
-    const v = p.dashT > 0 ? CFG.ARENA_DASH_SPEED : CFG.ARENA_SPEED;
+    const v = p.dashT > 0 ? (p.power ? CFG.ARENA_DASH_SPEED : CFG.POWER_SIDESTEP) : CFG.ARENA_SPEED * (p.power ? 1 : CFG.POWER_RUN);
     p.vs = p.dashS * v; p.vx = p.dashX * v; p.vy = p.dashY * v;
-  } else {
+  } else if (!p.power) run(p, ws, wx, dt);
+  else {
     let top = CFG.ARENA_SPEED;
     if (p.boosting) {
       top *= CFG.ARENA_BOOST;
@@ -149,6 +217,7 @@ export function stepArena(sim, input, dt) {
     if (dl > maxDv) { dvs *= maxDv / dl; dvx *= maxDv / dl; dvy *= maxDv / dl; }
     p.vs += dvs; p.vx += dvx; p.vy += dvy;
   }
+  if (!p.power) drop(p, dt);
   p.s += p.vs * dt; p.x += p.vx * dt; p.y += p.vy * dt;
 
   // --- The boss itself; the arena's wall, floor and roof; cover ---------------
@@ -157,38 +226,41 @@ export function stepArena(sim, input, dt) {
   // does not carry the mech along in front of it.)
   const R = CFG.PLAYER_RADIUS;
   const fall = -p.vy;                       // how hard it is coming down, if it lands this step
-  if (boss && !boss.rushing) {
+  const hull = hullOf(sim);
+  let back = null;                          // how high the hull's top is, if it is standing on that
+  if (hull) {
+    back = pushFromHull(hull, p, a.floorY, dt);
+    for (const e of (boss || sim.leaving).parts) if (!e.gone) pushFromLimbs(e.limbs, p, dt);
+  } else if (boss && !boss.rushing) {
     const ds = p.s - boss.s, dx = p.x - boss.x, dy = p.y - boss.y, d = Math.hypot(ds, dx, dy), min = boss.radius + R;
     if (d < min && d > 0.001) { p.s = boss.s + ds / d * min; p.x = boss.x + dx / d * min; p.y = boss.y + dy / d * min; }
   }
   confine(p, a);
-  const ground = solid(p, a, sim.arenaObstacles);
+  const ground = solid(p, a, sim.arenaObstacles) ?? back;
   p.speed = Math.hypot(p.vs, p.vx, p.vy);
 
   // --- Landing, running, taking off ---------------------------------------------
   const down = ground !== null;
   if (down && !p.grounded) sim.events.push({ type: 'land', s: p.s, x: p.x, y: ground, hard: clamp(fall / CFG.ARENA_SPEED, 0, 2) });
-  else if (!down && p.grounded) sim.events.push({ type: 'takeoff', s: p.s, x: p.x, y: p.groundY });
+  else if (!down && p.grounded && p.power) sim.events.push({ type: 'takeoff', s: p.s, x: p.x, y: p.groundY });
   p.grounded = down;
   if (down) {
     p.groundY = ground;
-    const before = Math.floor(p.stride / CFG.ARENA_STRIDE);
-    p.stride += Math.hypot(p.vs, p.vx) * dt;
-    if (Math.floor(p.stride / CFG.ARENA_STRIDE) !== before) sim.events.push({ type: 'step', s: p.s, x: p.x, y: ground });
+    footfalls(sim, Math.hypot(p.vs, p.vx) * dt, ground);
   }
 
   if (boss) BOSSES[boss.kind].step(sim, boss, dt);
   else if (sim.leaving) BOSSES[sim.leaving.kind].leave(sim, sim.leaving, dt);
 
-  // --- The mech fires: every shot goes at the boss, led for its movement ------
+  // --- The mech fires: every shot goes at its mark, led for its movement -------
   trigger(sim, input, dt, (off, dmg, kind) => {
     const sh = {
       s: p.s + fs * 1.5 + rs * off * 0.8, x: p.x + fx * 1.5 + rx * off * 0.8, y: p.y + 0.2,
       ps: 0, px: 0, py: 0, vs: fs * CFG.SHOT_SPEED, vx: fx * CFG.SHOT_SPEED, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
     };
-    if (boss) {
-      const t = Math.hypot(boss.s - sh.s, boss.x - sh.x, boss.y - sh.y) / CFG.SHOT_SPEED;
-      const as = boss.s + boss.vs * t - sh.s, ax = boss.x + boss.vx * t - sh.x, ay = boss.y + boss.vy * t - sh.y;
+    if (mark) {
+      const t = Math.hypot(mark.s - sh.s, mark.x - sh.x, mark.y - sh.y) / CFG.SHOT_SPEED;
+      const as = mark.s + mark.vs * t - sh.s, ax = mark.x + mark.vx * t - sh.x, ay = mark.y + mark.vy * t - sh.y;
       const al = Math.hypot(as, ax, ay) || 1;
       sh.vs = as / al * CFG.SHOT_SPEED; sh.vx = ax / al * CFG.SHOT_SPEED; sh.vy = ay / al * CFG.SHOT_SPEED;
     }
@@ -201,22 +273,32 @@ export function stepArena(sim, input, dt) {
   stepBlade(sim, input, dt);
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);
+  // The part it was on has gone: on to the nearest of the rest.
+  if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) lockOn(sim, nearestPart(sim));
   if (sim.boss && sim.boss.hp <= 0) {
     // The boss is down: its shots, its beam and the guns on its side go with
     // it. One that only breaks off is still there to be watched going.
-    const beaten = !!sim.boss.leaves;
+    const beaten = !!sim.boss.leaves, kind = sim.boss.kind;
     if (beaten) sim.leaving = sim.boss;
     sim.boss = null;
     sim.beam = null;
     sim.eShots.length = 0;
     sim.guns.length = 0;
     sim.clearT = 2.2;
-    sim.events.push({ type: 'bossdown', beaten });
+    sim.events.push({ type: 'bossdown', beaten, kind });
   }
   const out = a.radius + 12;
   moveEnemyShots(sim, dt, sim.arenaObstacles, (sh) =>
     Math.hypot(sh.s - a.cs, sh.x - a.cx) > out || sh.y < a.floorY - 2 || sh.y > a.topY + 2);
   stepPickups(sim, dt);
+}
+
+// Turn a flat heading towards another, no further than `most` radians.
+function turn(face, s, x, most) {
+  const off = Math.atan2(face.s * x - face.x * s, face.s * s + face.x * x);
+  if (Math.abs(off) <= most) { face.s = s; face.x = x; return; }
+  const c = Math.cos(most), n = Math.sin(most) * Math.sign(off), fs = face.s;
+  face.s = fs * c - face.x * n; face.x = face.x * c + fs * n;
 }
 
 // Cover is solid. A body that has got into a piece is put out through the

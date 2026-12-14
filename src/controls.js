@@ -11,20 +11,21 @@ import { CFG } from './config.js';
 // in play; on the cards it restarts from the pause card, and opens the hangar
 // from the others. The camera button opens the stage menu from a card. In the
 // hangar the fire button fits a part, and in the stage menu it takes a stage.
+// Pressing the right stick in moves the lock on, on a boss made of parts.
 export const PAD = {
   FIRE: 0, DASH: 1, BLADE: 2, LASERS: 3, RESTART: 3,    // face buttons: bottom, right, left, top
   DASH_B: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
-  CAMERA: 8, PAUSE: 9,
+  CAMERA: 8, PAUSE: 9, LOCK: 11,                    // the last is the right stick, pressed in
   UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,            // the d-pad, for the hangar's list and the stage menu
 };
 
 // The label printed on each of those buttons, by maker.
 const NAMES = {
-  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'],
-  dualsense: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options'],
-  dualshock: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'],
-  switch: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+'],
-  generic: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start'],
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS'],
+  dualsense: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3'],
+  dualshock: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3'],
+  switch: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'Left stick in', 'Right stick in'],
+  generic: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Select', 'Start', 'LS', 'RS'],
 };
 export const PAD_FAMILIES = Object.keys(NAMES);
 const PAD_TITLES = {
@@ -58,12 +59,15 @@ const THROTTLE = "Throttle: sets the level's speed, and it stays there";
 const FIRE = 'Fire: a burst for each press. Hold on to charge a shot, and let go to fire it';
 const LASERS = 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all';
 const BLADE = 'Blade: a swing cuts whatever is in reach';
+const LOCK = 'Lock: moves on to the next part of the target. Without it the lock goes to the nearest part left';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: one of PAD_FAMILIES }.
 // In `rows`, `keys` is a list of key caps; 'or', '·' and '–' between them are
-// plain words. A row with `label` instead has a heading in place of keys.
+// plain words. A row with `label` instead has a heading in place of keys. One
+// with `only` is for certain fights: 'parts', a boss made of parts; 'trial',
+// an arena being tried by itself. `lock` is the first of those as a sentence.
 export function controlText(device) {
   if (device.kind === 'gamepad') {
     const n = NAMES[device.pad] || NAMES.generic;
@@ -77,6 +81,7 @@ export function controlText(device) {
         { keys: [b(PAD.LASERS)], text: LASERS },
         { keys: [b(PAD.BLADE)], text: BLADE },
         { keys: [b(PAD.DASH), 'or', b(PAD.DASH_B)], text: DASH },
+        { keys: [b(PAD.LOCK)], text: `${LOCK}. It is the right stick, pressed in`, only: 'parts' },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
         { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
@@ -92,6 +97,8 @@ export function controlText(device) {
       stagesKeys: `Left stick chooses · ${b(PAD.FIRE)} takes it`,
       sideOn: `Side-on camera (${b(PAD.CAMERA)})`,
       autopilot: 'Autopilot (B key)',
+      lock: `${b(PAD.LOCK)} moves it`,
+      lockNote: `${b(PAD.LOCK)} moves the lock`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
     };
   }
@@ -104,6 +111,7 @@ export function controlText(device) {
         { keys: ['Dash'], text: 'While moving: dash that way (passes through shots). While still: hold to boost, for as long as the ring round it lasts' },
         { keys: ['Fire'], text: 'The mech fires on its own, and swings its blade at whatever comes in reach. Hold the button to charge a shot, and let go to fire it. A tap stops the firing and the blade; another starts them again' },
         { keys: ['Lasers'], text: 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all. The ring round it shows the locks' },
+        { keys: ['Lock'], text: LOCK, only: 'parts' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
       ],
@@ -116,6 +124,8 @@ export function controlText(device) {
       stagesKeys: 'Tap a stage',
       sideOn: 'Side-on camera',
       autopilot: 'Autopilot',
+      lock: 'The Lock button moves it',
+      lockNote: '',                              // its button is there to see
       arena: () => '',                           // the buttons say what they do
     };
   }
@@ -128,11 +138,13 @@ export function controlText(device) {
       { keys: ['I', 'or', 'G'], text: LASERS },
       { keys: ['L', 'or', 'F'], text: BLADE },
       { keys: ['Shift', 'or', 'K'], text: DASH },
+      { keys: ['Tab', 'or', 'U'], text: LOCK, only: 'parts' },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },
       { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
       { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next open stage' },
       { keys: ['V', '·', 'B'], text: "Swap the arena's climb and move keys · autopilot" },
+      { keys: ['O'], text: "For trying it out: cuts the mech's power for a few seconds, or brings it back", only: 'trial' },
     ],
     start: 'Press any key',
     launch: 'Press any key to launch',
@@ -145,6 +157,8 @@ export function controlText(device) {
     stagesKeys: 'W A S D choose · Space takes it',
     sideOn: 'Side-on camera (C)',
     autopilot: 'Autopilot (B)',
+    lock: 'Tab moves it',
+    lockNote: 'Tab moves the lock',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
   };
 }

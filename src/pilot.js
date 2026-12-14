@@ -2,7 +2,8 @@
 // round boxes, sidesteps shots about to hit, opens the throttle for a
 // closing door, and picks a speed or a side that takes it clear of a barrage.
 // In the arena it circles the boss at a distance, firing, and dashes when a
-// shot is about to arrive or the beam has locked. Against the rival it also
+// shot is about to arrive or the beam has locked. (It leaves the lock on a
+// boss's parts to go where it will by itself.) Against the rival it also
 // gets off the line of a rush, turns back when a shot is coming that it
 // cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
 // circles the ship's guns have marked. It leaves the rifle firing by itself (`auto`), and never
@@ -29,16 +30,18 @@ const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
 // fight was judged without it.)
 const MINDS = new WeakMap();
 function arenaPilot(sim, slow) {
-  const p = sim.player, boss = sim.boss;
+  const p = sim.player, boss = sim.boss, a = sim.stage.arena;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
   if (!boss) return input;
   input.auto = true;
   // Circle one way, then the other, at about 70 units (less where the arena
-  // is small), bobbing with the boss.
-  const range = Math.min(70, sim.stage.arena.radius * 0.5);
+  // is small), bobbing with the boss. One made of parts it circles by the part
+  // it is locked on, low enough to shoot in under the hull.
+  const range = Math.min(70, a.radius * 0.5), mark = boss.parts ? sim.target || boss : boss;
+  const level = boss.parts ? a.floorY + 13 : boss.y;
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
-  input.throttle = clamp((Math.hypot(boss.s - p.s, boss.x - p.x) - range) / 12, -1, 1);
-  input.y = clamp((boss.y + 7 * Math.sin(sim.t * 1.1) - p.y) / 3, -1, 1);
+  input.throttle = clamp((Math.hypot(mark.s - p.s, mark.x - p.x) - range) / 12, -1, 1);
+  input.y = clamp((level + 7 * Math.sin(sim.t * 1.1) - p.y) / 3, -1, 1);
   let threat = !!sim.beam && sim.beam.state !== 'aim';
   for (const sh of sim.eShots) {
     if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = true; break; }

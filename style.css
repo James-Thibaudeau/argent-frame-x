@@ -236,6 +236,22 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #progressBox.boss #progressFill { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
 #progressBox.boss .label { color: var(--warn); }
 #throttleBox.arena #throttleSet { display: none; }
+/* One made of parts has a bar for each: the one the lock is on is outlined. */
+#foeParts { display: flex; gap: 7px; margin-bottom: 8px; padding: 0 4px; }
+#foeParts[hidden], #progress[hidden] { display: none; }
+#foeParts span { position: relative; flex: 1; height: 7px; background: rgba(255, 90, 60, 0.28); transform: skewX(-20deg); opacity: 0.65; }
+#foeParts i { display: block; height: 100%; width: 100%; background: var(--warn); }
+#foeParts .on { opacity: 1; outline: 1px solid var(--ink); outline-offset: 2px; }
+#foeParts .on i { box-shadow: 0 0 10px var(--warn); }
+#foeParts .gone { background: none; opacity: 0.8; }
+#foeParts .gone::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 1px; background: rgba(255, 90, 60, 0.55); }
+
+/* The mech's power is out: what has gone with it goes dark (src/power.js). */
+#hud.dark #shield i, #hud.dark #weapon i, #hud.dark #locks i { background: none; box-shadow: none; border-color: rgba(150, 170, 180, 0.28); }
+#hud.dark #weaponName, #hud.dark .row:nth-child(n + 2) .label { color: rgba(150, 170, 180, 0.4); text-shadow: none; }
+#hud.dark #boost { background: rgba(150, 170, 180, 0.2); }
+#hud.dark #boostFill { visibility: hidden; }
+#hud.dark #boost + .label { color: rgba(150, 170, 180, 0.4); text-shadow: none; }
 
 /* Points at the boss when it is out of view. */
 #bossArrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -14px 0 0 -12px; border-left: 24px solid var(--warn); border-top: 14px solid transparent; border-bottom: 14px solid transparent; filter: drop-shadow(0 0 8px var(--warn)); }
@@ -299,6 +315,12 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #touch #fireBtn { right: calc(40px + var(--sr)); bottom: calc(130px + var(--sb)); width: 58px; height: 58px; border-radius: 50%; border-color: var(--dim); color: var(--dim); }
 /* Lit while the mech is firing on its own. */
 #touch #fireBtn.on { border-color: var(--warn); color: #ffd9cf; background: rgba(255, 90, 60, 0.22); box-shadow: 0 0 12px rgba(255, 90, 60, 0.7); text-shadow: 0 0 8px rgba(255, 90, 60, 0.9); }
+/* Up only against a boss made of parts: it moves the lock to the next. */
+#touch #lockBtn { right: calc(124px + var(--sr)); bottom: calc(112px + var(--sb)); width: 56px; height: 56px; border-radius: 50%; border-color: var(--warn); color: #ffd9cf; font-size: 10px; letter-spacing: 0.1em; text-indent: 0.1em; }
+#touch #lockBtn[hidden] { display: none; }
+/* The mech's power is out: the rifle, the lasers, the boost and the climb are dead. */
+#touch.dark #fireBtn, #touch.dark #laserBtn, #touch.dark.arena #rocker { border-color: rgba(150, 170, 180, 0.3); color: rgba(150, 170, 180, 0.4); background: rgba(4, 8, 12, 0.4); box-shadow: none; text-shadow: none; }
+#touch.dark #lockTrack, #touch.dark #lockRing, #touch.dark #boostRing { visibility: hidden; }
 #rocker { right: calc(214px + var(--sr)); bottom: calc(24px + var(--sb)); width: 62px; height: 148px; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; text-align: center; }
 #rocker b { font-size: 20px; font-weight: 400; text-indent: 0; opacity: 0.8; }
 #rocker span { font-size: 9px; width: 100%; padding: 3px 0; border-top: 1px solid var(--dim); border-bottom: 1px solid var(--dim); }
@@ -355,6 +377,7 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #weaponName, #scoreBox .label { display: none; }
   #score { min-width: 0; font-size: 18px; }
   #rocker { right: calc(134px + var(--sr)); bottom: calc(108px + var(--sb)); }
+  #touch #lockBtn { right: calc(40px + var(--sr)); bottom: calc(204px + var(--sb)); }
   #stickBase { left: calc(40px + var(--sl)); }
   #touchTop { top: calc(92px + var(--st)); }
   body[data-device="touch"] #progressBox { top: calc(144px + var(--st)); }

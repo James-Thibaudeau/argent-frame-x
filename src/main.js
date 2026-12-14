@@ -16,6 +16,7 @@ import { CFG } from './config.js';
 import { makeRail } from './rail.js';
 import { makeStage, ARENAS, STAGE_COUNT, STAGE_NAMES } from './stage.js';
 import { createSim, step } from './sim.js';
+import { cutPower, restorePower } from './power.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
 import { loadSave, storeSave, record, stageOpen, furthest, stageMenu } from './save.js';
 import { pilot } from './pilot.js';
@@ -25,9 +26,10 @@ import { controlText } from './controls.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
 
-// For development: ?arena=deck ends the stage with one of the arenas that has
-// no stage of its own yet, and a run begins inside it. Key 7 goes there and
-// comes back. Such a run is practice.
+// For development: ?arena=deck (or plaza) ends the stage with one of the
+// arenas that has no stage of its own yet, and a run begins inside it. Keys 7
+// and 8 go to those two and come back. Such a run is practice, and key O cuts
+// the mech's power there, to try what that is like.
 //
 // The page builds one stage, and loads again to change it. Which one: the
 // furthest that is open (save.js), unless the address says otherwise. The
@@ -155,7 +157,7 @@ function briefing() {
 function openStages() {
   if (mode === 'splash' || mode === 'play' || mode === 'stages' || performance.now() < quietUntil) return false;
   audio.start();
-  // The trial of the duel is not a stage: leave it.
+  // The trial of a fight is not a stage: leave it.
   if (stage.trial) { window.location.replace(window.location.pathname); return true; }
   if (mode === 'title') stageAt = STAGE_NUMBER;
   mode = 'stages';
@@ -213,18 +215,24 @@ const input = createInput({
   mute() { audio.toggleMute(); },
   autopilot() { autopilot = !autopilot; if (autopilot) practice = true; },
   arenaSwap() { arenaSwap = !arenaSwap; },
+  power() {
+    if (mode !== 'play' || !stage.trial) return;
+    if (sim.player.power) cutPower(sim, CFG.POWER_OUT); else restorePower(sim);
+  },
   // Number keys start at the beginning of a section (a little before it).
-  // On stage 1 the one after the last section loads the duel on the carrier's
-  // deck by itself, or leaves it. 9 is the next stage that is open, round to
-  // the first.
+  // On stage 1 the ones after the last section load the arenas that can be
+  // tried by themselves, the carrier's deck and then the plaza, or leave the
+  // one that is up. 9 is the next stage that is open, round to the first.
   jump(i) {
     if (i === 8) {
       let n = STAGE_NUMBER;
       do n = n % STAGE_COUNT + 1; while (!stageOpen(save, n));
       if (n !== STAGE_NUMBER) loadStage(n);
     } else if (mode === 'stages' || mode === 'hangar') return;      // a list is up: nothing to jump about in
-    else if (stage.trial) { if (i === 6) window.location.search = ''; }
-    else if (i === stage.sections.length && STAGE_NUMBER === 1) window.location.search = '?arena=deck';
+    else if ((stage.trial || STAGE_NUMBER === 1) && Object.keys(ARENAS)[i - 6]) {
+      const to = Object.keys(ARENAS)[i - 6];
+      window.location.search = to === trialArena ? '' : `?arena=${to}`;
+    }
     else if (stage.sections[i] && !stage.trial) begin(Math.max(0, stage.sections[i].from - 120));
   },
 });
@@ -264,7 +272,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-
+  advance(dt);
+}
+// The game and its picture, dt seconds on.
+function advance(dt) {
   if (mode === 'play') {
     acc += dt;
     const raw = input.read();
@@ -286,11 +297,13 @@ function frame(now) {
     acc = 0;
   }
   input.setPlaying(mode === 'play');
+  input.setParts(!!(sim.boss && sim.boss.parts));
   input.setView(sim.mode === 'arena' ? 'arena' : sideOn ? 'side' : 'path');
 
   const notes = [];
   const arenaNote = sim.mode === 'arena' && text.arena(arenaSwap);
   if (arenaNote) notes.push(arenaNote);
+  if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen);
@@ -309,7 +322,9 @@ window.argent = {
   get sim() { return sim; },
   stage, rail, view, CFG, input, save,
   begin, openHangar, openStages, pick, choose,
+  cutPower(seconds) { cutPower(sim, seconds); }, restorePower() { restorePower(sim); },
   get mode() { return mode; },
   set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },
+  advance,                   // step it by hand, where the page is given no frames of its own
 };

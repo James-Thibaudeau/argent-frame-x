@@ -15,7 +15,15 @@ const $ = (id) => document.getElementById(id);
 // What each boss is called on the bar, the warning and the cards.
 const FOES = {
   warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
-  rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel' },
+  rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel', down: 'The rival breaks off' },
+  walker: { name: 'Walker', short: 'Walker', end: 'brought down', where: 'the plaza', down: 'The walker is down', parts: true },
+};
+
+// The briefing for an arena being tried by itself, by the boss in it: where it
+// is, and what there is to know. names: controlText().
+const TRIALS = {
+  rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
+  walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns everything aside: destroy two of its legs. The lock is on one at a time. ${names.lock}. It pays nothing.`],
 };
 
 export function createHud(stage) {
@@ -27,7 +35,7 @@ export function createHud(stage) {
     hull: $('hull'), score: $('score'), mult: $('mult'), progress: $('progressFill'), section: $('section'),
     throttle: $('throttleFill'), setting: $('throttleSet'), speed: $('speed'), dash: $('dashFill'),
     boost: $('boostFill'), boostBar: $('boost'), throttleBox: $('throttleBox'),
-    progressBox: $('progressBox'), arrow: $('bossArrow'),
+    progressBox: $('progressBox'), foeParts: $('foeParts'), arrow: $('bossArrow'),
     door: $('door'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
@@ -93,7 +101,21 @@ export function createHud(stage) {
     const boss = sim.boss;
     const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : Math.min(1, p.s / stage.length);
     set('progress', Math.round(bar * 1000), (v) => { el.progress.style.width = `${v / 10}%`; });
-    const name = foe.short;
+    // One made of parts has a bar for each of them, the one it is locked on
+    // brighter, in place of the one bar.
+    const parts = arena && boss && boss.parts;
+    set('parts', parts ? parts.length : 0, (n) => {
+      el.foeParts.hidden = !n; $('progress').hidden = !!n;
+      el.foeParts.textContent = '';
+      for (let i = 0; i < n; i++) el.foeParts.appendChild(document.createElement('span')).appendChild(document.createElement('i'));
+    });
+    if (parts) parts.forEach((e, i) => {
+      const bar = el.foeParts.children[i];
+      set(`part${i}`, Math.round(Math.max(0, e.hp / e.maxHp) * 100), (v) => { bar.firstChild.style.width = `${v}%`; bar.classList.toggle('gone', v <= 0); });
+      set(`partOn${i}`, sim.target === e, (v) => { bar.classList.toggle('on', v); });
+    });
+    const on = parts && sim.target && sim.target.name;
+    const name = on ? `${foe.short} · ${on} leg` : foe.short;
     const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : `${foe.short} ${foe.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = arena ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
@@ -102,6 +124,7 @@ export function createHud(stage) {
     set('speed', Math.round(p.speed), (v) => { el.speed.textContent = v; });
     set('boost', Math.round(p.boost * 50), (v) => { el.boost.style.width = `${v * 2}%`; });
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
+    set('power', p.power, (v) => { el.hud.classList.toggle('dark', !v); });
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
     // The same box warns of a closing door, a falling tree and a barrage; and
@@ -109,7 +132,8 @@ export function createHud(stage) {
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
     const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && sim.eShots.some((sh) => sh.home);
-    set('doorOn', !!door || !!shells || !!circle || homing, (v) => { el.door.hidden = !v; });
+    const dark = !p.power && !door && !shells && !circle && !homing;
+    set('doorOn', !!door || !!shells || !!circle || homing || dark, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
@@ -127,6 +151,10 @@ export function createHud(stage) {
     if (circle || homing) {
       set('doorTitle', circle ? 'Deck guns' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
+    }
+    if (dark) {
+      set('doorTitle', 'Power out', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}the blade still works`, (v) => { el.doorInfo.textContent = v; });
     }
     // An arrow at the edge of the screen when the boss is out of view.
     const show = !!(bossScreen && bossScreen.show);
@@ -148,7 +176,8 @@ export function createHud(stage) {
       else if (e.type === 'phase') toast('Second phase', 'phase');
       else if (e.type === 'parry') toast('Parried', 'shield');
       else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
-      else if (e.type === 'bossdown' && e.beaten) toast('The rival breaks off', 'phase');
+      else if (e.type === 'bossdown' && foe.down) toast(foe.down, 'phase');
+      else if (e.type === 'powerback') toast('Power back', 'power');
       else if (e.type === 'pickup') {
         if (e.kind === 'power') toast(e.spare ? `Bonus ${CFG.POWER_SPARE_SCORE}` : `Arms up · ${WEAPONS[e.weapon]}`, 'power');
         else toast(e.spare ? `Bonus ${CFG.REPAIR_SPARE_SCORE}` : 'Hull mended', 'repair');
@@ -161,6 +190,8 @@ export function createHud(stage) {
     el.banner.hidden = el.warning.hidden = true;
     el.toasts.textContent = '';
     delete last.sectionIndex;
+    for (let i = 0; i < 8; i++) { delete last[`part${i}`]; delete last[`partOn${i}`]; }
+    delete last.parts;
   }
 
   function flash() {
@@ -178,6 +209,7 @@ export function createHud(stage) {
     el.device.textContent = words.title;
     el.keys.textContent = '';
     for (const row of words.rows) {
+      if ((row.only === 'parts' && !foe.parts) || (row.only === 'trial' && !stage.trial)) continue;
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       if (row.label) { dt.textContent = row.label; dt.className = 'plain'; }
       else for (const k of row.keys) {
@@ -292,7 +324,7 @@ export function createHud(stage) {
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       stages: ['Stages', '', names.stagesKeys],
-      title: stage.trial ? ['Carrier deck', `A trial of the fight with the ${foe.name.toLowerCase()}. A swing of the blade as its rush arrives turns it aside. It pays nothing.`, names.launch]
+      title: stage.trial ? [...TRIALS[stage.arena.boss](names), names.launch]
         : [stage.name, stage.brief, names.launch],
       pause: ['Paused', '', names.resume],
       dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],

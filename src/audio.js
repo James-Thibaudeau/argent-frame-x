@@ -1,5 +1,6 @@
 // audio.js — sound, all synthesised: short sounds for shots, hits, kills,
-// pickups, mines, damage, dash, the rifle's charge, the lasers, the blade and the alarms. Starts on the first key press
+// pickups, mines, damage, dash, the rifle's charge, the lasers, the blade, the
+// mech's power going and coming back, the walker's tread and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
@@ -139,7 +140,22 @@ export function createAudio() {
         tone('triangle', 3520, 3480, 0.45, 0.06); tone('sine', 150, 45, 0.3, 0.45);
       }
       else if (e.type === 'shellpass') { tone('sine', 280, 1900, 0.5, 0.16); noise(0.7, 0.3, 900, 6000); }
-      // Its second phase: the swarm gathering, each wave leaving, their hold on
+      // The mech's power goes: everything winds down at once, and then nothing.
+      // Fire is a dry click until it is back, in three steps up.
+      else if (e.type === 'powerout') { chargeEnd(); tone('sawtooth', 520, 28, 0.9, 0.22); tone('sine', 190, 30, 0.7, 0.35); noise(0.12, 0.3, 5200, 700); }
+      else if (e.type === 'powerback') { [220, 330, 660].forEach((hz, i) => after(i * 110, () => tone('triangle', hz, hz * 1.02, 0.22, 0.16))); after(220, () => noise(0.4, 0.16, 500, 4200)); }
+      else if (e.type === 'dry') { noise(0.02, 0.16, 2600, 1800); after(38, () => noise(0.02, 0.09, 1700, 1200)); }
+      // The walker: a foot lifted, a foot coming down (the nearer, the louder),
+      // a shot turned aside by its hull, the lock moved on, a leg lost, and the
+      // hull itself coming down.
+      else if (e.type === 'footlift') tone('sawtooth', 46, 72, 0.6, 0.035);
+      else if (e.type === 'footfall') { tone('sine', 78, 24, 0.5, 0.2 + 0.4 * e.near); noise(0.3, 0.08 + 0.26 * e.near, 340, 50); after(90, () => noise(0.12, 0.06 * e.near, 1800, 500)); }
+      else if (e.type === 'deflect') { const hz = 1900 + 500 * Math.random(); tone('triangle', hz, hz * 0.8, 0.07, e.heavy ? 0.12 : 0.035); if (e.heavy) noise(0.1, 0.14, 4200, 1500); }
+      else if (e.type === 'relock') { tone('square', 880, 880, 0.03, 0.06); after(45, () => tone('square', 1320, 1320, 0.05, 0.06)); }
+      else if (e.type === 'stagger') { tone('sawtooth', 96, 38, 0.9, 0.2); after(160, () => tone('sawtooth', 142, 52, 0.7, 0.1)); noise(0.6, 0.2, 700, 90); }
+      else if (e.type === 'totter') { tone('sawtooth', 70, 190, CFG.WALKER_TOTTER, 0.16); tone('square', 48, 120, CFG.WALKER_TOTTER, 0.08); noise(0.5, 0.2, 900, 100); }
+      else if (e.type === 'walkerdown') { tone('sine', 62, 20, 1.5, 0.75); noise(0.5, 0.6, 600, 45); after(120, () => noise(0.5, 0.35, 1500, 120)); after(420, () => noise(0.5, 0.2, 800, 60)); }
+      // The rival's second phase: the swarm gathering, each wave leaving, their hold on
       // the mech broken; and the ship's guns, a shell called and landing.
       else if (e.type === 'windup' && e.attack === 'swarm') { for (let i = 0; i < 4; i++) after(i * e.time * 220, () => tone('triangle', 620 + i * 160, 680 + i * 170, 0.16, 0.12)); tone('sawtooth', 180, 420, e.time, 0.05); }
       else if (e.type === 'foelasers') { for (let i = 0; i < e.n; i++) after(i * 34, () => tone('sawtooth', 1300 - i * 70, 210, 0.3, 0.05)); noise(0.36, 0.22, 700, 3600); }
@@ -152,6 +168,7 @@ export function createAudio() {
       else if (e.type === 'beam') { tone('sawtooth', 120, 60, 0.5, 0.4); noise(0.5, 0.45, 2500, 300); }
       else if (e.type === 'burst') noise(0.3, 0.3, 900, 200);
       else if (e.type === 'phase') { tone('sine', 110, 30, 0.9, 0.5); noise(0.6, 0.3, 400, 80); }
+      else if (e.type === 'bossdown' && e.kind === 'walker') tone('sawtooth', 90, 22, 1.2, 0.2);
       else if (e.type === 'bossdown' && e.beaten) { after(CFG.RIVAL_REEL * 1000, () => { noise(0.9, 0.35, 400, 5000); tone('sawtooth', 110, 660, 0.8, 0.12); }); }
       else if (e.type === 'bossdown') { noise(1.4, 0.6, 1500, 60); tone('sine', 160, 25, 1.4, 0.5); }
       else if (e.type === 'arena') { for (let i = 0; i < 4; i++) after(i * 520, () => { tone('square', 620, 620, 0.2, 0.11); after(240, () => tone('square', 466, 466, 0.22, 0.11)); }); }

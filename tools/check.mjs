@@ -1,9 +1,10 @@
 // check.mjs — headless checks. No browser, no dependencies:  node tools/check.mjs
 // Syntax of every source file, the path's geometry, the stage's data, and the
 // simulation's rules (throttle, bounds, the blast door, the trigger, the
-// homing lasers, the blade, a test pilot that has to clear the stage), what the controls are called on each device, how the
-// music is scheduled, and the progression: parts and what they do, salvage, the
-// save, and threat.
+// homing lasers, the blade, the mech's power going out, the bosses, a test
+// pilot that has to clear the stage), what the controls are called on each
+// device, how the music is scheduled, and the progression: parts and what they
+// do, salvage, the save, and threat.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -14,7 +15,10 @@ import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage, makeArena, ARENAS, STAGE_COUNT, STAGE_NAMES } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
-import { beamLength, BOSSES } from '../src/arena.js';
+import { beamLength, BOSSES, nextPart } from '../src/arena.js';
+import { cutPower, restorePower } from '../src/power.js';
+import { hullBetween, nearestOn } from '../src/body.js';
+import { kneeOf } from '../src/walker.js';
 import { underGun } from '../src/rival.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
@@ -33,7 +37,7 @@ function ok(name, cond, detail = '') {
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DT = CFG.STEP;
-const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false };
+const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false, lock: false };
 
 function run(sim, seconds, input) {
   const n = Math.round(seconds / DT);
@@ -1162,6 +1166,356 @@ for (const throttle of [-1, 0, 1]) {
   console.log(`rival against 0.25 s reactions: ${tell(quick)};  0.4 s: ${tell(slowish)}`);
 }
 
+// --- The mech's power, out (src/power.js) ---------------------------------------
+// Tried on the deck, whose boss is put to sleep, and on the path.
+{
+  const yard = makeStage(1, { arena: 'deck' }), D = yard.arena, STAND = CFG.ARENA_STAND;
+  const full = loadout(Object.fromEntries(SLOTS.map((q) => [q.id, topMark(q.id)])));
+  // Asleep: it neither moves nor attacks, and is out of the way.
+  const at = (y, opts = {}) => {
+    const g = createSim(yard, { startArena: true, loadout: full, ...opts });
+    g.boss.ai = 'intro'; g.boss.aiT = 1e9;
+    Object.assign(g.player, { s: D.cs - 30, x: 0, y: D.floorY + y, vs: 0, vx: 0, vy: 0, hull: 9 });
+    return g;
+  };
+  // Every event of so many seconds.
+  const watch = (g, seconds, input) => {
+    const all = [];
+    for (let i = 0; i < Math.round(seconds / DT) && g.state === 'play'; i++) { step(g, typeof input === 'function' ? input(g, i) : input, DT); all.push(...g.events); g.events.length = 0; }
+    return all;
+  };
+  const count = (all, type) => all.filter((e) => e.type === type).length;
+
+  let g = at(40), p = g.player;
+  ok('the mech starts with its power on', p.power === true && createSim(stage).player.power === true);
+  watch(g, 0.5, NONE);
+  ok('with it on, it hovers', !p.grounded && Math.abs(p.y - (D.floorY + 40)) < 1);
+  g.events.length = 0;
+  cutPower(g, 5); cutPower(g, 2);
+  ok('the power goes out once, and cut again for less it stays out as long', !p.power && p.powerT === 5 && count(g.events, 'powerout') === 1);
+  cutPower(g, 6);
+  ok('...and for longer, it stays out longer', p.powerT === 6); p.powerT = 5;
+  g.events.length = 0;
+  let all = watch(g, 1.6, { ...NONE, y: 1 });
+  ok('the mech drops and lands, whatever is held, and the fall does no harm', p.grounded && Math.abs(p.y - (D.floorY + STAND)) < 1e-6 && p.hull === 9 && count(all, 'land') === 1 && count(all, 'takeoff') === 0, `${(p.y - D.floorY).toFixed(1)} up`);
+  watch(g, 3.3, { ...NONE, x: 1 });
+  ok('...and it is still out just before its time', !p.power);
+  all = watch(g, 0.2, NONE);
+  ok('...and back on just after', p.power && count(all, 'powerback') === 1);
+  watch(g, 0.6, { ...NONE, y: 1 });
+  ok('...and then it flies again', !p.grounded && p.y > D.floorY + STAND + 10);
+
+  g = at(STAND); p = g.player;
+  watch(g, 0.1, NONE);
+  cutPower(g);
+  watch(g, 60, NONE);
+  ok('cut with no time given, it stays out until something restores it', !p.power);
+  restorePower(g);
+  ok('...and then it is back', p.power && p.powerT === 0);
+
+  // Nothing fires. A press clicks, once.
+  g = at(STAND); p = g.player;
+  watch(g, 1.5, { ...NONE, fire: true });
+  ok('(a charge, and locks, are there to be lost)', p.charge > 0 && p.locks.length > 0, `${p.charge} ${p.locks.length}`);
+  cutPower(g);
+  ok('the charge, the burst and the locks go with the power', p.charge === 0 && p.burst === 0 && p.locks.length === 0 && count(g.events, 'chargedrop') === 1);
+  watch(g, 0.1, NONE); g.pShots.length = 0;
+  all = watch(g, 3, (q, i) => ({ ...NONE, fire: i % 60 < 30, lasers: i % 120 > 100, auto: false }));
+  ok('with it out nothing leaves the rifle or the pods, and no lock gathers', g.pShots.length === 0 && p.locks.length === 0 && ['fire', 'chargefire', 'charging', 'lasers', 'lock'].every((k) => count(all, k) === 0));
+  ok('...each press is one dry click', count(all, 'dry') === 6 + 3, `${count(all, 'dry')}`);
+  all = watch(g, 2, { ...NONE, auto: true });
+  ok('...and the mech firing by itself does not click', count(all, 'dry') === 0 && g.pShots.length === 0);
+  watch(g, 1, { ...NONE, fire: true }); restorePower(g); g.events.length = 0;
+  all = watch(g, 1.5, (q, i) => ({ ...NONE, fire: i > 12 && i < 24 }));
+  ok('with it back the rifle fires', count(all, 'fire') === CFG.BURST);
+
+  // On its legs: slower, no boost, no climb, and the dash a sidestep.
+  const far = (power, input, secs) => {
+    const h = at(STAND); watch(h, 0.2, NONE); if (!power) cutPower(h);
+    const a0 = { s: h.player.s, x: h.player.x }; const ev = watch(h, secs, input);
+    return { d: Math.hypot(h.player.s - a0.s, h.player.x - a0.x), ev, h };
+  };
+  const fly = far(true, { ...NONE, throttle: -1 }, 0.8), jog = far(false, { ...NONE, throttle: -1 }, 0.8);
+  ok('with it out the mech runs, at a run\'s pace', jog.h.player.grounded && jog.h.player.stride > 10 && count(jog.ev, 'step') > 2 && Math.abs(jog.d / fly.d - CFG.POWER_RUN) < 0.08, `${jog.d.toFixed(1)} against ${fly.d.toFixed(1)}`);
+  const d1 = far(true, { ...NONE, x: 1, dash: true }, 0.1), d0 = far(false, { ...NONE, x: 1, dash: true }, 0.1);
+  ok('a dash is a sidestep: shorter, flat, and as safe', count(d0.ev, 'dash') === 1 && d0.d < d1.d * 0.85 && d0.d > 5 && d0.h.player.dashInv > 0 && d0.h.player.grounded, `${d0.d.toFixed(1)} against ${d1.d.toFixed(1)}`);
+  g = at(40); p = g.player; cutPower(g); all = watch(g, 0.4, { ...NONE, x: 1, dash: true });
+  ok('...and there is none in the air', count(all, 'dash') === 0 && !p.grounded);
+  g = at(STAND); p = g.player; watch(g, 0.2, NONE); p.boost = 0.5; cutPower(g); all = watch(g, 1, { ...NONE, dash: true });
+  ok('a dash with no direction does nothing: no boost starts, and the gauge stands still', count(all, 'boost') === 0 && !p.boosting && p.boost === 0.5);
+  g = at(30); p = g.player; watch(g, 0.4, { ...NONE, dash: true }); ok('(a boost is there to be lost)', p.boosting); cutPower(g); ok('a boost under way stops', !p.boosting);
+
+  // The energy shield: out with the rest, and charged when it comes back.
+  const shot = (h) => { const q = h.player; q.inv = 0; h.eShots.push({ s: q.s + 3, x: q.x, y: q.y, ps: 0, px: 0, py: 0, vs: -90, vx: 0, vy: 0, life: 3 }); return watch(h, 0.2, NONE); };
+  g = at(STAND); p = g.player; watch(g, 0.2, NONE); cutPower(g);
+  all = shot(g);
+  ok('with the power out a hit goes to the hull, not the shield', p.hull === 8 && p.shield === p.shieldMax && count(all, 'shield') === 0);
+  p.shield = 0; watch(g, CFG.SHIELD_RECHARGE[3] * 2, NONE);
+  ok('...and it wins nothing back', p.shield === 0);
+  restorePower(g);
+  ok('it comes back with the power, charged', p.shield === p.shieldMax && p.shield > 0);
+
+  // The blade does not need it.
+  g = at(STAND); p = g.player; cutPower(g);
+  Object.assign(p, { s: g.boss.s - 6, x: g.boss.x, y: g.boss.y });
+  const hp = g.boss.hp;
+  watch(g, 0.4, (q, i) => ({ ...NONE, blade: i === 0 }));
+  ok('the blade works with the power out', g.boss.hp === hp - p.bladeDamage, `${hp - g.boss.hp}`);
+
+  // On the path: the same, and the level still never stops.
+  g = createSim(stage, { startS: 200, noEnemies: true }); p = g.player;
+  run(g, 1, { ...NONE, y: 1 });
+  cutPower(g);
+  const ev = watch(g, 1.4, { ...NONE, y: 1 }), floor = -(stage.tubeHH(p.s) - CFG.PLAYER_RADIUS);
+  ok('on the path too it drops to the floor and runs', p.grounded && Math.abs(p.y - floor) < 0.05 && count(ev, 'land') === 1 && p.hull === CFG.HULL, `${p.y.toFixed(2)} of ${floor.toFixed(2)}`);
+  let s0 = p.s; watch(g, 1, NONE);
+  ok('...at a run\'s pace', Math.abs((p.s - s0) / CFG.BASE_SPEED - CFG.POWER_RUN) < 0.02 && p.stride > 0, `${(p.s - s0).toFixed(1)}`);
+  watch(g, 1.5, { ...NONE, throttle: -1 }); s0 = p.s; watch(g, 1, NONE);
+  ok('...that the throttle still sets, and that never stops', p.throttle === CFG.THROTTLE_MIN && Math.abs((p.s - s0) / CFG.BASE_SPEED - CFG.POWER_RUN * CFG.THROTTLE_MIN) < 0.02);
+  restorePower(g); watch(g, 1.5, { ...NONE, y: 1, throttle: 1 });
+  ok('...and when it is back the mech takes off and the level speeds up', !p.grounded && p.y > floor + 5 && p.mult > 1);
+}
+
+// --- The plaza, and the walker (src/walker.js, src/body.js) -----------------------
+// Stage 3 is not built: like the deck, the plaza is tried in stage 1's place.
+{
+  const yard = makeStage(1, { arena: 'plaza' }), A = yard.arena;
+  const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, EPS = 1e-6;
+  const bout = (opts = {}) => { const g = createSim(yard, { startArena: true, ...opts }); g.player.hull = g.player.maxHull = 1e9; return g; };
+  const dist = (a, b) => Math.hypot(a.s - b.s, a.x - b.x, a.y - b.y), out = (q) => Math.hypot(q.s - A.cs, q.x - A.cx);
+  const watch = (g, seconds, input = NONE, each) => {
+    const all = [];
+    for (let i = 0; i < Math.round(seconds / DT) && g.state === 'play'; i++) { step(g, typeof input === 'function' ? input(g, i) : input, DT); all.push(...g.events); if (each) each(g, i); g.events.length = 0; }
+    return all;
+  };
+  const of = (all, type) => all.filter((e) => e.type === type);
+  // Holds the mech at a place, flat from the middle of the plaza and up from its floor.
+  const put = (g, s, x, y) => Object.assign(g.player, { s: A.cs + s, x: A.cx + x, y: A.floorY + y, vs: 0, vx: 0, vy: 0 });
+
+  ok('the plaza is a drum with the walker in it, as practice', yard.trial && A.shape === 'drum' && A.look === 'plaza' && A.boss === 'walker' && A.radius > stage.arena.radius);
+  ok('no stage leads to it yet', STAGE_COUNT === 2 && STAGE_NAMES.every((_, i) => makeStage(i + 1).arena.boss !== 'walker'));
+  ok('its cover is low, but for the column: all of it can be stood on', A.cover.every((o) => o.y0 === A.floorY && o.y1 + STAND < A.topY - R) && A.cover.filter((o) => o.y1 - A.floorY > 10).length === 3);
+  ok('the way in from the gate is clear', A.cover.every((o) => !(o.x0 < 6 && o.x1 > -6 && o.s0 < A.cs - 40)));
+
+  // --- As it stands
+  let g = bout(), w = g.boss, p = g.player;
+  ok('the walker has four legs, and they are the enemies, not it', w.kind === 'walker' && w.parts.length === 4 && g.enemies.length === 4 && g.enemies.every((e) => w.parts.includes(e) && e.type === 'leg' && e.hp === CFG.WALKER_LEG_HP && e.name) && new Set(w.parts.map((e) => e.name)).size === 4);
+  const under = () => w.y - CFG.WALKER_HULL[2] - A.floorY;
+  ok('its hull is about 22 up, with room for the mech beneath', Math.abs(under() - 22) < 0.5 && CFG.WALKER_STANDS > STAND + R + 10);
+  ok('the lock starts on the nearest leg', g.target && w.parts.every((e) => dist({ ...e, y: 0 }, { ...p, y: 0 }) >= dist({ ...g.target, y: 0 }, { ...p, y: 0 }) - EPS));
+  const was = { s: w.s, x: w.x };
+  watch(g, CFG.WALKER_INTRO - 0.1);
+  ok('it waits while the mech comes in', w.s === was.s && w.x === was.x && w.ai === 'intro');
+
+  // --- Its walk, through more than a whole circuit, and again on each three legs
+  for (const lost of [-1, 0, 1, 2, 3]) {
+    g = bout(); w = g.boss;
+    watch(g, CFG.WALKER_INTRO + 1);
+    if (lost >= 0) w.parts[lost].hp = 0;
+    const stands = w.parts.filter((_, i) => i !== lost);
+    let slid = 0, bent = 0, air = 0, hit = 0, low = 99, high = 0, under0 = 99, aimed = -99, hullHit = 0;
+    const feet = new Map(), solid = (q, r) => A.cover.some((o) => q.s > o.s0 - r && q.s < o.s1 + r && q.x > o.x0 - r && q.x < o.x1 + r);
+    const secs = 2 * Math.PI * CFG.WALKER_CIRCUIT / CFG.WALKER_PACE * (lost < 0 ? 1.1 : 0.5);
+    const round0 = w.round;
+    put(g, -150, 0, 10);
+    const all = watch(g, secs, NONE, () => {
+      put(g, -150, 0, 10);
+      let up = 0;
+      for (const e of stands) {
+        bent = Math.max(bent, Math.abs(dist(e.hip, e.knee) - CFG.WALKER_THIGH), Math.abs(dist(e.knee, e.ankle) - CFG.WALKER_SHIN));
+        low = Math.min(low, e.knee.y - e.hip.y);
+        if (e.swing >= 0) up++;
+        else {
+          const last = feet.get(e.id);
+          if (last) slid = Math.max(slid, dist(last, e.foot));
+          if (solid(e.foot, CFG.WALKER_LIMB[2])) hit++;
+          if (Math.abs(e.foot.y - A.floorY) > EPS) hit++;
+        }
+        feet.set(e.id, e.swing >= 0 ? null : { ...e.foot });
+        aimed = Math.max(aimed, nearestOn(e.limbs, e).gap);
+      }
+      air = Math.max(air, up);
+      under0 = Math.min(under0, under()); high = Math.max(high, under());
+      if (A.cover.some((o) => o.y1 > w.y - CFG.WALKER_HULL[2] - 2 && [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].some(([i, j]) => { const q = { s: w.s + w.hull.hs * 16 * i - w.hull.hx * 10 * j, x: w.x + w.hull.hx * 16 * i + w.hull.hs * 10 * j }; return q.s > o.s0 && q.s < o.s1 && q.x > o.x0 && q.x < o.x1; }))) hullHit++;
+    });
+    const who = lost < 0 ? 'on four legs' : `without its ${['rear left', 'front left', 'rear right', 'front right'][lost]} leg`;
+    const steps = of(all, 'footfall').length;
+    ok(`${who}: it goes round the plaza, a foot at a time`, air === 1 && w.round - round0 > (lost < 0 ? 2 * Math.PI : 2.6) && Math.abs(steps - (secs - (lost < 0 ? 0 : CFG.WALKER_STAGGER)) / CFG.WALKER_STEP) < 3, `${steps} steps, ${air} up at once, round ${(w.round - round0).toFixed(1)}`);
+    ok(`${who}: a foot that is down stays where it is`, slid < EPS, `${slid}`);
+    ok(`${who}: its legs keep their length, with the knees up`, bent < 1e-6 && low > 5, `${bent}, knees ${low.toFixed(1)} over the hips`);
+    ok(`${who}: its hull keeps its height`, under0 > 20 && high < 24, `${under0.toFixed(1)} to ${high.toFixed(1)}`);
+    ok(`${who}: its feet and hull keep clear of the cover`, hit === 0 && hullHit === 0, `${hit}, ${hullHit}`);
+    ok(`${who}: each leg is aimed at on the leg itself`, aimed < 0, `${aimed}`);
+  }
+  // Any two points a leg can span, and the knee is still its length from each.
+  ok('a knee is found for a leg at full stretch, and for one folded up', [[0, 30], [10, 18], [58, 20], [24, 2]].every(([flat, down]) => {
+    const hip = { s: 0, x: 0, y: 40 }, ankle = { s: flat, x: 0, y: 40 - down }, k = kneeOf(hip, ankle), d = Math.hypot(flat, down);
+    return Number.isFinite(k.y) && Math.abs(dist(hip, k) - CFG.WALKER_THIGH) < 1e-6 && (d < CFG.WALKER_SHIN - CFG.WALKER_THIGH || d > CFG.WALKER_SHIN + CFG.WALKER_THIGH || Math.abs(dist(ankle, k) - CFG.WALKER_SHIN) < 1e-6);
+  }));
+
+  // --- The hull turns everything aside; the legs do not
+  // The walker stood still, and the mech held where it is put.
+  const stood = (opts) => { const h = bout(opts); h.boss.aiT = 1e9; return h; };
+  const local = (h, f, r, u) => [h.boss.s - A.cs + h.boss.hull.hs * f - h.boss.hull.hx * r, h.boss.x - A.cx + h.boss.hull.hx * f + h.boss.hull.hs * r, u];
+  const fire = (h, spot, secs, input) => watch(h, secs, (q, i) => { put(q, ...spot); return typeof input === 'function' ? input(q, i) : input; });
+  g = stood(); w = g.boss;
+  g.target = w.parts.find((e) => e.name === 'Front left');
+  // From high up on its other side the hull is in the way.
+  let spot = local(g, -14, 40, 45);
+  ok('(the hull is between them)', hullBetween(w.hull, { s: A.cs + spot[0], x: A.cx + spot[1], y: A.floorY + spot[2] }, g.target));
+  let all = fire(g, spot, 2, { ...NONE, auto: true });
+  ok('shots at the hull are turned aside, and harm nothing', of(all, 'deflect').length > 15 && of(all, 'hit').length === 0 && w.parts.every((e) => e.hp === e.maxHp) && w.hp === w.maxHp, `${of(all, 'deflect').length} turned, ${of(all, 'hit').length} hits`);
+  ok('...and no laser locks through it', g.player.locks.length === 0);
+  all = fire(g, spot, 2.4, (q, i) => ({ ...NONE, fire: i < 200 }));
+  ok('...nor does a charged shot go through', of(all, 'chargefire').length === 1 && of(all, 'deflect').some((e) => e.heavy) && w.parts.every((e) => e.hp === e.maxHp));
+  spot = local(g, -14, 45, 8);
+  all = fire(g, spot, 2, { ...NONE, auto: true });
+  ok('from low down the same shots go in under it and hurt a leg', of(all, 'hit').length > 10 && w.parts.reduce((n, e) => n + e.maxHp - e.hp, 0) === of(all, 'hit').length, `${of(all, 'hit').length} hits`);
+  g = stood(); w = g.boss; g.target = w.parts.find((e) => e.name === 'Front left');
+  fire(g, local(g, 20, -70, 10), 1.5, { ...NONE, auto: true });
+  ok('a leg with nothing in front of it takes what is fired at it, and only it', g.target.hp < g.target.maxHp - 8 && w.parts.every((e) => e === g.target || e.hp === e.maxHp));
+
+  // The lasers gather on the leg the lock is on, and find it from under the hull.
+  g = stood(); w = g.boss; g.target = w.parts.find((e) => e.name === 'Rear right');
+  all = fire(g, local(g, 4, 0, 9), 4, (q, i) => ({ ...NONE, lasers: i === Math.round(3 / DT) }));
+  const gone = of(all, 'lasers')[0];
+  ok('lasers lock on that leg alone, and find it from under the hull', gone && gone.n === g.player.laserMax && of(all, 'deflect').length === 0 && g.target.name === 'Rear right' && g.target.hp === g.target.maxHp - gone.n * CFG.LASER_DAMAGE
+    && w.parts.every((e) => e === g.target || e.hp === e.maxHp), `${gone && gone.n} launched, ${g.target.maxHp - g.target.hp} done`);
+
+  // The blade, on its feet beside a leg with the power out.
+  g = stood(); w = g.boss; let leg = g.target = w.parts.find((e) => e.name === 'Front right');
+  cutPower(g);
+  spot = local(g, CFG.WALKER_FOOT[0], CFG.WALKER_FOOT[1] + 9, STAND);
+  all = fire(g, spot, 1.2, (q, i) => ({ ...NONE, blade: i === 24 }));
+  ok('the blade cuts the leg it is beside, with the power out', leg.hp === leg.maxHp - g.player.bladeDamage && w.parts.every((e) => e === leg || e.hp === e.maxHp), `${leg.maxHp - leg.hp}`);
+  g = stood(); w = g.boss; g.target = w.parts[0];
+  fire(g, local(g, 0, 60, 10), 1.2, (q, i) => ({ ...NONE, blade: i === 24 }));
+  ok('...and not one out of reach', w.parts.every((e) => e.hp === e.maxHp));
+
+  // --- It is solid
+  const deep = (h, q) => Math.min(...h.faces.map(([nf, nr, nu, d]) => d - (nf * ((q.s - h.s) * h.hs + (q.x - h.x) * h.hx) + nr * ((q.x - h.x) * h.hs - (q.s - h.s) * h.hx) + nu * (q.y - h.y))));
+  const ram = (from, dir) => {
+    const h = stood(); const a = local(h, ...from), b = { s: h.boss.hull.hs * dir[0] - h.boss.hull.hx * dir[1], x: h.boss.hull.hx * dir[0] + h.boss.hull.hs * dir[1] };
+    put(h, ...a);
+    let worst = -99;
+    // Flown by hand, straight at it, whatever the mech faces.
+    for (let i = 0; i < Math.round(3 / DT); i++) { const q = h.player; q.vs = b.s * 85; q.vx = b.x * 85; q.vy = dir[2] * 85; step(h, NONE, DT); q.vs = b.s * 85; h.events.length = 0; worst = Math.max(worst, deep(h.boss.hull, q)); }
+    return { worst, h };
+  };
+  const mid = CFG.WALKER_STANDS + CFG.WALKER_HULL[2];
+  const rams = { front: ram([60, 0, mid], [-1, 0, 0]), rear: ram([-60, 0, mid], [1, 0, 0]), left: ram([0, -60, mid], [0, 1, 0]), right: ram([0, 60, mid], [0, -1, 0]), above: ram([0, 0, 70], [0, 0, -1]), below: ram([0, 0, 8], [0, 0, 1]) };
+  for (const [side, r] of Object.entries(rams)) ok(`the mech cannot fly into the hull from ${side}`, r.worst < 0, `${r.worst.toFixed(2)} in`);
+  // Under it and between its legs, right through.
+  g = stood(); put(g, ...local(g, -60, 0, 10)); p = g.player;
+  let far = 0;
+  watch(g, 2.4, NONE, () => { const h = g.boss.hull; p.vs = h.hs * 60; p.vx = h.hx * 60; p.y = A.floorY + 10; p.vy = 0; far = (p.s - h.s) * h.hs + (p.x - h.x) * h.hx; });
+  ok('...but flies under it, and out the other side', far > 60, `${far.toFixed(0)}`);
+  // A leg is in the way.
+  g = stood(); w = g.boss; leg = w.parts[3]; put(g, ...local(g, CFG.WALKER_FOOT[0], 60, 12)); p = g.player;
+  let into = 99;
+  watch(g, 2, NONE, () => { const h = w.hull; p.vs = h.hx * 50; p.vx = -h.hs * 50; p.vy = 0; p.y = A.floorY + 12; into = Math.min(into, nearestOn(leg.limbs, p).gap); });
+  ok('a leg is solid', into > R - 0.7, `${into.toFixed(2)} from its surface`);
+  // On its back: it stands there, and is carried along.
+  g = bout(); w = g.boss; watch(g, CFG.WALKER_INTRO + 3);
+  put(g, ...local(g, 0, 0, 60));
+  all = watch(g, 1.5, { ...NONE, y: -1 });
+  p = g.player;
+  const top = () => w.y + CFG.WALKER_HULL[2] + STAND, rel = () => { const h = w.hull; return (p.s - h.s) * h.hs + (p.x - h.x) * h.hx; };
+  ok('the mech can land on its back', p.grounded && p.riding && Math.abs(p.y - top()) < 0.05 && of(all, 'land').length === 1, `${(p.y - top()).toFixed(2)}`);
+  const stoodAt = rel(); let off = 0;
+  all = watch(g, 6, NONE, () => { if (!p.grounded) off++; });
+  ok('...and is carried along, without being shaken off', off === 0 && Math.abs(rel() - stoodAt) < 2 && of(all, 'land').length + of(all, 'takeoff').length === 0, `${off} steps off it, moved ${(rel() - stoodAt).toFixed(2)}`);
+
+  // --- The lock
+  g = stood(); w = g.boss; p = g.player; spot = [-60, 12, 12];
+  fire(g, spot, 0.5, NONE);
+  const seen = [g.target], press = (h) => fire(h, spot, 0.2, (q, i) => ({ ...NONE, lock: i < 12 }));
+  for (let i = 0; i < 4; i++) { all = press(g); ok('a press moves the lock on by one', of(all, 'relock').length === 1 && g.target !== seen[seen.length - 1]); seen.push(g.target); }
+  ok('...round every leg, and back to the first', new Set(seen.slice(0, 4)).size === 4 && seen[4] === seen[0], seen.map((e) => e.name).join(', '));
+  all = fire(g, spot, 1.5, { ...NONE, lock: true });
+  ok('held down, it moves once', of(all, 'relock').length === 1);
+  const b4 = g.target, nx = nextPart(g), bear = (e) => Math.atan2(e.x - p.x, e.s - p.s);
+  const turnTo = (a, b) => { let t = bear(b) - bear(a); while (t <= 1e-6) t += 2 * Math.PI; return t; };
+  ok('the next is the next one round to the right', w.parts.every((e) => e === b4 || turnTo(b4, e) >= turnTo(b4, nx) - EPS));
+  press(g);
+  // The mech turns to face it: quickly, and not at once.
+  const face0 = { ...p.face }; let jump = 0, prev = { ...p.face };
+  fire(g, spot, 1, (q, i) => { const c = clamp(p.face.s * prev.s + p.face.x * prev.x, -1, 1); jump = Math.max(jump, Math.acos(c)); prev = { ...p.face }; return { ...NONE, lock: i === 0 }; });
+  const look = Math.hypot(g.target.s - p.s, g.target.x - p.x);
+  ok('the mech turns to the leg it is locked on, without a jump', jump > 0 && jump <= CFG.WALKER_TURN * DT + 1e-6 && Math.abs((g.target.s - p.s) / look - p.face.s) < 0.02 && face0.s !== p.face.s, `${jump.toFixed(3)} a step`);
+  // It goes by itself when the part is destroyed: to the nearest that is left.
+  leg = g.target; leg.hp = 1; leg.hp = 0;
+  all = fire(g, spot, 0.05, NONE);
+  const left = w.parts.filter((e) => e !== leg), near = (e) => Math.hypot(e.s - p.s, e.x - p.x);
+  ok('a leg destroyed is one enemy fewer, and the lock goes to the nearest left', g.enemies.length === 3 && g.kills === 1 && left.includes(g.target) && left.every((e) => near(e) >= near(g.target) - 0.5) && of(all, 'relock').length === 1 && of(all, 'stagger').length === 1);
+  ok('...and the walker still stands', w.ai === 'stagger' && g.boss === w);
+  // Nobody else has parts: the control does nothing there.
+  for (const other of [stage, makeStage(1, { arena: 'deck' })]) { const h = createSim(other, { startArena: true }); const t0 = h.target; run(h, 0.3, (q, i) => ({ ...NONE, lock: i % 6 < 3 })); ok(`${other.arena.boss}: the lock has nowhere else to go`, h.target === t0 && t0 === h.boss); }
+
+  // --- The fall: any two legs, at every threat
+  for (const level of [0, 12]) for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+    g = bout({ threat: level }); w = g.boss; watch(g, CFG.WALKER_INTRO + 4 + i);
+    w.parts[i].hp = 0; watch(g, 5);
+    const stillUp = g.boss === w && w.ai === 'walk' && g.enemies.length === 3;
+    w.parts[j].hp = 0;
+    let lowest = 99, stretched = 0, through = 0;
+    all = watch(g, 12, NONE, () => {
+      lowest = Math.min(lowest, under());
+      for (const e of w.parts) if (!e.gone) { stretched = Math.max(stretched, Math.abs(dist(e.hip, e.knee) - CFG.WALKER_THIGH), Math.abs(dist(e.knee, e.ankle) - CFG.WALKER_SHIN)); if (A.cover.some((o) => e.foot.s > o.s0 && e.foot.s < o.s1 && e.foot.x > o.x0 && e.foot.x < o.x1)) through++; }
+    });
+    ok(`threat ${level}: it falls when its ${w.parts[i].name.toLowerCase()} and ${w.parts[j].name.toLowerCase()} legs are gone, and not before`, stillUp && of(all, 'totter').length === 1 && of(all, 'walkerdown').length === 1 && Math.abs(lowest) < 1e-6 && g.state === 'clear' && g.kills === 2 && g.enemies.length === 0, `${g.state}, ${lowest.toFixed(1)} up`);
+    ok('...its other legs going out from under it', stretched < 1e-6 && through === 0, `${stretched}, ${through} steps in cover`);
+  }
+  // What is under it is crushed, once, and put out from beneath. Beside it, nothing.
+  const fallOn = (f, r, opts = {}, y = STAND) => {
+    const h = bout(opts); h.player.hull = 6; h.boss.aiT = 0.01; watch(h, 0.2);
+    h.boss.parts[0].hp = 0; watch(h, 0.1); h.boss.parts[3].hp = 0; watch(h, 0.1);
+    const warned = h.boss.ai === 'totter' ? h.boss.aiT : 0; let sunk = 0;
+    put(h, ...local(h, f, r, y));
+    const ev = watch(h, 4, NONE, () => { if (deep((h.boss || h.leaving).hull, h.player) > 0 && (h.boss || h.leaving).ai === 'down') sunk++; });
+    return { hull: h.player.hull, ev, warned, sunk, h };
+  };
+  for (const [f, r] of [[0, 0], [12, 3], [-9, -6], [0, 8]]) {
+    const f1 = fallOn(f, r);
+    ok(`under the hull as it falls (${f}, ${r}) the mech is crushed, after a warning`, f1.warned > 1 && f1.hull === 6 - CFG.WALKER_CRUSH && of(f1.ev, 'hurt').length === 1 && of(f1.ev, 'hurt')[0].kind === 'crush', `hull ${f1.hull}`);
+    ok('...and shoved out from under it', f1.sunk * DT < 0.35 && deep(f1.h.leaving.hull, f1.h.player) < 0 && f1.h.player.y >= A.floorY + STAND - EPS, `${(f1.sunk * DT).toFixed(2)} s inside`);
+  }
+  ok('beside it, it is not', fallOn(0, 34).hull === 6 && fallOn(-40, 0).hull === 6);
+  ok('a strong mech\'s energy shield takes it, as it takes any one hit', fallOn(0, 0, { loadout: loadout({ ...baseParts(), armour: 2 }) }).hull === 6);
+  ok('threat gives the legs more hit points', bout({ threat: 12 }).boss.parts.every((e) => e.hp > CFG.WALKER_LEG_HP * 1.3 && e.maxHp === e.hp));
+
+  // --- Flailing about, the power going and coming: never out of the plaza, in
+  // the cover or stuck in the walker.
+  for (const seed of [1, 2, 3, 4, 5]) {
+    let a = seed * 104729;
+    const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+    g = bout({ seed, loadout: loadout({ ...baseParts(), blade: 3 }) }); p = g.player; w = g.boss;
+    let held = { ...NONE }, lost = 0, inside = 0, longest = 0, bad = 0;
+    for (let i = 0; i < Math.round(100 / DT) && g.state === 'play'; i++) {
+      if (i % 30 === 0) held = { ...NONE, x: r() * 2 - 1, y: r() * 2 - 1, throttle: r() * 1.6 - 0.6, dash: r() > 0.6, fire: r() > 0.5, lasers: r() > 0.7, blade: r() > 0.5, lock: r() > 0.7 };
+      if (i % 600 === 0 && r() > 0.5) cutPower(g, r() * 6);
+      step(g, held, DT);
+      g.events.length = 0;
+      if (![p.s, p.x, p.y, p.vs, p.vx, p.vy, p.face.s, p.face.x].every(Number.isFinite)) { bad++; break; }
+      if (out(p) > A.radius - R + EPS || p.y < A.floorY + STAND - EPS || p.y > A.topY - R + EPS || A.cover.some((o) => p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && p.y < o.y1 + STAND - EPS)) lost++;
+      inside = deep(w.hull, p) > 0 ? inside + 1 : 0; longest = Math.max(longest, inside);
+    }
+    ok(`flailing round the plaza (seed ${seed}) stays in it, out of the cover and out of the walker`, lost === 0 && bad === 0 && longest * DT < 0.4, `${lost} steps outside, ${bad} broken, ${(longest * DT).toFixed(2)} s in the hull`);
+  }
+
+  // --- The pilots bring it down
+  const fly = (pl, opts = {}) => { const h = createSim(yard, { startArena: true, ...opts }); run(h, 200, pl); return h; };
+  const runs = [1, 2, 3, 4].map((seed) => fly(pilot, { seed }));
+  ok('the test pilot brings the walker down', runs.every((h) => h.state === 'clear' && h.kills === 2), runs.map((h) => `${h.state} ${h.t.toFixed(1)}`).join(', '));
+  const slowly = [1, 2, 3].map((seed) => fly(slowPilot(0.3), { seed }));
+  ok('...and so does a person\'s reactions', slowly.every((h) => h.state === 'clear'));
+  const one = fly(pilot, { seed: 9, threat: 8 }), two = fly(pilot, { seed: 9, threat: 8 });
+  ok('...the same way every time', one.t === two.t && one.score === two.score && one.state === 'clear');
+  const beaten = payout(one);
+  ok('(what it would pay counts the legs)', one.salvage === 2 * CFG.SALVAGE.leg && beaten.clear);
+  console.log(`the walker against the test pilot: ${runs[0].state}, ${runs[0].t.toFixed(1)}s;  at threat 8: ${one.state}, ${one.t.toFixed(1)}s`);
+}
+
 // --- Weapon levels and pickups ----------------------------------------------
 {
   const open = (weapon) => createSim(stage, { startS: 200, noEnemies: true, weapon });
@@ -1664,6 +2018,13 @@ for (const throttle of [-1, 0, 1]) {
   ok('...and no longer dashes: that is the right face button and the left bumper', rowOf('xbox', 'dash').keys.join(' ') === 'B or LB');
   ok('on the keyboard L or F swings it', controlText({ kind: 'keyboard' }).rows.find((r) => /^blade/i.test(r.text)).keys.join(' ') === 'L or F');
   ok('a touch screen has no key for it: the fire button\'s row says it swings by itself', /blade/i.test(controlText({ kind: 'touch' }).rows.find((r) => r.keys && r.keys[0] === 'Fire').text));
+  // The lock on a boss made of parts: there on every device, and marked as only for that fight.
+  for (const d of devices) {
+    const t = controlText(d), row = t.rows.find((r) => r.only === 'parts'), who = d.kind === 'gamepad' ? d.pad : d.kind;
+    ok(`${who}: it says how the lock is moved`, row && row.keys.length && /lock/i.test(row.text) && t.lock.includes(row.keys[0]) && (d.kind === 'touch' ? t.lockNote === '' : t.lockNote.includes(row.keys[0])), JSON.stringify(row));
+  }
+  ok('pressing the right stick in moves it, whatever that is called', PAD.LOCK === 11 && controlText({ kind: 'gamepad', pad: 'xbox' }).rows.find((r) => r.only).keys.join() === 'RS' && controlText({ kind: 'gamepad', pad: 'dualsense' }).rows.find((r) => r.only).keys.join() === 'R3');
+  ok('only the keyboard has the key for trying the power out', devices.filter((d) => controlText(d).rows.some((r) => r.only === 'trial')).map((d) => d.kind).join() === 'keyboard');
   // With the blade on F, R restarts only from a card, and the keyboard says so.
   ok('the keyboard says that R restarts from the pause card', / R /.test(controlText({ kind: 'keyboard' }).resume) && /while paused/.test(controlText({ kind: 'keyboard' }).rows.find((r) => r.keys && r.keys.includes('R')).text));
   ok('the hangar is opened by the button named for it', /^Y /.test(controlText({ kind: 'gamepad', pad: 'xbox' }).hangar) && /^X /.test(controlText({ kind: 'gamepad', pad: 'switch' }).hangar) && /^H /.test(controlText({ kind: 'keyboard' }).hangar));
