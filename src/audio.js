@@ -136,6 +136,9 @@ export function createAudio() {
       else if (e.type === 'phase') { tone('sine', 110, 30, 0.9, 0.5); noise(0.6, 0.3, 400, 80); }
       else if (e.type === 'bossdown') { noise(1.4, 0.6, 1500, 60); tone('sine', 160, 25, 1.4, 0.5); }
       else if (e.type === 'arena') { for (let i = 0; i < 4; i++) after(i * 520, () => { tone('square', 620, 620, 0.2, 0.11); after(240, () => tone('square', 466, 466, 0.22, 0.11)); }); }
+      // The barrage: shells whistling down for as long as the warning lasts, then landing.
+      else if (e.type === 'barrage') { tone('sine', 2400, 520, CFG.BARRAGE_FUSE, 0.07); tone('square', 880, 880, 0.12, 0.1); after(160, () => tone('square', 880, 880, 0.12, 0.1)); }
+      else if (e.type === 'shells') { noise(0.9, 0.5, 900, 60); tone('sine', 110, 28, 0.7, 0.45); }
       else if (e.type === 'door') { tone('square', 660, 660, 0.18, 0.12); setTimeout(() => tone('square', 495, 495, 0.25, 0.12), 200); }
       else if (e.type === 'clear') { tone('triangle', 523, 523, 0.15, 0.2); setTimeout(() => tone('triangle', 784, 784, 0.4, 0.2), 160); }
     }

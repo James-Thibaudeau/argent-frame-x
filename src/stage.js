@@ -154,20 +154,21 @@ const STAGE_2 = {
     { from: 4300, kind: 'open',   hw: 28, hh: 10, name: 'Beach',         look: 'beach' },
     { from: 6000, kind: 'open',   hw: 30, hh: 15, name: 'Open water',    look: 'sea' },
     { from: 8600, kind: 'open',   hw: 22, hh: 12, name: 'The wake',      look: 'sea' },
-    { from: 9400, kind: 'open',   hw: 22, hh: 12, name: 'Carrier stern', look: 'sea' },
+    { from: 9400, kind: 'open',   hw: 22, hh: 6.5, name: 'Carrier stern', look: 'sea' },
   ],
 
   // The carrier's flight deck (DECK, below). Its plating is 8 under the gate
-  // and the sea 16 under that, which is where the path's climb leaves it.
+  // and the sea 16 under that. Over the stern the tube's floor climbs those 16
+  // and the tube closes down to meet it, so the mech comes in over the plating.
   get arena() { return DECK; },
 
   // How high the tube's floor is over the sea, by distance: the treetops, the
-  // forest floor, the sand, the water, and the climb over the carrier's stern.
+  // forest floor, the sand, the water, and the climb onto the carrier's stern.
   // The scenery's sea is flat, so the path is laid to keep its floor on this.
   sea: 0,
   floor(s) {
     const ease = (a, b) => smooth((s - a) / (b - a));
-    return 58 - 52 * ease(700, 1350) - 5.4 * ease(4150, 4500) - 0.6 * ease(5850, 6100) + 10.5 * ease(9280, 9500);
+    return 58 - 52 * ease(700, 1350) - 5.4 * ease(4150, 4500) - 0.6 * ease(5850, 6100) + 16 * ease(9280, 9500);
   },
   // Which way the path heads, in radians to the right of where it ends up. It
   // weaves through the forest, swings left to run along the shore with the

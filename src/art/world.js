@@ -3,12 +3,15 @@
 // the structures standing on it, the trench's buttresses and pipes, the
 // conduit's ribs and lamps, the obstacles, and the boss's arena: stage 1's
 // drum, or the carrier's flight deck. Everything that never moves is merged
-// into a few big meshes.
+// into a few big meshes. A stage that is not the station (stage.look) has its
+// place built by a file of its own: the coast is src/art/coast.js.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
+import { gapHalfWidth } from '../sim.js';
 import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
+import { buildCoast } from './coast.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -264,9 +267,11 @@ function buildSky() {
 }
 
 // --- The world -----------------------------------------------------------------
-export function createWorld(scene, stage, rail, renderer) {
+// lights: the scene's lamps (lighting.js), for a place that changes them as it goes.
+export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools;
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
+  const station = stage.look !== 'coast';
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,
@@ -298,7 +303,7 @@ export function createWorld(scene, stage, rail, renderer) {
   const outline = (c, col) => { for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) seg(c[i], c[j], col); };
 
   // --- The hull: floor, walls, roof and the deck either side, swept along the path
-  {
+  if (station) {
     // edgeA, edgeB: (s) => [x, y]. look: (s) => [x, y] the surface faces.
     const strip = (edgeA, edgeB, look, col) => {
       let ua = 0, ub = 0, pa = null, pb = null, ps = 0;
@@ -349,7 +354,7 @@ export function createWorld(scene, stage, rail, renderer) {
   }
 
   // --- What stands on the hull ---------------------------------------------------
-  {
+  if (station) {
     // A tower: stacked blocks, strips of lit windows facing the path, a beacon on top.
     const tower = (s, x, side, base, w, len, h, tint) => {
       let y = base, tw = w, tl = len;
@@ -431,14 +436,14 @@ export function createWorld(scene, stage, rail, renderer) {
 
   // --- Obstacles -------------------------------------------------------------------
   const HAZARD = [0.82, 0.74, 0.66];
-  const doors = [];           // { index, left, right, half, gx }
+  const doors = [];           // { index, update(obstacle) }: whatever closes, moved each frame
   const tinted = (geo, col) => {
     const n = geo.attributes.position.count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { c[i * 3] = col[0]; c[i * 3 + 1] = col[1]; c[i * 3 + 2] = col[2]; }
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     return geo;
   };
-  stage.obstacles.forEach((o, index) => {
+  (station ? stage.obstacles : []).forEach((o, index) => {
     const mid = (o.s0 + o.s1) / 2;
     if (o.kind === 'box') {
       const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
@@ -477,7 +482,12 @@ export function createWorld(scene, stage, rail, renderer) {
       for (const c of left.children) if (c.userData.edge) c.position.x = half / 2 - 1.2;
       for (const c of right.children) if (c.userData.edge) c.position.x = -half / 2 + 1.2;
       scene.add(group);
-      doors.push({ index, left, right, half, gx: o.gx });
+      // It slides shut as the simulation says.
+      doors.push({ index, update(now) {
+        const g = gapHalfWidth(now);
+        left.position.x = o.gx - g - half / 2;
+        right.position.x = o.gx + g + half / 2;
+      } });
       return;
     }
     // A wall with a way through.
@@ -592,7 +602,7 @@ export function createWorld(scene, stage, rail, renderer) {
       }
       // The ship's side, down to the water, and the water.
       solid.quad(AP(RIM, a0, SEA_Y), AP(RIM, a1, SEA_Y), AP(RIM, a1, Y), AP(RIM, a0, Y), HULL, centre, true);
-      arc(RIM, 1400, a0, a1, SEA_Y, SEA);
+      if (station) arc(RIM, 1400, a0, a1, SEA_Y, SEA);       // the coast has a sea of its own
       // Where the shield meets the deck, a line of light; inside it, the
       // deck's edge painted in dashes.
       arc(R - 0.15, R + 0.15, a0, a1, Y + 0.07, SHIELD);
@@ -601,7 +611,7 @@ export function createWorld(scene, stage, rail, renderer) {
       arc(11.7, 12.1, a0, a1, Y + 0.05, PAINT);
     }
     // The wake, astern (the gate's side), and a few lines of foam beside it.
-    for (const [x0, x1] of [[-26, 26], [-70, -62], [58, 66]]) {
+    for (const [x0, x1] of station ? [[-26, 26], [-70, -62], [58, 66]] : []) {
       glow.quad(L(-RIM, x0, SEA_Y + 0.05), L(-1300, x0 * 3, SEA_Y + 0.05), L(-1300, x1 * 3, SEA_Y + 0.05), L(-RIM, x1, SEA_Y + 0.05), WAKE);
     }
     // The runway: a dashed middle line and two long edges.
@@ -675,6 +685,9 @@ export function createWorld(scene, stage, rail, renderer) {
     }
   }
 
+  // A place of its own adds to the same heaps before they are made into meshes.
+  const place = station ? null : buildCoast({ scene, stage, rail, renderer, lights, tools, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors });
+
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
@@ -683,8 +696,10 @@ export function createWorld(scene, stage, rail, renderer) {
   lines.frustumCulled = false;
   scene.add(lines);
 
-  const sky = buildSky();
+  const sky = place ? place.sky : buildSky();
   scene.add(sky);
 
-  return { ...tools, floorY, doors, sky, solidMat, glowMat };
+  // frame(sim, dt, camera, fx): called once a picture, for a place whose
+  // light changes along the path or that has things in it that move.
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame: place ? place.frame : () => {} };
 }
