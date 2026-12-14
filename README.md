@@ -62,8 +62,10 @@ pause and result cards and in the HUD's notes.
 | Tab or U | Against the walker: move the lock on to its next leg, or its core |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
+| 0 | On stage 1: the same for stage 3's run through the blackout, on a practice street that leads to the plaza (`?path=street`) |
 | ↑ or E | Against the walker, with the mech's power out: jump (W, if V has swapped them) |
-| O | In those two fights, for trying it out: cut the mech's power for a few seconds, or bring it back |
+| W / S | Running the street with the power out: jump, slide |
+| O | In those three, for trying it out: cut the mech's power for a few seconds, or bring it back |
 | 9 | The next stage that is open, and round to the first |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
@@ -83,6 +85,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Dash or boost | B or LB | ○ or L1 | A or L |
 | Against the walker: move the lock on to its next leg | RS | R3 | Right stick in |
 | Against the walker, with the mech's power out: jump | RT | R2 | ZR |
+| Running the street with the power out: jump, slide | Left stick up, down | Left stick up, down | Left stick up, down |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
 | Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
@@ -94,6 +97,7 @@ an Xbox pad) and uses the names printed on its buttons.
 play, and come up on any device the moment its screen is touched:
 
 - Drag anywhere on the left half to move: a stick appears under the thumb.
+  Running the street with the power out, up jumps and down slides.
 - **▲ ▼** by the right thumb is the throttle, with the speed gauge beside it.
   In the arena it climbs and dives, and with the power out ▲ jumps, and it says so.
 - **Dash**: while moving, a dash that way; while still, hold to boost. The
@@ -267,6 +271,7 @@ hear the sound: look at those in the browser.
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
+| `src/run.js` | Running on the path with the power out: where the power goes and comes back, the jump, the slide and the sidestep, what can be landed on, and what the mech's body is on its feet; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm and the walker's missiles are steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
@@ -280,6 +285,7 @@ hear the sound: look at those in the browser.
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
+| `src/art/city.js` | Stage 3's streets, so far one: the tunnel's end, the fronts, the wet road, street lamps and signs, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |

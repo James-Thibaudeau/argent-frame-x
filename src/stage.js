@@ -8,9 +8,14 @@
 //
 // To add a stage: write a definition like STAGE_1 and put it at the end of
 // STAGES. Its place in the list is its number. Its layout is handed the same
-// tools as stage 1's (box, gate, flyerWave, gunship, mines, turret, barrage)
-// and its own seeded rand, so add a tool there when a stage needs a new kind of
-// thing. Then run node tools/check.mjs, which builds every stage in the list.
+// tools as stage 1's (box, gate, flyerWave, gunship, mines, turret, barrage, and
+// low, over and tall for what lies in the way of a run) and its own seeded rand,
+// so add a tool there when a stage needs a new kind of thing. Then run
+// node tools/check.mjs, which builds every stage in the list.
+//
+// A section with foot: true is gone through on foot, with the power out (run.js).
+
+import { CFG } from './config.js';
 
 // How far the floor, walls and roof sit outside the flyable tube.
 export const FLOOR_MARGIN = 1.5;
@@ -305,6 +310,95 @@ const STAGE_2 = {
   },
 };
 
+// --- Paths waiting for their stage ------------------------------------------------
+// A stretch written before the stage it will be part of. makeStage(n, { path:
+// 'street' }) builds that and nothing of stage n. It is laid out as a stage is,
+// and says which one it is for.
+
+// The blackout, stage 3's: out of the road tunnel into a lit avenue, the power
+// goes, and the mech runs the street until it is back. Then a short way in the
+// air to the plaza and its walker. The street lies level: the path is laid to
+// keep the tube's floor on it, whatever the tube does.
+const RUN = 560, BACK = 1960;        // where the power goes, and where it comes back
+const STREET = {
+  number: 3,
+  name: 'Veyra by night',
+  look: 'city',
+  seed: 23,
+  length: 2900,
+
+  sections: [
+    { from: 0,    kind: 'tunnel', hw: 11, hh: 8,  name: 'Underpass' },
+    { from: 260,  kind: 'canyon', hw: 13, hh: 9,  name: 'Avenue' },
+    { from: RUN,  kind: 'canyon', hw: 13, hh: 9,  name: 'Blackout', foot: true },
+    { from: BACK, kind: 'canyon', hw: 16, hh: 13, name: 'Power back' },
+    { from: 2500, kind: 'canyon', hw: 20, hh: 13, name: 'Boulevard' },
+  ],
+  get arena() { return PLAZA; },
+
+  // Which way the path heads, as stage 2's does.
+  heading(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    return 0.5 * ease(40, 300) + 0.3 * ease(1150, 1500) - 0.5 * ease(1950, 2500);
+  },
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 60, y = (s) => hh(s) + FLOOR_MARGIN;
+    const points = [];
+    let x = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([x, y(s), z]);
+      const dy = y(s + STEP) - y(s), flat = Math.sqrt(STEP * STEP - dy * dy), a = this.heading(s + STEP / 2);
+      x += Math.sin(a) * flat; z -= Math.cos(a) * flat;
+    }
+    return points;
+  },
+
+  layout({ flyerWave, gunship, turret, low, over, tall }) {
+    const W = 13 + WALL_MARGIN;                    // from wall to wall
+    flyerWave(60, 3);
+    turret(330, 'left', 0.2);
+    flyerWave(300, 4, 1);
+    turret(470, 'right', 0.2);
+
+    // --- The run. First each kind of wreck by itself, with time to see it.
+    const at = (d) => RUN + d;
+    low(at(180), 5, -W, W, 'girder');
+    over(at(265), 5, -W, W, 'gantry');
+    tall(at(350), 9, -W, 1, 'hulk');
+    tall(at(425), 9, -2, W, 'hulk');
+    // Then closer together, and side by side.
+    low(at(495), 5, -W, W, 'girder');
+    over(at(555), 5, -W, W, 'gantry');
+    tall(at(620), 8, -6, 6, 'hulk');
+    tall(at(680), 8, -W, 3, 'tram'); low(at(682), 5, 3, W, 'car');
+    tall(at(745), 8, 0, W, 'tram'); over(at(746), 5, -W, 0, 'gantry');
+    low(at(805), 16, -5, 3, 'tramcar');            // long enough to run along
+    tall(at(870), 8, -W, -4.5, 'hulk'); tall(at(870), 8, 4.5, W, 'hulk');
+    over(at(925), 5, -W, W, 'gantry');
+    low(at(980), 5, -W, W, 'girder');
+    tall(at(1050), 8, -W, 5, 'tram');
+    tall(at(1110), 8, -5, W, 'tram');
+    // Over one side, or under the other.
+    over(at(1170), 5, -W, 0, 'gantry'); low(at(1170), 5, 0, W, 'car');
+    low(at(1225), 5, -W, W, 'girder');
+    over(at(1278), 5, -W, W, 'gantry');
+    // Its turrets, dead where they stand, at the kerbs. One has a repair in it.
+    for (const [d, along, drop] of [[110, -1], [225, 1], [460, -1], [585, 1], [650, 1], [840, -1], [1010, 1, 'repair'], [1080, 1], [1200, 1], [1320, -1]]) turret(at(d), 'floor', along, drop);
+
+    // --- The power is back, for everyone.
+    flyerWave(BACK + 60, 4, 1);
+    gunship(BACK + 110, 0, 2, 'power');
+    turret(2250, 'left', 0);
+    turret(2310, 'right', 0.1);
+    flyerWave(2330, 5, -1);
+    turret(2480, 'floor', -0.5);
+    flyerWave(2520, 5, 2);
+    gunship(2600, 4, 2, 'repair');
+    turret(2740, 'floor', 0.5);
+  },
+};
+export const PATHS = { street: STREET };
+
 // Every stage, in order. A stage's number is its place here, counted from 1.
 const STAGES = [STAGE_1, STAGE_2];
 export const STAGE_COUNT = STAGES.length;
@@ -433,10 +527,12 @@ function rng(a) {
 }
 
 // Builds stage `number` (counted from 1) from its definition. opts.arena: the
-// name of one of ARENAS to end it with in place of its own; the stage it
-// returns is then marked `trial`.
+// name of one of ARENAS to end it with in place of its own; opts.path: the
+// name of one of PATHS to build instead. What it returns is then marked
+// `trial`, 'arena' or 'path'.
 export function makeStage(number = 1, opts = {}) {
-  const def = Number.isInteger(number) ? STAGES[number - 1] : undefined;
+  if (opts.path !== undefined && !Object.hasOwn(PATHS, opts.path)) throw new RangeError(`there is no path '${opts.path}'`);
+  const def = opts.path !== undefined ? PATHS[opts.path] : Number.isInteger(number) ? STAGES[number - 1] : undefined;
   if (!def) throw new RangeError(`there is no stage ${number}`);
   if (opts.arena !== undefined && !Object.hasOwn(ARENAS, opts.arena)) throw new RangeError(`there is no arena '${opts.arena}'`);
   const arenaDef = opts.arena === undefined ? def.arena : ARENAS[opts.arena];
@@ -461,6 +557,13 @@ export function makeStage(number = 1, opts = {}) {
   // passes `trigger`, shut `time` seconds later. With drop: true it is the
   // roof of the gap that comes down to its floor instead.
   const gate = (s, gx, gy, gw, gh, closing, look) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}) });
+
+  // What lies in the street for a run to get past (run.js), from x0 to x1: low,
+  // to jump; over, hanging above it, to slide under; tall, to run round.
+  const lies = (s, len, x0, x1, y0, y1, look) => { const f = -(tubeHH(s) + FLOOR_MARGIN); box(s, len, x0, x1, f + y0, f + y1, look); };
+  const low = (s, len, x0, x1, look) => lies(s, len, x0, x1, 0, CFG.RUN_LOW, look);
+  const over = (s, len, x0, x1, look) => lies(s, len, x0, x1, CFG.RUN_OVER, CFG.RUN_TALL + 1, look);
+  const tall = (s, len, x0, x1, look) => lies(s, len, x0, x1, 0, CFG.RUN_TALL, look);
 
   const flyerWave = (at, n, alt = 0) => {
     for (let k = 0; k < n; k++) {
@@ -504,18 +607,18 @@ export function makeStage(number = 1, opts = {}) {
   const barrages = [];
   const barrage = (at, o = {}) => barrages.push({ at, gap: o.gap || 0, pair: !!o.pair });
 
-  def.layout({ box, gate, flyerWave, gunship, mines, turret, barrage, rand });
+  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
   barrages.sort((a, b) => a.at - b.at);
 
   return {
-    number, name: def.name, brief: def.brief, look: def.look,
+    number: def.number || number, name: def.name, brief: def.brief, look: def.look,
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     arena: makeArena(def.length, arenaDef),
-    trial: opts.arena !== undefined,
+    trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
     obstacles, spawns, barrages,

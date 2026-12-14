@@ -32,7 +32,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 ## Rules of the code
 
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
-  `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/lasers.js`,
+  `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
   `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
@@ -48,6 +48,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `walker.parts` only what can be locked.
 - The mech's power can be out (`sim.player.power`, `src/power.js`): anything
   new that needs power asks it, and a check says so.
+- A section of a path marked `foot` is gone through with the power out, running:
+  `src/run.js`, and `sim.blackout` while it lasts, when nothing of the enemy's
+  works either. What stands in the way there is one of three kinds, by height
+  (`RUN_LOW`, `RUN_OVER`, `RUN_TALL`), and the check holds layouts to it.
 - The walker on its feet is `src/walker.js`, and down it is `src/fallen.js`,
   whose comment at the top says what its two last legs can be at.
 - The walker's attacks on the ground are `sim.waves` (its steps' rings),
@@ -63,11 +67,13 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
   the next: `src/save.js`). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
-  `src/art/` that `world.js` hands over to (`coast.js` for stage 2). So is an
-  arena that is a place of its own (`plaza.js`).
+  `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
+  for stage 3). So is an arena that is a place of its own (`plaza.js`).
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
-  is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). Stage 3
-  is not in `STAGES` until it can be flown: that list puts it in the menu.
+  is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
+  with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
+  stage 3's practice street). Stage 3 is not in `STAGES` until it can be flown:
+  that list puts it in the menu.
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to

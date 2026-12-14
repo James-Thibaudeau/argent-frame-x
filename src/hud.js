@@ -10,6 +10,7 @@ import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
 import { tooFar } from './body.js';
+import { online } from './power.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,9 +36,10 @@ const DANGERS = {
   flail: ['Leg coming across', 'jump it', 'clear of it'],
 };
 
-// The briefing for an arena being tried by itself, by the boss in it: where it
-// is, and what there is to know. names: controlText().
+// The briefing for what is being tried by itself, an arena by the boss in it or
+// a path: where it is, and what there is to know. names: controlText().
 const TRIALS = {
+  path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. Only the blade works. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
@@ -83,7 +85,7 @@ export function createHud(stage) {
   const last = {};
   const set = (key, value, apply) => { if (last[key] !== value) { last[key] = value; apply(value); } };
 
-  // jump: what jumps now, in words, where the mech could.
+  // jump: what jumps now, in words, where the mech could, and on the path what slides.
   function update(sim, notes, bossScreen, jump = '') {
     const p = sim.player;
     const arena = sim.mode === 'arena';
@@ -143,7 +145,7 @@ export function createHud(stage) {
     set('speed', Math.round(p.speed), (v) => { el.speed.textContent = v; });
     set('boost', Math.round(p.boost * 50), (v) => { el.boost.style.width = `${v * 2}%`; });
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
-    set('power', p.power, (v) => { el.hud.classList.toggle('dark', !v); });
+    set('power', online(p, 'rifle'), (v) => { el.hud.classList.toggle('dark', !v); });
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
     // The same box warns of a closing door, a falling tree and a barrage; and
@@ -153,7 +155,10 @@ export function createHud(stage) {
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
     const danger = arena && warning(sim);
     const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
-    const dark = !p.power && !door && !shells && !circle && !homing && !danger;
+    // Running the street it is out for a long while, and the box is in the way
+    // of seeing ahead: it says its piece, and says it again after a crash.
+    if (again) { tell = sim.t + again; again = 0; }
+    const dark = !p.power && (arena || sim.t < tell) && !door && !shells && !circle && !homing && !danger;
     // With nothing worse to tell: what it is locked on is too far off to be hurt much.
     const far = arena && !circle && !homing && !danger && !dark && boss && boss.ai !== 'intro' && sim.target && tooFar(p, sim.target);
     set('doorOn', !!door || !!shells || !!circle || homing || !!danger || dark || !!far, (v) => { el.door.hidden = !v; });
@@ -202,10 +207,15 @@ export function createHud(stage) {
     set('note', notes.join('\n'), (v) => { el.note.innerHTML = v.split('\n').join('<br>'); });
   }
 
+  // On the path with the power out, until when the box says what to do, and how
+  // much longer it is to from now.
+  let tell = 0, again = 0;
+
   // Events from the simulation that have something to say.
   function consume(events) {
     for (const e of events) {
-      if (e.type === 'hurt') flash();
+      if (e.type === 'hurt') { flash(); again = Math.max(again, 4); }
+      else if (e.type === 'blackout') again = 9;
       else if (e.type === 'shield') toast(e.left ? 'Shield hit' : 'Shield down', 'shield');
       else if (e.type === 'shieldup') toast('Shield up', 'shield');
       else if (e.type === 'arena') { el.banner.hidden = true; replay(el.warning); }
@@ -214,7 +224,8 @@ export function createHud(stage) {
       else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
       else if (e.type === 'coreopen' && foe.core) toast(foe.core, 'phase');
       else if (e.type === 'bossdown' && foe.down) toast(foe.down, 'phase');
-      else if (e.type === 'powerback') toast('Power back', 'power');
+      else if (e.type === 'powerback') toast(e.inTurn ? 'Thrusters back' : 'Power back', 'power');
+      else if (e.type === 'online') toast(`${{ rifle: 'Rifle', lasers: 'Lasers', shield: 'Shield' }[e.what]} back`, e.what === 'shield' ? 'shield' : 'power');
       else if (e.type === 'pickup') {
         if (e.kind === 'power') toast(e.spare ? `Bonus ${CFG.POWER_SPARE_SCORE}` : `Arms up · ${WEAPONS[e.weapon]}`, 'power');
         else toast(e.spare ? `Bonus ${CFG.REPAIR_SPARE_SCORE}` : 'Hull mended', 'repair');
@@ -227,6 +238,7 @@ export function createHud(stage) {
     el.banner.hidden = el.warning.hidden = true;
     el.toasts.textContent = '';
     delete last.sectionIndex;
+    tell = again = 0;
     forgetParts();
     delete last.parts;
   }
@@ -247,7 +259,7 @@ export function createHud(stage) {
     el.device.textContent = words.title;
     el.keys.textContent = '';
     for (const row of words.rows) {
-      if ((row.only === 'parts' && !foe.parts) || (row.only === 'power' && !foe.power) || (row.only === 'trial' && !stage.trial)) continue;
+      if ((row.only === 'parts' && !foe.parts) || (row.only === 'power' && !foe.power) || (row.only === 'trial' && !stage.trial) || (row.only === 'foot' && !stage.sections.some((q) => q.foot))) continue;
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       if (row.label) { dt.textContent = row.label; dt.className = 'plain'; }
       else for (const k of row.keys) {
@@ -362,14 +374,14 @@ export function createHud(stage) {
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       stages: ['Stages', '', names.stagesKeys],
-      title: stage.trial ? [...TRIALS[stage.arena.boss](names), names.launch]
+      title: stage.trial ? [...TRIALS[stage.trial === 'path' ? 'path' : stage.arena.boss](names), names.launch]
         : [stage.name, stage.brief, names.launch],
       pause: ['Paused', '', names.resume],
       dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
       clear: ['Stage clear', `${foe.name} ${foe.end}${more && more.opened ? ` · ${more.opened} is open` : ''}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
-    el.overlay.classList.toggle('trial', stage.trial);
+    el.overlay.classList.toggle('trial', !!stage.trial);
     el.overlay.classList.toggle('hangar', hangar);
     el.overlay.classList.toggle('stages', stages);
     el.kicker.textContent = `Stage ${stageNo}${threat}`;

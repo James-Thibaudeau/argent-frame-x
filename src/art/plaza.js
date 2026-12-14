@@ -16,6 +16,9 @@
 // the lamps, the tower and the streets added; the paving's shader looks up in
 // it where a glance off the ground would land on the wall.
 //
+// The street that leads here (city.js) is made of the same things, and borrows
+// them: the fronts' picture, the stone, the paving, the noise and the rain.
+//
 // Everything is built in the arena's own space: x to the right as you come in,
 // y up, z towards the gate, its middle at x = z = 0.
 
@@ -31,18 +34,18 @@ const STONE = [0.2, 0.2, 0.22], DARK = [0.07, 0.075, 0.09], STEEL = [0.2, 0.21, 
 const LIVERY = [0.1, 0.24, 0.27], CREAM = [0.42, 0.4, 0.35], BANNER = [0.15, 0.02, 0.02];
 const SODIUM = [2.3, 1.35, 0.6], COOL = [0.35, 1.0, 1.25], WARM = [1.35, 0.85, 0.42], RED = [2.0, 0.22, 0.12], TOWER = [0.7, 1.25, 1.7];
 
-const FRONT = 162;            // how far off the fronts stand, in the middle of each
-const TALL = 96;              // how high they go: into the cloud
+export const FRONT = 162;            // how far off the fronts stand, in the middle of each
+export const TALL = 96;              // how high they go: into the cloud
 const GATE = 0.165;           // half the opening the mech came in by, in radians
 const SIDE = 1.9, NARROW = 0.036;      // the two side streets: where (and half a turn on), and half their width
 const PX = 4096, PY = 1024;   // the picture of the fronts: half the way round, and drawn twice
 
 // A small seeded generator: the city is the same every time.
-function seeded(seed) {
+export function seeded(seed) {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
+export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
 const css = (c, k = 1) => `rgb(${c.map((v) => Math.round(clamp(v * k, 0, 1) * 255)).join(',')})`;
 
 // The buildings of half the ring, as angles round from straight ahead; the
@@ -61,7 +64,9 @@ const LOTS = (() => {
 })();
 
 // --- The fronts' picture ---------------------------------------------------------
-function paintFronts() {
+let painted = null;
+export function paintFronts() {
+  if (painted) return painted;
   const map = canvas(PX, PY), lit = canvas(PX, PY), rnd = seeded(4401);
   const ux = PX / (Math.PI * FRONT), uy = PY / TALL;              // pixels to a unit, across and up
   map.fillStyle = css([0.2, 0.21, 0.24]); map.fillRect(0, 0, PX, PY);
@@ -145,11 +150,12 @@ function paintFronts() {
   }
   // The colour of a building ends where it does.
   for (const lot of LOTS) for (const a of [lot.a0, lot.a1]) { map.fillStyle = 'rgba(0,0,0,0.5)'; map.fillRect(a / Math.PI * PX - 2, 0, 4, PY); }
-  return { map: map.canvas, lit: lit.canvas };
+  painted = { map: map.canvas, lit: lit.canvas };
+  return painted;
 }
 
 // Slabs of paving: their colour, and how high each stands, as a normal map.
-function paintPaving() {
+export function paintPaving() {
   const N = 1024, map = canvas(N, N), high = canvas(N, N), rnd = seeded(112);
   map.fillStyle = '#17181b'; map.fillRect(0, 0, N, N); high.fillStyle = '#000'; high.fillRect(0, 0, N, N);
   const ROWS = 8, size = N / ROWS;
@@ -175,7 +181,7 @@ function paintPaving() {
 }
 
 // Plain stone and concrete: blotches and streaks.
-function paintStone() {
+export function paintStone() {
   const N = 512, g = canvas(N, N), rnd = seeded(77);
   g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, N, N);
   for (let i = 0; i < 900; i++) { const a = rnd() * 0.06, v = rnd() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},${a})`; const r = 4 + rnd() * 60; g.beginPath(); g.ellipse(rnd() * N, rnd() * N, r, r * (0.4 + rnd()), rnd() * 3, 0, TAU); g.fill(); }
@@ -187,15 +193,44 @@ function paintStone() {
 }
 
 // Smooth noise for the shaders.
-const NOISE = `
+export const NOISE = `
   float pzHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float pzNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pzHash(i), pzHash(i + vec2(1, 0)), f.x), mix(pzHash(i + vec2(0, 1)), pzHash(i + vec2(1, 1)), f.x), f.y); }
   float pzFbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * pzNoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
   // Block by block: whether the block at this angle round has its lights on.
   float pzBlock(float turn, float grid) { float h = pzHash(vec2(floor(turn * 22.0), 3.0)); return smoothstep(h * 0.9, h * 0.9 + 0.1, grid); }`;
 
-// ctx: { scene, stage, renderer, lights, tools, Mass } from world.js.
-export function buildPlaza({ scene, stage, renderer, lights, tools, Mass }) {
+// Rain: streaks in a box that goes with the camera. shared: { uGrid, uTime, uEye }.
+// open: a plane it falls only in front of, where something has a roof behind that.
+export function makeRain(shared, floor, rnd, open = new THREE.Vector4(0, 0, 0, 1)) {
+  const DROPS = 1500, box = [70, 46, 70], drops = new THREE.BufferGeometry();
+  {
+    const seed = new Float32Array(DROPS * 6), end = new Float32Array(DROPS * 2);
+    for (let i = 0; i < DROPS; i++) { const q = [rnd(), rnd(), rnd()]; for (let k = 0; k < 2; k++) { seed.set(q, (i * 2 + k) * 3); end[i * 2 + k] = k; } }
+    drops.setAttribute('position', new THREE.BufferAttribute(seed, 3)); drops.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+  }
+  const rainMat = new THREE.ShaderMaterial({
+    uniforms: { ...shared, uBox: { value: new THREE.Vector3(...box) }, uFloor: { value: floor }, uOpen: { value: open } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float aEnd; uniform float uTime, uFloor; uniform vec3 uEye, uBox; uniform vec4 uOpen; varying float vA;
+      void main() {
+        vec3 wind = vec3(7.0, -62.0, 3.0), at = position * uBox + wind * uTime * (0.85 + 0.3 * position.x);
+        at = mod(at - uEye + uBox * 0.5, uBox) - uBox * 0.5;
+        vA = (1.0 - aEnd) * smoothstep(0.5, 0.3, max(abs(at.x), abs(at.z)) / uBox.x) * smoothstep(1.5, 6.0, length(at));
+        at += uEye - wind * 0.022 * aEnd;
+        if (at.y < uFloor || dot(vec4(at, 1.0), uOpen) < 0.0) vA = 0.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
+      }`,
+    fragmentShader: 'uniform float uGrid; varying float vA; void main() { gl_FragColor = vec4(vec3(0.2, 0.235, 0.29) * vA * (0.45 + 0.55 * uGrid), 1.0); }',
+  });
+  const rain = new THREE.LineSegments(drops, rainMat);
+  rain.frustumCulled = false; rain.renderOrder = 4;
+  return rain;
+}
+
+// ctx: { scene, stage, renderer, lights, tools, Mass } from world.js, and
+// approach: how far off the gate it is already seen from, where the path leads to
+// it from a street like its own.
+export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach = 0 }) {
   const A = stage.arena, Y = A.floorY, CLOUD = A.topY + 8;
   const root = new THREE.Group();
   root.matrixAutoUpdate = false;
@@ -543,29 +578,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass }) {
   for (const [x, z] of BEAMS) { vans.box(cornersOf(-z - 2, -z + 2, x - 1.4, x + 1.4, Y, Y + 1.7), DARK); vanGlow.box(cornersOf(-z - 0.7, -z + 0.7, x - 0.7, x + 0.7, Y + 1.7, Y + 2.1), [2.2, 2.4, 2.8]); }
   root.add(vans.mesh(stoneMat), vanGlow.mesh(glowMat));
 
-  // --- Rain: streaks in a box that goes with the camera.
-  const DROPS = 1500, box = [70, 46, 70], drops = new THREE.BufferGeometry();
-  {
-    const seed = new Float32Array(DROPS * 6), end = new Float32Array(DROPS * 2);
-    for (let i = 0; i < DROPS; i++) { const q = [rnd(), rnd(), rnd()]; for (let k = 0; k < 2; k++) { seed.set(q, (i * 2 + k) * 3); end[i * 2 + k] = k; } }
-    drops.setAttribute('position', new THREE.BufferAttribute(seed, 3)); drops.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-  }
-  const rainMat = new THREE.ShaderMaterial({
-    uniforms: { ...shared, uBox: { value: new THREE.Vector3(...box) }, uFloor: { value: Y }, uGo: { value: new THREE.Vector3() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute float aEnd; uniform float uTime, uFloor; uniform vec3 uEye, uBox; varying float vA;
-      void main() {
-        vec3 wind = vec3(7.0, -62.0, 3.0), at = position * uBox + wind * uTime * (0.85 + 0.3 * position.x);
-        at = mod(at - uEye + uBox * 0.5, uBox) - uBox * 0.5;
-        vA = (1.0 - aEnd) * smoothstep(0.5, 0.3, max(abs(at.x), abs(at.z)) / uBox.x) * smoothstep(1.5, 6.0, length(at));
-        at += uEye - wind * 0.022 * aEnd;
-        if (at.y < uFloor) vA = 0.0;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
-      }`,
-    fragmentShader: 'uniform float uGrid; varying float vA; void main() { gl_FragColor = vec4(vec3(0.2, 0.235, 0.29) * vA * (0.45 + 0.55 * uGrid), 1.0); }',
-  });
-  const rain = new THREE.LineSegments(drops, rainMat);
-  rain.frustumCulled = false; rain.renderOrder = 4;
-  root.add(rain);
+  root.add(makeRain(shared, Y, rnd));
 
   // --- The light, while the mech is in here; what it was is put back after.
   const FOG = [new THREE.Color(0.031, 0.037, 0.055), new THREE.Color(0.009, 0.011, 0.018)];
@@ -597,7 +610,8 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass }) {
 
   // Once a picture. Returns whether the mech is in here.
   function frame(sim, dt, camera, fx) {
-    const now = sim.mode === 'arena' && sim.player.s > A.entryS - 60;
+    const here = sim.mode === 'arena' && sim.player.s > A.entryS - 60, now = here || (approach > 0 && sim.player.s > A.entryS - approach);
+    fence.visible = here;                     // it is shut behind the mech, not in front of it
     if (now !== inside) { inside = now; if (now) enter(); else leave(); }
     if (!inside) return false;
     clock += dt;
@@ -626,7 +640,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass }) {
       m.quaternion.setFromUnitVectors(UP, AIM.set(x, reach, z).normalize());
       cloudU.uSpots.value[i].set(BEAMS[i][0] + x, BEAMS[i][1] + z);
     });
-    return true;
+    return here;
   }
   const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3();
 

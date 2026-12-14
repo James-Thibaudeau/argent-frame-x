@@ -14,7 +14,7 @@
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
-import { makeStage, ARENAS, STAGE_COUNT, STAGE_NAMES } from './stage.js';
+import { makeStage, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES } from './stage.js';
 import { createSim, step } from './sim.js';
 import { cutPower, restorePower } from './power.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
@@ -28,7 +28,8 @@ import { createAudio } from './audio.js';
 
 // For development: ?arena=deck (or plaza) ends the stage with one of the
 // arenas that has no stage of its own yet, and a run begins inside it. Keys 7
-// and 8 go to those two and come back. Such a run is practice, and key O cuts
+// and 8 go to those two and come back. ?path=street (key 0) is the same for a
+// stretch of path that has no stage yet. Such a run is practice, and key O cuts
 // the mech's power there, to try what that is like.
 //
 // The page builds one stage, and loads again to change it. Which one: the
@@ -37,14 +38,14 @@ import { createAudio } from './audio.js';
 // which comes up at that stage's briefing. ?stage=2 by itself is also for
 // development: it asks nothing about what is open.
 const query = new URLSearchParams(window.location.search);
-const trialArena = query.get('arena'), asked = Number(query.get('stage'));
+const trialArena = query.get('arena'), trialPath = query.get('path'), asked = Number(query.get('stage'));
 // The browser may refuse storage altogether (some private windows do); then
 // the save lasts as long as the page.
 let storage = null;
 try { storage = window.localStorage; } catch { /* not allowed */ }
 const save = loadSave(storage);
-const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : trialArena ? 1 : furthest(save, STAGE_COUNT);
-const stage = makeStage(STAGE_NUMBER, Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
+const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : trialArena || trialPath ? 1 : furthest(save, STAGE_COUNT);
+const stage = makeStage(STAGE_NUMBER, Object.hasOwn(PATHS, trialPath || '') ? { path: trialPath } : Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
 const hud = createHud(stage);
 hud.card('loading');
@@ -71,7 +72,7 @@ let stageAt = STAGE_NUMBER;  // the stage chosen in the stage menu
 let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
 
 function begin(startS = 0) {
-  sim = createSim(stage, { startS, startArena: stage.trial, ...kit() });
+  sim = createSim(stage, { startS, startArena: stage.trial === 'arena', ...kit() });
   practice = startS > 0 || autopilot || stage.trial;
   mode = 'play';
   hud.reset();
@@ -222,7 +223,8 @@ const input = createInput({
   // Number keys start at the beginning of a section (a little before it).
   // On stage 1 the ones after the last section load the arenas that can be
   // tried by themselves, the carrier's deck and then the plaza, or leave the
-  // one that is up. 9 is the next stage that is open, round to the first.
+  // one that is up; and 0 does the same for the street. 9 is the next stage
+  // that is open, round to the first.
   jump(i) {
     if (i === 8) {
       let n = STAGE_NUMBER;
@@ -233,7 +235,8 @@ const input = createInput({
       const to = Object.keys(ARENAS)[i - 6];
       window.location.search = to === trialArena ? '' : `?arena=${to}`;
     }
-    else if (stage.sections[i] && !stage.trial) begin(Math.max(0, stage.sections[i].from - 120));
+    else if ((stage.trial || STAGE_NUMBER === 1) && i === -1) window.location.search = stage.trial === 'path' ? '' : `?path=${Object.keys(PATHS)[0]}`;
+    else if (stage.sections[i] && stage.trial !== 'arena') begin(Math.max(0, stage.sections[i].from - 120));
   },
 });
 
@@ -306,9 +309,9 @@ function advance(dt) {
   if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
-  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : '');
+  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
-  audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
+  audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss, sim.mode === 'path' && sim.blackout);
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
   const front = mode === 'splash' || mode === 'title' || mode === 'stages';

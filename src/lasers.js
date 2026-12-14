@@ -13,6 +13,7 @@
 
 import { CFG } from './config.js';
 import { hullBetween, hullOf, inFootprint } from './body.js';
+import { online } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -166,11 +167,11 @@ export function stepLasers(sim, input, dt, obstacles, gapOf) {
   p.locks = p.locks.filter((e) => sim.enemies.includes(e) && (arena || e.s > p.s + 2));
 
   if (pressed) {
-    if (!p.power) sim.events.push({ type: 'dry' });
+    if (!online(p, 'lasers')) sim.events.push({ type: 'dry' });
     else if (p.locks.length) launch(sim);
     else sim.events.push({ type: 'nolock' });
   }
-  if (p.power && p.laserCd <= 0 && p.locks.length < p.laserMax) {
+  if (online(p, 'lasers') && p.laserCd <= 0 && p.locks.length < p.laserMax) {
     const e = nextLock(sim, obstacles, gapOf);
     if (!e) p.lockT = 0;
     else {

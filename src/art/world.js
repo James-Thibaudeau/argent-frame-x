@@ -4,7 +4,8 @@
 // conduit's ribs and lamps, the obstacles, and the boss's arena: stage 1's
 // drum, or the carrier's flight deck. Everything that never moves is merged
 // into a few big meshes. A stage that is not the station (stage.look) has its
-// place built by a file of its own: the coast is src/art/coast.js. So has an
+// place built by a file of its own: the coast is src/art/coast.js, the city's
+// streets src/art/city.js. So has an
 // arena that is neither the drum nor the deck: the plaza is src/art/plaza.js.
 
 import * as THREE from 'three';
@@ -12,6 +13,7 @@ import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
 import { gapHalfWidth } from '../sim.js';
 import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
+import { buildCity } from './city.js';
 import { buildCoast } from './coast.js';
 import { buildPlaza } from './plaza.js';
 
@@ -273,7 +275,7 @@ function buildSky() {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const station = stage.look !== 'coast';
+  const build = { coast: buildCoast, city: buildCity }[stage.look], station = !build;
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,
@@ -688,7 +690,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   }
 
   // A place of its own adds to the same heaps before they are made into meshes.
-  const place = station ? null : buildCoast({ scene, stage, rail, renderer, lights, tools, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors });
+  const place = station ? null : build({ scene, stage, rail, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors });
 
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
   const lg = new THREE.BufferGeometry();
@@ -704,7 +706,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // An arena that is a place apart: while the mech is in it, nothing of what
   // the path ran through is to be seen.
   const outside = scene.children.filter((o) => !before.has(o));
-  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass }) : null;
+  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 }) : null;
   let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
