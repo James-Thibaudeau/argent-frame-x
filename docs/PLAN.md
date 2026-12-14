@@ -111,8 +111,8 @@ and the blade.
   the scrolling path, written as data.
 - Moves: primary fire, the charged shot, homing-laser swarm, boost dash with
   brief invulnerability, energy blade, overdrive gauge filled by near-misses.
-- The charged shot (built) is one heavy shot from the rifle. Its damage grows
-  with the charge and with the weapon level; below a least charge nothing is
+- The charged shot (built) is one heavy shot from the rifle, or from
+  both. Its damage grows with the charge and with the weapon level; below a least charge nothing is
   fired. A full charge is wider and passes through what it hits, harming each
   enemy once. Against one target a full charge is worth about a fifth more
   than tapping for the same time, if it lands; a part charge is worth less
@@ -149,9 +149,14 @@ and the blade.
   latch holds it back with the rifle. The autopilot never uses it.
 - The mech holds its guns in its hands. It starts with one rifle, carried in
   the right hand as in the start-screen picture. Nothing that shoots is built
-  onto the arms.
+  onto the arms. (Built: the hand turns at the wrist and closes round a grip,
+  the guns are models of their own hung from it, and shots, flashes and the
+  charge's light leave from their muzzles. With two guns, a charged shot and
+  the lance array's heavy shot leave both muzzles and run together into one.)
 - The blade is an attachment on the mech, not something it carries. It folds
-  back out of the way when not in use and swings out to strike.
+  back out of the way when not in use and swings out to strike. A gun in the
+  left hand rolls over to the outside for the swing, clear of the blade, and
+  the right arm swings its own gun out of the way.
 - In-stage pickups raise weapon level for the run.
 - Hangar between stages: spend salvage on permanent frame parts.
 
@@ -262,7 +267,7 @@ Built so far, with the models the slice already had:
 | Slot | Marks | Gives | Shows as |
 |---|---|---|---|
 | Frame | Mk I to Mk IV | A point of hull for each mark | Stands a little taller, a bigger head, brighter lamps |
-| Primary | Pulse rifle, twin rifles, lance array | The weapon level it launches with | One rifle on the right arm, one on each, long lances on each |
+| Primary | Pulse rifle, twin rifles, lance array | The weapon level it launches with | A long rifle in the right hand, one in each hand, then a long beam lance in each; carried low in the hangar, level in flight |
 | Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash | A second pair of binders; then floating fins |
 | Armour | Plate, energy shield, twin shield | One hit taken for the hull, then two, recharging sooner | A thin outline round the mech while charged, a flare when hit |
 | Shoulders | Laser emitters, swarm racks | Four locks at once, then eight | A pod on each shoulder, then two; the lids open while anything is locked |
@@ -473,9 +478,3 @@ hear shots, hits and alarms first.
 
 Overdrive, armour that breaks off, enemies from behind
 and their edge warnings, the path picking up again after a boss.
-
-The held rifle. The game now has the right number of guns: one rifle, on the
-right arm, and a second on the left with the twin rifles. But they are still
-the slice's models, built onto the forearms. The mech is to be remodelled
-with open hands that hold them. (`mech_weapon2` is no longer used or loaded;
-the remodel replaces all three weapon models.)

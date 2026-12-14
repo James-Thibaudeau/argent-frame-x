@@ -29,7 +29,7 @@ does not work.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
 game's lighting: the mech in each pose, weapon level, back unit, frame mark,
-set of laser pods and blade (X swings it), the enemies, the boss and the
+set of laser pods and blade (X swings it; standing, A brings the guns up), the enemies, the boss and the
 pickups. `?show=rival` is
 the rival ace's frame, standing; nothing in the game uses it yet.
 
@@ -114,9 +114,9 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **Pickups:** some enemies drop a green crystal (raises the weapon a level) or
   a blue cross (mends hull). They drift towards the mech when it passes near.
   One you do not need is worth points.
-- **Three weapon levels, each visible on the mech:** one pulse rifle, on the
-  right arm; twin rifles, one on each arm; and the lance array, which adds a
-  heavy centre shot.
+- **Three weapon levels, each visible in the mech's hands:** one pulse rifle,
+  in the right hand; twin rifles, one in each; and the lance array, a long beam
+  lance in each, which adds a heavy shot from the pair.
 - **A trigger with two uses:** each press fires a burst of three, so a steady
   tapping keeps the rifle going. Held on past the burst, the rifle goes quiet
   and a charge builds, shown by the reticle closing in and a light at the
@@ -248,7 +248,10 @@ dark inner structure, and anything else is armour. The colours come from
 `PAINT` in `src/art/materials.js`, by material name, so repainting needs no
 re-export. Forma is Z-up with the front at +y; the exported GLB is Y-up,
 facing −Z. The mech is exported as separate parts (torso, thigh, shin and so
-on); `src/art/mech.js` holds the joint positions that assemble them.
+on); `src/art/mech.js` holds the joint positions that assemble them. Its guns
+(`mech_rifle`, `mech_lance`) are modelled about their own grips and hang from
+the grip in each hand, so they follow the arm; `MUZZLE` there says where each
+one's shots leave from, and must be kept in step with the model.
 
 The player's mech is curved, so its Forma source is written by a script
 rather than by hand. `tools/mech_model.mjs` describes each shell as a few key

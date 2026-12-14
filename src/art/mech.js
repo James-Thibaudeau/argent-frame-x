@@ -3,16 +3,20 @@
 // wing binders on the back and real feet. Its parts are modelled in Forma
 // (assets/models/mech_*.glb, shaped by tools/mech_model.mjs); this file joints
 // them into a rig and poses it: flying, standing, running, firing. What is
-// fitted shows (setLoadout): the weapon level is one rifle on the right arm,
-// then one on each, then long lances; the back unit is one pair of binders,
-// then two, then floating fins as well; the shoulders are one laser pod a side,
-// then two, whose lids lift as locks gather and fly open when the swarm leaves;
-// a higher mark of frame stands a
-// little taller with brighter lamps; the energy shield is a thin outline
-// while it has a charge, and flares when it takes a hit. The blade lies folded
-// back under the left forearm; for a swing it turns out to point forward and
-// lights, the arm cuts across, and it folds away again. A better blade is
-// longer, and so is its light.
+// fitted shows (setLoadout): the weapon level is a rifle in the right hand,
+// then one in each, then a long beam lance in each; the back unit is one pair
+// of binders, then two, then floating fins as well; the shoulders are one laser
+// pod a side, then two, whose lids lift as locks gather and fly open when the
+// swarm leaves; a higher mark of frame stands a little taller with brighter
+// lamps; the energy shield is a thin outline while it has a charge, and flares
+// when it takes a hit.
+//
+// The guns are held: each hangs from the grip in its hand, so it goes where
+// the hand goes, and muzzle() says where its shots leave from. The blade lies
+// folded back under the left forearm; for a swing it turns out to point forward
+// and lights, the arm cuts across, and it folds away again. Meanwhile the left
+// hand rolls its gun over to the outside, clear of the blade, and the right arm
+// swings its own out of the way. A better blade is longer, and so is its light.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below the mech's middle, where the game
@@ -47,8 +51,9 @@ const HIP = [0.4, -0.55, 0], KNEE = [0.4, -1.72, -0.02], ANKLE = [0.4, -3.12, 0]
 const SOLE = -3.4, SCALE = 0.8, LIFT = -SOLE * SCALE - 2.5;
 const POD = [0.71, 1.4, 0.36], POD_HIGH = [0.75, 1.74, 0.5];     // the laser pods' hinges
 const BINDER = [0.46, 0.98, 0.62], BINDER_LOW = [0.42, 0.56, 0.6];
-export const MUZZLE = [1.0, 0.32, -1.5];      // right-hand muzzle in body space, standing pose
-const BLADE = [1.0, -0.2, -0.8];              // the blade's hinge, under the forearm (the left arm carries it)
+const WRIST = [1.0, 0, -1.03], GRIP = [1.0, -0.01, -1.2];        // GRIP is the middle of the fist
+const MUZZLE = { rifle: [0, 0.25, -2.32], lance: [0, 0.25, -2.92] };   // from the grip
+const BLADE = [1.0, -0.235, -0.8];             // the blade's hinge, under the forearm (the left arm carries it)
 const BLADE_LIGHT = [0, 3.3, 4.2, 5.1];       // how far its light reaches from the hinge, by the mark fitted
 
 // models: what loadModels(MECH_MODELS) returned.
@@ -89,7 +94,7 @@ export function buildMech(models) {
   };
 
   const R = {}, L = {};
-  for (const name of ['upper', 'fore', 'weapon1', 'weapon3', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid']) { R[name] = m(name); L[name] = mirrored(m(name)); }
+  for (const name of ['upper', 'fore', 'hand', 'rifle', 'lance', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid']) { R[name] = m(name); L[name] = mirrored(m(name)); }
 
   const arms = [], legs = [], binders = [], bits = [], pods = [];
   for (const side of [1, -1]) {
@@ -98,13 +103,17 @@ export function buildMech(models) {
 
     const upper = segment(torso, WAIST, at(SHOULDER), P.upper, mats);
     const fore = segment(upper, at(SHOULDER), at(ELBOW), P.fore, mats);
-    const rifle = segment(fore, at(ELBOW), at(ELBOW), P.weapon1, mats);
-    const lance = segment(fore, at(ELBOW), at(ELBOW), P.weapon3, mats);
+    upper.rotation.order = 'YXZ';          // so that an arm can swing across level
+    const hand = segment(fore, at(ELBOW), at(WRIST), P.hand, mats);
+    // The guns are modelled about their own grip.
+    const grip = new THREE.Group();
+    grip.position.set(at(GRIP)[0] - at(WRIST)[0], GRIP[1] - WRIST[1], GRIP[2] - WRIST[2]);
+    hand.add(grip);
+    const rifle = segment(grip, O, O, P.rifle, mats), lance = segment(grip, O, O, P.lance, mats);
     const flash = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshBasicMaterial({ color: PAL.cyanHot.clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    flash.position.set(at(MUZZLE)[0] - at(ELBOW)[0], MUZZLE[1] - ELBOW[1], MUZZLE[2] - ELBOW[2]);
     flash.visible = false;
-    fore.add(flash);
-    arms.push({ side, upper, fore, rifle, lance, flash, kick: 0 });
+    grip.add(flash);                         // at the muzzle of the gun held: setLoadout puts it there
+    arms.push({ side, upper, fore, hand, rifle, lance, flash, armed: false, kick: 0 });
 
     const hip = segment(body, O, at(HIP), P.thigh, mats);
     const knee = segment(hip, at(HIP), at(KNEE), P.shin, mats);
@@ -140,7 +149,6 @@ export function buildMech(models) {
   // middle and narrowing to a point, there only while it is out.
   const bladeMats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
   const bladeArm = arms.find((arm) => arm.side < 0);
-  bladeArm.upper.rotation.order = 'YXZ';   // so that it can swing the arm across
   const blade = segment(bladeArm.fore, O, O, m('blade'), bladeMats);
   blade.position.set(0, BLADE[1] - ELBOW[1], BLADE[2] - ELBOW[2]);
   const lightMat = new THREE.ShaderMaterial({
@@ -193,9 +201,11 @@ export function buildMech(models) {
     if (weapon !== fitted.weapon) {
       fitted.weapon = weapon;
       for (const arm of arms) {
-        // One rifle is on the right arm; the left arm is bare until there are two.
-        arm.rifle.visible = weapon === 2 || (weapon === 1 && arm.side > 0);
+        // One rifle is in the right hand; the left is empty until there are two.
+        arm.armed = weapon >= 2 || arm.side > 0;
+        arm.rifle.visible = arm.armed && weapon < 3;
         arm.lance.visible = weapon >= 3;
+        arm.flash.position.set(...(weapon >= 3 ? MUZZLE.lance : MUZZLE.rifle));
       }
     }
     if (back !== fitted.back) {
@@ -220,20 +230,24 @@ export function buildMech(models) {
   let lift = LIFT;
   setLoadout({});
 
-  // One arm (side 1 or -1) or both (0) has just fired.
-  function kick(side) { for (const arm of arms) if (!side || arm.side === side) arm.kick = 1; }
+  // Every gun it holds has just fired.
+  function kick() { for (const arm of arms) if (arm.armed) arm.kick = 1; }
+  // Where the muzzle of the gun in one hand (side 1 right, -1 left) is in the
+  // world, as it is posed now. With no gun in that hand, the other's.
+  function muzzle(side, out) { return (arms.find((arm) => arm.armed && arm.side === side) || arms[0]).flash.getWorldPosition(out); }
   // The laser pods have just launched.
   function volley() { state.volley = 1; }
   // The energy shield has just taken a hit.
   function shieldHit() { state.struck = 1; }
 
-  const state = { ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
+  const state = { carry: 0, ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
   const REST = { out: 0, sweep: 0, lit: 0, side: 1 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
   //       thrust (0..), boost (0..1), safe (0..1: dash shield),
   //       guard (0..1: how much charge the energy shield holds),
   //       locked (0..1: how many of the laser locks are taken),
+  //       carry (0..1: the guns lowered, as in the start screen's picture),
   //       blade (how the blade stands: bladePose() in blade.js; none is folded away) }
   function animate(st) {
     const dt = st.dt;
@@ -247,6 +261,7 @@ export function buildMech(models) {
     state.locked = lerp(state.locked, st.locked || 0, ease(9, dt));
     state.volley = Math.max(0, state.volley - dt * 1.5);
     state.struck = Math.max(0, state.struck - dt * 2.4);
+    const carry = state.carry = lerp(state.carry, st.carry || 0, ease(7, dt));
     body.rotation.x = st.pitch;
     const flying = 1 - g;
 
@@ -273,15 +288,25 @@ export function buildMech(models) {
     for (const arm of arms) {
       arm.kick = Math.max(0, arm.kick - dt * 9);
       const a = st.cycle + (arm.side > 0 ? Math.PI : 0);
-      // Guns stay level and forward whatever the body is doing.
-      arm.upper.rotation.x = lerp(0.3, 0.1 + 0.22 * run * Math.sin(a), g) - st.pitch * 0.25;
-      arm.upper.rotation.z = arm.side * lerp(0.16, 0.08, g);
+      // Guns stay level and forward whatever the body is doing. With nothing
+      // to shoot at they are carried low, pointing down and out; an empty hand
+      // hangs lower still.
+      const low = carry * (1 - cut.out), drop = arm.armed ? -0.72 : -1.12;
+      arm.upper.rotation.x = lerp(lerp(0.3, 0.1 + run * (0.1 + 0.15 * Math.sin(a)), g) - st.pitch * 0.25, 0.02 - st.pitch, low);
+      arm.upper.rotation.z = arm.side * lerp(arm.armed ? lerp(0.36, 0.22, g) : lerp(0.16, 0.08, g), 0.2, low);
       if (arm === bladeArm) {
-        // The blade's arm comes up and out, and cuts across the front.
+        // The blade's arm comes up and out, and cuts across the front. A gun in
+        // its hand is rolled over to the outside, so that nothing hangs below
+        // the fist where the blade comes past.
         arm.upper.rotation.x = lerp(arm.upper.rotation.x, 0.85 - st.pitch * 0.25, cut.out);
         arm.upper.rotation.y = cut.out * (0.2 + 0.95 * across);
+        const roll = arm.armed ? cut.out : 0;
+        arm.hand.rotation.set(0, arm.side * 0.05 * roll, -arm.side * Math.PI / 2 * roll);
+      } else {
+        arm.upper.rotation.y = -arm.side * 0.5 * cut.out;       // out of the blade's way
       }
-      arm.fore.rotation.x = -st.pitch * 0.75 - arm.upper.rotation.x + lerp(0, 0.05, g);
+      arm.fore.rotation.x = lerp(-st.pitch * 0.75 + lerp(0, 0.05, g), drop - st.pitch, low) - arm.upper.rotation.x;
+      arm.fore.rotation.y = -arm.side * 0.3 * low;
       arm.fore.rotation.z = -arm.upper.rotation.z;
       arm.fore.position.z = arm.fore.userData.pivot[2] - arm.upper.userData.pivot[2] + arm.kick * 0.14;
       arm.flash.visible = arm.kick > 0.45;
@@ -335,5 +360,5 @@ export function buildMech(models) {
     shield.material.uniforms.uTime.value = state.t;
   }
 
-  return { root, lean, body, setLoadout, kick, volley, shieldHit, animate };
+  return { root, lean, body, setLoadout, kick, muzzle, volley, shieldHit, animate };
 }

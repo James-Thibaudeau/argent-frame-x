@@ -28,6 +28,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // ---- joints (the same numbers as src/art/mech.js, in Forma's axes) ----------
 const HIP = [0.4, 0, -0.55], KNEE = [0.4, 0.02, -1.72], ANKLE = [0.4, 0, -3.12], SOLE = -3.4;
 const SHOULDER = [0.95, 0, 0.85], ELBOW = [1.0, 0, 0];
+const WRIST = [1.0, 1.03, 0], GRIP = [1.0, 1.2, -0.01];   // GRIP is the middle of the fist: a gun's own origin goes there
 
 // ---- materials: the game repaints these by name; the colours are for previews
 const MAT = {
@@ -193,6 +194,9 @@ function plate(keys, o) {
 const box = (sx, sy, sz, at, bevel = 0, ops = '') => `box(${n3(sx)},${n3(sy)},${n3(sz)}, at=${Array.isArray(at[0]) ? `[${at.map(pt).join(',')}]` : pt(at)})${bevel ? ` | bevel(all,${n3(bevel)})` : ''}${ops}`;
 const cyl = (r, h, axis, at, segs = 16) => `cyl(${n3(r)},${n3(h)}, segs=${segs}, axis=${axis}, at=${Array.isArray(at[0]) ? `[${at.map(pt).join(',')}]` : pt(at)})`;
 const ball = (r, at) => `sphere(${n3(r)}) | move(${at.map(n3).join(',')})`;
+// Bars all alike, one at each height in `zs`, lying from a to b (x, y): a row
+// of fingers is three or four of these end to end.
+const bars = (a, b, thick, tall, zs, bevel = 0) => box(thick, Math.hypot(b[0] - a[0], b[1] - a[1]), tall, zs.map((z) => [0, 0, z]), bevel, ` | rot(0,0,${n3(Math.atan2(a[0] - b[0], b[1] - a[1]) * 180 / Math.PI)}) | move(${n3((a[0] + b[0]) / 2)},${n3((a[1] + b[1]) / 2)},0)`);
 const rod = (a, b, r) => `tube([${pt(a)},${pt(b)}], r=${n3(r)})`;
 // Forma's mirror keeps the original and adds its reflection.
 const mx = (code) => `${code} | mirror(x)`;
@@ -417,8 +421,8 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
   ]);
 }
 
-// FOREARM: runs forward from the elbow; a guard down its outside ends in a
-// spike behind the elbow.
+// FOREARM: runs forward from the elbow to the wrist, armour and nothing else;
+// a guard down its outside ends in a spike behind the elbow.
 {
   const fore = [
     [-0.14, 1.0, 0, 0.14, 0.13, 0.14, 0.14, 0.01],
@@ -437,15 +441,11 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
   part('fore', [
     ['frame', [
       tube([[-0.1, 1.0, 0, 0.1, 0.1, 0.1, 0.1, 0], [1.04, 1.0, 0, 0.095, 0.095, 0.095, 0.095, 0]], { p: 2.2, axis: 'y', count: 2, segs: 20 }),
-      // the hand: a closed fist
-      tube([[1.02, 1.0, -0.01, 0.09, 0.09, 0.09, 0.1, 0], [1.14, 1.0, -0.01, 0.115, 0.11, 0.11, 0.12, 0], [1.27, 1.0, -0.02, 0.1, 0.1, 0.09, 0.11, 0]], { p: 4, axis: 'y', count: 4, segs: 24, capTop: 0.04 }),
     ]],
     ['steel', [cyl(0.115, 0.05, 'y', [1.0, 1.02, 0], 20)]],
     ['grey', [tube(fore, { ...F, capBot: 0.06, count: 8 })]],
     ['indigo', [
       plate(guard, { ...F, grow: 0.03, t: 0.055, count: 9, view: 'side', a: 1.02, b: 1.5, outline: smooth([[-0.68, 0.03, 'c'], [-0.1, -0.17], [0.6, -0.15], [0.98, -0.02, 'c'], [0.6, 0.15], [-0.1, 0.17]], 2) }),
-      // knuckle plate
-      tube([[1.1, 1.0, 0.0, 0.13, 0.12, 0.125, 0.06, 0.01], [1.3, 1.0, -0.01, 0.11, 0.1, 0.1, 0.05, 0.01]], { p: 3.4, axis: 'y', count: 3, segs: 24, capTop: 0.03 }),
     ]],
     ['light', [
       plate(guard, { ...F, grow: 0.03, t: 0.045, count: 9, view: 'top', a: -0.5, b: 0, outline: [[0.9, 0.2], [1.1, 0.2], [1.12, 0.6], [1.0, 0.92], [0.9, 0.6]] }),
@@ -455,36 +455,154 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
   ]);
 }
 
-// WEAPONS: each rides on top of the forearm, muzzle near y = 1.5.
+// HAND: turns on the wrist. The palm is on the outside, and the fingers go
+// round the front of whatever it holds and back along the inside, the thumb
+// over them. What it holds stands upright through the fist at GRIP. With
+// nothing in it, it is a loosely closed hand.
 {
-  const G = { axis: 'y', p: 3.6 };
-  const body = (w, y0, y1, h = 0.085) => tube([[y0, 1.0, 0.315, w * 0.75, w * 0.75, h * 0.8, h * 0.8, 0.01], [y0 + 0.14, 1.0, 0.315, w, w, h, h, 0.02], [y1 - 0.2, 1.0, 0.315, w, w, h, h, 0.02], [y1, 1.0, 0.32, w * 0.6, w * 0.6, h * 0.62, h * 0.62, 0.01]], { ...G, count: 6, segs: 28 });
-  const shroud = (w, y0, y1) => tube([[y0, 1.0, 0.4, w * 0.7, w * 0.7, 0.035, 0.03, 0.01], [(y0 + y1) / 2, 1.0, 0.4, w, w, 0.05, 0.03, 0.025], [y1, 1.0, 0.39, w * 0.5, w * 0.5, 0.03, 0.03, 0.01]], { ...G, p: 3, count: 6, segs: 28 });
-  const mount = [box(0.1, 0.18, 0.14, [1.0, 0.36, 0.2], 0.02), box(0.08, 0.1, 0.1, [1.0, 0.7, 0.22], 0.02)];
-  part('weapon1', [
-    ['frame', [body(0.085, 0.12, 0.92), cyl(0.04, 0.6, 'y', [1.0, 1.16, 0.32], 12), cyl(0.062, 0.12, 'y', [1.0, 1.43, 0.32], 12), ...mount]],
-    ['steel', [cyl(0.05, 0.03, 'y', [[1.0, 1.0, 0.32], [1.0, 1.1, 0.32], [1.0, 1.2, 0.32]], 12)]],
-    ['indigo', [shroud(0.1, 0.16, 0.8)]],
-    ['cyan', [box(0.012, 0.3, 0.028, [[1.088, 0.56, 0.315], [0.912, 0.56, 0.315]]), cyl(0.03, 0.014, 'y', [1.0, 0.81, 0.4], 10)]],
-  ]);
-  part('weapon2', [
-    ['frame', [body(0.16, 0.1, 0.94), cyl(0.04, 0.66, 'y', [[0.92, 1.2, 0.32], [1.08, 1.2, 0.32]], 12), cyl(0.06, 0.12, 'y', [[0.92, 1.49, 0.32], [1.08, 1.49, 0.32]], 12), box(0.24, 0.05, 0.08, [1.0, 1.12, 0.32], 0.015), ...mount]],
-    ['steel', [cyl(0.05, 0.03, 'y', [[0.92, 1.0, 0.32], [1.08, 1.0, 0.32], [0.92, 1.3, 0.32], [1.08, 1.3, 0.32]], 12)]],
-    ['indigo', [shroud(0.17, 0.14, 0.84)]],
-    ['light', [tube([[0.3, 1.0, 0.44, 0.06, 0.06, 0.02, 0.02, 0.01], [0.62, 1.0, 0.44, 0.04, 0.04, 0.02, 0.02, 0.01]], { ...G, count: 2, segs: 16 })]],
-    ['cyan', [box(0.012, 0.34, 0.028, [[1.163, 0.56, 0.315], [0.837, 0.56, 0.315]]), cyl(0.03, 0.014, 'y', [1.0, 0.85, 0.4], 10)]],
-  ]);
-  part('weapon3', [
-    ['frame', [body(0.17, 0.06, 1.0, 0.095), cyl(0.045, 0.82, 'y', [[0.91, 1.3, 0.32], [1.09, 1.3, 0.32]], 12), cyl(0.066, 0.14, 'y', [[0.91, 1.68, 0.32], [1.09, 1.68, 0.32]], 12), box(0.26, 0.05, 0.09, [[1.0, 1.1, 0.32], [1.0, 1.4, 0.32]], 0.015), ...mount]],
-    ['steel', [cyl(0.056, 0.025, 'y', [[0.91, 1.2, 0.32], [1.09, 1.2, 0.32], [0.91, 1.3, 0.32], [1.09, 1.3, 0.32], [0.91, 1.5, 0.32], [1.09, 1.5, 0.32]], 12)]],
-    ['indigo', [
-      shroud(0.18, 0.1, 0.9),
-      // a blade under the barrels and a fin over the back
-      fin(smooth([[0.7, 0.26, 'c'], [1.3, 0.25], [1.86, 0.3, 'c'], [1.3, 0.19], [0.72, 0.14, 'c']], 2), 'side', 0.985, 1.015, 0.012),
-      fin([[0.1, 0.42], [0.5, 0.44], [0.02, 0.6]], 'side', 0.985, 1.015, 0.012),
+  const [gx, gy, gz] = GRIP;
+  const at = (x, y) => [gx + x, gy + y];
+  const rows = [0.096, 0.032, -0.032, -0.096].map((z) => gz + z);
+  // the joints of a finger, from its knuckle to its tip
+  const J1 = at(0.1, 0.085), J2 = at(0.04, 0.125), J3 = at(-0.05, 0.1), J4 = at(-0.078, 0.01), J5 = at(-0.05, -0.045);
+  const pins = (j, r) => cyl(r, 0.05, 'z', rows.map((z) => [...j, z]), 12);
+  part('hand', [
+    ['frame', [
+      cyl(0.08, 0.14, 'y', [WRIST[0], WRIST[1] + 0.02, WRIST[2]], 18),
+      // the palm, and the heel of the hand behind the grip
+      prism([[gy - 0.13, -0.09], [gy - 0.13, 0.08], [gy - 0.04, 0.13], [gy + 0.1, 0.125], [gy + 0.115, 0], [gy + 0.09, -0.14], [gy - 0.06, -0.135]], 'side', gx + 0.046, gx + 0.115, 0.018),
+      box(0.13, 0.085, 0.19, [gx + 0.03, gy - 0.095, gz], 0.025),
+      bars(J2, J3, 0.05, 0.056, rows, 0.01), bars(J4, J5, 0.042, 0.052, rows, 0.01),
+      bars(at(0.0, -0.1), at(-0.095, -0.065), 0.055, 0.06, [gz + 0.07], 0.012),
     ]],
-    ['light', [tube([[0.3, 1.0, 0.445, 0.07, 0.07, 0.02, 0.02, 0.01], [0.7, 1.0, 0.445, 0.04, 0.04, 0.02, 0.02, 0.01]], { ...G, count: 2, segs: 16 })]],
-    ['cyan', [box(0.012, 0.4, 0.03, [[1.173, 0.56, 0.315], [0.827, 0.56, 0.315]]), cyl(0.07, 0.03, 'y', [[0.91, 1.0, 0.32], [1.09, 1.0, 0.32], [0.91, 1.1, 0.32], [1.09, 1.1, 0.32]], 12), box(0.008, 1.0, 0.016, [1.0, 1.3, 0.2])]],
+    ['steel', [
+      pins(J1, 0.034), pins(J2, 0.031), pins(J3, 0.03), pins(J4, 0.027),
+      bars(J1, J2, 0.054, 0.058, rows, 0.012), bars(J3, J4, 0.046, 0.054, rows, 0.01),
+      bars(at(-0.09, -0.075), at(-0.118, 0.035), 0.045, 0.056, [gz + 0.07], 0.012),
+      cyl(0.095, 0.03, 'y', [WRIST[0], WRIST[1] + 0.005, WRIST[2]], 20),
+    ]],
+    ['light', [
+      // the back of the hand: a shell with a ridge down it
+      tube([[gy - 0.14, gx + 0.1, gz, 0.02, 0.03, 0.07, 0.07, 0], [gy - 0.02, gx + 0.1, gz, 0.035, 0.03, 0.125, 0.125, 0], [gy + 0.08, gx + 0.1, gz, 0.032, 0.03, 0.135, 0.135, 0], [gy + 0.15, gx + 0.1, gz, 0.015, 0.02, 0.1, 0.1, 0]], { p: 3, axis: 'y', edge: 0.018, edgeW: 0.5, count: 7, segs: 28 }),
+    ]],
+    ['indigo', [box(0.016, 0.07, 0.048, rows.map((z) => [gx + 0.102, gy + 0.128, z]), 0.006)]],
+  ]);
+}
+
+// THE GUNS, each held in a hand: modelled about the grip at the origin, the
+// way it points along +y, its bore BORE above the middle of the fist. The
+// stock runs back over the forearm, so nothing behind the hand may come lower
+// than about z = 0.27, which also clears the forearm's guard when the left
+// hand rolls over for the blade. Both hands carry the same gun; the muzzles are MUZZLE
+// in src/art/mech.js.
+const BORE = 0.25;
+// Something held upright in the fist, raked a little.
+const grip = fin([[-0.075, 0.2], [0.06, 0.2], [0.028, -0.16], [0.03, -0.2], [-0.085, -0.2], [-0.07, -0.16]], 'side', -0.036, 0.036, 0.014);
+
+// RIFLE: the pulse rifle of the start-screen picture: a long rifle with a
+// magazine ahead of the grip, a scope, a vented shroud and a slim muzzle.
+{
+  const shroud = [
+    [0.74, 0, BORE, 0.075, 0.075, 0.09, 0.1, 0.01],
+    [0.92, 0, BORE, 0.1, 0.1, 0.12, 0.135, 0.03],
+    [1.45, 0, BORE, 0.088, 0.088, 0.1, 0.115, 0.025],
+    [1.8, 0, BORE, 0.055, 0.055, 0.062, 0.065, 0.01],
+  ];
+  const S = { axis: 'y', p: 3, keelW: 0.6 };
+  part('rifle', [
+    ['frame', [
+      grip,
+      // receiver
+      fin([[-0.26, 0.33], [-0.2, 0.2], [-0.12, 0.135], [0.08, 0.122], [0.2, 0.135], [0.3, 0.105], [0.66, 0.105], [0.88, 0.14], [0.92, 0.19], [0.92, 0.34], [0.78, 0.385], [-0.12, 0.385]], 'side', -0.076, 0.076, 0.026),
+      // stock: a bar over the forearm down to the butt
+      fin([[-0.1, 0.37], [-0.46, 0.38], [-0.73, 0.425], [-0.77, 0.41], [-0.76, 0.29], [-0.66, 0.28], [-0.3, 0.262], [-0.14, 0.22]], 'side', -0.048, 0.048, 0.016),
+      tube(shroud, { ...S, count: 7, segs: 32 }),
+      cyl(0.04, 0.6, 'y', [0, 1.9, BORE], 16),
+      cyl(0.062, 0.2, 'y', [0, 2.14, BORE], 16),
+      // scope
+      tube([[-0.04, 0, 0.49, 0.05, 0.05, 0.05, 0.05, 0], [0.14, 0, 0.49, 0.042, 0.042, 0.042, 0.042, 0], [0.34, 0, 0.49, 0.068, 0.068, 0.068, 0.068, 0], [0.5, 0, 0.49, 0.068, 0.068, 0.068, 0.068, 0]], { axis: 'y', p: 2.2, count: 5, segs: 24 }),
+      box(0.05, 0.08, 0.09, [[0, 0.08, 0.41], [0, 0.38, 0.4]], 0.01),
+    ]],
+    ['steel', [
+      cyl(0.05, 0.03, 'y', [[0, 1.86, BORE], [0, 1.92, BORE]], 16),
+      cyl(0.071, 0.022, 'y', [[0, 2.06, BORE], [0, 2.12, BORE], [0, 2.18, BORE]], 16),
+      cyl(0.05, 0.06, 'y', [0, 2.27, BORE], 16),
+      // the bolt's slide, and the vents down the shroud
+      box(0.162, 0.34, 0.034, [0, 0.36, 0.335], 0.008),
+      box(0.196, 0.1, 0.018, [[0, 1.0, 0.258], [0, 1.14, 0.258], [0, 1.28, 0.258]]),
+      fin([[-0.69, 0.425], [-0.78, 0.435], [-0.795, 0.285], [-0.71, 0.276]], 'side', -0.057, 0.057, 0.012),
+    ]],
+    ['indigo', [
+      // curved plates over the shroud, and the cheek of the stock
+      plate(shroud, { ...S, grow: 0.018, t: 0.035, count: 7, view: 'side', a: -0.2, b: 0.2, outline: [[0.8, 0.285], [0.94, 0.28], [1.5, 0.285], [1.74, 0.31], [1.5, 0.46], [0.84, 0.46]] }),
+      fin([[-0.2, 0.37], [-0.32, 0.41], [-0.56, 0.425], [-0.66, 0.395], [-0.46, 0.325], [-0.24, 0.315]], 'side', -0.06, 0.06, 0.02),
+    ]],
+    ['grey', [
+      // magazine, swept forward
+      fin(smooth([[0.36, 0.15, 'c'], [0.58, 0.15, 'c'], [0.61, -0.02], [0.68, -0.2, 'c'], [0.5, -0.25, 'c'], [0.42, -0.05]], 2), 'side', -0.05, 0.05, 0.016),
+      // the receiver's side plates
+      fin([[-0.1, 0.31], [0.0, 0.19], [0.32, 0.165], [0.42, 0.25], [0.18, 0.305]], 'side', -0.088, 0.088, 0.012),
+      plate(shroud, { ...S, grow: 0.014, t: 0.03, count: 7, view: 'side', a: -0.2, b: 0.2, outline: [[0.8, 0.215], [0.96, 0.232], [1.5, 0.228], [1.68, 0.2], [1.46, 0.05], [0.88, 0.05]] }),
+    ]],
+    ['cyan', [
+      cyl(0.054, 0.012, 'y', [0, 0.502, 0.49], 18),
+      box(0.164, 0.2, 0.016, [0, 0.66, 0.25]),
+      box(0.106, 0.016, 0.07, [0, 0.52, 0.06]),
+      cyl(0.026, 0.014, 'y', [0, 2.298, BORE], 12),
+    ]],
+    ['orange', [fin([[0.498, -0.222], [0.672, -0.172], [0.68, -0.204], [0.494, -0.254]], 'side', -0.053, 0.053, 0)]],
+  ]);
+}
+
+// LANCE: the beam rifle of the lance array: a slim body drawn out into two
+// long blades, one over the other, with the beam's light running between them.
+{
+  const hull = [
+    [-0.34, 0, 0.3, 0.03, 0.03, 0.035, 0.035, 0.005],
+    [-0.06, 0, 0.265, 0.06, 0.06, 0.08, 0.085, 0.02],
+    [0.42, 0, BORE, 0.088, 0.088, 0.115, 0.12, 0.04],
+    [0.86, 0, BORE, 0.076, 0.076, 0.11, 0.11, 0.035],
+    [1.2, 0, BORE, 0.05, 0.05, 0.08, 0.08, 0.015],
+  ];
+  const H = { axis: 'y', p: 2.6, keelW: 0.6 };
+  const over = smooth([[0.62, 0.335, 'c'], [0.8, 0.41], [1.3, 0.42], [2.2, 0.36], [2.9, 0.282, 'c'], [2.1, 0.288], [1.0, 0.295, 'c']], 2);
+  const under = smooth([[0.66, 0.165, 'c'], [0.84, 0.09], [1.3, 0.08], [2.0, 0.145], [2.62, 0.215, 'c'], [2.0, 0.212], [1.0, 0.205, 'c']], 2);
+  part('lance', [
+    ['frame', [
+      grip,
+      tube(hull, { ...H, count: 8, segs: 32 }),
+      fin([[-0.1, 0.34], [-0.46, 0.375], [-0.74, 0.375], [-0.72, 0.29], [-0.46, 0.28], [-0.14, 0.21]], 'side', -0.034, 0.034, 0.014),
+      cyl(0.026, 1.7, 'y', [0, 1.95, BORE], 14),
+      // the cell that feeds it
+      cyl(0.105, 0.13, 'x', [0, 0.44, 0.07], 24),
+    ]],
+    ['steel', [
+      cyl(0.085, 0.03, 'y', [[0, 1.14, BORE], [0, 1.26, BORE]], 20),
+      box(0.034, 0.05, 0.16, [[0, 1.62, BORE], [0, 2.08, BORE]], 0.01),
+      cyl(0.07, 0.15, 'x', [0, 0.44, 0.07], 20),
+    ]],
+    ['indigo', [
+      plate(hull, { ...H, grow: 0.02, t: 0.04, count: 8, view: 'side', a: -0.2, b: 0.2, outline: smooth([[-0.3, 0.31, 'c'], [0.1, 0.25], [0.6, 0.24], [1.14, 0.29, 'c'], [0.9, 0.46, 'c'], [-0.2, 0.46, 'c']], 2) }),
+      // a fin swept back over the stock
+      fin(smooth([[0.34, 0.38, 'c'], [-0.1, 0.43], [-0.68, 0.57, 'c'], [-0.4, 0.43], [-0.2, 0.34, 'c']], 2), 'side', -0.018, 0.018, 0.012),
+    ]],
+    ['grey', [
+      fin(over, 'side', -0.036, 0.036, 0.02),
+      fin(under, 'side', -0.032, 0.032, 0.018),
+      fin([[-0.52, 0.385], [-0.74, 0.4], [-0.79, 0.29], [-0.69, 0.278]], 'side', -0.042, 0.042, 0.012),
+    ]],
+    ['light', [
+      fin(smooth([[0.86, 0.37, 'c'], [1.3, 0.385], [2.1, 0.342, 'c'], [1.3, 0.33], [0.9, 0.335, 'c']], 2), 'side', -0.043, 0.043, 0.008),
+      fin(smooth([[0.9, 0.14, 'c'], [1.3, 0.12], [1.9, 0.165, 'c'], [1.3, 0.165], [0.94, 0.17, 'c']], 2), 'side', -0.039, 0.039, 0.008),
+    ]],
+    ['cyan', [
+      box(0.02, 1.5, 0.056, [0, 1.98, BORE]),
+      cyl(0.066, 0.05, 'y', [0, 1.2, BORE], 20),
+      cyl(0.04, 0.16, 'x', [0, 0.44, 0.07], 16),
+      box(0.19, 0.3, 0.014, [0, 0.5, 0.232]),
+      cyl(0.034, 0.02, 'y', [0, 2.79, BORE], 12),
+    ]],
+    ['orange', [fin([[-0.44, 0.492], [-0.67, 0.566], [-0.52, 0.492]], 'side', -0.022, 0.022, 0)]],
   ]);
 }
 
@@ -676,7 +794,7 @@ const lines = [
   '# mech.forma — the player\'s mech, one group of shapes per rigid piece of its rig.',
   '# WRITTEN BY tools/mech_model.mjs: change the shapes there and run it again;',
   '# edits made here are lost. Front towards +y, up +z. Each shape sits where it',
-  '# belongs on the standing mech (binder, bit, emitter, lid and blade about their own roots). The game',
+  '# belongs on the standing mech (binder, bit, emitter, lid, blade and the guns about their own roots). The game',
   '# repaints by material name, so the colours here only serve previews.',
   '',
 ];
