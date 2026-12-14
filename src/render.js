@@ -116,7 +116,8 @@ export async function createView(canvas, stage, rail) {
   };
   const glowMat = (extra = {}) => new THREE.MeshBasicMaterial({ color: 0xffffff, ...extra });
   // A bolt: a long splinter of light, pointing down local -Z.
-  const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, 2.7), glowMat(), 160);
+  const SPLINTER = 2.7;                    // from its middle to its tip
+  const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, SPLINTER), glowMat(), 160);
   const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
   const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
   rings.renderOrder = 5;
@@ -185,26 +186,44 @@ export async function createView(canvas, stage, rail) {
     return VEL.copy(V3).sub(V2).multiplyScalar(vs);
   }
 
-  // About where the rifle's muzzle is (between the two, with a rifle in each
-  // hand): where a charge gathers and the charged shot leaves from.
-  function muzzle(sim, out) {
-    const p = sim.player, side = p.weapon > 1 ? 0 : 0.8;
-    if (sim.mode !== 'arena') return spot(p.s + 2.6, p.x + side, p.y + 0.2, out);
-    return spot(p.s + p.face.s * 2.6 - p.face.x * side, p.x + p.face.x * 2.6 + p.face.s * side, p.y + 0.2, out);
+  // Which hands hold a gun (1 right, -1 left). Where its muzzle is comes from
+  // the mech as it is posed: mech.muzzle(hand, out).
+  const ONE = [1], LEFT = [-1], PAIR = [1, -1];
+  const hands = (p) => (p.weapon > 1 ? PAIR : ONE);
+  const share = (p) => (p.weapon > 1 ? 0.72 : 1);     // how big each one's light is, when two make one shot
+
+  // The simulation starts a shot level with the mech's middle, on the line its
+  // gun is about on; it is drawn leaving the muzzle itself, and drawn in to
+  // its own line over its first moments. A shot that belongs to both guns
+  // (the lance array's heavy one, a charged one) is drawn leaving both, the
+  // two running together. Puts where `sh` is to be drawn into `out`; returns
+  // how far ahead of the muzzle that is.
+  const JOIN = 0.12;                        // seconds until a shot is on its own line
+  const S1 = new THREE.Vector3(), S2 = new THREE.Vector3(), S3 = new THREE.Vector3();
+  function fromMuzzle(sh, hand, age, out) {
+    spot(sh.s, sh.x, sh.y, out);
+    spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, S1).sub(out).normalize();   // the way it goes
+    mech.muzzle(hand, S2);
+    const ahead = S3.copy(out).sub(S2).dot(S1);
+    out.addScaledVector(S2.add(S3.copy(S1).multiplyScalar(ahead)).sub(out), 1 - age / JOIN);
+    return ahead;
   }
 
   // Events from the simulation that have something to show.
   function consume(events, sim) {
     const p = sim.player, arena = sim.mode === 'arena';
+    placeAt(p.s, p.x, p.y, mech.root.matrix);      // it has moved since the last picture, and its muzzles with it
     for (const e of events) {
-      if (e.type === 'fire') mech.kick(e.weapon <= 1 ? 1 : 0);
+      if (e.type === 'fire') mech.kick();
       else if (e.type === 'chargefire') {
         // The charged shot leaves: the rifle kicks, and the gathered light bursts.
-        mech.kick(e.weapon <= 1 ? 1 : 0);
+        mech.kick();
         const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
-        muzzle(sim, V1);
-        fx.flash(V1, vel, 1.4 + 1.6 * e.power, COL.charged, 0.14, 1.5);
-        fx.ring(V1, vel, 1 + 1.4 * e.power, COL.charged, 0.22, 0.7);
+        for (const hand of hands(p)) {
+          mech.muzzle(hand, V1);
+          fx.flash(V1, vel, (1.4 + 1.6 * e.power) * share(p), COL.charged, 0.14, 1.5 * share(p));
+          fx.ring(V1, vel, (1 + 1.4 * e.power) * share(p), COL.charged, 0.22, 0.7);
+        }
         if (e.full) cam.shake = Math.max(cam.shake, 0.3);
       } else if (e.type === 'lasers') {
         // The swarm leaves: a burst of light at each shoulder.
@@ -217,7 +236,7 @@ export async function createView(canvas, stage, rail) {
         cam.shake = Math.max(cam.shake, 0.12 + 0.02 * e.n);
       } else if (e.type === 'charged') {
         const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
-        fx.ring(muzzle(sim, V1), vel, 1.6, COL.charged, 0.25, 0.9);
+        for (const hand of hands(p)) fx.ring(mech.muzzle(hand, V1), vel, 1.6 * share(p), COL.charged, 0.25, 0.9);
       } else if (e.type === 'swing') slashes.push({ age: 0, side: e.n % 2 ? 1 : -1 });
       else if (e.type === 'shield') {
         // The energy shield takes the hit: a flare round the mech, no red.
@@ -378,6 +397,7 @@ export async function createView(canvas, stage, rail) {
       guard: p.shieldMax ? p.shield / p.shieldMax : 0,
       locked: p.laserMax ? p.locks.length / p.laserMax : 0,
       blade: bladePose(p, bladeNow),
+      carry: hangar ? 1 : 0,
     });
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
@@ -528,15 +548,21 @@ export async function createView(canvas, stage, rail) {
         fx.glow(spot(sh.s, sh.x, sh.y, V1), 0.95, COL.laserHot, 0.6);
         continue;
       }
-      spot(sh.s, sh.x, sh.y, V1);
-      spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3);
       // A charged shot is the same splinter, much fatter the fuller the charge.
       const lance = sh.kind === 'lance', big = sh.kind === 'charged';
       const k = big ? 2 + 3 * sh.power : lance ? 2.3 : 1, c = big ? COL.charged : lance ? COL.lance : COL.shot;
-      M.identity().lookAt(V1, V3, up).setPosition(V1).scale(SC.set(k, k, big ? 1.5 : lance ? 1.7 : 1));
-      pShots.setMatrixAt(n, M); pShots.setColorAt(n, c);
-      n++;
-      fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
+      const long = big ? 1.5 : lance ? 1.7 : 1, age = CFG.SHOT_LIFE - sh.life, young = age < JOIN;
+      for (const hand of young && sh.off === 0 ? hands(p) : young && sh.off < 0 ? LEFT : ONE) {
+        if (n >= 160) break;
+        spot(sh.s, sh.x, sh.y, V1);
+        spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3).sub(V1);
+        // Its tail does not reach back past the muzzle it has just left.
+        const room = young ? clamp(fromMuzzle(sh, hand, age, V1) / SPLINTER, 0.15, long) : long;
+        M.identity().lookAt(V1, V3.add(V1), up).setPosition(V1).scale(SC.set(k, k, room));
+        pShots.setMatrixAt(n, M); pShots.setColorAt(n, c);
+        n++;
+        fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
+      }
     }
     done(pShots, n);
     // The lasers' trails. On the path they are carried along with the mech for
@@ -550,7 +576,7 @@ export async function createView(canvas, stage, rail) {
     }
     // A charge gathering at the muzzle. Full, it flickers.
     const charge = sim.state === 'play' && !title ? p.charge : 0;
-    if (charge > 0) fx.glow(muzzle(sim, V1), (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
+    if (charge > 0) for (const hand of hands(p)) fx.glow(mech.muzzle(hand, V1), share(p) * (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
     n = 0;
     let nr = 0;
     for (const sh of sim.eShots) {

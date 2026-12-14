@@ -19,7 +19,7 @@ export const SLOTS = [
   { id: 'primary', name: 'Primary', marks: [
     { name: 'Pulse rifle', does: 'One rifle, in the right hand' },
     { name: 'Twin rifles', does: 'A rifle in each hand, firing together' },
-    { name: 'Lance array', does: 'Both rifles, and a heavy lance between them' },
+    { name: 'Lance array', does: 'A long lance in each hand, and a heavy shot from the pair' },
   ] },
   { id: 'back', name: 'Back unit', marks: [
     { name: 'Vanes', does: 'One pair of wing binders' },
