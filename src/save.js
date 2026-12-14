@@ -1,13 +1,15 @@
-// save.js — what is kept between visits: salvage, the parts fitted, and a
-// few totals. It is one JSON object under one key, with a version number and
+// save.js — what is kept between visits: salvage, the parts fitted, what has
+// been done on each stage, and a few totals. Also which stages that opens: the
+// first is always open, and clearing one opens the next. It is one JSON object under one key, with a version number and
 // a list of migrations that bring an older save up to date. No three.js and
 // no DOM: the storage (the browser's localStorage, or a stand-in) is passed
 // in, so the check can run it.
 
+import { CFG } from './config.js';
 import { SLOTS, baseParts, topMark } from './parts.js';
 
 export const SAVE_KEY = 'argent-frame-x.save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // MIGRATIONS[n] turns a version n save into a version n + 1 save. A change to
 // the format adds its step here and raises SAVE_VERSION.
@@ -16,10 +18,14 @@ export const MIGRATIONS = {
   1: (d) => ({ ...d, parts: { ...d.parts, shoulders: 1 } }),
   // Version 3 has the blade slot, at its first mark.
   2: (d) => ({ ...d, parts: { ...d.parts, blade: 1 } }),
+  // Version 4 keeps clears and the best score for each stage. Until then there
+  // was one of each for the whole game, and stage 2 was only to be had by its
+  // address or a development key, so they are taken to be stage 1's.
+  3: ({ best, ...d }) => ({ ...d, stages: [{ clears: d.clears, best }] }),
 };
 
 export function freshSave() {
-  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, best: 0 };
+  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, stages: Array.from({ length: CFG.STAGE_SLOTS }, () => ({ clears: 0, best: 0 })) };
 }
 
 const whole = (v, max = 1e9) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
@@ -39,7 +45,11 @@ export function migrate(data, migrations = MIGRATIONS, version = SAVE_VERSION) {
   save.salvage = whole(d.salvage);
   save.runs = whole(d.runs);
   save.clears = whole(d.clears);
-  save.best = whole(d.best);
+  save.stages.forEach((st, i) => {
+    const had = Array.isArray(d.stages) && d.stages[i] || {};
+    st.clears = whole(had.clears);
+    st.best = whole(had.best);
+  });
   for (const s of SLOTS) {
     const mark = d.parts && Number.isInteger(d.parts[s.id]) ? d.parts[s.id] : 1;
     save.parts[s.id] = Math.min(topMark(s.id), Math.max(1, mark));
@@ -59,4 +69,39 @@ export function loadSave(storage) {
 export function storeSave(storage, save) {
   try { if (storage) storage.setItem(SAVE_KEY, JSON.stringify(save)); return !!storage; }
   catch { return false; }                    // full, or not allowed: play on without it
+}
+
+// --- Which stages are open ------------------------------------------------------
+// Stage n, counted from 1: the first always, and any other once the one before
+// it has been cleared (or it has itself).
+export function stageOpen(save, n) {
+  return n === 1 || !!save.stages[n - 2]?.clears || !!save.stages[n - 1]?.clears;
+}
+
+// The furthest stage that is both open and in the game (there are `count`).
+export function furthest(save, count) {
+  let n = 1;
+  for (let i = 2; i <= count; i++) if (stageOpen(save, i)) n = i;
+  return n;
+}
+
+// A run of stage n is over. Practice is not to be recorded. Returns true if
+// this is the first time the stage has been cleared.
+export function record(save, n, { clear, score }) {
+  const st = save.stages[n - 1];
+  save.runs++;
+  st.best = Math.max(st.best, Math.round(score));
+  if (!clear) return false;
+  save.clears++;
+  return st.clears++ === 0;
+}
+
+// The stage menu: a place for every stage the game will have. names: of those
+// that are in it so far. state: 'open' | 'locked' (in the game, and not opened
+// yet) | 'coming' (not in the game yet). Only an open one gives its name away.
+export function stageMenu(save, names) {
+  return save.stages.map((st, i) => {
+    const state = i >= names.length ? 'coming' : stageOpen(save, i + 1) ? 'open' : 'locked';
+    return { n: i + 1, state, name: state === 'open' ? names[i] : null, best: state === 'open' ? st.best : 0, cleared: state === 'open' && st.clears > 0 };
+  });
 }

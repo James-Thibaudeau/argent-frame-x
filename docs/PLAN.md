@@ -91,10 +91,14 @@ and the blade.
   upright. The HUD keeps clear of the notch and home bar.
 - Keys that exist for development (section jumps, the arena swap, autopilot,
   mute) stay on the keyboard only.
-- **The hangar** opens from the briefing and from a result card: H on the
+- **The hangar** opens from the stage menu, the briefing and a result card: H on the
   keyboard, the top face button on a gamepad, a button on the card on touch.
   Its list is worked with up and down and the fire button, or by tapping or
-  clicking a row. Launching is the way out.
+  clicking a row. It is left by launching, or for the stage menu.
+- **The stage menu** comes up after the start screen, and opens from any card:
+  T on the keyboard, the camera button on a gamepad, a button on the card on
+  touch. A stage is chosen with the four directions and the fire button, or by
+  tapping or clicking it.
 
 ## Making 3D readable
 
@@ -357,7 +361,8 @@ everything else, so a fast run sees the same sunset as a slow one.
 
 ### What is built of the path
 
-Flown with `?stage=2` in the address (key 9 goes to the next stage). The
+Opened in the stage menu by clearing stage 1, or flown with `?stage=2` in the
+address. The
 test pilot clears it, and doing nothing does not.
 
 - **The path is made from two functions of distance**, a heading and a
@@ -461,8 +466,8 @@ the mech's shoulder, because straight behind, the mech hides the boss.
 ### What it needs built
 
 - More than one stage in the game: its name on the cards and the check
-  flying every stage (built); choosing the stage from the game, and earning
-  the next by clearing one (not built: see Architecture).
+  flying every stage; choosing the stage from the game, and earning the next
+  by clearing one. (Built: see Architecture.)
 - A look for each stage and section. (Built: a stage's definition says what
   it looks like, and a look that is not the station's has a file of its own
   in `src/art/`.)
@@ -798,7 +803,7 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   ship interiors.
 - HUD: thin, bright vector-style lines.
 - Start screen: the title picture (`assets/ui/title.jpg`) with a live prompt,
-  shown while the models load. Then a launch briefing naming the stage and
+  shown while the models load. Then the stage menu, and a launch briefing naming the stage and
   listing the controls, over the level drifting by. The picture is
   generated: its mech wears the game's grey and indigo but is not the game's
   model, and its city is not the game's setting. A touch screen held upright
@@ -849,9 +854,16 @@ hear shots, hits and alarms first.
   look by a file of its own that `world.js` hands over to (the coast is
   `src/art/coast.js`). A place that changes as it goes, as the coast's light
   does, is given a `frame` step that the renderer calls once a picture.
-  Still to come: the stage is chosen in the address (`?stage=2`), not from
-  the game; nothing is earned by clearing one; and the save keeps one best
-  score for all stages. Those go together, with a save migration.
+- The stage menu comes up after the start screen and opens from any card. It
+  has a place for all six stages (`CFG.STAGE_SLOTS`). Stage 1 is always open,
+  and clearing a stage opens the next; one that is not open, or is not in the
+  game yet, is a greyed-out question mark that does not give its name away.
+  Adding a stage to `STAGES` is all it takes for it to show, already open to
+  anyone who has cleared the one before. Practice opens nothing. The rules are
+  in `src/save.js`, which keeps clears and a best score for each stage.
+- The page builds one stage when it loads, so taking another loads the page
+  again at that stage's briefing. With nothing in the address it builds the
+  furthest stage that is open. `?stage=<n>` ignores the lock, for development.
 - The arena's definition names its boss and lists its cover. A boss is a
   file of its own (`src/warden.js` is stage 1's, `src/rival.js` the rival's
   frame) with two functions, one that makes it as it enters and one that
@@ -886,8 +898,8 @@ hear shots, hits and alarms first.
    and elite variants. Still to come in it: the looks that need models.
 5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
    speed set pieces. See The six stages. Stage 2's
-   path, scenery and duel are built, to be tuned by hand; choosing it from the
-   game and earning it are not: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
+   path, scenery and duel are built, to be tuned by hand, and it is earned by
+   clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
    Veyra by night.
 6. **Polish:** options, performance (phones included), deploy.
 

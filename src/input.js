@@ -2,10 +2,11 @@
 // per step: { x, y, throttle, fire, auto, lasers, blade, autoBlade, dash }.
 // `fire` is the button held down; `auto` is a touch screen's mech firing by
 // itself, and `autoBlade` its blade swinging by itself. One-off keys (camera, restart,
-// pause...) go to the handlers passed in, as do the three things a list on a
-// card needs: menu(-1 or 1) to move up or down it, confirm() to take what is
-// chosen, and hangar() to open the hangar, which answers true if it did (the
-// press then does nothing else). It also keeps track of which device
+// pause...) go to the handlers passed in, as do the things a list on a card
+// needs: menu(-1 or 1) to move up or down it, side(-1 or 1) to move left or
+// right, and confirm() to take what is chosen; and hangar() and stages(), to
+// open the hangar and the stage menu, which answer true if they did (the press
+// then does nothing else). It also keeps track of which device
 // was used last, so the game can name the right buttons: `device` is
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: whose gamepad }, and
 // handlers.device is called when it changes.
@@ -44,9 +45,12 @@ export function createInput(handlers = {}) {
     down.add(e.code);
     use('keyboard');
     if (e.code === 'KeyH' && handlers.hangar?.()) return;
+    if (e.code === 'KeyT' && handlers.stages?.()) return;
     handlers.any?.();
     if (e.code === 'KeyW' || e.code === 'ArrowUp') handlers.menu?.(-1);
     else if (e.code === 'KeyS' || e.code === 'ArrowDown') handlers.menu?.(1);
+    else if (e.code === 'KeyA' || e.code === 'ArrowLeft') handlers.side?.(-1);
+    else if (e.code === 'KeyD' || e.code === 'ArrowRight') handlers.side?.(1);
     else if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'Enter') handlers.confirm?.();
     if (e.code === 'KeyC') handlers.camera?.();
     else if (e.code === 'KeyR') handlers.restart?.();
@@ -66,7 +70,7 @@ export function createInput(handlers = {}) {
   window.addEventListener('pointerup', () => handlers.gesture?.());
 
   const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false };
-  let padIndex = -1, padButtons = [], padBusy = false, padMenu = 0;
+  let padIndex = -1, padButtons = [], padBusy = false, padMenu = 0, padSide = 0;
 
   // A gamepad is in use while a button is down or a stick is well over.
   // Sticks only count in the standard layout: elsewhere an axis may be a
@@ -95,7 +99,7 @@ export function createInput(handlers = {}) {
     for (const q of pads) {
       if (!q || !q.connected) continue;
       if (q.index === padIndex) pad = q;
-      else if (busy(q)) { pad = q; padIndex = q.index; padButtons = []; padBusy = false; padMenu = 0; break; }
+      else if (busy(q)) { pad = q; padIndex = q.index; padButtons = []; padBusy = false; padMenu = padSide = 0; break; }
     }
     if (!pad) padIndex = -1;
     else {
@@ -113,9 +117,11 @@ export function createInput(handlers = {}) {
       padBusy = nowBusy;
       const now = pad.buttons.map((q) => q.pressed);
       if (now[PAD.PAUSE] && !padButtons[PAD.PAUSE]) handlers.start?.();
-      if (now[PAD.CAMERA] && !padButtons[PAD.CAMERA]) handlers.camera?.();
-      // The top face button may open the hangar; if it does, that is all it does.
-      const took = now[PAD.RESTART] && !padButtons[PAD.RESTART] && handlers.menuRestart?.();
+      // The camera button may open the stage menu, and the top face button the
+      // hangar; if one does, that is all it does.
+      const menuUp = now[PAD.CAMERA] && !padButtons[PAD.CAMERA] && handlers.stages?.();
+      if (!menuUp && now[PAD.CAMERA] && !padButtons[PAD.CAMERA]) handlers.camera?.();
+      const took = menuUp || now[PAD.RESTART] && !padButtons[PAD.RESTART] && handlers.menuRestart?.();
       if (!took && now.some(Boolean) && !padButtons.some(Boolean)) handlers.any?.();
       if (now[PAD.FIRE] && !padButtons[PAD.FIRE]) handlers.confirm?.();
       // Up and down a list: the d-pad, or the stick pushed well over.
@@ -123,6 +129,10 @@ export function createInput(handlers = {}) {
       const menu = now[PAD.UP] || sy < -0.6 ? -1 : now[PAD.DOWN] || sy > 0.6 ? 1 : 0;
       if (menu && menu !== padMenu) handlers.menu?.(menu);
       padMenu = menu;
+      const sx = pad.mapping === 'standard' ? pad.axes[0] || 0 : 0;
+      const side = now[PAD.LEFT] || sx < -0.6 ? -1 : now[PAD.RIGHT] || sx > 0.6 ? 1 : 0;
+      if (side && side !== padSide) handlers.side?.(side);
+      padSide = side;
       padButtons = now;
     }
 

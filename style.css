@@ -117,10 +117,10 @@ body {
 /* A key cap, or a gamepad or on-screen button. */
 kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; border: 1px solid var(--dim); border-bottom-color: var(--line); border-radius: 3px; background: rgba(87, 230, 255, 0.08); }
 #deviceName { margin: 0 0 10px; }
-#prompt[hidden], #actions[hidden], #actions button[hidden], #hint[hidden], #parts[hidden] { display: none; }
+#prompt[hidden], #actions[hidden], #actions button[hidden], #hint[hidden], #parts[hidden], #stages[hidden] { display: none; }
 #prompt.still { animation: none; font-size: 11px; letter-spacing: 0.18em; opacity: 0.85; }
 #hint { margin: -6px 0 14px; }
-#actions { display: flex; gap: 12px; margin: 0 0 14px; }
+#actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
 #actions button { font: inherit; font-size: 14px; letter-spacing: 0.25em; text-indent: 0.25em; text-transform: uppercase; color: var(--ink); padding: 13px 22px; border: 1px solid var(--line); background: rgba(87, 230, 255, 0.12); text-shadow: 0 0 8px rgba(87, 230, 255, 0.6); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%); }
 #actions button:active { background: rgba(87, 230, 255, 0.4); }
 #actRestart { border-color: var(--dim); }
@@ -137,6 +137,10 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 /* The hangar: the card stands to the right, and the mech is in view beside it. */
 #overlay.hangar { justify-items: end; padding-right: calc(5vw + var(--sr)); background: linear-gradient(90deg, rgba(4, 7, 13, 0.1) 0%, rgba(4, 7, 13, 0.25) 45%, rgba(4, 7, 13, 0.8) 100%); }
 #overlay.hangar #card { width: min(92vw, 470px); background: rgba(4, 10, 18, 0.72); }
+/* Its one button, to the stage menu, is in the corner: the list needs the height. */
+#overlay.hangar #card { position: relative; }
+#overlay.hangar #actions { position: absolute; top: 14px; right: 20px; margin: 0; }
+#overlay.hangar #actions button { padding: 11px 16px; font-size: 12px; }
 #parts { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 7px; }
 .part { width: 100%; display: grid; grid-template-columns: 1fr max-content; gap: 3px 14px; padding: 9px 12px; font: inherit; font-size: 12px; text-align: left; color: var(--ink);
   border: 1px solid var(--dim); border-left: 3px solid var(--dim); background: rgba(87, 230, 255, 0.04); cursor: pointer; }
@@ -152,6 +156,27 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 .part.sel { border-color: var(--line); border-left-color: var(--ink); background: rgba(87, 230, 255, 0.16); box-shadow: 0 0 14px rgba(87, 230, 255, 0.35); }
 .part.go.sel { background: rgba(87, 230, 255, 0.34); }
 .part:active { background: rgba(87, 230, 255, 0.4); }
+
+/* The stage menu: a tile for every stage there will be. One that is not open
+   is a question mark, greyed out. */
+#overlay.stages #card { width: min(94vw, 780px); }
+#stages { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.stage { position: relative; width: 100%; height: 132px; display: grid; grid-template-rows: auto 1fr auto; gap: 4px; padding: 10px 14px 11px; font: inherit; text-align: left; color: var(--ink);
+  border: 1px solid var(--dim); border-top: 2px solid var(--line); background: linear-gradient(160deg, rgba(87, 230, 255, 0.16), rgba(87, 230, 255, 0.03)); cursor: pointer;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
+.stage .no { font-size: 11px; letter-spacing: 0.24em; color: var(--line); }
+.stage .name { align-self: center; font-family: var(--display); font-style: italic; font-weight: 700; font-size: 23px; line-height: 1.05; letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 0 14px rgba(87, 230, 255, 0.6); }
+.stage .note { font-size: 10px; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.stage.cleared .note { color: var(--power); opacity: 1; }
+.stage.locked, .stage.coming { color: #8b98a3; border-color: rgba(139, 152, 163, 0.28); background: rgba(139, 152, 163, 0.06); cursor: default; }
+.stage.locked .no, .stage.coming .no { color: inherit; }
+.stage.locked .name, .stage.coming .name { justify-self: center; font-size: 52px; line-height: 0.9; letter-spacing: 0; text-shadow: none; opacity: 0.5; }
+.stage.coming { opacity: 0.62; }
+.stage.sel { border-color: var(--line); background: linear-gradient(160deg, rgba(87, 230, 255, 0.4), rgba(87, 230, 255, 0.14)); box-shadow: inset 0 0 22px rgba(87, 230, 255, 0.35); }
+.stage.locked.sel, .stage.coming.sel { border-color: #b9c6d0; background: rgba(139, 152, 163, 0.16); box-shadow: inset 0 0 18px rgba(185, 198, 208, 0.2); opacity: 1; }
+.stage.open:active { background: rgba(87, 230, 255, 0.45); }
+.stage.no-go { animation: no-go 0.28s linear; }
+@keyframes no-go { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 
 #overlay.title { place-items: stretch; background: linear-gradient(90deg, rgba(4, 7, 13, 0.82) 0%, rgba(4, 7, 13, 0.25) 42%, rgba(4, 7, 13, 0) 62%, rgba(4, 7, 13, 0.55) 100%); }
 #overlay.title #card { width: auto; display: grid; grid-template-columns: 1fr minmax(300px, 440px); align-items: end; gap: 30px; padding: 6vh 5vw; border: 0; background: none; }
@@ -228,6 +253,8 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
   #bannerIndex { font-size: 44px; } #bannerName { font-size: 20px; }
   .warnText { font-size: 34px; }
 }
+@media (max-width: 560px) { #stages { grid-template-columns: repeat(2, 1fr); gap: 9px; } .stage { height: 116px; } .stage .name { font-size: 19px; } }
+@media (max-height: 480px) { #overlay.stages #card { padding: 12px 20px; } #overlay.stages #subtitle { display: none; } #stages { gap: 8px; margin: 8px 0 10px; } .stage { height: 92px; padding: 7px 12px 8px; } .stage .name { font-size: 18px; } .stage.locked .name, .stage.coming .name { font-size: 36px; } }
 @media (max-height: 640px) { #overlay.title #keys { gap: 4px 12px; } #overlay.title .small { display: none; } }
 /* Wide but not tall, as a phone on its side: there is room for the progress bar between the top panels after all. */
 @media (max-width: 900px) and (min-width: 720px) { #progressBox { top: calc(22px + var(--st)); width: calc(100vw - 600px - var(--sl) - var(--sr)); } }
