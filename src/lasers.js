@@ -26,9 +26,11 @@ export function clearLine(obstacles, a, b, gapOf) {
   for (const o of obstacles) {
     if (o.s1 < Math.min(a.s, b.s) || o.s0 > Math.max(a.s, b.s)) continue;
     if (o.kind === 'gate') {
+      // Where the gap's roof is coming down (sim.js, gapHalfHeight) it is lower.
+      const fallen = o.closing && o.closing.drop ? o.closing.k : 0, gh = o.gh * (1 - fallen), gy = o.gy - o.gh * fallen;
       for (const s of [o.s0, o.s1]) {
         const k = Math.abs(ds) > 1e-9 ? clamp((s - a.s) / ds, 0, 1) : 0;
-        if (Math.abs(a.x + dx * k - o.gx) > gapOf(o) || Math.abs(a.y + dy * k - o.gy) > o.gh) return false;
+        if (Math.abs(a.x + dx * k - o.gx) > gapOf(o) || Math.abs(a.y + dy * k - gy) > gh) return false;
       }
       continue;
     }

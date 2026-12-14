@@ -12,7 +12,7 @@
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
-import { makeStage, ARENAS } from './stage.js';
+import { makeStage, ARENAS, STAGE_COUNT } from './stage.js';
 import { createSim, step } from './sim.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
 import { loadSave, storeSave } from './save.js';
@@ -26,8 +26,14 @@ import { createAudio } from './audio.js';
 // For development: ?arena=deck ends the stage with one of the arenas that has
 // no stage of its own yet, and a run begins inside it. Key 7 goes there and
 // comes back. Such a run is practice.
-const trialArena = new URLSearchParams(window.location.search).get('arena');
-const stage = makeStage(1, Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
+//
+// Which stage is flown is in the address too, for now: ?stage=2. Key 9 goes
+// to the next one, round to the first. (Choosing a stage from the game, and
+// earning the next by clearing one, is still to come.)
+const query = new URLSearchParams(window.location.search);
+const trialArena = query.get('arena'), asked = Number(query.get('stage'));
+const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : 1;
+const stage = makeStage(STAGE_NUMBER, Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
 const hud = createHud(stage);
 hud.card('loading');
@@ -45,7 +51,6 @@ try {
 let storage = null;
 try { storage = window.localStorage; } catch { /* not allowed */ }
 const save = loadSave(storage);
-const STAGE_NUMBER = 1;
 // What the parts fitted make of the next run.
 const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
 
@@ -158,10 +163,12 @@ const input = createInput({
   autopilot() { autopilot = !autopilot; if (autopilot) practice = true; },
   arenaSwap() { arenaSwap = !arenaSwap; },
   // Number keys start at the beginning of a section (a little before it).
-  // The one after the last section loads the duel on the carrier's deck, or
-  // leaves it.
+  // On stage 1 the one after the last section loads the duel on the carrier's
+  // deck by itself, or leaves it. 9 is the next stage.
   jump(i) {
-    if (i === stage.sections.length) window.location.search = stage.trial ? '' : '?arena=deck';
+    if (i === 8) window.location.search = `?stage=${STAGE_NUMBER % STAGE_COUNT + 1}`;
+    else if (stage.trial) { if (i === 6) window.location.search = ''; }
+    else if (i === stage.sections.length && STAGE_NUMBER === 1) window.location.search = '?arena=deck';
     else if (stage.sections[i] && !stage.trial) begin(Math.max(0, stage.sections[i].from - 120));
   },
 });
