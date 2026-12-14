@@ -12,7 +12,7 @@
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
-import { makeStage } from './stage.js';
+import { makeStage, ARENAS } from './stage.js';
 import { createSim, step } from './sim.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
 import { loadSave, storeSave } from './save.js';
@@ -23,7 +23,11 @@ import { controlText } from './controls.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
 
-const stage = makeStage();
+// For development: ?arena=deck ends the stage with one of the arenas that has
+// no stage of its own yet, and a run begins inside it. Key 7 goes there and
+// comes back. Such a run is practice.
+const trialArena = new URLSearchParams(window.location.search).get('arena');
+const stage = makeStage(1, Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
 const hud = createHud(stage);
 hud.card('loading');
@@ -55,8 +59,8 @@ let practice = false;        // a run begun part-way, or flown by the autopilot,
 let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
 
 function begin(startS = 0) {
-  sim = createSim(stage, { startS, ...kit() });
-  practice = startS > 0 || autopilot;
+  sim = createSim(stage, { startS, startArena: stage.trial, ...kit() });
+  practice = startS > 0 || autopilot || stage.trial;
   mode = 'play';
   hud.reset();
   hud.card(null);
@@ -154,7 +158,12 @@ const input = createInput({
   autopilot() { autopilot = !autopilot; if (autopilot) practice = true; },
   arenaSwap() { arenaSwap = !arenaSwap; },
   // Number keys start at the beginning of a section (a little before it).
-  jump(i) { if (stage.sections[i]) begin(Math.max(0, stage.sections[i].from - 120)); },
+  // The one after the last section loads the duel on the carrier's deck, or
+  // leaves it.
+  jump(i) {
+    if (i === stage.sections.length) window.location.search = stage.trial ? '' : '?arena=deck';
+    else if (stage.sections[i] && !stage.trial) begin(Math.max(0, stage.sections[i].from - 120));
+  },
 });
 
 text = controlText(input.device);

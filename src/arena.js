@@ -18,11 +18,12 @@ import { gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, st
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { warden } from './warden.js';
+import { rival } from './rival.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives.
-export const BOSSES = { warden };
+export const BOSSES = { warden, rival };
 
 // The mech flies through the gate: the scroll speed becomes its own velocity,
 // and the boss makes its entrance.
@@ -46,10 +47,26 @@ export function enterArena(sim) {
   sim.events.push({ type: 'arena' });
 }
 
-// Keep the mech inside the drum: round wall, floor, roof. On the floor it
-// stands on its feet, so its middle stops ARENA_STAND above it.
+// Keep the mech inside the arena. On the floor it stands on its feet, so its
+// middle stops ARENA_STAND above it. A drum has a round wall and a flat roof;
+// a dome is a half ball standing on the floor. The same for anything else
+// that moves as the mech does.
 export function confine(p, a) {
   const R = CFG.PLAYER_RADIUS;
+  if (a.shape === 'dome') {
+    const stand = a.floorY + CFG.ARENA_STAND;
+    if (p.y < stand) { p.y = stand; if (p.vy < 0) p.vy = 0; }
+    const ds = p.s - a.cs, dx = p.x - a.cx, dy = p.y - a.floorY, d = Math.hypot(ds, dx, dy), maxR = a.radius - R;
+    if (d > maxR) {
+      // Lose the speed out through the shell, and come in level to where it is.
+      const out = (p.vs * ds + p.vx * dx + p.vy * dy) / d;
+      if (out > 0) { p.vs -= out * ds / d; p.vx -= out * dx / d; p.vy -= out * dy / d; }
+      if (dy >= maxR) { p.s = a.cs; p.x = a.cx; p.y = a.floorY + maxR; }
+      else { const k = Math.sqrt(maxR * maxR - dy * dy) / Math.hypot(ds, dx); p.s = a.cs + ds * k; p.x = a.cx + dx * k; }
+      if (p.y <= stand && p.vy < 0) p.vy = 0;
+    }
+    return;
+  }
   const ds = p.s - a.cs, dx = p.x - a.cx, d = Math.hypot(ds, dx), maxR = a.radius - R;
   if (d > maxR) {
     const ns = ds / d, nx = dx / d;

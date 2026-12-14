@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, STAGE_COUNT } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, STAGE_COUNT } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES } from '../src/arena.js';
 import { clearLine, locksOn } from '../src/lasers.js';
@@ -507,6 +507,122 @@ for (const throttle of [-1, 0, 1]) {
   ok('the autopilot beats the boss', fight.state === 'clear', `${fight.state}, boss ${fight.boss ? fight.boss.hp : 0}, hull ${fight.player.hull}`);
   ok('the boss changes phase at half hit points', sawPhase);
   console.log(`boss fight: ${fight.state}, hull ${fight.player.hull}/${CFG.HULL}, ${fight.t.toFixed(1)}s`);
+}
+
+// --- The carrier's deck, and the rival's frame as a body ------------------------
+// The deck has no stage of its own yet: it is tried in place of stage 1's arena.
+{
+  const yard = makeStage(1, { arena: 'deck' }), D = yard.arena;
+  const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, EPS = 1e-6;
+  const refused = (name) => { try { makeStage(1, { arena: name }); return false; } catch (err) { return err instanceof RangeError; } };
+  ok('an arena can be tried in place of a stage\'s own', yard.trial === true && stage.trial === false && yard.number === 1 && yard.length === stage.length
+    && D.entryS === stage.arena.entryS && D !== stage.arena);
+  ok('an arena that is not in the list is refused', refused('nowhere') && refused('') && refused('toString'));
+  ok('every arena waiting for its stage builds, with a boss there is', Object.keys(ARENAS).length > 0 && Object.keys(ARENAS).every((name) => {
+    const a = makeStage(1, { arena: name }).arena;
+    return Object.hasOwn(BOSSES, a.boss) && a.cover.length > 0 && a.topY > a.floorY && ['drum', 'dome'].includes(a.shape);
+  }));
+  ok('the deck is a dome with the rival in it', D.shape === 'dome' && D.look === 'deck' && D.boss === 'rival' && D.topY === D.floorY + D.radius
+    && stage.arena.shape === 'drum' && stage.arena.look === 'drum');
+  // Far enough inside the shell that the mech can stand anywhere on top of it.
+  ok('the deck\'s cover stands inside the dome, with room to stand on it', D.cover.every((o) =>
+    Math.hypot(Math.max(Math.abs(o.s0 - D.cs), Math.abs(o.s1 - D.cs)) + R, Math.max(Math.abs(o.x0 - D.cx), Math.abs(o.x1 - D.cx)) + R, o.y1 - D.floorY + STAND) < D.radius - R
+    && o.y0 === D.floorY && o.y1 < D.topY && typeof o.name === 'string'));
+  ok('the way from the gate to where the rival waits is clear', D.cover.every((o) => !(o.x0 < 4 && o.x1 > -4))
+    && CFG.RIVAL_START > 0 && CFG.RIVAL_START < D.radius - 20);
+
+  const inDome = (q) => Math.hypot(q.s - D.cs, q.x - D.cx, q.y - D.floorY) <= D.radius - R + EPS && q.y >= D.floorY + STAND - EPS;
+  const inCover = (q) => D.cover.some((o) => q.s > o.s0 && q.s < o.s1 && q.x > o.x0 && q.x < o.x1 && q.y < o.y1 + STAND - EPS);
+  const duel = (opts = {}) => { const g = createSim(yard, { startArena: true, ...opts }); g.player.hull = 1e9; return g; };
+
+  // Coming in: the rival is there, on its feet, and waits.
+  let g = duel(), b = g.boss, q = g.player;
+  ok('the rival is the deck\'s boss, the size of the mech', b.kind === 'rival' && b.type === 'boss' && g.target === b && b.radius < CFG.BOSS_RADIUS / 2 && b.hp === CFG.RIVAL_HP && inDome(q));
+  const from = { s: b.s, x: b.x, y: b.y };
+  run(g, CFG.RIVAL_INTRO - 0.1, NONE);
+  ok('it waits where it stands while the mech comes in', b.ai === 'intro' && b.s === from.s && b.x === from.x && b.y === D.floorY + STAND && b.grounded
+    && b.s === D.cs + CFG.RIVAL_START && b.face.s === -1, `${b.ai} at ${(b.s - D.cs).toFixed(1)}`);
+  run(g, 1.5, NONE);
+  ok('...and then it moves', b.ai === 'roam' && Math.hypot(b.s - from.s, b.x - from.x) > 10);
+
+  // Flailing: the mech and the rival both stay in the dome and out of the cover.
+  for (const seed of [1, 2, 3]) {
+    let a = seed * 104729;
+    const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+    g = duel({ seed }); b = g.boss; q = g.player;
+    let held = { ...NONE }, lost = 0, lostRival = 0;
+    for (let i = 0; i < Math.round(90 / DT) && g.state === 'play'; i++) {
+      if (i % 30 === 0) held = { ...NONE, x: r() * 2 - 1, y: r() * 2 - 1, throttle: r() * 2 - 1, dash: r() > 0.6 };
+      step(g, held, DT);
+      g.events.length = 0;
+      if (!inDome(q) || inCover(q)) lost++;
+      if (!inDome(b) || inCover(b)) lostRival++;
+    }
+    ok(`flailing on the deck (seed ${seed}) stays inside the dome and out of the cover`, lost === 0 && lostRival === 0, `mech ${lost} steps outside, rival ${lostRival}`);
+  }
+
+  // The rival's body, with the mech standing in the middle of the deck.
+  g = duel(); b = g.boss; q = g.player;
+  const seen = { foeland: 0, foetakeoff: 0, foestep: 0, foedash: 0 };
+  let air = 0, feet = 0, afloat = 0, fast = 0, quick = 0, askew = 0, steps = 0;
+  const ranges = [];
+  for (let i = 0; i < Math.round(120 / DT); i++) {
+    Object.assign(q, { s: D.cs, x: D.cx, y: D.floorY + STAND, vs: 0, vx: 0, vy: 0 });
+    step(g, NONE, DT);
+    for (const e of g.events) if (e.type in seen) seen[e.type]++;
+    g.events.length = 0;
+    if (b.ai !== 'roam') continue;
+    steps++;
+    b.grounded ? feet++ : air++;
+    if (b.grounded && Math.abs(b.y - (b.groundY + STAND)) > EPS) afloat++;
+    if (b.speed > CFG.ARENA_DASH_SPEED + EPS) fast++;
+    if (b.dashT <= 0 && b.speed > CFG.ARENA_SPEED + EPS) quick++;
+    const ds = q.s - b.s, dx = q.x - b.x, d = Math.hypot(ds, dx);
+    if (d > 3 && (b.face.s * ds + b.face.x * dx) / d < 0.999) askew++;
+    if (i % 20 === 0) ranges.push(d);
+  }
+  ranges.sort((u, v) => u - v);
+  const mid = ranges[ranges.length >> 1];
+  ok('the rival flies and runs by turns', air > steps * 0.2 && feet > steps * 0.2 && seen.foeland > 3 && seen.foetakeoff > 3 && seen.foestep > 50, `${air} steps in the air, ${feet} on its feet, ${seen.foeland} landings`);
+  ok('on its feet it stands on the floor or on a piece of cover', afloat === 0, `${afloat} steps`);
+  ok('it sidesteps, and moves no faster than the mech can', seen.foedash > 10 && fast === 0 && quick === 0, `${seen.foedash} sidesteps, ${fast + quick} steps too fast`);
+  ok('it keeps turned towards the mech, and about its distance from it', askew === 0 && Math.abs(mid - CFG.RIVAL_RANGE) < 8, `${askew} steps turned away, ${mid.toFixed(1)} away at the middle`);
+
+  // The same every time, and different with another seed.
+  const where = (seed) => { const h = duel({ seed }); run(h, 30, NONE); return [h.boss.s, h.boss.x, h.boss.y].join(); };
+  ok('the rival moves the same way every time', where(1) === where(1) && where(1) !== where(2));
+
+  // It is in the way: the mech cannot be flown into it, nor pushed through the deck by it.
+  g = duel(); b = g.boss; q = g.player;
+  Object.assign(q, { s: b.s - 0.6, x: b.x + 0.3, y: b.y + 14, vs: 0, vx: 0, vy: 0 });
+  let within = 0, under = 0;
+  for (let i = 0; i < Math.round(2 / DT); i++) {
+    step(g, { ...NONE, y: -1 }, DT);
+    g.events.length = 0;
+    if (Math.hypot(q.s - b.s, q.x - b.x, q.y - b.y) < b.radius) within++;
+    if (q.y < D.floorY + STAND - EPS) under++;
+  }
+  ok('the mech cannot be flown into the rival, or through the deck beside it', b.ai === 'intro' && within === 0 && under === 0, `${within} steps inside it, ${under} under the deck`);
+
+  // It can be cut. (It waits, so the mech can walk up to it.)
+  g = duel(); b = g.boss; q = g.player;
+  Object.assign(q, { s: b.s - (b.radius + R + 1), x: b.x, y: b.y, vs: 0, vx: 0, vy: 0 });
+  step(g, NONE, DT);
+  const whole = b.hp;
+  ok('the rival is in reach of the blade from beside it', inReach(g, b) && wouldCut(g, b));
+  run(g, 0.05, { ...NONE, blade: true }); run(g, CFG.BLADE_TIME, NONE);
+  ok('...and a swing cuts it', b.hp === whole - q.bladeDamage, `${whole} to ${b.hp}`);
+
+  // And it can be shot down, by the autopilot with the rifle alone.
+  const fight = createSim(yard, { startArena: true });
+  let hits = 0;
+  for (let i = 0; i < Math.round(300 / DT) && fight.state === 'play'; i++) {
+    step(fight, pilot(fight), DT);
+    hits += fight.events.filter((e) => e.type === 'hit').length;
+    fight.events.length = 0;
+  }
+  ok('the autopilot brings the rival down with the rifle', fight.state === 'clear' && hits > 50, `${fight.state}, rival ${fight.boss ? fight.boss.hp : 0}`);
+  console.log(`duel (the rival's body only): ${fight.state}, hull ${fight.player.hull}/${CFG.HULL}, ${fight.t.toFixed(1)}s, ${hits} hits`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------

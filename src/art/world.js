@@ -1,8 +1,9 @@
 // world.js — the places: the sky (stars, gas, a sun, a ringed planet), the
 // station's hull swept along the path with its panelling drawn into textures,
 // the structures standing on it, the trench's buttresses and pipes, the
-// conduit's ribs and lamps, the obstacles, and the boss's arena. Everything
-// that never moves is merged into a few big meshes.
+// conduit's ribs and lamps, the obstacles, and the boss's arena: stage 1's
+// drum, or the carrier's flight deck. Everything that never moves is merged
+// into a few big meshes.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
@@ -490,7 +491,7 @@ export function createWorld(scene, stage, rail, renderer) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  {
+  if (A.look !== 'deck') {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -560,6 +561,117 @@ export function createWorld(scene, stage, rail, renderer) {
         lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
       }
       block(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
+    }
+  }
+
+  // --- The arena as a carrier's flight deck, at night: dark plating with painted
+  // lines, the sea a long way below its edge, floodlights on masts, and the
+  // ship's shield over it all as a dome of faint lines. Its cover is the
+  // ship's own, drawn by name.
+  if (A.look === 'deck') {
+    const R = A.radius, RIM = R + 12, SEG = 96, Y = A.floorY, SEA_Y = Y - 16;
+    const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
+    const L = (s, x, y) => P(A.cs + s, A.cx + x, y);        // measured from the middle of the deck
+    const above = P(A.cs, A.cx, 1e4), centre = P(A.cs, A.cx, Y);
+    const planar = (pts) => pts.map((q) => [q[0] / TILE, q[2] / TILE]);
+    const STEEL = [0.28, 0.29, 0.34], HULL = [0.12, 0.13, 0.16], TOWER = [0.3, 0.31, 0.36];
+    const PAINT = [0.5, 0.5, 0.46], YELLOW = [0.7, 0.46, 0.05], SEA = [0.012, 0.024, 0.04], WAKE = [0.03, 0.06, 0.09];
+    const SHIELD = [0.2, 1.0, 1.5], MESH = [0.035, 0.16, 0.26], FLOOD = [2.6, 2.5, 2.2];
+    // A painted mark lying on the deck.
+    const paint = (s0, s1, x0, x1, col) => glow.quad(L(s0, x0, Y + 0.05), L(s1, x0, Y + 0.05), L(s1, x1, Y + 0.05), L(s0, x1, Y + 0.05), col);
+    const arc = (r0, r1, a0, a1, y, col) => glow.quad(AP(r0, a0, y), AP(r1, a0, y), AP(r1, a1, y), AP(r0, a1, y), col);
+
+    const rings = [0, 15, 32, 50, 70, R, RIM];
+    for (let i = 0; i < SEG; i++) {
+      const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU;
+      // The plating, out past the shield to the deck's edge.
+      for (let k = 0; k < rings.length - 1; k++) {
+        const q = [AP(rings[k], a0, Y), AP(rings[k + 1], a0, Y), AP(rings[k + 1], a1, Y), AP(rings[k], a1, Y)];
+        const shade = 1 + 0.14 * (k % 2);
+        solid.quad(q[0], q[1], q[2], q[3], [STEEL[0] * shade, STEEL[1] * shade, STEEL[2] * shade], above, false, planar(q));
+      }
+      // The ship's side, down to the water, and the water.
+      solid.quad(AP(RIM, a0, SEA_Y), AP(RIM, a1, SEA_Y), AP(RIM, a1, Y), AP(RIM, a0, Y), HULL, centre, true);
+      arc(RIM, 1400, a0, a1, SEA_Y, SEA);
+      // Where the shield meets the deck, a line of light; inside it, the
+      // deck's edge painted in dashes.
+      arc(R - 0.15, R + 0.15, a0, a1, Y + 0.07, SHIELD);
+      if (i % 2 === 0) arc(R - 5.4, R - 5, a0, a1, Y + 0.05, YELLOW);
+      // The landing circle.
+      arc(11.7, 12.1, a0, a1, Y + 0.05, PAINT);
+    }
+    // The wake, astern (the gate's side), and a few lines of foam beside it.
+    for (const [x0, x1] of [[-26, 26], [-70, -62], [58, 66]]) {
+      glow.quad(L(-RIM, x0, SEA_Y + 0.05), L(-1300, x0 * 3, SEA_Y + 0.05), L(-1300, x1 * 3, SEA_Y + 0.05), L(-RIM, x1, SEA_Y + 0.05), WAKE);
+    }
+    // The runway: a dashed middle line and two long edges.
+    for (let s = -78; s < 78; s += 13) if (Math.abs(s + 4) > 16) paint(s, s + 8, -0.3, 0.3, PAINT);
+    for (const x of [-15, 15]) paint(-84, 84, x - 0.14, x + 0.14, PAINT);
+    for (const s of [-60, 60]) paint(s - 0.2, s + 0.2, -15, 15, YELLOW);
+
+    // The shield: lines up it and rings round it, brighter low down.
+    const dome = (az, el) => P(A.cs + R * Math.cos(el) * Math.cos(az), A.cx + R * Math.cos(el) * Math.sin(az), Y + R * Math.sin(el));
+    const lit = (el) => { const k = 1 - 0.75 * el / (Math.PI / 2); return [MESH[0] * k, MESH[1] * k, MESH[2] * k]; };
+    for (let m = 0; m < 24; m++) {
+      for (let j = 0; j < 12; j++) seg(dome(m / 24 * TAU, j / 12 * Math.PI / 2), dome(m / 24 * TAU, (j + 1) / 12 * Math.PI / 2), lit(j / 12 * Math.PI / 2));
+    }
+    for (const el of [0.2, 0.42, 0.66, 0.92, 1.2]) {
+      for (let i = 0; i < 72; i++) seg(dome(i / 72 * TAU, el), dome((i + 1) / 72 * TAU, el), lit(el));
+    }
+
+    // Floodlights on masts round the edge, clear of the way in.
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI / 6 + k * Math.PI / 3, s = (R + 6) * Math.cos(a), x = (R + 6) * Math.sin(a);
+      solid.box([L(s - 0.5, x - 0.5, Y), L(s + 0.5, x - 0.5, Y), L(s - 0.5, x + 0.5, Y), L(s + 0.5, x + 0.5, Y),
+        L(s - 0.3, x - 0.3, Y + 34), L(s + 0.3, x - 0.3, Y + 34), L(s - 0.3, x + 0.3, Y + 34), L(s + 0.3, x + 0.3, Y + 34)], HULL);
+      glow.box([L(s - 1.6, x - 1.6, Y + 34), L(s + 1.6, x - 1.6, Y + 34), L(s - 1.6, x + 1.6, Y + 34), L(s + 1.6, x + 1.6, Y + 34),
+        L(s - 1.6, x - 1.6, Y + 35.2), L(s + 1.6, x - 1.6, Y + 35.2), L(s - 1.6, x + 1.6, Y + 35.2), L(s + 1.6, x + 1.6, Y + 35.2)], FLOOD);
+    }
+
+    // Cover.
+    for (const o of A.cover) {
+      const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1), ms = (o.s0 + o.s1) / 2, mx = (o.x0 + o.x1) / 2;
+      // A yellow line on the deck round its foot.
+      for (const [s0, s1, x0, x1] of [[o.s0 - 1.6, o.s1 + 1.6, o.x0 - 1.6, o.x0 - 1.3], [o.s0 - 1.6, o.s1 + 1.6, o.x1 + 1.3, o.x1 + 1.6],
+        [o.s0 - 1.6, o.s0 - 1.3, o.x0 - 1.3, o.x1 + 1.3], [o.s1 + 1.3, o.s1 + 1.6, o.x0 - 1.3, o.x1 + 1.3]]) {
+        glow.quad(P(s0, x0, Y + 0.05), P(s1, x0, Y + 0.05), P(s1, x1, Y + 0.05), P(s0, x1, Y + 0.05), YELLOW);
+      }
+      if (o.name === 'island') {
+        // The tower: rows of lit windows, the bridge's along the top, a mast.
+        solid.box(c, TOWER);
+        outline(c, LINE);
+        for (let y = o.y0 + 6; y < o.y1 - 7; y += 5) {
+          for (let s = o.s0 + 2; s < o.s1 - 2; s += 4) {
+            if (rand() < 0.25) continue;
+            lamp(s, s + 2.2, o.x0 - 0.06, o.x1 + 0.06, y, y + 0.9, WINDOW);
+          }
+        }
+        lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, o.y1 - 4.2, o.y1 - 2.8, COOL);
+        // The mast stands at the far corner, out of the way of anything that
+        // lands up here: it is thin, and nothing stops at it.
+        const as = o.s1 - 1.2, ax = o.x1 - 1.2;
+        block(as - 0.4, as + 0.4, ax - 0.4, ax + 0.4, o.y1, o.y1 + 12, HULL);
+        block(as - 2.4, as + 0.4, ax - 0.2, ax + 0.2, o.y1 + 8, o.y1 + 8.4, HULL);
+        lamp(as - 0.3, as + 0.3, ax - 0.3, ax + 0.3, o.y1 + 12, o.y1 + 12.6, RED);
+      } else if (o.name === 'deflector') {
+        // A plate raised out of the deck, its top edge lit.
+        solid.box(c, HAZARD);
+        outline(c, AMBER);
+        lamp(o.s0 - 0.06, o.s1 + 0.06, o.x0, o.x1, o.y1 - 0.5, o.y1 - 0.15, AMBER);
+      } else if (o.name === 'craft') {
+        // Two parked craft, one on the other: hulls, stub wings, a lamp on each tail.
+        const h = (o.y1 - o.y0) / 2;
+        for (let k = 0; k < 2; k++) {
+          const y0 = o.y0 + k * h, y1 = y0 + h, n = k ? 1 : 0.3;
+          block(o.s0 + n, o.s1 - n, o.x0 + 1.6 + n, o.x1 - 1.6 - n, y0, y1 - 0.25, k ? [0.24, 0.1, 0.1] : [0.17, 0.18, 0.21]);
+          block(ms - 3 + k, ms + 2 + k, o.x0 + 0.15, o.x1 - 0.15, y0 + h * 0.35, y0 + h * 0.6, HULL);
+          lamp(o.s0 + n - 0.05, o.s0 + n + 0.25, mx - 0.5, mx + 0.5, y1 - 1.4, y1 - 0.9, k ? RED : AMBER);
+        }
+        outline(c, [0.16, 0.2, 0.26]);
+      } else {
+        solid.box(c, HAZARD);
+        outline(c, AMBER);
+      }
     }
   }
 

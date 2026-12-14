@@ -140,8 +140,8 @@ and the blade.
   cuts harder than any shot, and what it brings down scores half as much
   again. Three still wedges mark whatever a swing begun now would cut.
   On the path the mech cannot close with anything, so the blade is for what
-  the level brings to it: a turret flown close by, and later a mid-boss and
-  enemies from behind. Flyers hold off out of reach, and a mine has burst
+  the level brings to it: a turret flown close by, and later a mid-boss,
+  enemies from behind, and stage 3's blackout, where it is all the mech has. Flyers hold off out of reach, and a mine has burst
   before the mech arrives. In the arena it is the reason to close with the
   boss: up close it does about half as much again as the rifle, and the two
   can be used together. Keyboard L or F, the left face button on a gamepad.
@@ -240,6 +240,7 @@ Settled:
 
 - Fights with a rival frame are arena fights. Not every arena boss is a rival
   frame; the others are machines of their own kind, like the prototype boss.
+  The rival is the boss of stages 2, 4 and 6 of six.
 - A mid-boss can be fought on the scrolling path.
 - The side-on camera has no place in an arena. It is switched off there.
 
@@ -282,13 +283,38 @@ models.
   variants and tightens bullet patterns. Built: see Progression above.
   Armoured variants are steel blue, elites amber, and both are a little
   larger than the plain kind.
-- A rival ace returns each stage in a rival frame, with upgrades mirroring
-  the player's. Those fights are in arenas. Its first is stage 2's, on the
-  carrier's deck. The frame is modelled and jointed
-  (`src/art/rival.js`, seen in the gallery) but not yet in the game: charcoal
+- A rival ace in a rival frame is the boss of stages 2, 4 and 6 (see The
+  six stages), each time with upgrades mirroring the player's. Those fights
+  are in arenas. It does not appear in the other stages. Its first is stage
+  2's, on the carrier's deck. The frame is modelled and jointed
+  (`src/art/rival.js`, seen in the gallery), and is in the game as a body
+  with no attacks yet (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
   point, a blade down each forearm, a tail, clawed feet, four vanes on the
   back set in an X, and a lance rifle in the right hand.
+
+## The six stages
+
+The game is six stages (settled). The rival ace is the boss of every second
+one: stages 2, 4 and 6. The others end in a machine of their own kind, and
+the rival is not seen in them.
+
+| Stage | Name | Boss | State |
+|---|---|---|---|
+| 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
+| 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Planned; the duel is being built |
+| 3 | Veyra by night | The four-legged walker | Planned |
+| 4 | Not planned yet | The rival, a second time | |
+| 5 | Not planned yet | A machine of its own kind | |
+| 6 | Not planned yet | The rival, for the last time | |
+
+- The rival breaks off and leaves at the end of the fights in stages 2 and
+  4, and is destroyed only in stage 6.
+- Each time it comes back with more, as the player's mech has: a frame part
+  or a weapon that shows on it, and an attack that goes with it.
+
+Open: what stages 4, 5 and 6 are; what the rival gains for each return;
+whether stage 6's duel is the end of the game or something follows it.
 
 ## Stage 2: Ilmara Coast (planned, not built)
 
@@ -368,11 +394,14 @@ it down slowly, and the openings are where it is hurt.
   comes twice, and it launches a laser swarm of its own, which a dash or a
   piece of cover breaks.
 - It is not destroyed. Beaten, it breaks off and leaves through the dome, to
-  come back later. It still pays its score and salvage.
+  come back in stage 4. It still pays its score and salvage.
 
-The camera needs a limit on how fast it turns when the two are close: it sits
-behind the mech on the line from the boss, and a rush that passes the mech
-would otherwise swing it right round.
+The camera has a limit on how fast it turns, lower when the two are close:
+it sits behind the mech on the line from the boss, and a rush that passes
+the mech would otherwise swing it right round. Against a boss the mech's own
+size it also stands off to the right and a little higher, over the mech's
+shoulder, because straight behind, the mech hides the boss. (Built; the
+numbers are a first guess, to be judged once there is a rush to pass by.)
 
 ### What it needs built
 
@@ -387,24 +416,251 @@ would otherwise swing it right round.
 - Arena cover given as a list of boxes of any size, with tops the mech can
   land on, and a boss chosen by the stage. (Built: see Architecture.)
 - The rival's fight: its movement and three attacks, the parry, and the frame
-  put into the game.
+  put into the game. (Built so far: the deck, and the rival as a body.)
 
 The duel is built first, before the path that leads to it, in this order:
 the boss chosen by the arena and cover as boxes, with nothing changed in
-play; the deck, and the rival as a body that flies, lands, runs and can be
-shot and cut; the volley, the rush, the parry and the breaking off; then the
-second phase. Until stage 2's path exists the duel is reached with a
-development key, as practice that pays nothing. The autopilot dashes off the
+play (built); the deck, and the rival as a body that flies, lands, runs and
+can be shot and cut (built); the volley, the rush, the parry and the
+breaking off; then the second phase. Until stage 2's path exists the duel is
+reached with a development key, 7, as practice that pays nothing.
+
+What is built of the duel:
+
+- **The deck** is a dome 90 in radius over a floor of plating, with the
+  island tower, two deflectors and a stack of two parked craft as cover, all
+  of which can be flown over and landed on. It is drawn at night: painted
+  runway lines, floodlights on masts, the shield as faint lines, the sea
+  below the deck's edge. It stands at the end of stage 1's path for now, so
+  the station is still there beyond it.
+- **The rival waits** on the deck, past the middle, facing the gate, and
+  moves once the mech has been in for a moment.
+- **It moves by the mech's rules:** it keeps about 34 from the mech and
+  circles it, one way and then the other; it is on its feet for a few
+  seconds and in the air for a few, by turns; every two seconds or so it
+  sidesteps with the mech's dash. Where it would run into cover it goes
+  round the other way and over.
+- **It does not fight back yet,** and when its hit points are gone it blows
+  up like any boss. Breaking off and leaving comes with its attacks. The autopilot dashes off the
 rush line and never parries, so the check still proves the duel can be won
 with the rifle alone; the parry has a check of its own.
 
-Open: the rival's attacks and numbers, which are a first proposal; how a
+Open: the rival's attacks and numbers, which are a first proposal; whether
+34 is the right distance for it to keep (at that range a machine the mech's
+size is small on the screen); how a
 touch screen parries, since its blade swings by itself and would meet every
 rush for nothing (proposed: by itself it does not swing at a rush unless the
 stick is pushed towards the rival); whether a parry should score; whether
 the sea beyond the deck's edge should be lower ground the fight can
-drop to, rather than the deck filling the dome; whether this is stage 2 or
-later; a tune of its own for the path; the names.
+drop to, rather than the deck filling the dome; a tune of its own for the
+path; the names.
+
+## Stage 3: Veyra by night (planned, not built)
+
+The colony's capital, held by the enemy, on the same night stage 2 ends in.
+Rain, searchlights, lit towers. The stage runs over the rooftops, down into
+an avenue between the towers, under the centre through a road tunnel, and out
+into a shockwave that puts out the city's lights and the mech's power
+together. The mech comes down in the street and runs, with nothing but its
+blade, until the power comes back. Then it flies again, to the plaza where
+the machine that made the shockwave stands: a walker on four legs, as tall as
+the buildings round it. The names are working names.
+
+About 8800 long. A little under three minutes at 1.0x, because the stretch on
+foot goes by more slowly than the rest.
+
+**The light is the city's own, and it can be put out.** Windows, signs and
+street lamps light the stage, not the sky. Like stage 2's sunset the light is
+set by distance: the blackout begins and ends at a place, not a time.
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | Rooftops | open, 26 x 13 | Night and rain, the city glowing from below | Over the roofs, which are the floor. Towers stand above the roofline and are in the way. Flyers come up out of the streets, turrets sit on the roofs, searchlights sweep. The first gunship. |
+| 1300 | Avenue | canyon, 16 x 12 | Signs and lit windows | Down between the towers. Skybridges to go over or under, a raised rail line down the middle to pick a side of, turrets on the building fronts, mines strung across. A repair near the end. |
+| 3000 | Underpass | tunnel, 11 x 8 | Strip lights, flickering by the end | The road dives under the centre. Columns and barriers with a gap to thread, turrets on every surface. Short. |
+| 4200 | Blackout | street, 13 wide, on foot | Dark | Out of the tunnel, and the shockwave arrives. See below. |
+| 5600 | Power back | canyon, 16 x 12 | The lights returning, block by block | The mech takes off. A power pickup, then the biggest waves of the stage: everything the enemy kept on the ground through the dark goes up at once. |
+| 7400 | Boulevard | open, 26 x 13 | Searchlights, all on the mech | The last straight to the plaza, with the walker at the end of it and growing. Its escorts, roof turrets, and in under its hull to the gate. |
+
+### The blackout
+
+This stage's set piece, as the blast door is stage 1's and the barrage is
+stage 2's. It is the one place the path takes an axis away.
+
+- **The shockwave.** The mech leaves the tunnel into a lit avenue. Far down
+  it, over the roofs, the walker is seen for the first time. A ring of light
+  leaves it and comes up the avenue, and the lights go out behind the ring,
+  block by block. It reaches the mech at 4200. (Proposed: the walker makes
+  it. That shows the boss early, and gives the boss a signature attack the
+  player has already met.)
+- **What goes out:** flight, the rifle and its charge, the lasers, the boost,
+  and the energy shield. The gauges for them go dark in the HUD. Fire gives a
+  dry click. The blade works, and it is the only light the mech makes.
+- **Coming down.** The thrusters cut and the mech drops to the street and
+  lands running. The fall does no harm.
+- **On foot the level still never stops.** The mech runs. Forward and back
+  are still the throttle, between 0.6x and 1.6x of a run's pace, which is
+  about 0.6 of flight's: a jog to a sprint. At 1.0x the blackout takes about
+  forty seconds.
+- **Moving:** left and right across the street. Up is a jump, down is a
+  slide, so wreckage is gone over, under or round, as stage 1's trench beams
+  are. Dash with a direction is a sidestep on its legs, with its moment of
+  safety. Dash with none does nothing: there is no boost.
+- **Nothing shoots in the dark.** The pulse has put out every gun, theirs as
+  well as the mech's. What is left is legs and blades.
+- **Lancers** are the enemy here, and new: a ground machine a little smaller
+  than the mech, on two legs with real feet, with a pike for an arm. They
+  stand in the street, fixed to the world, so the level brings them to the
+  blade. One winds up as the mech comes near (its lamp flares, the pike draws
+  back, a strip of street is marked) and thrusts along the strip. Cut it
+  first, sidestep, or jump. A plain one falls to one cut. An armoured one
+  takes two from the first blade and one from the best, so the blade part
+  earns its price here.
+- **Roadblocks:** a row of lancers with shields locked, across the whole
+  street and too tall to jump. Each falls to one cut, whatever the threat.
+  Cut a way through or hit the shields like a wall. This is where the blade
+  is not a choice. There are two or three, the last at the end.
+- **Wreckage:** the flyers that were in the air come down. A circle on the
+  street marks where each will land, in the first stretch. After that they
+  lie where they fell, burning, to be jumped, slid under or run round.
+- **Dead turrets** line the street, dark and harmless. Cutting one pays.
+- **Seeing in the dark.** Darker than anything before it, but dark is for
+  mood and never hides a danger. Everything that can hurt the mech carries a
+  lamp or a marked strip. Wreckage is lit by its own fires. The blade lights
+  the street round the mech. Lightning now and then shows the whole street.
+- **Power back.** At 5600 the lights come on again block by block ahead of
+  the mech, and its systems restart in turn over a short distance: thrusters
+  first, and it leaps and takes off, then the rifle, the lasers and the
+  shield, which comes back charged.
+- **Music:** it cuts dead with the lights. Through the blackout there is the
+  drone, a half-time kick and the mech's footfalls. It builds back over two
+  bars as the power returns.
+- **The side-on camera** stays, as on all of the path. A run with jumps and
+  slides reads well from the side.
+- **Touch** swings the blade by itself, as everywhere. Steering to bring
+  things into reach is the play. Any text naming the blade's control comes
+  from `controlText()`.
+- **The autopilot** runs it with the blade swinging by itself, as a touch
+  screen's does, in this section only. Everywhere else the check still
+  proves the stage can be cleared with the rifle alone.
+
+### The arena: the central plaza
+
+Night, in the rain, at the foot of the city's great tower. A drum: the wall
+is the fronts of the buildings round the square, the roof is low cloud. About
+160 in radius, a little more than stage 1's, because the boss needs the room.
+The floor is paving and matters, because the mech will be put on it. Cover is
+low and belongs to a square: a fountain's plinth in the middle, parked trams
+(long and low), shelters, and the podiums of two corner buildings, which are
+tall with tops to land on. The walker's track is kept clear of cover in the
+first version.
+
+The boss (settled): **a giant four-legged walker.** Not a rival frame; a
+machine of its own kind, in the enemy's charcoal and red. Its hull stands
+about 22 above the paving, so the mech flies under it and between its legs.
+It is the first boss made of parts: four legs, each with hit points of its
+own, and the hull. The lock is on one part at a time. It starts on the
+nearest leg, a control moves it to the next, and it moves on by itself when
+a part is destroyed.
+
+**On its feet.** It walks a slow circuit of the plaza, a foot at a time. The
+hull's armour turns everything aside: only the legs can be hurt. The hull is
+solid, to shots and to the mech.
+
+- **Footfall:** every step is an attack. A shadow marks where the foot comes
+  down. The foot crushes what is under it, and a low ring runs out over the
+  paving from where it lands: be in the air, or jump it.
+- **Hull guns:** a volley from the side that faces the mech, shots
+  alternately led and not, as the other bosses' are. They cannot fire
+  straight down.
+- **Sweep:** a beam from under the chin. A line on the ground marks it,
+  locks, then it fires and swings through an arc, in front of the walker and
+  beneath it. Cover stops it. Under the hull is not a safe place.
+- **The pulse:** the stage's shockwave, made small. The longest and loudest
+  wind-up of the fight, then a ring through the whole plaza. Solid cover
+  shadows it, as it stops the beam. Caught in it, the mech loses flight, the
+  guns, the lasers, the boost and the shield for about five seconds, the
+  plaza's lights go out, and it drops and runs with the blade. That is the
+  danger, since every footfall's ring must now be jumped. It is also the
+  opening: the blade cuts a leg about half as hard again as the rifle. Hide
+  from it and keep shooting, or take it on purpose beside a leg.
+
+**The fall.** When the second leg is destroyed, whichever two they are, the
+walker comes down where it stands. A shadow marks where the hull will land,
+and what is under it is crushed. The two legs left fold under it. It does not
+walk again.
+
+**Down.** The fight is not over. The fall splits the armour over its back and
+the core shows there. The lock goes to the core, and only the core ends the
+fight.
+
+- The fallen hull is ground. The mech can land on its back and run on it,
+  and the blade is the best thing to bring to the core. From the paving in
+  front the hull's own bulk is in the way: gain height or climb on.
+- It turns where it lies, slowly, dragging itself round to bring its guns to
+  bear.
+- **The two legs left are arms now.** A slam comes down on a marked circle. A
+  sweep comes across its own back along a marked strip, to clear the mech
+  off: jump it. Each can still be destroyed. One gone is one attack fewer,
+  and it pays, but it does not end the fight.
+- Everything is quicker: a longer volley, the sweep beam twice, the pulse
+  more often. The place to be when a pulse lands is on its back, already at
+  the core, where only the leg's sweep can reach.
+- With the core gone it is destroyed, unlike the rival.
+
+Threat gives the legs and the core more hit points, shortens its rests and
+lengthens its volleys. Its wind-ups do not shorten. It is two legs at every
+threat.
+
+### What it needs built
+
+Stage 2 comes first, and brings what any second stage needs: more than one
+stage in the game, a look for each stage, and light that changes along the
+path. On top of that:
+
+- **Power as a state of the mech**, on or out. Out means no flight, rifle,
+  lasers, boost or shield. A section of the path sets it, and so does the
+  walker's pulse in the arena. The scenery reads it to put the lights out.
+- **Running on the path:** a section marked as on foot, where the mech is
+  held to the floor, jumps and slides, and the level goes by at a run's pace.
+  The landing at one end and the take-off at the other. The arena's landing
+  and running are the start of it. The autopilot is taught to run it, and
+  the check gains rules: on foot nothing leaves the rifle, no lock gathers,
+  no boost starts, and the stage can still be cleared.
+- **The lancer:** a model, its wind-up and thrust, its armoured and elite
+  kinds, and the roadblock. A tool for layouts that drops wreckage on a
+  marked circle (the same marker as the guns on stage 2's deck).
+- **The city**, in code: towers with lit windows, signs, street lamps, rain,
+  searchlights, the raised rail line and skybridges. Every lamp belongs to
+  the grid, so the scenery can put a block out and bring it back.
+- **A boss made of parts:** several targets in one fight, a lock that moves
+  between them from the keyboard, a gamepad and a touch screen, and their
+  hit points in the HUD. A boss whose body is solid shapes that move, not
+  one ball. Cover added during a fight: the fallen hull, with a top to land
+  on.
+- **The walker:** a model (hull and four legs in pieces, jointed in code;
+  the simulation places the feet and the art bends the knees), its walk, the
+  four attacks, the fall, and the fight once it is down.
+- **Sound:** the pulse, the dry click, the blackout's music and the build
+  back.
+
+The walker is built first, before the city, as the duel is for stage 2. In
+this order: power going out in the arena, where landing and running already
+exist; a walker that walks, with legs that can be locked, destroyed and
+brought down; its attacks; the fight once it is down. Until stage 3's path
+exists it is reached as the duel is, as practice that pays nothing. Then
+running on the path, the lancers, and the city last.
+
+Open: whether the walker makes the shockwave, or something else does;
+whether anything should shoot in the blackout after all, which goes with
+whether the blade cuts enemy shots (see Core loop); whether the shield
+should go out with the rest; whether running needs both a jump and a slide;
+the run's pace and the blackout's length; how a touch screen moves the lock
+(proposed: a button, and the lock also goes to the part nearest the middle
+of the screen); whether the walker should fire its sweep beam down the
+boulevard on the way in; whether it should crush cover it walks over;
+whether the city and its tower are the title picture's; all the numbers;
+the names.
 
 ## Art direction
 
@@ -483,11 +739,15 @@ hear shots, hits and alarms first.
   names on the cards are stage 1's, the boss is drawn as stage 1's, and the
   check flies only stage 1.
 - The arena's definition names its boss and lists its cover. A boss is a
-  file of its own (`src/warden.js` is stage 1's) with two functions, one that
-  makes it as it enters and one that steps it; `src/arena.js` keeps the list
-  and runs the fight. Cover is boxes of any size standing on the floor. One
-  that stops short of the roof can be flown over, and its top is a floor the
-  mech lands and runs on.
+  file of its own (`src/warden.js` is stage 1's, `src/rival.js` the rival's
+  frame) with two functions, one that makes it as it enters and one that
+  steps it; `src/arena.js` keeps the list and runs the fight. Cover is boxes
+  of any size standing on the floor. One that stops short of the roof can be
+  flown over, and its top is a floor the mech lands and runs on.
+- An arena is a drum (a round wall and a flat roof) or a dome (a half ball
+  standing on the floor). An arena written before its stage is kept in
+  `ARENAS` in `src/stage.js`, and `makeStage(n, { arena })` builds a stage
+  that ends in it, for trying it: the page does so for `?arena=deck`.
 
 ## Milestones
 
@@ -510,8 +770,10 @@ hear shots, hits and alarms first.
    six slots of parts that show on the mech, the energy shield, the homing
    lasers, the blade, saves with migrations, and threat scaling with armoured
    and elite variants. Still to come in it: the looks that need models.
-5. **Content:** stages 2 to 4, bosses, rival ace, speed set pieces. Stage 2
-   is planned: see Stage 2: Ilmara Coast.
+5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
+   speed set pieces. See The six stages. Stage 2
+   is planned: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
+   Veyra by night.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet

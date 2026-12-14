@@ -29,12 +29,16 @@ changing anything drawn, look at it in the browser too.
 
 ## Rules of the code
 
-- `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/lasers.js`,
-  `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
-  `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must
-  not import three.js or touch the DOM, so the check can run them in Node.
-- A boss is a file of its own (`src/warden.js`), listed in `BOSSES` in
-  `src/arena.js` and named by the arena's definition in `src/stage.js`.
+- `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
+  `src/lasers.js`, `src/blade.js`, `src/rail.js`, `src/stage.js`,
+  `src/pilot.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and
+  `src/config.js` must not import three.js or touch the DOM, so the check can
+  run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
+- A boss is a file of its own (`src/warden.js`, `src/rival.js`), listed in
+  `BOSSES` in `src/arena.js` and named by the arena's definition in
+  `src/stage.js`.
+- An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
+  is tried with `?arena=<name>` (key 7 for the deck).
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to
