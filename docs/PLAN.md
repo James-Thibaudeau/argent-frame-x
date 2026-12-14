@@ -336,22 +336,43 @@ got in through it and cannot leave until the fight is over. The deck is the
 floor, so landing and running matter here more than in stage 1. Cover is the
 ship's own: the island tower off to one side, which is large, two raised
 blast deflectors, and a stack of parked craft. Not a ring of equal pillars.
+Cover does not reach the roof: the mech can fly over it and land on top. The
+first version's deck fills the dome, and the dome is smaller than stage 1's
+drum (about 90 in radius against 150), because a duel wants the two close.
 
 The boss (settled): **the rival ace, in the rival frame, for the first time.** The
 frame is modelled and waiting, a deck is a duelling ground, and it is the
 fight the blade is for. It lands and runs as the player's mech does.
+
+It is the size of the player's mech and moves by the same rules: the same
+speed, dash, landing and running. It does not circle the middle as the
+prototype boss does; it picks its ground and comes to the mech. It has no
+guard. It is hard to hit only because it moves: the mech's shots are led in
+a straight line, and a sidestep carries it clear of them. So the rifle wears
+it down slowly, and the openings are where it is hurt.
 
 - **Lance volley:** it dashes sideways and fires its rifle, shots alternately
   led and not, as the prototype boss's are.
 - **Blade rush:** a line from it to the mech locks, then it comes down the
   line with both forearm blades out. Cover stops it. It is open for a moment
   afterwards: the time to fire a charge or to swing.
+- **The parry (settled):** if the mech's blade is cutting when the rush
+  reaches it, the blades meet. Neither is hurt, both are thrown back, and the
+  rival is open for longer than after a rush that missed. A parry ends the
+  rush: in the second phase the second one does not come. A dash off the line
+  is still the safe answer; the parry is the one that pays.
 - **The ship's guns:** below half, the deck guns fire on marked circles while
-  the duel goes on.
+  the duel goes on. A shell comes straight down, so a circle is unsafe at any
+  height and cover does not help.
 - **Second phase:** the four vanes open, everything is quicker, the rush
   comes twice, and it launches a laser swarm of its own, which a dash or a
   piece of cover breaks.
-- It is not destroyed. Beaten, it breaks off and leaves, to come back later.
+- It is not destroyed. Beaten, it breaks off and leaves through the dome, to
+  come back later. It still pays its score and salvage.
+
+The camera needs a limit on how fast it turns when the two are close: it sits
+behind the mech on the line from the boss, and a rush that passes the mech
+would otherwise swing it right round.
 
 ### What it needs built
 
@@ -363,12 +384,25 @@ fight the blade is for. It lands and runs as the player's mech does.
   This is the largest part.
 - A `barrage` tool for layouts, with the autopilot taught to fly it so the
   check can still clear the stage.
-- Arena cover given as a list of boxes of any size, and a boss chosen by the
-  stage.
-- The rival's fight: its movement and three attacks, and the frame put into
-  the game.
+- Arena cover given as a list of boxes of any size, with tops the mech can
+  land on, and a boss chosen by the stage. (Built: see Architecture.)
+- The rival's fight: its movement and three attacks, the parry, and the frame
+  put into the game.
 
-Open: the rival's attacks, which are a first proposal; whether the sea beyond the deck's edge should be lower ground the fight can
+The duel is built first, before the path that leads to it, in this order:
+the boss chosen by the arena and cover as boxes, with nothing changed in
+play; the deck, and the rival as a body that flies, lands, runs and can be
+shot and cut; the volley, the rush, the parry and the breaking off; then the
+second phase. Until stage 2's path exists the duel is reached with a
+development key, as practice that pays nothing. The autopilot dashes off the
+rush line and never parries, so the check still proves the duel can be won
+with the rifle alone; the parry has a check of its own.
+
+Open: the rival's attacks and numbers, which are a first proposal; how a
+touch screen parries, since its blade swings by itself and would meet every
+rush for nothing (proposed: by itself it does not swing at a rush unless the
+stick is pushed towards the rival); whether a parry should score; whether
+the sea beyond the deck's edge should be lower ground the fight can
 drop to, rather than the deck filling the dome; whether this is stage 2 or
 later; a tune of its own for the path; the names.
 
@@ -445,9 +479,15 @@ hear shots, hits and alarms first.
   and section functions, so nothing else may assume which stage it was given.
   To add a stage, add a definition to the end of the list; the check builds
   every stage in it. Still written for stage 1 alone, to be opened up when
-  stage 2 is designed: the game always starts stage 1 (`src/main.js`), the
-  boss and the names on the cards are stage 1's, and the check flies only
-  stage 1.
+  stage 2 is built: the game always starts stage 1 (`src/main.js`), the
+  names on the cards are stage 1's, the boss is drawn as stage 1's, and the
+  check flies only stage 1.
+- The arena's definition names its boss and lists its cover. A boss is a
+  file of its own (`src/warden.js` is stage 1's) with two functions, one that
+  makes it as it enters and one that steps it; `src/arena.js` keeps the list
+  and runs the fight. Cover is boxes of any size standing on the floor. One
+  that stops short of the roof can be flown over, and its top is a floor the
+  mech lands and runs on.
 
 ## Milestones
 

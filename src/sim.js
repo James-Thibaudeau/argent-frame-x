@@ -76,7 +76,8 @@ export function createSim(stage, opts = {}) {
       parts: kit.parts,
       boostRecharge: kit.boostRecharge, boostDrain: kit.boostDrain, dashCooldown: kit.dashCooldown,
       shield: kit.shield, shieldMax: kit.shield, shieldRecharge: kit.shieldRecharge, shieldT: 0,
-      grounded: false,        // arena only: standing or running on the floor
+      grounded: false,        // arena only: standing or running, on the floor or on a piece of cover
+      groundY: 0,             // ...and how high what it stands on is
       stride: 0,              // arena only: distance run, for footfalls and the legs
     },
     enemies: [],
@@ -90,7 +91,7 @@ export function createSim(stage, opts = {}) {
     spawnIdx: 0,
     target: null,             // the enemy the reticle is on, if any
     door: null,               // the closing door ahead, once it has started
-    arenaObstacles: stage.arena.pillars,
+    arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
     beam: null,               // the boss's beam while it aims or fires
     clearT: 0,                // counts down after the boss falls

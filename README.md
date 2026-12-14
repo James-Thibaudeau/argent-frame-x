@@ -200,9 +200,10 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena, obstacles, spawns |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena (its boss and its cover), obstacles, spawns |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
-| `src/arena.js` | The boss fight: free movement, the boss and its attacks; no three.js |
+| `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
+| `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena; no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
