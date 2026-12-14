@@ -301,6 +301,7 @@ function advance(dt) {
   }
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
+  input.setRunning(sim.mode === 'path' && !sim.player.power);
   input.setView(sim.mode === 'arena' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
 
   const notes = [];

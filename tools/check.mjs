@@ -25,7 +25,7 @@ import { underGun } from '../src/rival.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
-import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
+import { PAD, PAD_FAMILIES, padFamily, controlText, createTriggers, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
 import { createMusic } from '../src/music.js';
@@ -2829,6 +2829,18 @@ for (const throttle of [-1, 0, 1]) {
     ok(`${who}: ...and only where the power can go out`, t.rows.every((r) => r.only === 'power' || r.only === 'foot' || !/power out/.test(r.text)));
     const foot = t.rows.find((r) => r.only === 'foot');
     ok(`${who}: it says what jumps and what slides on the street, only where there is a street to run`, /jumps.*slides/.test(t.run) && foot && /jump.*slide/.test(foot.text) && (foot.label || foot.keys.every((k) => k === '·' || t.run.toLowerCase().includes(k.toLowerCase().replace('left stick up', 'left stick')))), `${t.run} / ${JSON.stringify(foot)}`);
+  }
+  // Running the street on a gamepad: the trigger that jumps in the arena jumps there too.
+  for (const pad of PAD_FAMILIES) { const t = controlText({ kind: 'gamepad', pad }); ok(`${pad}: the same trigger jumps on the street and in the arena, and the other slides`, t.run.startsWith(t.jump(false)) && t.run.includes(`${t.rows[1].keys[1]} slides`), `${t.run} / ${t.jump(false)}`); }
+  {
+    const pull = createTriggers(), at = (running, r, l) => { const o = pull(running, r, l); return `${o.y} ${o.throttle}`; };
+    ok('flying, the triggers are the throttle, by as much as they are pulled', at(false, 0.4, 0) === '0 0.4' && at(false, 0, 1) === '0 -1' && at(false, 0, 0) === '0 0');
+    at(false, 1, 0);
+    ok('one held for speed as the power goes is not a jump, until it is pulled again', at(true, 1, 0) === '0 0' && at(true, 0, 0) === '0 0' && at(true, 1, 0) === '1 0');
+    ok('a light touch of one is nothing', at(true, 0, 0) === '0 0' && at(true, 0.4, 0) === '0 0' && at(true, 0, 0.4) === '0 0');
+    ok('pulling one lets go of the other: a jump out of a slide, with the left still held', at(true, 0, 1) === '-1 0' && at(true, 1, 1) === '1 0' && at(true, 0, 1) === '0 0' && at(true, 0, 0) === '0 0');
+    ok('...and a slide with the right still held', at(true, 1, 0) === '1 0' && at(true, 1, 1) === '-1 0' && at(true, 1, 0) === '0 0');
+    ok('one held for a jump as the power comes back does not open the throttle, until it is pulled again', at(false, 1, 0) === '0 0' && at(false, 0.6, 0) === '0 0' && at(false, 0, 0) === '0 0' && at(false, 1, 0) === '0 1');
   }
   ok('...and on the keyboard it moves with the climb when that is swapped', /^W /.test(controlText({ kind: 'keyboard' }).jump(true)) && /^W S up/.test(controlText({ kind: 'keyboard' }).arena(true)));
   ok('pressing the right stick in moves it, whatever that is called', PAD.LOCK === 11 && controlText({ kind: 'gamepad', pad: 'xbox' }).rows.find((r) => r.only).keys.join() === 'RS' && controlText({ kind: 'gamepad', pad: 'dualsense' }).rows.find((r) => r.only).keys.join() === 'R3');

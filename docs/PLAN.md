@@ -97,9 +97,14 @@ parts.
   the control that climbs is the **jump** while it is out: ↑ or E, RT, or ▲,
   which then says so. Once for each press. The HUD's box and the briefing name
   it, the briefing only in a fight that can put the power out. Running the
-  street, up on the stick or W jumps and down or S slides, as they would have
-  flown up and down; the throttle keeps its own controls. The box says so as
-  the power goes and again after a crash, and is otherwise out of the way.
+  street, W jumps and S slides, or the thumb up and down, as they would have
+  flown up and down; the throttle keeps its own controls. On a gamepad it is the
+  triggers, RT to jump and LT to slide, so that the same one jumps as in the
+  arena: the throttle is the right stick's there, and the left only steers. (Up
+  on the stick was tried first and felt wrong.) Pulling one trigger lets go of
+  the other, and one held as the street begins or ends does nothing until it is
+  let go. The box says which is which as the power goes and again after a crash,
+  and is otherwise out of the way.
 - **What a boss is about to do** can be told in the HUD's box as well as drawn:
   against the walker it names the attack, counts down to it and says what to
   do, in red, and turns the HUD's own blue once the mech is out of its way.

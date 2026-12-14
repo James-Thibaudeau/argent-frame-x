@@ -85,7 +85,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Dash or boost | B or LB | ○ or L1 | A or L |
 | Against the walker: move the lock on to its next leg | RS | R3 | Right stick in |
 | Against the walker, with the mech's power out: jump | RT | R2 | ZR |
-| Running the street with the power out: jump, slide | Left stick up, down | Left stick up, down | Left stick up, down |
+| Running the street with the power out: jump, slide (the right stick is the throttle) | RT, LT | R2, L2 | ZR, ZL |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
 | Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
