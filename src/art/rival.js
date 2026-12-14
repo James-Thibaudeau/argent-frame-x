@@ -3,8 +3,10 @@
 // down each forearm, a tail, clawed feet and four long vanes on its back set
 // in an X. Its parts are modelled in Forma (assets/models/rival_*.glb, shaped
 // by tools/rival_model.mjs); this file joints them into a rig and poses it:
-// standing (the gallery), and flying, running and sidestepping in the duel
-// (animate). Its attacks have no poses yet.
+// standing (the gallery), and in the duel (animate): flying, running and
+// sidestepping, and its attacks: the lance kicking as it fires, coiled before
+// a rush, laid out along the rush with its forearm blades leading, spent
+// afterwards, and thrown back when it is parried.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
@@ -99,11 +101,18 @@ export function buildRival(models) {
   }
   stand();
 
+  // Turn a joint part of the way to a pose.
+  const toward = (joint, x, z, k) => { joint.rotation.x = lerp(joint.rotation.x, x, k); joint.rotation.z = lerp(joint.rotation.z, z, k); };
+
   // In the duel. st: { dt, grounded, ahead, across (its speed forward and to
   // its right, flat), climb (its speed upward), top (the top speed all three
   // are measured against), cycle (the run's phase: half a turn a footfall),
-  // wait (true while it stands and waits for the mech) }.
-  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0 };
+  // wait (true while it stands and waits for the mech), and, for its attacks,
+  // pose: 'wind' (coiling for a rush, as far as `charge`, 0..1) | 'rush' |
+  // 'open' (spent after one) | 'reel' (thrown back), with rise: the angle of
+  // its rush above level, in radians }.
+  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0 };
+  function fired() { state.kick = 1; }
   function animate(st) {
     const dt = st.dt;
     state.t += dt;
@@ -152,9 +161,68 @@ export function buildRival(models) {
       v.high.rotation.set(0.95 - 0.22 * open, 0, -v.side * (0.72 + sway + 0.3 * open));
       v.low.rotation.set(2.4 + 0.2 * open, 0, -v.side * (0.8 - sway + 0.28 * open));
     }
+    // --- Its attacks, laid over whatever it was doing --------------------------
+    const wind = state.wind = lerp(state.wind, st.pose === 'wind' ? 0.35 + 0.65 * (st.charge ?? 1) : 0, ease(12, dt));
+    const rush = state.rush = lerp(state.rush, st.pose === 'rush' ? 1 : 0, ease(st.pose === 'rush' ? 40 : 9, dt));
+    const spent = state.open = lerp(state.open, st.pose === 'open' ? 1 : 0, ease(7, dt));
+    const reel = state.reel = lerp(state.reel, st.pose === 'reel' ? 1 : 0, ease(st.pose === 'reel' ? 22 : 5, dt));
+    const kick = state.kick = Math.max(0, state.kick - dt * 9);
+    const lance = arms[0];
+    // The lance kicks back up the arm as it fires.
+    lance.fore.rotation.x -= 0.22 * kick; lance.upper.rotation.x += 0.1 * kick;
+    if (wind > 0.001) {
+      // Coiled: down over its knees, both arms drawn back and out, blades behind it.
+      body.rotation.x = lerp(body.rotation.x, -0.42, wind);
+      body.position.y -= 0.32 * wind * g;
+      head.rotation.x = lerp(head.rotation.x, 0.3, wind);
+      for (const arm of arms) { toward(arm.upper, 0.95, arm.side * 0.75, wind); toward(arm.fore, -0.35, -arm.side * 0.1, wind); }
+      for (const leg of legs) {
+        leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side > 0 ? 0.95 : 0.35, wind * g);
+        leg.knee.rotation.x = lerp(leg.knee.rotation.x, leg.side > 0 ? -1.3 : -1.0, wind * g);
+        leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, leg.side > 0 ? 0.4 : 0.65, wind * g);
+      }
+    }
+    if (rush > 0.001) {
+      // Laid out along the way it is going, arms thrown forward and crossed
+      // so the forearm blades lead, legs trailing, vanes wide.
+      body.rotation.x = lerp(body.rotation.x, -clamp(1.2 - (st.rise || 0), 0.15, 2.4), rush);
+      body.rotation.z = lerp(body.rotation.z, 0, rush);
+      torso.rotation.set(lerp(torso.rotation.x, -0.1, rush), 0, lerp(torso.rotation.z, 0, rush));
+      head.rotation.x = lerp(head.rotation.x, 0.75, rush);
+      for (const arm of arms) { toward(arm.upper, -1.55, arm.side * 0.5, rush); toward(arm.fore, -0.5, -arm.side * 0.85, rush); }
+      for (const leg of legs) {
+        leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side > 0 ? -0.1 : -0.4, rush);
+        leg.hip.rotation.z = lerp(leg.hip.rotation.z, leg.side * 0.1, rush);
+        leg.knee.rotation.x = lerp(leg.knee.rotation.x, leg.side > 0 ? -0.75 : -0.25, rush);
+        leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, -0.7, rush);
+      }
+    }
+    if (spent > 0.001) {
+      // Spent: hunched, arms hanging, head down.
+      body.rotation.x = lerp(body.rotation.x, -0.3, spent);
+      head.rotation.x = lerp(head.rotation.x, 0.4, spent);
+      for (const arm of arms) { toward(arm.upper, 0.25, arm.side * 0.22, spent); toward(arm.fore, -0.2, -arm.side * 0.1, spent); }
+    }
+    if (reel > 0.001) {
+      // Thrown back: chest up, arms flung wide, head back.
+      body.rotation.x = lerp(body.rotation.x, 0.5, reel);
+      head.rotation.x = lerp(head.rotation.x, -0.35, reel);
+      for (const arm of arms) { toward(arm.upper, -0.5, arm.side * 1.25, reel); toward(arm.fore, -0.7, -arm.side * 0.2, reel); }
+      for (const leg of legs) { leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side > 0 ? 0.5 : -0.2, reel); leg.knee.rotation.x = lerp(leg.knee.rotation.x, -0.7, reel); }
+    }
+    // The vanes snap wide for a rush and when it is thrown back, and hang when it is spent.
+    const wide = Math.max(rush, reel, wind * 0.5), hang = spent * (1 - wide);
+    if (wide > 0.001 || hang > 0.001) {
+      for (const v of vanes) {
+        v.high.rotation.x += -0.3 * wide + 0.25 * hang; v.high.rotation.z += -v.side * (0.4 * wide - 0.25 * hang);
+        v.low.rotation.x += 0.3 * wide - 0.2 * hang; v.low.rotation.z += -v.side * (0.35 * wide - 0.2 * hang);
+      }
+    }
   }
   // Where its thrust comes from, in the world, as it is posed now.
   function thrustAt(out) { return torso.localToWorld(out.set(0, 0.75, 0.75)); }
+  // Where a forearm's blade is, in the world: 0 the lance arm, 1 the other.
+  function bladeAt(i, out) { return arms[i].fore.localToWorld(out.set(0, -0.9, -0.2)); }
 
-  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, thrustAt };
+  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, fired, thrustAt, bladeAt };
 }

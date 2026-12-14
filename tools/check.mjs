@@ -729,7 +729,7 @@ for (const throttle of [-1, 0, 1]) {
   ok('it waits where it stands while the mech comes in', b.ai === 'intro' && b.s === from.s && b.x === from.x && b.y === D.floorY + STAND && b.grounded
     && b.s === D.cs + CFG.RIVAL_START && b.face.s === -1, `${b.ai} at ${(b.s - D.cs).toFixed(1)}`);
   run(g, 1.5, NONE);
-  ok('...and then it moves', b.ai === 'roam' && Math.hypot(b.s - from.s, b.x - from.x) > 10);
+  ok('...and then it moves', b.ai !== 'intro' && Math.hypot(b.s - from.s, b.x - from.x) > 10);
 
   // Flailing: the mech and the rival both stay in the dome and out of the cover.
   for (const seed of [1, 2, 3]) {
@@ -750,21 +750,24 @@ for (const throttle of [-1, 0, 1]) {
   // The rival's body, with the mech standing in the middle of the deck.
   g = duel(); b = g.boss; q = g.player;
   const seen = { foeland: 0, foetakeoff: 0, foestep: 0, foedash: 0 };
-  let air = 0, feet = 0, afloat = 0, fast = 0, quick = 0, askew = 0, steps = 0;
+  let air = 0, feet = 0, afloat = 0, fast = 0, quick = 0, askew = 0, steps = 0, roaming = 0;
   const ranges = [];
   for (let i = 0; i < Math.round(120 / DT); i++) {
     Object.assign(q, { s: D.cs, x: D.cx, y: D.floorY + STAND, vs: 0, vx: 0, vy: 0 });
     step(g, NONE, DT);
     for (const e of g.events) if (e.type in seen) seen[e.type]++;
     g.events.length = 0;
-    if (b.ai !== 'roam') continue;
+    // Between attacks, and not just come out of one (it may have stopped on
+    // top of the mech, which is held where it is here).
+    roaming = b.ai === 'roam' ? roaming + DT : 0;
+    if (roaming < 0.5) continue;
     steps++;
     b.grounded ? feet++ : air++;
     if (b.grounded && Math.abs(b.y - (b.groundY + STAND)) > EPS) afloat++;
     if (b.speed > CFG.ARENA_DASH_SPEED + EPS) fast++;
     if (b.dashT <= 0 && b.speed > CFG.ARENA_SPEED + EPS) quick++;
     const ds = q.s - b.s, dx = q.x - b.x, d = Math.hypot(ds, dx);
-    if (d > 3 && (b.face.s * ds + b.face.x * dx) / d < 0.999) askew++;
+    if (d > 3 && (b.face.s * ds + b.face.x * dx) / d < 0.99) askew++;
     if (i % 20 === 0) ranges.push(d);
   }
   ranges.sort((u, v) => u - v);
@@ -808,7 +811,243 @@ for (const throttle of [-1, 0, 1]) {
     fight.events.length = 0;
   }
   ok('the autopilot brings the rival down with the rifle', fight.state === 'clear' && hits > 50, `${fight.state}, rival ${fight.boss ? fight.boss.hp : 0}`);
-  console.log(`duel (the rival's body only): ${fight.state}, hull ${fight.player.hull}/${CFG.HULL}, ${fight.t.toFixed(1)}s, ${hits} hits`);
+  console.log(`duel (autopilot, rifle only): ${fight.state}, hull ${fight.player.hull}/${CFG.HULL}, ${fight.t.toFixed(1)}s, ${hits} hits`);
+}
+
+// --- The rival's attacks, the parry, and its breaking off -----------------------
+{
+  const yard = makeStage(1, { arena: 'deck' }), D = yard.arena;
+  const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, EPS = 1e-6, FLOOR = D.floorY + STAND;
+  const inCover = (q) => D.cover.some((o) => q.s > o.s0 && q.s < o.s1 && q.x > o.x0 && q.x < o.x1 && q.y < o.y1 + STAND - EPS);
+  const duel = (opts = {}) => { const g = createSim(yard, { startArena: true, ...opts }); g.player.hull = 1e9; return g; };
+  // Play it, keeping what happened and when. `input` may be a function of
+  // the sim; `each` is called after every step.
+  const play = (g, secs, input = NONE, each = null) => {
+    const events = [];
+    for (let i = 0; i < Math.round(secs / DT) && g.state === 'play'; i++) {
+      step(g, typeof input === 'function' ? input(g) : input, DT);
+      for (const e of g.events) events.push({ ...e, t: g.t });
+      g.events.length = 0;
+      if (each) each(g, events);
+    }
+    return { events, of: (type) => events.filter((e) => e.type === type) };
+  };
+  const put = (body, s, x, y = FLOOR) => Object.assign(body, { s: D.cs + s, x: D.cx + x, y, ps: D.cs + s, px: D.cx + x, py: y, vs: 0, vx: 0, vy: 0 });
+  // The rival about to attack, on its feet in the open, with the mech near
+  // it: `led` is whether a rush will be aimed ahead of the mech.
+  const about = (attack, led = 0, mech = [-20, 15]) => {
+    const g = duel(), b = g.boss;
+    Object.assign(b, { ai: 'roam', aiT: 0, restT: 0, next: attack === 'rush' ? 1 : 0, rushes: led, flying: false, planT: 1e9, dodgeT: 1e9 });
+    put(b, 10, 10); put(g.player, mech[0], mech[1]);
+    return g;
+  };
+
+  // Standing in the middle, doing nothing: what comes, and how it is announced.
+  let g = duel(), b = g.boss, q = g.player;
+  let r = play(g, 150, NONE, () => put(q, 0, 0));
+  const windups = r.of('windup'), kinds = windups.map((e) => e.attack);
+  const after = (e, type) => r.events.find((o) => o.type === type && o.t > e.t);
+  ok('the rival attacks with its lance and with a rush, by turns', kinds.filter((k) => k === 'volley').length > 8 && kinds.filter((k) => k === 'rush').length > 8
+    && kinds.every((k, i) => i === 0 || k === 'volley' || kinds[i - 1] === 'volley') && kinds.every((k) => k in CFG.RIVAL_WINDUP), kinds.join(' '));
+  ok('it rests between one attack and the next', windups.every((e, i) => i === 0 || e.t - windups[i - 1].t > CFG.RIVAL_REST[0] + Math.min(...Object.values(CFG.RIVAL_WINDUP)) - DT));
+  ok('a volley is announced before the first shot', windups.filter((e) => e.attack === 'volley').every((e) => { const f = after(e, 'efire'); return f && f.t - e.t >= CFG.RIVAL_WINDUP.volley - DT; }));
+  ok('a rush is announced, and its line locks before it comes', windups.filter((e) => e.attack === 'rush').every((e) => {
+    const lock = after(e, 'beamlock'), go = after(e, 'rush');
+    return lock && go && Math.abs(go.t - e.t - CFG.RIVAL_WINDUP.rush) < DT * 1.5 && Math.abs(go.t - lock.t - CFG.RIVAL_RUSH_LOCK) < DT * 1.5;
+  }) && CFG.RIVAL_RUSH_LOCK >= 0.3 && CFG.RIVAL_WINDUP.rush > CFG.RIVAL_RUSH_LOCK + 0.3);
+  const hurts = r.of('hurt');
+  ok('standing still is hit by both', hurts.some((e) => e.kind === 'shot') && hurts.some((e) => e.kind === 'rush'), hurts.map((e) => e.kind).join(' '));
+  ok('the fight is the same every time, attacks and all', (() => { const h = duel(); const again = play(h, 150, NONE, () => put(h.player, 0, 0)); return again.events.length === r.events.length && h.boss.s === b.s && h.boss.x === b.x; })());
+
+  // The volley: so many shots, after a sidestep, alternately led and not. The
+  // mech is held where it is but "moving" across the rival's view, so the
+  // lead can be told: how far to the side of the mech each shot is sent, as a
+  // share of how far the mech would go in the time the shot takes.
+  g = about('volley'); b = g.boss; q = g.player;
+  const leads = [];
+  let across = [0, 1], shots = 0;
+  r = play(g, 3, NONE, (h) => {
+    if (h.eShots.length > shots) {
+      const sh = h.eShots[h.eShots.length - 1], t = Math.hypot(q.s - sh.s, q.x - sh.x, q.y - sh.y) / CFG.RIVAL_SHOT_SPEED, v = Math.hypot(q.vs, q.vx);
+      leads.push(((sh.s + sh.vs * t - q.s) * across[0] + (sh.x + sh.vx * t - q.x) * across[1]) / (v * t));
+    }
+    shots = h.eShots.length;
+    put(q, -20, 15);
+    const d = Math.hypot(q.s - b.s, q.x - b.x);
+    across = [-(q.x - b.x) / d, (q.s - b.s) / d];
+    q.vs = across[0] * 30; q.vx = across[1] * 30;
+  });
+  const dashAt = r.of('foedash')[0], first = r.of('efire')[0];
+  ok('a volley is so many shots from the lance, after a sidestep', leads.length === CFG.RIVAL_VOLLEY && r.of('windup').length === 1 && !!dashAt && dashAt.t < first.t, `${leads.length} shots`);
+  ok('...alternately aimed ahead of the mech and nearly at it', leads.every((k, i) => (i % 2 ? k > 0.8 && k < 1.2 : k > 0.15 && k < 0.55)), leads.map((k) => k.toFixed(2)).join(' '));
+  const circling = play(duel(), 120, { ...NONE, x: 1 }).of('hurt').filter((e) => e.kind === 'shot').length;
+  ok('a mech that only circles is hit by the lance, again and again', circling >= 8, `${circling} times in two minutes`);
+  const far9 = duel({ threat: 9 });
+  ok('threat adds shots to the volley and hit points, and leaves the warnings alone', far9.boss.hp > CFG.RIVAL_HP && (() => {
+    Object.assign(far9.boss, { ai: 'roam', aiT: 0, restT: 0, next: 0, planT: 1e9, dodgeT: 1e9 });
+    const v = play(far9, 3, NONE, () => put(far9.player, 0, 0));
+    return v.of('efire').length === CFG.RIVAL_VOLLEY + Math.floor(9 / CFG.THREAT_BOSS_VOLLEY) && v.of('efire')[0].t - v.of('windup')[0].t >= CFG.RIVAL_WINDUP.volley - DT;
+  })());
+
+  // The rush. Standing still: the line follows the mech, then locks.
+  g = about('rush'); b = g.boss; q = g.player;
+  const start = { s: b.s, x: b.x };
+  let followed = true, wandered = 0, lockedDir = null, held = true, moved = 0, offLine = 0, speedy = true, lineLen = 0;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 2.5, NONE, (h) => {
+    const beam = h.beam;
+    if (b.ai === 'windup') {
+      wandered = Math.max(wandered, Math.hypot(b.s - start.s, b.x - start.x));
+      // Half-way through the aim the mech is somewhere else: the line goes with it.
+      if (beam.state === 'aim') { const d = Math.hypot(q.s - b.s, q.x - b.x); if ((beam.ds * (q.s - b.s) + beam.dx * (q.x - b.x)) / d < 0.9999) followed = false; }
+      if (beam.state === 'aim' && b.aiT < 0.8 && b.aiT > CFG.RIVAL_RUSH_LOCK + 0.1) put(q, -20, 5);
+      if (beam.state === 'lock') {
+        if (!lockedDir) { lockedDir = [beam.ds, beam.dx, beam.dy]; lineLen = beam.len; put(q, -20, 16); }     // ...and steps off it once it has locked
+        else if (beam.ds !== lockedDir[0] || beam.dx !== lockedDir[1]) held = false;
+      }
+    } else if (b.rushing && lockedDir) {
+      const ms = b.s - b.ps, mx = b.x - b.px, m = Math.hypot(ms, mx, b.y - b.py);
+      moved += m;
+      if (m > EPS && (ms * lockedDir[0] + mx * lockedDir[1]) / m < 0.9999) offLine++;
+      if (m > CFG.RIVAL_RUSH_SPEED * DT + EPS) speedy = false;
+    }
+  });
+  ok('the rival holds still to rush, and its line follows the mech', b.attack === 'rush' && wandered < 2 && followed && r.of('windup').length === 1, `moved ${wandered.toFixed(2)}`);
+  ok('...then locks, and does not follow any more', !!lockedDir && held && r.of('beamlock').length === 1);
+  ok('it comes down the line, fast, and on past where it was aimed', offLine === 0 && speedy && Math.abs(moved - lineLen) < 0.01 && CFG.RIVAL_RUSH_SPEED > CFG.ARENA_DASH_SPEED
+    && Math.abs(lineLen - (Math.hypot(30, 5) + CFG.RIVAL_RUSH_PAST)) < 0.01, `${moved.toFixed(2)} of ${lineLen.toFixed(2)}`);
+  ok('a mech that has stepped off the line is not touched', r.of('hurt').length === 0 && r.of('open').length === 1 && !r.of('open')[0].parried);
+  ok('the line never fires: it is only the warning', r.of('beam').length === 0 && g.beam === null);
+
+  // Afterwards it is open: it stays where it stopped, slow to turn, and does nothing.
+  g = about('rush'); b = g.boss; q = g.player;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 0.6);
+  const opened = r.of('open')[0];
+  ok('standing on the line costs hull, once', r.of('hurt').length === 1 && r.of('hurt')[0].kind === 'rush' && q.hull === 1e9 - CFG.RIVAL_RUSH_DAMAGE && CFG.RIVAL_RUSH_DAMAGE > 1);
+  const stopped = { s: b.s, x: b.x }, back = (b.face.s * (q.s - b.s) + b.face.x * (q.x - b.x)) / Math.hypot(q.s - b.s, q.x - b.x);
+  const hp0 = b.hp, gap = Math.hypot(q.s - b.s, q.x - b.x);
+  r = play(g, CFG.RIVAL_OPEN - (g.t - opened.t) - 0.05, (h) => ({ ...NONE, throttle: 1, blade: wouldCut(h, b) && h.player.bladeT <= 0 && !h.player.bladeHeld }));
+  ok('it goes by the mech, and does not carry it along', gap > CFG.RIVAL_RUSH_PAST && gap < CFG.RIVAL_RUSH_PAST + 5, `${gap.toFixed(1)} past it`);
+  ok('after a rush it is open: it stands where it stopped, with its back to the mech', !!opened && b.ai === 'open' && Math.hypot(b.s - stopped.s, b.x - stopped.x) < 0.5 && back < 0
+    && r.of('windup').length === 0 && r.of('foedash').length === 0 && r.of('efire').length === 0, `facing ${back.toFixed(2)}`);
+  ok('...and there is time to close and cut it', b.hp <= hp0 - q.bladeDamage && CFG.RIVAL_OPEN >= 0.8, `${hp0} to ${b.hp}`);
+  r = play(g, 0.2 + CFG.RIVAL_REST[0] - 0.1);
+  ok('...then it is away again, and rests before the next attack', b.ai === 'roam' && r.of('windup').length === 0);
+
+  // A dash as it comes is the other way out.
+  g = about('rush'); q = g.player;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 1, (h) => ({ ...NONE, x: 1, dash: !!h.boss.rushing }));
+  ok('a dash across the line as the rush comes gets clear', r.of('dash').length === 1 && r.of('hurt').length === 0 && r.of('rush').length === 1);
+
+  // Every other rush is aimed where a mech that keeps going will be.
+  const strafed = (led, x) => { const h = about('rush', led); return play(h, CFG.RIVAL_WINDUP.rush + 1, { ...NONE, x }).of('hurt').filter((e) => e.kind === 'rush').length; };
+  ok('a rush aimed at the mech misses one that keeps circling', strafed(0, 1) === 0 && strafed(0, -1) === 0);
+  ok('...and the next is aimed where a circling mech will be', strafed(1, 1) === 1 && strafed(1, -1) === 1, `${strafed(1, 1)} and ${strafed(1, -1)}`);
+  g = about('rush', 1); b = g.boss; q = g.player;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 1, (h) => ({ ...NONE, x: h.beam && h.beam.state === 'lock' || h.boss.rushing ? -1 : 1 }));
+  ok('...so turning back when the line locks is the answer to it', r.of('hurt').length === 0 && r.of('rush').length === 1);
+  const pair = duel(); Object.assign(pair.boss, { ai: 'roam', restT: 0, next: 1 });
+  r = play(pair, 60, NONE, () => put(pair.player, 0, 0));
+  ok('the rushes are aimed at the mech and ahead of it by turns', pair.boss.rushes >= 4 && pair.boss.lead === (pair.boss.rushes - 1) % 2);
+
+  // Cover: it does not rush at what it cannot see, and what gets behind cover
+  // while it aims is safe there.
+  const island = D.cover.find((o) => o.name === 'island');
+  g = about('rush', 0, [6, 75]); b = g.boss; q = g.player;
+  put(b, 6, 20);
+  r = play(g, 0.1);
+  ok('it does not rush a mech behind cover: that gets the lance', b.attack === 'volley' && island.x0 > b.x && island.x1 < q.x);
+  g = about('rush', 0, [-30, 30]); b = g.boss; q = g.player;
+  put(b, 6, 20);
+  let short = true, inside = 0;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 1.5, NONE, (h) => {
+    if (b.ai === 'windup' && b.aiT < 0.8) put(q, 6, 75);
+    if (h.beam && h.beam.state === 'lock' && h.beam.x + h.beam.dx * h.beam.len > island.x0 - R) short = false;
+    if (inCover(b)) inside++;
+  });
+  ok('a rush stops at cover: the mech behind it is safe', b.attack === 'rush' && r.of('rush').length === 1 && short && inside === 0 && b.x < island.x0 && r.of('hurt').length === 0 && r.of('open').length === 1,
+    `rival at ${(b.x - D.cx).toFixed(1)}, island from ${(island.x0 - D.cx).toFixed(1)}`);
+
+  // --- The parry -----------------------------------------------------------------
+  // The mech stands on the line and swings so many steps after the rush sets off.
+  // `held`: what else is held, as a function of the sim. Also kept: how fast
+  // each was going away from the other just after the blades met, and how far
+  // apart they were then.
+  const swingAt = (k, held = null) => {
+    const h = about('rush', 0, [-24, 10]), hb = h.boss, hq = h.player;
+    let since = -1, met = null;
+    const res = play(h, CFG.RIVAL_WINDUP.rush + 0.8, () => {
+      if (hb.rushing || since >= 0) since++;
+      return { ...NONE, ...(held ? held(h) : null), blade: since === k };
+    }, (hh, events) => {
+      if (met || !events.some((e) => e.type === 'parry')) return;
+      const d = Math.hypot(hq.s - hb.s, hq.x - hb.x), us = (hq.s - hb.s) / d, ux = (hq.x - hb.x) / d;
+      met = { gap: d, mech: hq.vs * us + hq.vx * ux, rival: hb.vs * us + hb.vx * ux };
+    });
+    return { h, hb, hq, res, met, parried: res.of('parry').length, hurt: res.of('hurt').length };
+  };
+  const span = [];
+  for (let k = 0; k < 40; k++) if (swingAt(k).parried) span.push(k);
+  const window = span.length * DT;
+  ok('a swing as the rush arrives parries it', span.length > 0 && span.every((k, i) => i === 0 || k === span[i - 1] + 1), `steps ${span[0]} to ${span[span.length - 1]}`);
+  ok('...in a window a person can meet, and not by mashing', window >= 0.12 && window <= 0.3 && window < CFG.BLADE_TIME * 0.75, `${window.toFixed(3)} s`);
+  ok('...too late, and the blades do not meet', swingAt(span[span.length - 1] + 6).parried === 0 && swingAt(span[span.length - 1] + 6).hurt === 1 && swingAt(-1).hurt === 1);
+  const met = swingAt(span[span.length >> 1]);
+  const pe = met.res.of('parry')[0], oe = met.res.of('open')[0];
+  ok('a parry hurts neither', met.hurt === 0 && met.hq.hull === 1e9 && met.hb.hp === met.hb.maxHp && met.res.of('hit').length === 0 && met.res.of('shield').length === 0);
+  const thrown = Math.hypot(met.hq.s - met.hb.s, met.hq.x - met.hb.x) - met.met.gap;
+  ok('...and throws both back', !!pe && !!oe && oe.parried === true && met.met.mech > CFG.PARRY_PUSH * 0.9 && met.met.rival < -CFG.PARRY_PUSH * 0.9 && thrown > 8 && thrown < 30,
+    `${thrown.toFixed(1)} further apart`);
+  ok('...and leaves the rival open for longer', met.hb.ai === 'open' && met.hb.reeling && CFG.RIVAL_OPEN_PARRIED >= CFG.RIVAL_OPEN * 1.5
+    && Math.abs(met.hb.aiT - (CFG.RIVAL_OPEN_PARRIED - (met.h.t - oe.t))) < DT * 1.5 && met.h.beam === null && !met.hb.rushing);
+  // After the parry there is time to close and cut it.
+  {
+    const { h, hb, hq } = met;
+    const hpBefore = hb.hp;
+    const res = play(h, CFG.RIVAL_OPEN_PARRIED - (h.t - oe.t) - 0.05, (hh) => ({ ...NONE, throttle: 1, blade: wouldCut(hh, hb) && hh.player.bladeT <= 0 && !hh.player.bladeHeld }));
+    ok('there is time after a parry to close and cut it, more than once', hb.ai === 'open' && hb.hp <= hpBefore - 2 * hq.bladeDamage && res.of('windup').length === 0, `${hpBefore} to ${hb.hp}`);
+  }
+  // The blade swinging by itself (a touch screen).
+  const idle = swingAt(-2, (h) => ({ autoBlade: true, throttle: h.boss.ai === 'open' ? 1 : 0 }));
+  const keen = swingAt(-2, (h) => ({ autoBlade: true, throttle: h.boss.rushing || (h.beam && h.beam.state === 'lock') ? 1 : 0 }));
+  const before = (v, type) => v.res.of(type).filter((e) => e.t < v.res.of('open')[0].t).length;
+  ok('the blade does not swing at a rush by itself', before(idle, 'swing') === 0 && idle.parried === 0 && idle.hurt === 1, `${before(idle, 'swing')} swings`);
+  ok('...but it does cut the rival once that is open and the mech has closed with it', idle.res.of('swing').length > 0 && idle.hb.hp < idle.hb.maxHp);
+  ok('...and flown at the rush, it parries', keen.parried === 1 && keen.hurt === 0, `${keen.res.of('swing').length} swings, ${keen.parried} parries`);
+  ok('the autopilot never parries', (() => { const h = createSim(yard, { startArena: true }); return play(h, 300, pilot).of('swing').length === 0 && h.state === 'clear'; })());
+
+  // --- Beaten, it breaks off -------------------------------------------------------
+  g = duel(); b = g.boss; q = g.player;
+  put(q, 0, 0);
+  play(g, CFG.RIVAL_INTRO + 3, NONE, () => put(q, 0, 0));
+  const score0 = g.score, salvage0 = g.salvage;
+  b.hp = 0;
+  let below = 0, risen = 0;
+  r = play(g, 5, NONE, (h) => { if (h.leaving && b.y < FLOOR - EPS) below++; risen = Math.max(risen, Math.hypot(b.s - D.cs, b.x - D.cx, b.y - D.floorY)); });
+  const kill = r.of('kill')[0], down = r.of('bossdown')[0], pass = r.of('shellpass')[0], clear = r.of('clear')[0];
+  ok('beaten, the rival is not destroyed: it is still there, and the fight is won', !!kill && kill.beaten === true && kill.enemy === 'boss' && !!down && down.beaten === true
+    && g.boss === null && g.leaving === b && !g.enemies.includes(b) && g.score === score0 + CFG.RIVAL_SCORE && g.salvage === salvage0 + CFG.SALVAGE.rival);
+  ok('...it reels, then leaves through the shield before the stage is called clear', !!pass && !!clear && pass.t - down.t > CFG.RIVAL_REEL && pass.t < clear.t - 0.3
+    && risen > D.radius + 20 && below === 0 && b.y > D.floorY + 40 && g.state === 'clear' && r.of('shellpass').length === 1, pass ? `out ${(pass.t - down.t).toFixed(2)} s after it is beaten` : 'never out');
+  ok('...and nothing of its attacks is left behind', g.beam === null && g.eShots.length === 0 && r.of('efire').length === 0 && r.of('windup').length === 0 && r.of('hurt').length === 0 && !b.rushing);
+  g = about('rush'); b = g.boss;
+  play(g, CFG.RIVAL_WINDUP.rush - 0.1);
+  b.hp = 0;
+  r = play(g, 1);
+  ok('beaten while its rush is aimed, the line goes with it', g.beam === null && g.leaving === b && r.of('rush').length === 0 && r.of('hurt').length === 0);
+  const wardenDown = createSim(stage, { startArena: true });
+  wardenDown.player.hull = 1e9;
+  play(wardenDown, 1);
+  wardenDown.boss.hp = 0;
+  r = play(wardenDown, 4);
+  ok('the warden is destroyed, as before', r.of('kill')[0].beaten === false && r.of('bossdown')[0].beaten === false && wardenDown.leaving === null && wardenDown.state === 'clear');
+
+  // --- Is it fair? Pilots with a person's reactions, who never parry ---------------
+  const bout = (reaction, seed) => { const h = createSim(yard, { startArena: true, seed }); run(h, 300, slowPilot(reaction)); return h; };
+  const quick = [1, 2, 3].map((seed) => bout(0.25, seed)), slowish = [1, 2, 3].map((seed) => bout(0.4, seed));
+  const tell = (list) => list.map((h) => `${h.state} hull ${h.player.hull} ${h.t.toFixed(1)}s`).join(', ');
+  ok('a pilot with quarter-second reactions beats the rival', quick.every((h) => h.state === 'clear'), tell(quick));
+  ok('slower reactions still get through it', slowish.every((h) => h.state === 'clear'), tell(slowish));
+  console.log(`rival against 0.25 s reactions: ${tell(quick)};  0.4 s: ${tell(slowish)}`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------

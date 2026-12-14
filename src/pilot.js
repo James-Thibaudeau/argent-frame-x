@@ -1,12 +1,14 @@
 // pilot.js — a simple autopilot: aims at the nearest enemy, threads gates, goes
 // round boxes, sidesteps shots about to hit, opens the throttle for a
-// closing door, and picks a speed or a side that takes it clear of a barrage. In the arena it circles the boss at a distance, firing, and
-// dashes when a shot is about to arrive or the beam has locked. It leaves the
-// rifle firing by itself (`auto`), and never charges a shot, launches the
-// lasers or swings the blade, so what it can clear can be cleared without
-// them. The headless
-// check uses it to prove the stage and the boss can be beaten; in the game the
-// B key hands it the controls.
+// closing door, and picks a speed or a side that takes it clear of a barrage.
+// In the arena it circles the boss at a distance, firing, and dashes when a
+// shot is about to arrive or the beam has locked. Against the rival it also
+// gets off the line of a rush, and turns back when a shot is coming that it
+// cannot dash. It leaves the rifle firing by itself (`auto`), and never
+// charges a shot, launches the lasers or swings the blade (so it never
+// parries), so what it can clear can be cleared without them. The headless
+// check uses it to prove the stages and the bosses can be beaten; in the game
+// the B key hands it the controls.
 
 import { CFG } from './config.js';
 import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
@@ -18,6 +20,13 @@ const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
 
 // slow: { reaction: seconds, seen: [] } makes it dodge on what it saw that
 // long ago, like a person. Without it the autopilot reacts at once.
+//
+// What it has in mind from one step to the next, for each fight. Against the
+// rival, whose lance is aimed where a mech that keeps circling will be: while
+// a volley is coming and the dash is not ready, it turns back the way it
+// came, and back again, as a person would. (Not against the warden, whose
+// fight was judged without it.)
+const MINDS = new WeakMap();
 function arenaPilot(sim, slow) {
   const p = sim.player, boss = sim.boss;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
@@ -33,12 +42,29 @@ function arenaPilot(sim, slow) {
   for (const sh of sim.eShots) {
     if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = true; break; }
   }
+  // The rival's volley is seen coming, as its wind-up is meant to be: from
+  // the range it fires at, a shot alone is too quick to answer.
+  if (boss.kind === 'rival' && boss.attack === 'volley' && boss.ai === 'attack') threat = true;
   if (slow) {
     slow.seen.push([sim.t, threat]);
     while (slow.seen.length > 1 && slow.seen[1][0] <= sim.t - slow.reaction) slow.seen.shift();
     threat = slow.seen[0][0] <= sim.t - slow.reaction && slow.seen[0][1];
   }
   input.dash = threat && p.dashCd <= 0 && !p.dashHeld;
+  let mind = MINDS.get(sim);
+  if (!mind) MINDS.set(sim, mind = { until: 0, way: 0, last: input.x });
+  if (boss.kind === 'rival' && threat && !input.dash && sim.t >= mind.until) { mind.way = -mind.last; mind.until = sim.t + 0.6; }
+  if (sim.t < mind.until) input.x = mind.way;
+  mind.last = input.x;
+  // A rush's line has locked: get off it, to whichever side the mech is
+  // already on, and keep going that way until the rush is over. (Seen late,
+  // like everything else, by a pilot with a reaction time.)
+  if (threat && sim.beam && sim.beam.rush && sim.beam.state !== 'aim') {
+    const b = sim.beam, ws = p.s - b.s, wx = p.x - b.x, k = ws * b.ds + wx * b.dx;
+    const off = (ws - b.ds * k) * -p.face.x + (wx - b.dx * k) * p.face.s;      // how far to the right of the line the mech is
+    if (Math.abs(off) > 0.5) input.x = off > 0 ? 1 : -1;
+    input.throttle = 0;
+  }
   return input;
 }
 

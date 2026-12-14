@@ -55,7 +55,8 @@ const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
 const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
 const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's camera stands this far to the right, and this much higher
-const CAM_TURN = [3, 8];     // the most the arena's camera swings round, radians a second: boss close by, boss far off
+const CAM_TURN = [5.5, 8];   // the most the arena's camera swings round, radians a second: boss close by, boss far off.
+                             // Quick enough to find the rival again while it is still open after a rush has gone by.
 const VARIANT = {
   armoured: { tint: new THREE.Color(1.5, 1.75, 2.3), lamp: 1, size: 1.14 },
   elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
@@ -259,7 +260,14 @@ export async function createView(canvas, stage, rail) {
         spot(p.s, p.x, p.y, V1);
         fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 3, PAL.cyan, 0.4, 0.7);
       }
-      else if (e.type === 'kill' && e.enemy === 'boss') {
+      else if (e.type === 'kill' && e.beaten) {
+        // Beaten, not destroyed: it is knocked reeling, and nothing blows up.
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 9, PAL.white, 0.3, 1.8);
+        fx.ring(V1, null, 16, PAL.ember, 0.6, 1.4);
+        fx.sparks(V1, null, 40, PAL.emberHot, 34, 0.16, 0.7);
+        cam.shake = 0.8; flash = Math.max(flash, 0.3);
+      } else if (e.type === 'kill' && e.enemy === 'boss') {
         // It goes up in stages.
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
         fx.explosion(at, null, 9, PAL.violet);
@@ -312,6 +320,11 @@ export async function createView(canvas, stage, rail) {
         spot(e.s, e.x, e.y, V1);
         fx.explosion(V1, null, 5, COL.player);
         flash = 0.5;
+      } else if (e.type === 'efire' && arena && sim.boss && sim.boss.kind === 'rival') {
+        // The lance: a flare at its mouth, and it kicks.
+        if (rival) rival.fired();
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 2.2, PAL.emberHot, 0.12, 1.6);
       } else if (e.type === 'efire' && arena && sim.boss) foes.boss.fired();
       else if (e.type === 'burst' || e.type === 'mineburst') {
         spot(e.s, e.x, e.y, V1);
@@ -359,6 +372,30 @@ export async function createView(canvas, stage, rail) {
       } else if (e.type === 'foetakeoff') { spot(e.s, e.x, e.y + 0.3, V1); fx.dust(V1, upV, 12, COL.dust, 12, 0.9); }
       else if (e.type === 'foestep') { spot(e.s, e.x, e.y + 0.15, V1); fx.dust(V1, upV, 4, COL.dust, 4, 0.5); }
       else if (e.type === 'foedash') { spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 3.2, PAL.ember, 0.28, 1.2); }
+      // The rush sets off; it is spent; the blades meet; beaten, it goes out through the shield.
+      else if (e.type === 'rush') {
+        spot(e.s, e.x, e.y, V1);
+        fx.ring(V1, null, 7, PAL.ember, 0.3, 1.0);
+        cam.shake = Math.max(cam.shake, 0.3);
+      } else if (e.type === 'open' && !e.parried) {
+        spot(e.s, e.x, e.y - 1.6, V1);
+        fx.dust(V1, upV, 16, COL.dust, 14, 0.9);
+        fx.sparks(V1, null, 10, PAL.ember, 18, 0.1, 0.35);
+      } else if (e.type === 'parry') {
+        spot(e.s, e.x, e.y, V1);
+        // Bright, but it is close to the camera: not so bright as to white the screen out.
+        fx.flash(V1, null, 4.5, PAL.white, 0.16, 1.3);
+        fx.ring(V1, null, 12, COL.blade, 0.4, 1.4);
+        fx.ring(V1, null, 20, PAL.emberHot, 0.55, 1.0);
+        fx.sparks(V1, null, 36, COL.blade, 46, 0.16, 0.55);
+        fx.sparks(V1, null, 36, PAL.emberHot, 46, 0.16, 0.55);
+        cam.shake = Math.max(cam.shake, 0.9); flash = Math.max(flash, 0.12);
+      } else if (e.type === 'shellpass') {
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 16, PAL.cyan, 0.4, 1.6);
+        fx.ring(V1, null, 40, PAL.cyan, 0.9, 1.4);
+        fx.ring(V1, null, 18, PAL.ember, 0.5, 1.2);
+      }
     }
   }
 
@@ -513,22 +550,40 @@ export async function createView(canvas, stage, rail) {
 
     // --- The rival's frame: where it is, turned the way it faces, posed by
     // what it is doing; a light at its back when it flies.
+    // Beaten, it is still drawn while it reels and goes (sim.leaving), until
+    // the stage is called clear: by then it is a long way off.
     const duelling = !!boss && boss.kind === 'rival';
-    if (rival) rival.root.visible = duelling;
-    if (duelling) {
-      spot(boss.s, boss.x, boss.y, V1);
-      spot(boss.s + boss.face.s, boss.x + boss.face.x, boss.y, V3);
+    const ace = duelling ? boss : sim.leaving && sim.leaving.kind === 'rival' && sim.state === 'play' ? sim.leaving : null;
+    if (rival) rival.root.visible = !!ace;
+    if (ace) {
+      const gone = ace.ai === 'gone', away = gone && ace.aiT <= 0;
+      const winding = ace.ai === 'windup' && ace.attack === 'rush';
+      const flying = Math.hypot(ace.vs, ace.vx);
+      spot(ace.s, ace.x, ace.y, V1);
+      spot(ace.s + ace.face.s, ace.x + ace.face.x, ace.y, V3);
       rival.root.matrix.identity().lookAt(V1, V3, upV).setPosition(V1);
       rival.root.matrixWorldNeedsUpdate = true;
       rival.animate({
-        dt, grounded: boss.grounded, top: CFG.ARENA_SPEED, climb: boss.vy,
-        ahead: boss.face.s * boss.vs + boss.face.x * boss.vx, across: -boss.face.x * boss.vs + boss.face.s * boss.vx,
-        cycle: boss.stride / CFG.ARENA_STRIDE * Math.PI, wait: boss.ai === 'intro',
+        dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
+        ahead: ace.face.s * ace.vs + ace.face.x * ace.vx, across: -ace.face.x * ace.vs + ace.face.s * ace.vx,
+        cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
+        pose: ace.rushing || away ? 'rush' : winding ? 'wind' : gone || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open' : null,
+        charge: ace.charge, rise: Math.atan2(ace.vy, flying || 1e-6),
       });
       rival.root.updateMatrixWorld(true);
-      const push = boss.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, boss.speed / CFG.ARENA_SPEED);
+      const fast = ace.rushing || away;
+      const push = fast ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
       fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
-      if (boss.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
+      if (ace.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
+      // Its forearm blades light as it coils, and burn all the way down the rush.
+      const lit = ace.rushing ? 1 : winding ? ace.charge : 0;
+      if (lit > 0) {
+        const quick = sim.beam && sim.beam.state === 'lock' && Math.floor(clock * 20) % 2 ? 1.5 : 1;
+        for (let i = 0; i < 2; i++) fx.glow(rival.bladeAt(i, V3), (0.6 + 0.8 * lit) * quick, PAL.emberHot, 0.2 + 0.35 * lit);
+      }
+      // What it leaves behind it at speed: a thin line of fading light. (Kept
+      // dim: a rush comes straight at the camera, and these pile up on screen.)
+      if (fast) fx.flash(rival.thrustAt(V3), null, 1.3, PAL.ember, 0.16, 0.45);
     }
 
     // --- The boss turns to face the mech; its eye and blades show what is coming.
@@ -546,9 +601,23 @@ export async function createView(canvas, stage, rail) {
     }
 
     // The beam: a thin line while it tracks, brighter once locked, then the real thing.
+    // The line of a rush is the same warning, in the rival's colour, and
+    // never becomes a beam: the rival itself comes down it.
     const beam = sim.beam;
-    beamMesh.visible = beamCore.visible = !!beam;
-    if (beam) {
+    beamMesh.visible = beamCore.visible = !!beam && beam.len > 0.05;
+    if (beam && beam.rush) {
+      spot(beam.s, beam.x, beam.y, V1);
+      spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
+      const locked = beam.state === 'lock', blink = Math.floor(clock * 20) % 2 ? 1 : 0.45;
+      const r = locked ? 0.14 : 0.06;
+      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, Math.max(0.05, beam.len)));
+      beamMesh.matrixWorldNeedsUpdate = true;
+      beamCore.visible = false;
+      if (locked) beamMesh.material.color.setRGB(1.5, 0.5, 0.1).multiplyScalar(blink);
+      else beamMesh.material.color.setRGB(0.6, 0.17, 0.04);
+      // Where it will stop.
+      fx.glow(V3, locked ? 2.2 : 1.2, PAL.ember, locked ? 0.4 * blink : 0.15);
+    } else if (beam) {
       spot(beam.s, beam.x, beam.y, V1);
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
       const fire = beam.state === 'fire';

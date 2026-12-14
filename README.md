@@ -32,7 +32,7 @@ game's lighting: the mech in each pose, weapon level, back unit, frame mark,
 set of laser pods and blade (X swings it; standing, A brings the guns up), the enemies, the boss and the
 pickups. `?show=rival` is
 the rival ace's frame, standing; add `&pose=fly` or `&pose=run` for how it
-moves in the duel.
+moves in the duel, and `&pose=wind`, `rush`, `open` or `reel` for its attacks.
 
 ## Controls
 
@@ -214,9 +214,9 @@ hear the sound: look at those in the browser.
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
-| `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules. Its attacks are still to come; no three.js |
+| `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, and its breaking off when beaten; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena; no three.js |
-| `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena; no three.js |
+| `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
 | `src/save.js` | What is kept between visits, its version and migrations; no DOM (the storage is passed in) |
@@ -247,7 +247,7 @@ hear the sound: look at those in the browser.
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
-| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running), and where its joints are |
+| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
 | `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |

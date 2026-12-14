@@ -7,8 +7,10 @@
 // Which boss is fought is the arena's to say (`boss` in its definition in
 // stage.js). Each boss is a file of its own, listed in BOSSES: `spawn(sim,
 // arena)` makes it as it enters, and `step(sim, boss, dt)` moves it and works
-// its attacks. A boss is an enemy like any other (type 'boss', with `kind`
-// naming which), so shots, lasers and the blade need to know nothing more.
+// its attacks. One that is not destroyed when it is beaten (it is marked
+// `leaves`) also has `leave(sim, boss, dt)`, which is stepped while it goes.
+// A boss is an enemy like any other (type 'boss', with `kind` naming which),
+// so shots, lasers and the blade need to know nothing more.
 //
 // The mech hovers where it is left. Fly down onto the floor, or onto a piece
 // of cover, and it lands and runs; climb and it takes off again.
@@ -151,10 +153,11 @@ export function stepArena(sim, input, dt) {
 
   // --- The boss itself; the arena's wall, floor and roof; cover ---------------
   // The boss first: it may be standing on the floor too, and must not push the
-  // mech through it.
+  // mech through it. (One that is rushing goes by like a blade, not a ram: it
+  // does not carry the mech along in front of it.)
   const R = CFG.PLAYER_RADIUS;
   const fall = -p.vy;                       // how hard it is coming down, if it lands this step
-  if (boss) {
+  if (boss && !boss.rushing) {
     const ds = p.s - boss.s, dx = p.x - boss.x, dy = p.y - boss.y, d = Math.hypot(ds, dx, dy), min = boss.radius + R;
     if (d < min && d > 0.001) { p.s = boss.s + ds / d * min; p.x = boss.x + dx / d * min; p.y = boss.y + dy / d * min; }
   }
@@ -175,6 +178,7 @@ export function stepArena(sim, input, dt) {
   }
 
   if (boss) BOSSES[boss.kind].step(sim, boss, dt);
+  else if (sim.leaving) BOSSES[sim.leaving.kind].leave(sim, sim.leaving, dt);
 
   // --- The mech fires: every shot goes at the boss, led for its movement ------
   trigger(sim, input, dt, (off, dmg, kind) => {
@@ -198,12 +202,15 @@ export function stepArena(sim, input, dt) {
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);
   if (sim.boss && sim.boss.hp <= 0) {
-    // The boss is down: its shots and beam go with it.
+    // The boss is down: its shots and beam go with it. One that only breaks
+    // off is still there to be watched going.
+    const beaten = !!sim.boss.leaves;
+    if (beaten) sim.leaving = sim.boss;
     sim.boss = null;
     sim.beam = null;
     sim.eShots.length = 0;
     sim.clearT = 2.2;
-    sim.events.push({ type: 'bossdown' });
+    sim.events.push({ type: 'bossdown', beaten });
   }
   const out = a.radius + 12;
   moveEnemyShots(sim, dt, sim.arenaObstacles, (sh) =>
@@ -256,6 +263,20 @@ export function beamLength(obstacles, beam, max = 400) {
     if (hit) len = Math.min(len, t0);
   }
   return len;
+}
+
+// How far a body the mech's size gets along a line before cover stops it: the
+// same, against each box grown by the room such a body takes up (see solid),
+// less a hair, so that one standing against a box or on it is not inside.
+const GROWN = new WeakMap();
+export function reachLength(obstacles, line, max = 400) {
+  let grown = GROWN.get(obstacles);
+  if (!grown) {
+    const R = CFG.PLAYER_RADIUS - 1e-3;
+    grown = obstacles.map((o) => ({ s0: o.s0 - R, s1: o.s1 + R, x0: o.x0 - R, x1: o.x1 + R, y0: o.y0, y1: o.y1 + CFG.ARENA_STAND - 1e-3 }));
+    GROWN.set(obstacles, grown);
+  }
+  return beamLength(grown, line, max);
 }
 
 // When and where an enemy shot will pass closest to the mech, at current

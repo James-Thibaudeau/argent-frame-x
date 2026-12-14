@@ -114,6 +114,7 @@ export function createAudio() {
       else if (e.type === 'minearm') { tone('square', 1900, 1900, 0.05, 0.1); after(110, () => tone('square', 1900, 1900, 0.05, 0.1)); after(220, () => tone('square', 2500, 2500, 0.08, 0.1)); }
       else if (e.type === 'mineburst') { noise(0.3, 0.4, 1800, 150); tone('sine', 180, 40, 0.25, 0.3); }
       else if (e.type === 'hit') { if (e.blade) { noise(0.14, 0.34, 5200, 600); tone('square', 1040, 190, 0.13, 0.1); tone('sine', 150, 50, 0.16, 0.22); } else if (e.laser) { noise(0.1, 0.16, 4200, 900); tone('sine', 700, 180, 0.1, 0.09); } else if (e.heavy) { noise(0.16, 0.3, 2200, 300); tone('sine', 240, 70, 0.16, 0.2); } else noise(0.05, 0.12, 3000, 1500); }
+      else if (e.type === 'kill' && e.beaten) { tone('square', 1320, 330, 0.3, 0.16); noise(0.3, 0.4, 5000, 500); tone('sine', 170, 45, 0.4, 0.4); }
       else if (e.type === 'kill') { noise(0.35, 0.4, 1200, 120); tone('sine', 220, 50, 0.3, 0.3); }
       else if (e.type === 'hurt') { tone('sawtooth', 160, 40, 0.35, 0.4); noise(0.25, 0.35, 500, 100); }
       else if (e.type === 'shield') { tone('sine', 1400, 300, 0.3, 0.3); noise(0.2, 0.25, 4000, 900); }
@@ -128,12 +129,23 @@ export function createAudio() {
       else if (e.type === 'takeoff') noise(0.3, 0.2, 400, 2600);
       else if (e.type === 'boost') { noise(0.5, 0.3, 300, 4500); tone('sawtooth', 90, 260, 0.4, 0.15); }
       else if (e.type === 'efire') tone('triangle', 420, 260, 0.08, 0.05);
+      // The rival's rush: a whine as it coils, the rush itself, its skid, the
+      // blades meeting, and its going out through the shield.
+      else if (e.type === 'windup' && e.attack === 'rush') { tone('sawtooth', 130, 1040, CFG.RIVAL_WINDUP.rush, 0.1); tone('square', 65, 520, CFG.RIVAL_WINDUP.rush, 0.05); }
+      else if (e.type === 'rush') { noise(0.4, 0.45, 700, 6500); tone('sawtooth', 1040, 180, 0.35, 0.14); }
+      else if (e.type === 'open' && !e.parried) { noise(0.3, 0.2, 2600, 300); tone('sawtooth', 320, 80, 0.4, 0.07); }
+      else if (e.type === 'parry') {
+        noise(0.12, 0.55, 7000, 1800); tone('square', 1980, 990, 0.16, 0.18); tone('triangle', 2640, 2600, 0.6, 0.12);
+        tone('triangle', 3520, 3480, 0.45, 0.06); tone('sine', 150, 45, 0.3, 0.45);
+      }
+      else if (e.type === 'shellpass') { tone('sine', 280, 1900, 0.5, 0.16); noise(0.7, 0.3, 900, 6000); }
       // The boss's wind-ups each have their own rising note.
       else if (e.type === 'windup') tone('sawtooth', e.attack === 'volley' ? 220 : e.attack === 'cross' ? 150 : 90, e.attack === 'beam' ? 700 : 520, e.attack === 'volley' ? 0.5 : e.attack === 'cross' ? 0.8 : 1.0, 0.12);
       else if (e.type === 'beamlock') { tone('square', 1320, 1320, 0.07, 0.14); setTimeout(() => tone('square', 1320, 1320, 0.07, 0.14), 120); }
       else if (e.type === 'beam') { tone('sawtooth', 120, 60, 0.5, 0.4); noise(0.5, 0.45, 2500, 300); }
       else if (e.type === 'burst') noise(0.3, 0.3, 900, 200);
       else if (e.type === 'phase') { tone('sine', 110, 30, 0.9, 0.5); noise(0.6, 0.3, 400, 80); }
+      else if (e.type === 'bossdown' && e.beaten) { after(CFG.RIVAL_REEL * 1000, () => { noise(0.9, 0.35, 400, 5000); tone('sawtooth', 110, 660, 0.8, 0.12); }); }
       else if (e.type === 'bossdown') { noise(1.4, 0.6, 1500, 60); tone('sine', 160, 25, 1.4, 0.5); }
       else if (e.type === 'arena') { for (let i = 0; i < 4; i++) after(i * 520, () => { tone('square', 620, 620, 0.2, 0.11); after(240, () => tone('square', 466, 466, 0.22, 0.11)); }); }
       // The barrage: shells whistling down for as long as the warning lasts, then landing.

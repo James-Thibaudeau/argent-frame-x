@@ -145,6 +145,27 @@ export const CFG = {
   RIVAL_GROUND: [4, 7],     // seconds it stays on its feet before it takes off
   RIVAL_AIR: [3, 6],        // ...and in the air before it lands
   RIVAL_HEIGHT: [7, 18],    // how high over the floor it flies
+  // Its attacks. The wind-ups are the warning, and threat does not shorten them
+  RIVAL_REST: [1.3, 2.4],   // seconds between one attack and the next (least, most)
+  RIVAL_WINDUP: { volley: 0.55, rush: 1.0 },
+  RIVAL_VOLLEY: 5,          // shots in a lance volley
+  RIVAL_SHOT_SPEED: 100,
+  RIVAL_SHOT_GAP: 0.16,     // seconds between them
+  RIVAL_RUSH_LOCK: 0.4,     // the rush's line stops following the mech this long before it comes
+  RIVAL_RUSH_SPEED: 130,
+  RIVAL_RUSH_PAST: 14,      // it carries on this far past where it was aimed
+  RIVAL_RUSH_SKID: 40,      // ...and is still going this fast when the rush is spent: it skids a little further
+  RIVAL_RUSH_RANGE: [10, 80],   // it rushes only from this far off (least, most)
+  RIVAL_RUSH_RADIUS: 2.6,   // its blades hurt what they pass this near
+  RIVAL_RUSH_DAMAGE: 2,
+  RIVAL_FACE: 14,           // how fast it can turn to face the mech, radians a second...
+  RIVAL_OPEN_FACE: 4,       // ...and after a rush, while it is open: the mech has its back for a moment
+  RIVAL_OPEN: 1.0,          // seconds it is open after a rush...
+  RIVAL_OPEN_PARRIED: 2.0,  // ...and after one that was parried
+  PARRY_PUSH: 65,           // the speed both are thrown back at when the blades meet
+  PARRY_INV: 0.5,           // seconds of safety a parry gives the mech
+  RIVAL_REEL: 0.6,          // beaten, it reels for this long, then leaves
+  RIVAL_LEAVE_SPEED: 150,
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires
   BEAM_TIME: 0.5,
   BEAM_RADIUS: 2.2,

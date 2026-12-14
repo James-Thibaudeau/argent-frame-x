@@ -36,7 +36,8 @@ changing anything drawn, look at it in the browser too.
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`), listed in
   `BOSSES` in `src/arena.js` and named by the arena's definition in
-  `src/stage.js`.
+  `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
+  and has a `leave` step as well; it is `sim.leaving` while it goes.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>` (key 9 for the next). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
