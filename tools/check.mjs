@@ -12,9 +12,9 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, STAGE_COUNT } from '../src/stage.js';
+import { makeStage, makeArena, STAGE_COUNT } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, dropPickup } from '../src/sim.js';
-import { beamLength } from '../src/arena.js';
+import { beamLength, BOSSES } from '../src/arena.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
@@ -180,7 +180,7 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
     ok('a stage knows its number and name', st.number === n && typeof st.name === 'string' && st.name.length > 0, at);
     ok('a stage is built the same every time', data(makeStage(n)) === data(st), at);
     ok('a stage has everything the game reads from it', ['sectionIndex', 'sectionValue', 'tubeHW', 'tubeHH'].every((k) => typeof st[k] === 'function')
-      && [st.railPoints, st.sections, st.obstacles, st.spawns, A.pillars].every(Array.isArray) && st.length > 0, at);
+      && [st.railPoints, st.sections, st.obstacles, st.spawns, A.cover].every(Array.isArray) && st.length > 0, at);
     ok('sections start at 0 and run in order, inside the stage', st.sections[0].from === 0
       && st.sections.every((sec, i) => i === 0 || sec.from > st.sections[i - 1].from) && st.sections.at(-1).from <= st.length, at);
     ok('every section has a kind, a size and a name', st.sections.every((sec) => ['open', 'canyon', 'tunnel'].includes(sec.kind)
@@ -189,9 +189,11 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
       && st.tubeHW(0) === st.sections[0].hw && st.tubeHH(0) === st.sections[0].hh && st.sectionValue(0, 'hw') === st.tubeHW(0), at);
     ok('the arena is past the end of the stage', A.entryS > st.length + 100 && A.cs === A.entryS + A.radius && A.topY > A.floorY, at);
     ok('the path reaches the arena gate', Math.abs(makeRail(st.railPoints, 2, A.entryS).length - A.entryS) < 2.01, at);
-    ok('pillars stand inside the arena', A.pillars.length > 0 && A.pillars.every((p) =>
+    ok('cover stands inside the arena, on its floor', A.cover.length > 0 && A.cover.every((p) =>
       Math.hypot(Math.max(Math.abs(p.s0 - A.cs), Math.abs(p.s1 - A.cs)), Math.max(Math.abs(p.x0 - A.cx), Math.abs(p.x1 - A.cx))) < A.radius
-      && p.y0 === A.floorY && p.y1 === A.topY), at);
+      && p.kind === 'box' && p.s1 > p.s0 && p.x1 > p.x0 && p.y0 === A.floorY && p.y1 > p.y0 && p.y1 <= A.topY), at);
+    ok('the arena names a boss there is', typeof A.boss === 'string' && Object.hasOwn(BOSSES, A.boss)
+      && typeof BOSSES[A.boss].spawn === 'function' && typeof BOSSES[A.boss].step === 'function', `${at}: ${A.boss}`);
     ok('a stage is not shared between builds', makeStage(n).arena !== A && makeStage(n).sections !== st.sections, at);
   }
 }
@@ -258,10 +260,10 @@ for (const seed of [1, 2, 3]) {
     sim.events.length = 0;
     const p = sim.player;
     if (sim.mode === 'arena') {
-      // In the arena: inside the drum, and never inside a pillar.
+      // In the arena: inside the drum, and never inside a piece of cover.
       const A = stage.arena, eps = 1e-6;
       if (Math.hypot(p.s - A.cs, p.x - A.cx) > A.radius - CFG.PLAYER_RADIUS + eps || p.y < A.floorY + CFG.ARENA_STAND - eps || p.y > A.topY - CFG.PLAYER_RADIUS + eps) outside++;
-      if (A.pillars.some((o) => p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1)) outside++;
+      if (A.cover.some((o) => p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && p.y < o.y1 + CFG.PLAYER_RADIUS)) outside++;
       continue;
     }
     if (Math.abs(p.x) > stage.tubeHW(p.s) - CFG.PLAYER_RADIUS + 1e-6 || Math.abs(p.y) > stage.tubeHH(p.s) - CFG.PLAYER_RADIUS + 1e-6) outside++;
@@ -329,12 +331,13 @@ for (const throttle of [-1, 0, 1]) {
   const fresh = () => { const sim = createSim(stage, { startArena: true }); sim.player.hull = 1e9; return sim; };
 
   ok('the gate is on the arena wall', Math.abs(Math.hypot(A.entryS - A.cs, 0 - A.cx) - A.radius) < 1e-9);
-  ok('pillars stand inside the arena, clear of the gate', A.pillars.every((o) => Math.hypot((o.s0 + o.s1) / 2 - A.cs, (o.x0 + o.x1) / 2 - A.cx) < A.radius - 20 && !(o.x0 < 15 && o.x1 > -15 && o.s0 < A.cs)));
+  ok('cover stands clear of the gate', A.cover.every((o) => Math.hypot((o.s0 + o.s1) / 2 - A.cs, (o.x0 + o.x1) / 2 - A.cx) < A.radius - 20 && !(o.x0 < 15 && o.x1 > -15 && o.s0 < A.cs)));
 
   // Coming in off the path: the scroll speed carries over, then the mech is free.
   const sim = createSim(stage, { startS: A.entryS - 30, noEnemies: true });
   run(sim, 0.6, NONE);
   ok('the path hands over to the arena at the gate', sim.mode === 'arena' && !!sim.boss, sim.mode);
+  ok('the boss is the one the arena names', sim.boss.kind === A.boss && sim.boss.type === 'boss' && sim.enemies.includes(sim.boss) && sim.target === sim.boss, sim.boss.kind);
   ok('the mech carries its speed through the gate', sim.player.s > A.entryS + 1);
   run(sim, 1.5, NONE);
   ok('with nothing held the mech comes to rest: nothing scrolls', sim.player.speed < 0.01, `${sim.player.speed}`);
@@ -425,10 +428,68 @@ for (const throttle of [-1, 0, 1]) {
   ok('a burst is always wound up first', log.every((e, i) => e.type !== 'burst' || log.slice(Math.max(0, i - 2), i).some((q) => q.type === 'windup' || q.type === 'burst')));
 
   // Pillars are cover from the beam.
-  const pillar = A.pillars[0], mid = { s: (pillar.s0 + pillar.s1) / 2, x: (pillar.x0 + pillar.x1) / 2 };
+  const pillar = A.cover[0], mid = { s: (pillar.s0 + pillar.s1) / 2, x: (pillar.x0 + pillar.x1) / 2 };
   const beam = { s: mid.s - 40, x: mid.x, y: 0, ds: 1, dx: 0, dy: 0 };
-  ok('a pillar stops the beam', Math.abs(beamLength(A.pillars, beam) - 35) < 1e-6, `${beamLength(A.pillars, beam)}`);
-  ok('a beam over open floor runs its full length', beamLength(A.pillars, { ...beam, x: mid.x + 20 }) === 400);
+  ok('a pillar stops the beam', Math.abs(beamLength(A.cover, beam) - 35) < 1e-6, `${beamLength(A.cover, beam)}`);
+  ok('a beam over open floor runs its full length', beamLength(A.cover, { ...beam, x: mid.x + 20 }) === 400);
+
+  // Cover can be any size. A piece that stops short of the roof can be flown
+  // over, and its top is a floor: the mech lands on it and runs, and off the
+  // edge it is in the air again, where it hovers.
+  {
+    const STAND = CFG.ARENA_STAND, R = CFG.PLAYER_RADIUS;
+    const yard = { ...stage, arena: makeArena(stage.length, { lead: 200, radius: 150, floorY: -30, topY: 60, boss: A.boss, cover: [{ s: -100, x: 0, hs: 10, hx: 8, h: 12 }] }) };
+    const Y = yard.arena, o = Y.cover[0], top = o.y1;
+    ok('a piece of cover is as big as it is said to be', Y.cover.length === 1 && o.s0 === Y.cs - 110 && o.s1 === Y.cs - 90 && o.x0 === -8 && o.x1 === 8 && o.y0 === Y.floorY && top === Y.floorY + 12);
+    ok('cover with no height given reaches the roof', A.cover.every((q) => q.y1 === A.topY));
+    const at = (s, x, y) => { const g = createSim(yard, { startArena: true }); g.player.hull = 1e9; Object.assign(g.player, { s, x, y, vs: 0, vx: 0, vy: 0 }); return g; };
+    const within = (q) => q.s > o.s0 && q.s < o.s1 && q.x > o.x0 && q.x < o.x1 && q.y < top + STAND - 1e-6;
+    const flown = (g, secs, input) => {
+      const seen = { inside: 0, land: [], takeoff: [], step: [] };
+      for (let i = 0; i < Math.round(secs / DT); i++) {
+        step(g, input, DT);
+        if (within(g.player)) seen.inside++;
+        for (const e of g.events) if (seen[e.type]) seen[e.type].push(e.y);
+        g.events.length = 0;
+      }
+      return seen;
+    };
+
+    // Down onto the top.
+    let g = at((o.s0 + o.s1) / 2, 0, top + 12), q = g.player;
+    let seen = flown(g, 1, { ...NONE, y: -1 });
+    ok('the mech lands on top of cover', q.grounded && Math.abs(q.y - (top + STAND)) < 1e-9 && q.groundY === top && seen.land.length === 1 && seen.land[0] === top && seen.inside === 0, `y ${q.y}, top ${top}, ${seen.land.length} landings`);
+    // Along it and off the end: the boss is ahead, so forward is towards the middle.
+    seen = flown(g, 0.6, { ...NONE, throttle: 1 });
+    ok('it runs along the top, and off the edge it is in the air', !q.grounded && q.s > o.s1 + R && Math.abs(q.y - (top + STAND)) < 1e-9
+      && seen.step.length > 0 && seen.step.every((y) => y === top) && seen.takeoff.length === 1 && seen.takeoff[0] === top && seen.inside === 0,
+      `s ${(q.s - o.s1).toFixed(1)} past the end, y ${q.y}, ${seen.step.length} steps, ${seen.takeoff.length} take-offs`);
+
+    // Into its side, below the top: stopped. Above the top: over.
+    g = at(o.s0 - 20, 0, Y.floorY + STAND + 3); q = g.player;
+    seen = flown(g, 0.8, { ...NONE, throttle: 1 });
+    ok('cover stops the mech that flies into its side', seen.inside === 0 && q.s <= o.s0 - R + 1e-9 && q.s > o.s0 - R - 0.5, `s ${(q.s - o.s0).toFixed(2)} from the face`);
+    g = at(o.s0 - 20, 0, top + STAND + 3); q = g.player;
+    seen = flown(g, 1.2, { ...NONE, throttle: 1 });
+    ok('...and the mech that is above it flies over', seen.inside === 0 && q.s > o.s1 && !q.grounded, `s ${(q.s - o.s1).toFixed(1)} past it`);
+
+    // The same for anything in a straight line.
+    const ray = { s: o.s0 - 40, x: 0, y: top - 1, ds: 1, dx: 0, dy: 0 };
+    ok('a beam below the top is stopped, and one above it is not', Math.abs(beamLength(Y.cover, ray) - 40) < 1e-6 && beamLength(Y.cover, { ...ray, y: top + 1 }) === 400);
+
+    // A pillar to the roof has no top to be put onto.
+    const pillar = A.cover[0];
+    g = createSim(stage, { startArena: true }); q = g.player; q.hull = 1e9;
+    Object.assign(q, { s: pillar.s0 - 6, x: (pillar.x0 + pillar.x1) / 2, y: A.topY - R, vs: 0, vx: 0, vy: 0 });
+    let through = 0;
+    for (let i = 0; i < Math.round(1.5 / DT); i++) {
+      // Straight at the pillar, whichever way the boss is.
+      step(g, { ...NONE, throttle: q.face.s, x: -q.face.x, y: 1 }, DT);
+      if (q.s > pillar.s0 && q.s < pillar.s1 && q.x > pillar.x0 && q.x < pillar.x1) through++;
+      g.events.length = 0;
+    }
+    ok('a pillar to the roof is a wall all the way up', through === 0 && q.y <= A.topY - R + 1e-9 && !q.grounded && q.s <= pillar.s0 - R + 1e-9, `${through} steps inside, s ${(q.s - pillar.s0).toFixed(2)} from the face`);
+  }
 
   // The attacks are real: a mech that sits still is destroyed.
   const still = createSim(stage, { startArena: true });

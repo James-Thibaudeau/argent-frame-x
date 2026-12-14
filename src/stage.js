@@ -36,10 +36,10 @@ const STAGE_1 = {
   ],
 
   // The boss arena, a drum: a round wall, a floor and a roof. Its gate is
-  // `lead` past the end of the stage. pillars: solid cover, `count` of them
-  // in a ring `ring` from the middle, each `half` wide either way, the first
-  // `turn` degrees round from straight ahead.
-  arena: { lead: 200, radius: 150, floorY: -30, topY: 60, pillars: { count: 6, ring: 80, half: 5, turn: 30 } },
+  // `lead` past the end of the stage. boss: which one is fought here, a name
+  // from BOSSES in arena.js. cover: see makeArena. Here it is six pillars to
+  // the roof, in a ring 80 from the middle.
+  arena: { lead: 200, radius: 150, floorY: -30, topY: 60, boss: 'warden', cover: ring(6, 80, 5, 30) },
 
   // The path: mostly heading down -Z, swinging side to side and up and down.
   path() {
@@ -161,25 +161,42 @@ function makeTube(sections) {
   return { sectionIndex, sectionValue, tubeHW: (s) => sectionValue(s, 'hw'), tubeHH: (s) => sectionValue(s, 'hh') };
 }
 
+// Cover for an arena, as its definition gives it: a list of boxes standing on
+// the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from
+// the middle of the arena (s away from the gate, x to the right as you come
+// in), half its length along s and half its width along x, and how tall it
+// is. Leave `h` out and it reaches the roof.
+
+// `count` square pillars to the roof, in a ring `radius` from the middle, each
+// `half` wide either way, the first `turn` degrees round from straight ahead.
+function ring(count, radius, half, turn = 0) {
+  const cover = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i * 360 / count + turn) * Math.PI / 180;
+    cover.push({ s: Math.cos(a) * radius, x: Math.sin(a) * radius, hs: half, hx: half });
+  }
+  return cover;
+}
+
 // The path is cut off at entryS and carries on dead straight past it, so in the
 // arena path coordinates are plain x, y, z: s is "north", x is "east", y is up.
-function makeArena(length, def) {
+// Exported so that an arena can be built and tried apart from a stage.
+export function makeArena(length, def) {
   const entryS = length + def.lead;    // the gate; scrolling stops here
-  const arena = {
+  const cs = entryS + def.radius, cx = 0;
+  return {
     entryS,
-    cs: entryS + def.radius, cx: 0, cy: 0,   // the middle
+    cs, cx, cy: 0,                     // the middle
     radius: def.radius,
     floorY: def.floorY,
     topY: def.topY,
-    pillars: [],
+    boss: def.boss,
+    // Solid boxes, in the arena's own coordinates, for everything that meets them.
+    cover: def.cover.map((c) => ({
+      kind: 'box', s0: cs + c.s - c.hs, s1: cs + c.s + c.hs, x0: cx + c.x - c.hx, x1: cx + c.x + c.hx,
+      y0: def.floorY, y1: c.h === undefined ? def.topY : Math.min(def.topY, def.floorY + c.h),
+    })),
   };
-  const { count, ring, half, turn } = def.pillars;
-  for (let i = 0; i < count; i++) {
-    const a = (i * 360 / count + turn) * Math.PI / 180;
-    const s = arena.cs + Math.cos(a) * ring, x = arena.cx + Math.sin(a) * ring;
-    arena.pillars.push({ kind: 'box', s0: s - half, s1: s + half, x0: x - half, x1: x + half, y0: arena.floorY, y1: arena.topY });
-  }
-  return arena;
 }
 
 function rng(a) {

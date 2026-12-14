@@ -488,7 +488,7 @@ export function createWorld(scene, stage, rail, renderer) {
     lamp(s, s + 0.3, x0 - t, x0, y0, y1, GREEN); lamp(s, s + 0.3, x1, x1 + t, y0, y1, GREEN);
   });
 
-  // --- The arena: a drum sunk into the hull, a gate in its wall, pillars for cover
+  // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
   {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
@@ -548,12 +548,15 @@ export function createWorld(scene, stage, rail, renderer) {
     lamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
     // A ramp of floor from the path's end down into the drum.
     solid.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
-    // Pillars: cover.
-    for (const o of A.pillars) {
+    // Cover: boxes of any size. A band of light near the foot, one near the
+    // top, and one between on those tall enough to have a between.
+    for (const o of A.cover) {
       const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
       solid.box(c, HAZARD);
       outline(c, AMBER);
+      const tall = o.y1 - o.y0;
       for (const y of [o.y0 + 6, o.y0 + 30, o.y1 - 6]) {
+        if (y < o.y0 + 2 || y > o.y1 - 2 || (y === o.y0 + 30 && tall < 60)) continue;
         lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
       }
       block(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
