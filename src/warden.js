@@ -5,9 +5,8 @@
 
 import { CFG } from './config.js';
 import { hurt, dropPickup } from './sim.js';
-import { beamLength } from './arena.js';
+import { beamDistance, beamLength } from './arena.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = ['volley', 'cross', 'beam'];
 
 // It comes down from the roof. With threat it takes more to bring down.
@@ -132,13 +131,6 @@ function aimBeam(sim, beam) {
   const ds = p.s - beam.s, dx = p.x - beam.x, dy = p.y - beam.y, d = Math.hypot(ds, dx, dy) || 1;
   beam.ds = ds / d; beam.dx = dx / d; beam.dy = dy / d;
   beam.len = beamLength(sim.arenaObstacles, beam);
-}
-
-// Distance from a point to the beam's line, within its length.
-function beamDistance(beam, q) {
-  const ws = q.s - beam.s, wx = q.x - beam.x, wy = q.y - beam.y;
-  const t = clamp(ws * beam.ds + wx * beam.dx + wy * beam.dy, 0, beam.len);
-  return Math.hypot(ws - beam.ds * t, wx - beam.dx * t, wy - beam.dy * t);
 }
 
 function bossShot(sim, boss, ds, dx, dy, speed) {

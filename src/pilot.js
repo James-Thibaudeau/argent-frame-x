@@ -6,7 +6,9 @@
 // boss's parts to go where it will by itself.) Against the rival it also
 // gets off the line of a rush, turns back when a shot is coming that it
 // cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
-// circles the ship's guns have marked. It leaves the rifle firing by itself (`auto`), and never
+// circles the ship's guns have marked. Against the walker it leaves the line
+// of the sweep, gets behind cover while the pulse gathers, and on foot, if it
+// is caught, jumps the rings and keeps out from under the feet. It leaves the rifle firing by itself (`auto`), and never
 // charges a shot, launches the lasers or swings the blade (so it never
 // parries), so what it can clear can be cleared without them. The headless
 // check uses it to prove the stages and the bosses can be beaten; in the game
@@ -14,7 +16,8 @@
 
 import { CFG } from './config.js';
 import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
-import { approach } from './arena.js';
+import { approach, reachLength } from './arena.js';
+import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -42,7 +45,7 @@ function arenaPilot(sim, slow) {
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
   input.throttle = clamp((Math.hypot(mark.s - p.s, mark.x - p.x) - range) / 12, -1, 1);
   input.y = clamp((level + 7 * Math.sin(sim.t * 1.1) - p.y) / 3, -1, 1);
-  let threat = !!sim.beam && sim.beam.state !== 'aim';
+  let threat = !!sim.beam && sim.beam.state !== 'aim' && (!sim.beam.sweep || Math.abs(offSweep(sim.beam, p)) < SWEEP_CLEAR + 2);
   for (const sh of sim.eShots) {
     if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = true; break; }
   }
@@ -72,8 +75,63 @@ function arenaPilot(sim, slow) {
     if (Math.abs(off) > 0.5) input.x = off > 0 ? 1 : -1;
     input.throttle = 0;
   }
+  if (boss.kind === 'walker') mindWalker(sim, input, threat, mind);
   if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
   return input;
+}
+
+// The walker: what its feet, its sweep and its pulse ask for, over what `input`
+// has already. The last to be looked at is the first to be minded.
+function mindWalker(sim, input, threat, mind) {
+  const p = sim.player, floor = sim.stage.arena.floorY, q = sim.pulse;
+  const go = (s, x) => {                     // straight that way, over the ground
+    const l = Math.hypot(s, x) || 1;
+    input.throttle = (s * p.face.s + x * p.face.x) / l; input.x = (x * p.face.s - s * p.face.x) / l;
+  };
+  // On foot the climb is the jump, pressed as a ring is about to arrive.
+  if (!p.power) input.y = p.grounded && !p.jumpHeld && sim.waves.some((w) => ringDue(sim, w) < 0.3) ? 1 : 0;
+  // The pulse: to the nearest place in the shadow of something, and stay there.
+  if (q && !q.done && p.power) {
+    if (mind.pulse !== q) { mind.pulse = q; mind.hide = null; }
+    if (!mind.hide || !sheltered(sim, q, mind.hide)) mind.hide = hiding(sim, q);
+    const to = mind.hide;
+    if (to) {
+      const ds = to.s - p.s, dx = to.x - p.x, d = Math.hypot(ds, dx), k = Math.min(1, d / 6);
+      go(ds, dx); input.throttle *= k; input.x *= k;
+      // Over anything that is in the way, then down behind it.
+      const over = d > 1 && reachLength(sim.arenaObstacles, { s: p.s, x: p.x, y: p.y, ds: ds / d, dx: dx / d, dy: 0 }, d) < d;
+      input.y = over ? 1 : clamp((to.y - p.y) / 3, -1, 1);
+      input.dash = false;
+    }
+  }
+  // A foot on its way down.
+  for (const e of sim.boss.parts) {
+    if (e.gone || e.swing < 0 || p.y - floor > CFG.WALKER_STAMP_HIGH + 2) continue;
+    const ds = p.s - e.to.s, dx = p.x - e.to.x, d = Math.hypot(ds, dx);
+    if (d < CFG.WALKER_STAMP + 3) go(d > 0.1 ? ds : 1, dx);
+  }
+  // The sweep's line has locked: off it, to whichever side the mech is on.
+  const b = sim.beam;
+  if (threat && b && b.sweep && b.state !== 'aim') {
+    const off = offSweep(b, p);
+    if (Math.abs(off) < SWEEP_CLEAR + 4) go(off < 0 ? b.hx : -b.hx, off < 0 ? -b.hs : b.hs);
+  }
+}
+
+// The nearest place on the ground where a pulse would pass the mech by: just
+// behind each piece of cover, as it is seen from there.
+function hiding(sim, pulse) {
+  const p = sim.player, a = sim.stage.arena, y = a.floorY + CFG.ARENA_STAND + 0.5;
+  let best = null, least = Infinity;
+  for (const o of sim.arenaObstacles) {
+    const s = (o.s0 + o.s1) / 2, x = (o.x0 + o.x1) / 2, ds = s - pulse.s, dx = x - pulse.x, d = Math.hypot(ds, dx) || 1, room = CFG.PLAYER_RADIUS + 1;
+    const out = Math.min((o.s1 - o.s0) / 2 / Math.max(1e-6, Math.abs(ds / d)), (o.x1 - o.x0) / 2 / Math.max(1e-6, Math.abs(dx / d)));
+    const at = { s: s + ds / d * (out + room * 1.5), x: x + dx / d * (out + room * 1.5), y };
+    if (Math.hypot(at.s - a.cs, at.x - a.cx) > a.radius - 2 || !sheltered(sim, pulse, at)) continue;
+    const far = Math.hypot(at.s - p.s, at.x - p.x);
+    if (far < least) { least = far; best = at; }
+  }
+  return best;
 }
 
 // The ship's guns: if flying on as `input` has it would leave the mech in a

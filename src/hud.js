@@ -8,22 +8,32 @@
 import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
+import { warning } from './walker.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
 
-// What each boss is called on the bar, the warning and the cards.
+// What each boss is called on the bar, the warning and the cards. parts: it is
+// made of them; power: it can put the mech's out.
 const FOES = {
   warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
   rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel', down: 'The rival breaks off' },
-  walker: { name: 'Walker', short: 'Walker', end: 'brought down', where: 'the plaza', down: 'The walker is down', parts: true },
+  walker: { name: 'Walker', short: 'Walker', end: 'brought down', where: 'the plaza', down: 'The walker is down', parts: true, power: true },
+};
+
+// What the box says of the walker's attacks (walker.js, warning()): its name,
+// what to do about it, and what it says once the mech is clear.
+const DANGERS = {
+  foot: ['Foot coming down', 'get off the mark'],
+  sweep: ['Sweep beam', 'get off the line', 'clear of the line'],
+  pulse: ['Pulse', 'get behind cover', 'in cover: stay there'],
 };
 
 // The briefing for an arena being tried by itself, by the boss in it: where it
 // is, and what there is to know. names: controlText().
 const TRIALS = {
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
-  walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns everything aside: destroy two of its legs. The lock is on one at a time. ${names.lock}. It pays nothing.`],
+  walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns everything aside: destroy two of its legs. The lock is on one at a time. ${names.lock}. Every step sends a ring over the paving. Its pulse puts your power out: get behind cover, or be ready to run and jump. It pays nothing.`],
 };
 
 export function createHud(stage) {
@@ -67,7 +77,8 @@ export function createHud(stage) {
   const last = {};
   const set = (key, value, apply) => { if (last[key] !== value) { last[key] = value; apply(value); } };
 
-  function update(sim, notes, bossScreen) {
+  // jump: what jumps now, in words, where the mech could.
+  function update(sim, notes, bossScreen, jump = '') {
     const p = sim.player;
     const arena = sim.mode === 'arena';
     set('maxHull', p.maxHull, (v) => { [...el.hull.children].forEach((c, i) => { c.hidden = i >= v; }); });
@@ -128,12 +139,14 @@ export function createHud(stage) {
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
     // The same box warns of a closing door, a falling tree and a barrage; and
-    // in the duel, of the ship's guns (only to a mech in a circle) and lasers.
+    // in the duel, of the ship's guns (only to a mech in a circle) and lasers;
+    // and of what the walker is about to do.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
     const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && sim.eShots.some((sh) => sh.home);
-    const dark = !p.power && !door && !shells && !circle && !homing;
-    set('doorOn', !!door || !!shells || !!circle || homing || dark, (v) => { el.door.hidden = !v; });
+    const danger = arena && warning(sim);
+    const dark = !p.power && !door && !shells && !circle && !homing && !danger;
+    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || dark, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
@@ -152,9 +165,16 @@ export function createHud(stage) {
       set('doorTitle', circle ? 'Deck guns' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
+    if (danger) {
+      const [title, act, clear] = DANGERS[danger.what];
+      set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', `${danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : ''}${danger.safe ? clear : act}`, (v) => { el.doorInfo.textContent = v; });
+    }
+    set('doorFoe', !!danger || (arena && dark), (v) => { el.door.classList.toggle('foe', v); });
+    set('doorSafe', !!danger && danger.safe, (v) => { el.door.classList.toggle('safe', v); });
     if (dark) {
       set('doorTitle', 'Power out', (v) => { el.doorTitle.textContent = v; });
-      set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}the blade still works`, (v) => { el.doorInfo.textContent = v; });
+      set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}${jump || 'the blade still works'}`, (v) => { el.doorInfo.textContent = v; });
     }
     // An arrow at the edge of the screen when the boss is out of view.
     const show = !!(bossScreen && bossScreen.show);
@@ -209,7 +229,7 @@ export function createHud(stage) {
     el.device.textContent = words.title;
     el.keys.textContent = '';
     for (const row of words.rows) {
-      if ((row.only === 'parts' && !foe.parts) || (row.only === 'trial' && !stage.trial)) continue;
+      if ((row.only === 'parts' && !foe.parts) || (row.only === 'power' && !foe.power) || (row.only === 'trial' && !stage.trial)) continue;
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       if (row.label) { dt.textContent = row.label; dt.className = 'plain'; }
       else for (const k of row.keys) {
@@ -331,6 +351,7 @@ export function createHud(stage) {
       clear: ['Stage clear', `${foe.name} ${foe.end}${more && more.opened ? ` · ${more.opened} is open` : ''}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
+    el.overlay.classList.toggle('trial', stage.trial);
     el.overlay.classList.toggle('hangar', hangar);
     el.overlay.classList.toggle('stages', stages);
     el.kicker.textContent = `Stage ${stageNo}${threat}`;

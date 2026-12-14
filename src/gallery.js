@@ -90,8 +90,10 @@ const SHOWS = {
 // Its models are loaded when it is first asked for.
 SHOWS.walker = async () => {
   const loaded = await loadModels(WALKER_MODELS, PAINT), stage = makeStage(1, { arena: 'plaza' }), a = stage.arena;
-  const sim = { stage, threat: 0, nextId: 1, events: [], enemies: [], target: null, arenaObstacles: [], player: { s: a.cs, x: 0, y: a.floorY + 12, inv: 1 } };
-  let w = walker.spawn(sim, a), since = 0;
+  const sim = { stage, seed: 1, threat: 0, pace: 1, nextId: 1, events: [], enemies: [], target: null, arenaObstacles: [], waves: [], pulse: null, beam: null, player: { s: a.cs, x: 0, y: a.floorY + 12, inv: 1 } };
+  // It only walks here: its attacks are for the plaza.
+  const fresh = () => { const b = walker.spawn(sim, a); b.actT = Infinity; return b; };
+  let w = fresh(), since = 0;
   const rig = buildWalker(loaded, { up: new THREE.Vector3(0, 1, 0), spot: (s, x, y, out) => out.set(x - w.x, y - a.floorY, w.s - s) });
   const fx = createFx(scene);
   return {
@@ -100,7 +102,7 @@ SHOWS.walker = async () => {
       since += dt;
       if (o.pose === 'fall' && since > 2 && w.parts[0].hp > 0) w.parts[0].hp = 0;
       if (o.pose === 'fall' && since > 5) w.parts[3].hp = 0;
-      if (o.pose === 'fall' && since > 12) { w = walker.spawn(sim, a); since = 0; }
+      if (o.pose === 'fall' && since > 12) { w = fresh(); since = 0; }
       if (o.pose !== 'stand') for (let k = dt; k > 0; k -= 1 / 120) walker.step(sim, w, Math.min(k, 1 / 120));
       sim.events.length = 0;
       rig.animate(w, dt, a.floorY, fx);

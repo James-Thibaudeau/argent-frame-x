@@ -10,7 +10,8 @@
 // recovers, and the ring round it is the boost that is left. The lasers button
 // is one too: the ring round it fills with a piece for each lock. Against a
 // boss made of parts there is one more, which moves the lock from part to part.
-// With the mech's power out (src/power.js) what has gone with it is dark.
+// With the mech's power out (src/power.js) what has gone with it is dark, and
+// in the arena the upper half of the rocker is the jump.
 
 import { stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from './controls.js';
 
@@ -182,7 +183,8 @@ export function createTouch(handlers = {}) {
     setPlaying(on) { playing = on; refresh(); },
     // Is it a boss made of parts? Then there is a lock to move.
     setParts(on) { if (lockBtn.hidden === !on) return; lockBtn.hidden = !on; if (!on) dropLock(); },
-    // The rocker's job changes with the view: 'path' | 'side' | 'arena'.
-    setView(view) { root.classList.toggle('arena', view === 'arena'); const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
+    // The rocker's job changes with the view: 'path' | 'side' | 'arena', or
+    // 'foot', the arena with the power out.
+    setView(view) { root.classList.toggle('arena', view === 'arena' || view === 'foot'); root.classList.toggle('foot', view === 'foot'); const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
   };
 }

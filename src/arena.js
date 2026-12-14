@@ -21,7 +21,8 @@
 //
 // The mech hovers where it is left. Fly down onto the floor, or onto a piece
 // of cover, and it lands and runs; climb and it takes off again. With its
-// power out (power.js) it cannot hover: it falls, and runs, until that is back.
+// power out (power.js) it cannot hover: it falls, and runs, until that is back,
+// and the climb control is a jump.
 
 import { CFG } from './config.js';
 import { footfalls, gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield } from './sim.js';
@@ -31,12 +32,20 @@ import { warden } from './warden.js';
 import { rival } from './rival.js';
 import { walker } from './walker.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
-import { drop, run, stepPower } from './power.js';
+import { drop, jump, run, stepPower } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives.
 export const BOSSES = { warden, rival, walker };
+
+// A boss's own run of random numbers (`seed`), begun from the simulation's, so
+// that a fight is the same every time whatever else has drawn numbers before it.
+export function draw(boss) {
+  boss.seed = (Math.imul(boss.seed, 1664525) + 1013904223) >>> 0;
+  return boss.seed / 4294967296;
+}
+export const between = (boss, [least, most]) => least + (most - least) * draw(boss);
 
 // The mech flies through the gate: the scroll speed becomes its own velocity,
 // and the boss makes its entrance.
@@ -137,7 +146,7 @@ export function confine(p, a) {
   if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
 }
 
-// input: { x: strafe right, y: climb, throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade,
+// input: { x: strafe right, y: climb (with the power out, jump), throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade,
 // lock: on to the next part of a boss that has them }
 export function stepArena(sim, input, dt) {
   const p = sim.player, a = sim.stage.arena;
@@ -218,6 +227,7 @@ export function stepArena(sim, input, dt) {
     p.vs += dvs; p.vx += dvx; p.vy += dvy;
   }
   if (!p.power) drop(p, dt);
+  jump(sim, (input.y || 0) > 0.5, dt);
   p.s += p.vs * dt; p.x += p.vx * dt; p.y += p.vy * dt;
 
   // --- The boss itself; the arena's wall, floor and roof; cover ---------------
@@ -284,6 +294,8 @@ export function stepArena(sim, input, dt) {
     sim.beam = null;
     sim.eShots.length = 0;
     sim.guns.length = 0;
+    sim.waves.length = 0;
+    sim.pulse = null;
     sim.clearT = 2.2;
     sim.events.push({ type: 'bossdown', beaten, kind });
   }
@@ -293,10 +305,10 @@ export function stepArena(sim, input, dt) {
   stepPickups(sim, dt);
 }
 
-// Turn a flat heading towards another, no further than `most` radians.
-function turn(face, s, x, most) {
+// Turn a flat heading towards a direction, no further than `most` radians.
+export function turn(face, s, x, most) {
   const off = Math.atan2(face.s * x - face.x * s, face.s * s + face.x * x);
-  if (Math.abs(off) <= most) { face.s = s; face.x = x; return; }
+  if (Math.abs(off) <= most) { const l = Math.hypot(s, x); face.s = s / l; face.x = x / l; return; }
   const c = Math.cos(most), n = Math.sin(most) * Math.sign(off), fs = face.s;
   face.s = fs * c - face.x * n; face.x = face.x * c + fs * n;
 }
@@ -360,6 +372,13 @@ export function reachLength(obstacles, line, max = 400) {
     GROWN.set(obstacles, grown);
   }
   return beamLength(grown, line, max);
+}
+
+// Distance from a point to a beam's line, within its length.
+export function beamDistance(beam, q) {
+  const ws = q.s - beam.s, wx = q.x - beam.x, wy = q.y - beam.y;
+  const t = clamp(ws * beam.ds + wx * beam.dx + wy * beam.dy, 0, beam.len);
+  return Math.hypot(ws - beam.ds * t, wx - beam.dx * t, wy - beam.dy * t);
 }
 
 // When and where an enemy shot will pass closest to the mech, at current

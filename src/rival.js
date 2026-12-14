@@ -43,19 +43,11 @@
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
-import { confine, solid, reachLength } from './arena.js';
+import { between, confine, draw, solid, reachLength } from './arena.js';
 import { clearLine, homeIn } from './lasers.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = [null, ['volley', 'rush'], ['swarm', 'rush', 'volley']];     // by phase, in turn
-
-// Its own run of random numbers, begun from the simulation's seed, so that a
-// fight is the same every time whatever else has drawn numbers before it.
-function draw(boss) {
-  boss.seed = (Math.imul(boss.seed, 1664525) + 1013904223) >>> 0;
-  return boss.seed / 4294967296;
-}
-const between = (boss, [least, most]) => least + (most - least) * draw(boss);
 
 // It is waiting on the deck, past the middle, facing the gate.
 function spawn(sim, a) {

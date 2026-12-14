@@ -1,6 +1,6 @@
 // audio.js — sound, all synthesised: short sounds for shots, hits, kills,
 // pickups, mines, damage, dash, the rifle's charge, the lasers, the blade, the
-// mech's power going and coming back, the walker's tread and the alarms. Starts on the first key press
+// mech's power going and coming back, the walker's tread and its attacks, and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
@@ -79,6 +79,34 @@ export function createAudio() {
     try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.02, t); g.gain.linearRampToValueAtTime(0.0001, t + 0.04); o.stop(t + 0.06); } catch { /* it had already finished */ }
   }
 
+  // The walker's pulse gathering: the loudest warning there is. A drone that
+  // climbs two octaves for as long as it has, beating faster and faster. The
+  // sweep's is the same, higher and not as loud. It is cut off when what it
+  // warns of comes, or when a leg is lost and it never does.
+  let gathering = null;
+  function gatherUp(dur, pitch, from, to) {
+    gatherEnd();
+    const t = ctx.currentTime, g = ctx.createGain(), beat = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(), os = [];
+    for (const [type, f, gain] of [['sawtooth', 55, 0.5], ['sawtooth', 55.7, 0.5], ['square', 110, 0.22], ['sine', 440, 0.3]]) {
+      const o = ctx.createOscillator(), k = ctx.createGain();
+      o.type = type; k.gain.value = gain;
+      o.frequency.setValueAtTime(f * pitch, t); o.frequency.exponentialRampToValueAtTime(f * pitch * 4, t + dur);
+      o.connect(k).connect(beat); os.push(o);
+    }
+    lfo.type = 'square'; lfo.frequency.setValueAtTime(2, t); lfo.frequency.exponentialRampToValueAtTime(16, t + dur);
+    beat.gain.value = 0.6; depth.gain.value = 0.4; lfo.connect(depth).connect(beat.gain); os.push(lfo);
+    g.gain.setValueAtTime(from, t); g.gain.exponentialRampToValueAtTime(to, t + dur);
+    beat.connect(g).connect(master);
+    for (const o of os) { o.start(t); o.stop(t + dur + 0.3); }
+    gathering = { os, g };
+  }
+  function gatherEnd() {
+    if (!gathering) return;
+    const t = ctx.currentTime, { os, g } = gathering;
+    gathering = null;
+    try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.03); for (const o of os) o.stop(t + 0.2); } catch { /* it had already finished */ }
+  }
+
   function consume(events) {
     if (!ctx) return;
     music.consume(events);
@@ -127,6 +155,7 @@ export function createAudio() {
       else if (e.type === 'dash') noise(0.2, 0.25, 600, 3500);
       else if (e.type === 'step') { noise(0.06, 0.16, 500, 120); tone('sine', 95, 50, 0.07, 0.2); }
       else if (e.type === 'land') { noise(0.22, 0.25 + 0.15 * e.hard, 700, 80); tone('sine', 120, 35, 0.25, 0.4); }
+      else if (e.type === 'jump') { noise(0.1, 0.2, 900, 260); tone('sine', 110, 210, 0.12, 0.16); }
       else if (e.type === 'takeoff') noise(0.3, 0.2, 400, 2600);
       else if (e.type === 'boost') { noise(0.5, 0.3, 300, 4500); tone('sawtooth', 90, 260, 0.4, 0.15); }
       else if (e.type === 'efire') tone('triangle', 420, 260, 0.08, 0.05);
@@ -152,8 +181,8 @@ export function createAudio() {
       else if (e.type === 'footfall') { tone('sine', 78, 24, 0.5, 0.2 + 0.4 * e.near); noise(0.3, 0.08 + 0.26 * e.near, 340, 50); after(90, () => noise(0.12, 0.06 * e.near, 1800, 500)); }
       else if (e.type === 'deflect') { const hz = 1900 + 500 * Math.random(); tone('triangle', hz, hz * 0.8, 0.07, e.heavy ? 0.12 : 0.035); if (e.heavy) noise(0.1, 0.14, 4200, 1500); }
       else if (e.type === 'relock') { tone('square', 880, 880, 0.03, 0.06); after(45, () => tone('square', 1320, 1320, 0.05, 0.06)); }
-      else if (e.type === 'stagger') { tone('sawtooth', 96, 38, 0.9, 0.2); after(160, () => tone('sawtooth', 142, 52, 0.7, 0.1)); noise(0.6, 0.2, 700, 90); }
-      else if (e.type === 'totter') { tone('sawtooth', 70, 190, CFG.WALKER_TOTTER, 0.16); tone('square', 48, 120, CFG.WALKER_TOTTER, 0.08); noise(0.5, 0.2, 900, 100); }
+      else if (e.type === 'stagger') { gatherEnd(); tone('sawtooth', 96, 38, 0.9, 0.2); after(160, () => tone('sawtooth', 142, 52, 0.7, 0.1)); noise(0.6, 0.2, 700, 90); }
+      else if (e.type === 'totter') { gatherEnd(); tone('sawtooth', 70, 190, CFG.WALKER_TOTTER, 0.16); tone('square', 48, 120, CFG.WALKER_TOTTER, 0.08); noise(0.5, 0.2, 900, 100); }
       else if (e.type === 'walkerdown') { tone('sine', 62, 20, 1.5, 0.75); noise(0.5, 0.6, 600, 45); after(120, () => noise(0.5, 0.35, 1500, 120)); after(420, () => noise(0.5, 0.2, 800, 60)); }
       // The rival's second phase: the swarm gathering, each wave leaving, their hold on
       // the mech broken; and the ship's guns, a shell called and landing.
@@ -162,10 +191,20 @@ export function createAudio() {
       else if (e.type === 'lockbreak') { tone('sine', 1900, 620, 0.16, 0.1); noise(0.12, 0.1, 5000, 1800); }
       else if (e.type === 'gunmark') tone('sine', 1500, 420, CFG.RIVAL_GUN_FUSE, 0.045);
       else if (e.type === 'gunland') { noise(0.5, 0.36, 900, 70); tone('sine', 120, 32, 0.45, 0.34); }
+      // The walker's: its guns running up, the turret's whine, and the pulse; then
+      // that leaving, and passing a mech that is behind something.
+      else if (e.type === 'windup' && e.attack === 'sweep') gatherUp(e.time, 2, 0.08, 0.4);
+      else if (e.type === 'windup' && e.attack === 'pulse') { gatherUp(e.time, 1, 0.2, 1.1); [0, 320, 640].forEach((ms) => after(ms, () => tone('square', 233, 233, 0.2, 0.12))); }
+      else if (e.type === 'pulse') { gatherEnd(); tone('sine', 150, 22, 1.5, 0.7); tone('sawtooth', 880, 40, 0.9, 0.2); noise(0.5, 0.5, 5000, 120); after(160, () => noise(0.5, 0.3, 1800, 80)); }
+      else if (e.type === 'pulsepass') { noise(0.45, 0.4, 300, 2600); tone('sine', 420, 90, 0.5, 0.16); }
       // The boss's wind-ups each have their own rising note.
       else if (e.type === 'windup') tone('sawtooth', e.attack === 'volley' ? 220 : e.attack === 'cross' ? 150 : 90, e.attack === 'beam' ? 700 : 520, e.attack === 'volley' ? 0.5 : e.attack === 'cross' ? 0.8 : 1.0, 0.12);
       else if (e.type === 'beamlock') { tone('square', 1320, 1320, 0.07, 0.14); setTimeout(() => tone('square', 1320, 1320, 0.07, 0.14), 120); }
-      else if (e.type === 'beam') { tone('sawtooth', 120, 60, 0.5, 0.4); noise(0.5, 0.45, 2500, 300); }
+      else if (e.type === 'beam') {
+        gatherEnd();
+        tone('sawtooth', 120, 60, 0.5, 0.4); noise(0.5, 0.45, 2500, 300);
+        if (e.sweep) after(380, () => { tone('sawtooth', 100, 48, 0.6, 0.32); noise(0.5, 0.34, 1900, 220); });
+      }
       else if (e.type === 'burst') noise(0.3, 0.3, 900, 200);
       else if (e.type === 'phase') { tone('sine', 110, 30, 0.9, 0.5); noise(0.6, 0.3, 400, 80); }
       else if (e.type === 'bossdown' && e.kind === 'walker') tone('sawtooth', 90, 22, 1.2, 0.2);
@@ -184,6 +223,7 @@ export function createAudio() {
   // paused or over, tense is true in the boss's arena.
   function update(mult, running, tense) {
     if (!ctx) return;
+    if (!running) gatherEnd();
     music.update(mult, running, tense);
   }
 

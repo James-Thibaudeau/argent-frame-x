@@ -134,6 +134,8 @@ export const CFG = {
   POWER_STEER: 55,          // how much it can change course on the way down
   POWER_RUN: 0.6,           // of flight's pace: a run
   POWER_SIDESTEP: 85,       // the dash, on its legs: as long and as safe as the other, not as far
+  POWER_JUMP: 26,           // how fast it leaves the ground when it jumps: about 4.8 up, and down again in 0.75 s
+  POWER_JUMP_EARLY: 0.15,   // pressed this long before its feet are down, it jumps as they land
 
   // The stage 1 boss
   BOSS_HP: 520,
@@ -239,6 +241,38 @@ export const CFG = {
   WALKER_CRUSH: 2,          // damage, to what is under it
   WALKER_DOWN: 1.6,         // seconds it lies there before the fight is over
   WALKER_TURN: 9,           // how fast the mech turns to face the part it is locked on, radians a second
+  // What it does to the mech. Every attack is announced, and threat takes
+  // nothing off the warnings: it lengthens the volley (THREAT_BOSS_VOLLEY) and
+  // shortens the rests. A step is an attack whatever else it is doing.
+  WALKER_STAMP: 6.5,        // a foot crushes what is this near where it lands: the mark on the paving
+  WALKER_STAMP_HIGH: 6,     // ...and no higher than this
+  WALKER_STAMP_DAMAGE: 2,
+  WALKER_RING_SPEED: 42,    // the ring that runs out over the paving from there
+  WALKER_RING_REACH: 55,    // how far it gets
+  WALKER_RING_HIGH: 2.2,    // how far off the paving the mech's feet have to be to clear it
+  WALKER_RING_WIDE: 1,      // half across
+  WALKER_RING_DAMAGE: 1,
+  WALKER_ATTACKS: ['volley', 'sweep', 'volley', 'pulse'],    // in turn
+  WALKER_WINDUP: { volley: 0.8, sweep: 1.6, pulse: 3.8 },    // seconds of warning
+  WALKER_REST: [1.3, 2.3],  // seconds between one attack and the next, at the least and the most
+  WALKER_GUNS: [[2, 14.6, -0.5], [0, 14.6, -0.5], [-2, 14.6, -0.5]],   // a battery's muzzles, from the hull's middle [forward, out, up]
+  WALKER_GUN_DOWN: 0.9,     // the steepest they can fire downwards, radians: about 52 degrees
+  WALKER_VOLLEY: 6,         // shots
+  WALKER_VOLLEY_GAP: 0.15,  // seconds between them
+  WALKER_SHOT_SPEED: 90,
+  WALKER_CHIN: [10.2, 0, -9],       // the turret under the chin, from the hull's middle the same way
+  WALKER_SWEEP_TURN: 3.2,   // how fast it comes round after the mech, and its line with it, radians a second
+  WALKER_SWEEP_LOCK: 0.6,   // the line stops following it this long before the beam is fired
+  WALKER_SWEEP_TIME: 1.0,   // seconds the beam takes down the line
+  WALKER_SWEEP_FAR: 60,     // it starts at least this far out along the paving...
+  WALKER_SWEEP_OVER: 0.12,  // ...and at least this far over the mech, in radians, so that flying is no way out of it
+  WALKER_SWEEP_UP: 1.75,    // the highest it can be turned, from straight down: a little over level
+  WALKER_SWEEP_UNDER: 14,   // and ends this far behind the turret, under the hull
+  WALKER_SWEEP_RADIUS: 2.4,
+  WALKER_SWEEP_DAMAGE: 2,
+  WALKER_PULSE_SPEED: 110,
+  WALKER_PULSE_FROM: 4,     // how high over the paving it runs out from: lower than anything that shelters from it
+  WALKER_PULSE_REST: 1.2,   // seconds more rest after one, for a mech that has it to get over
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires
   BEAM_TIME: 0.5,
   BEAM_RADIUS: 2.2,
@@ -336,6 +370,6 @@ export const MUSIC = {
     windup: [0.5, 0.8], beamlock: [0.4, 0.35], beam: [0.5, 0.5], phase: [0.35, 0.8],
     minearm: [0.45, 0.4], mineburst: [0.65, 0.25], hurt: [0.4, 0.4], kill: [0.75, 0.2],
     door: [0.5, 0.5], arena: [0.6, 2.1], pickup: [0.65, 0.35],
-    powerout: [0.25, 1.4], totter: [0.45, 1.6], walkerdown: [0.3, 1.2],
+    pulse: [0.2, 1.6], powerout: [0.25, 1.4], totter: [0.45, 1.6], walkerdown: [0.3, 1.2],
   },
 };

@@ -10,6 +10,9 @@
 // too, to put its own lights out.
 //
 // What goes out comes back together, and the energy shield comes back charged.
+//
+// On its feet with the power out the mech can still jump: the control that
+// would climb, once for each press.
 
 import { CFG } from './config.js';
 
@@ -50,6 +53,19 @@ export function stepPower(sim, dt) {
 // Nothing holds it up: one step of falling.
 export function drop(p, dt) {
   p.vy = Math.max(-CFG.POWER_FALL_MAX, p.vy - CFG.POWER_FALL * dt);
+}
+
+// The jump. up: is the control for it held? It goes once for each press, when
+// the mech is standing on something; a press just before it lands is kept.
+export function jump(sim, up, dt) {
+  const p = sim.player, pressed = up && !p.jumpHeld;
+  p.jumpHeld = up;
+  p.jumpT = pressed ? CFG.POWER_JUMP_EARLY : Math.max(0, p.jumpT - dt);
+  if (p.power || !p.grounded || p.jumpT <= 0 || p.dashT > 0) return;
+  p.jumpT = 0;
+  p.vy = CFG.POWER_JUMP;
+  p.grounded = false;
+  sim.events.push({ type: 'jump', s: p.s, x: p.x, y: p.groundY });
 }
 
 // On its feet: the flat part of one step's velocity, towards (ws, wx), each

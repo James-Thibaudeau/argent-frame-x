@@ -298,7 +298,7 @@ function advance(dt) {
   }
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
-  input.setView(sim.mode === 'arena' ? 'arena' : sideOn ? 'side' : 'path');
+  input.setView(sim.mode === 'arena' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
 
   const notes = [];
   const arenaNote = sim.mode === 'arena' && text.arena(arenaSwap);
@@ -306,7 +306,7 @@ function advance(dt) {
   if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
-  hud.update(sim, notes, view.bossScreen);
+  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : '');
   input.showPlayer(sim.player);
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
   // Behind the start screen and the launch briefing the level drifts by.

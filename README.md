@@ -61,6 +61,7 @@ pause and result cards and in the HUD's notes.
 | Tab or U | Against the walker: move the lock on to its next leg |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
+| ↑ or E | Against the walker, with the mech's power out: jump (W, if V has swapped them) |
 | O | In those two fights, for trying it out: cut the mech's power for a few seconds, or bring it back |
 | 9 | The next stage that is open, and round to the first |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
@@ -80,6 +81,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Blade: a swing cuts whatever is in reach | X | □ | Y |
 | Dash or boost | B or LB | ○ or L1 | A or L |
 | Against the walker: move the lock on to its next leg | RS | R3 | Right stick in |
+| Against the walker, with the mech's power out: jump | RT | R2 | ZR |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
 | Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
@@ -92,7 +94,7 @@ play, and come up on any device the moment its screen is touched:
 
 - Drag anywhere on the left half to move: a stick appears under the thumb.
 - **▲ ▼** by the right thumb is the throttle, with the speed gauge beside it.
-  In the arena it climbs and dives, and says so.
+  In the arena it climbs and dives, and with the power out ▲ jumps, and it says so.
 - **Dash**: while moving, a dash that way; while still, hold to boost. The
   button dims and sweeps back as the dash recovers, and the ring round it is
   the boost gauge, red when there is too little to start one.
@@ -176,11 +178,16 @@ It plays with the phone either way up, but is laid out for it on its side.
   round it walks a circuit of a city plaza, at night in the rain. Its hull
   turns every shot aside, and is solid: fly under it, or land on its back and
   ride. Each leg has hit points of its own and the lock is on one at a time.
-  Destroy two and it comes down, on whatever is under the red mark. It does
-  not attack yet.
-- **Power, on or out:** with the power out the mech has no flight, rifle,
-  lasers, boost or shield. It drops, lands and runs, with its blade. So far
-  only the O key, in a practice fight, puts it out.
+  Destroy two and it comes down, on whatever is under the red mark. The fight
+  ends there for now.
+- **The walker's attacks,** each marked before it comes: every step crushes
+  what is under the foot and sends a low ring over the paving (fly, or jump);
+  a volley from the flank that faces the mech; a beam that comes down a marked
+  line and in under the hull; and a pulse through the whole plaza that only
+  cover stops. The paving lights up as it gathers, and stays dark where it is safe.
+- **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
+  lasers, boost or shield for five seconds. It drops, lands and runs, with its
+  blade, and can jump. In a practice fight the O key does the same.
 - **Music, made in code:** on the path, a track whose drums, bass, arpeggio and
   tune fill in as the level speeds up; in the arena, a faster, darker one that
   builds as the mech flies in and gets busier when the boss turns red. Warnings
@@ -223,7 +230,9 @@ the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, the trigger's bursts and charged shot, the
 homing lasers' locks and flight, the blade's reach and timing, weapon levels, pickups, mines and gunships,
 the arena's controls, the mech's power going out and coming back, the
-walker's walk, its legs, its hull and its fall, and the lock on them, that
+walker's walk, its legs, its hull and its fall, and the lock on them, its
+attacks, the way out of each and the jump, that it can be beaten over several
+seeds and threats, caught by every pulse or not, that
 every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
 clear the stage and beat the boss. It also checks the progression: what each
@@ -243,9 +252,9 @@ hear the sound: look at those in the browser.
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
 | `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, its second phase (a second rush, a laser swarm, and the ship's guns on marked circles), and its breaking off when beaten; no three.js |
-| `src/walker.js` | Stage 3's boss, the walker, as far as it goes: its four legs and where its feet and knees are, its walk round the plaza, and its fall when two legs are gone; no three.js |
+| `src/walker.js` | Stage 3's boss, the walker, as far as it goes: its four legs and where its feet and knees are, its walk round the plaza, its attacks (the steps and their rings, the volley, the sweep, the pulse), and its fall when two legs are gone; no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; no three.js |
-| `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops and runs without it; no three.js |
+| `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm is steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
@@ -260,7 +269,8 @@ hear the sound: look at those in the browser.
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
-| `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; its damage, its fall, and the mark under it |
+| `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, and the mark under it |
+| `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover; and what lights up on the walker as each is prepared |
 | `src/art/guns.js` | The circles the carrier's guns are about to hit in the duel, and the shells coming down |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |

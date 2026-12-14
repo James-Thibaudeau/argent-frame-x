@@ -18,6 +18,8 @@
 // each piece is made about its own joint:
 //
 //   hull    about its middle, the front at +y
+//   turret  the ball under the chin that the sweep is fired from, about its
+//           own middle, the barrel along +y
 //   hip     the drum the thigh turns in, about the hip, +y away from the hull
 //   thigh   from the hip at the origin up to the knee at z = THIGH
 //   shin    from the knee at the origin down to the ankle at z = -SHIN
@@ -123,9 +125,8 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
       // rails along the edge of the deck
       ...both(rod([6.5 * K, 7.6 * K, 7.35 * K], [6.5 * K, -5.2 * K, 7.35 * K], 0.12 * K)),
       ...both(cyl(0.1 * K, 0.6 * K, 'z', [[6.5 * K, 7.6 * K, 7.1 * K], [6.5 * K, 1.2 * K, 7.1 * K], [6.5 * K, -5.2 * K, 7.1 * K]], 8)),
-      // the turret's ring and barrel
+      // the ring the turret turns in
       cyl(2.1 * K, 0.4 * K, 'z', [0, 10.2 * K, -7.2 * K], 28),
-      cyl(0.55 * K, 2.6 * K, 'y', [0, 12.9 * K, -9 * K], 16),
       // slats over the vents at the rear
       box(7.6 * K, 0.3 * K, 0.25 * K, [[0, -16.3 * K, 0.1 * K], [0, -16.3 * K, -0.5 * K], [0, -16.3 * K, -1.1 * K]]),
     ]],
@@ -133,7 +134,6 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
       // five eyes, the middle one largest
       cyl(0.95 * K, 0.35 * K, 'y', [0, 16.25 * K, -0.5 * K], 24),
       ...both(cyl(0.5 * K, 0.3 * K, 'y', [[2.2 * K, 16.25 * K, -0.5 * K], [3.7 * K, 16.25 * K, -0.5 * K]], 18)),
-      cyl(0.38 * K, 0.3 * K, 'y', [0, 14.2 * K, -9 * K], 16),
     ]],
     ['ember', [
       // the emitter's ring, and the seam
@@ -147,6 +147,15 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
     ]],
   ]);
 }
+
+// TURRET: a ball in the neck's ring, and a short wide barrel with a lens in it.
+part('turret', [
+  ['char', [ball(1.9 * K, [0, 0, 0]), cyl(1.12 * K, 1.0 * K, 'y', [0, 4.0 * K, 0], 24)]],
+  ['red', [...both(box(0.35 * K, 2.6 * K, 1.5 * K, [1.25 * K, 1.9 * K, 0], 0.03))]],
+  ['steel', [cyl(0.86 * K, 3.2 * K, 'y', [0, 2.6 * K, 0], 24)]],
+  ['frame', [cyl(1.98 * K, 0.5 * K, 'x', [0, 0, 0], 32)]],
+  ['eye', [cyl(0.78 * K, 0.16 * K, 'y', [0, 4.48 * K, 0], 24)]],
+]);
 
 // HIP: the drum the thigh turns in, with a cowl over it.
 part('hip', [

@@ -60,14 +60,19 @@ const FIRE = 'Fire: a burst for each press. Hold on to charge a shot, and let go
 const LASERS = 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all';
 const BLADE = 'Blade: a swing cuts whatever is in reach';
 const LOCK = 'Lock: moves on to the next part of the target. Without it the lock goes to the nearest part left';
+const JUMP = 'On its feet with the power out: jump';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: one of PAD_FAMILIES }.
 // In `rows`, `keys` is a list of key caps; 'or', '·' and '–' between them are
 // plain words. A row with `label` instead has a heading in place of keys. One
-// with `only` is for certain fights: 'parts', a boss made of parts; 'trial',
+// with `only` is for certain fights: 'parts', a boss made of parts; 'power',
+// one that can put the mech's power out; 'trial',
 // an arena being tried by itself. `lock` is the first of those as a sentence.
+// `jump` is what jumps when the mech's power is out, in an arena: the control
+// that climbs, and so a function of whether that is swapped with the other, as
+// `arena` is.
 export function controlText(device) {
   if (device.kind === 'gamepad') {
     const n = NAMES[device.pad] || NAMES.generic;
@@ -83,6 +88,7 @@ export function controlText(device) {
         { keys: [b(PAD.DASH), 'or', b(PAD.DASH_B)], text: DASH },
         { keys: [b(PAD.LOCK)], text: `${LOCK}. It is the right stick, pressed in`, only: 'parts' },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
+        { keys: [b(PAD.FASTER)], text: JUMP, only: 'power' },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
         { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
       ],
@@ -100,6 +106,7 @@ export function controlText(device) {
       lock: `${b(PAD.LOCK)} moves it`,
       lockNote: `${b(PAD.LOCK)} moves the lock`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
+      jump: () => `${b(PAD.FASTER)} jumps`,
     };
   }
   if (device.kind === 'touch') {
@@ -113,6 +120,7 @@ export function controlText(device) {
         { keys: ['Lasers'], text: 'Homing lasers: sweep the reticle over targets to lock them, then press to launch at them all. The ring round it shows the locks' },
         { keys: ['Lock'], text: LOCK, only: 'parts' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
+        { keys: ['▲'], text: JUMP, only: 'power' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
       ],
       start: 'Tap to start',
@@ -127,6 +135,7 @@ export function controlText(device) {
       lock: 'The Lock button moves it',
       lockNote: '',                              // its button is there to see
       arena: () => '',                           // the buttons say what they do
+      jump: () => '▲ jumps',
     };
   }
   return {
@@ -140,6 +149,7 @@ export function controlText(device) {
       { keys: ['Shift', 'or', 'K'], text: DASH },
       { keys: ['Tab', 'or', 'U'], text: LOCK, only: 'parts' },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
+      { keys: ['↑', 'or', 'E'], text: JUMP, only: 'power' },
       { keys: ['C'], text: 'Chase or side-on camera' },
       { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
       { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next open stage' },
@@ -160,13 +170,15 @@ export function controlText(device) {
     lock: 'Tab moves it',
     lockNote: 'Tab moves the lock',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
+    jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
   };
 }
 
 // The words on the touch screen's rocker, which does a different job in each
-// view: the throttle on the path, depth in the side-on view, height in the arena.
+// view: the throttle on the path, depth in the side-on view, height in the
+// arena, and the jump there while the power is out ('foot').
 export function rockerLabel(view) {
-  return view === 'arena' ? 'Climb' : view === 'side' ? 'Depth' : 'Speed';
+  return view === 'arena' ? 'Climb' : view === 'foot' ? 'Jump' : view === 'side' ? 'Depth' : 'Speed';
 }
 
 // What the touch screen's dash button shows of the mech (sim.player), each

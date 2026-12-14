@@ -5,7 +5,8 @@
 // walker_*.glb, shaped by tools/walker_model.mjs).
 //
 // What is added here never changes where anything is hit: a little sway in the
-// hull as the weight goes from foot to foot, a list once a leg is gone, sparks
+// hull as the weight goes from foot to foot, the turret under its chin turning
+// after the mech and dipping down the line of its beam, a list once a leg is gone, sparks
 // from a leg that is nearly through, the end of one that is (the shin topples
 // and blows up, the thigh hangs from its hip), the patches of shade under it,
 // and the outline on the paving of where it is about to come down.
@@ -15,10 +16,11 @@ import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
 
-export const WALKER_MODELS = ['hull', 'hip', 'thigh', 'shin', 'foot'].map((n) => `walker_${n}`);
+export const WALKER_MODELS = ['hull', 'turret', 'hip', 'thigh', 'shin', 'foot'].map((n) => `walker_${n}`);
 
 const SCALE = 6;
 const TOPPLE = 1.05;          // seconds a shot-off shin takes to go over before it blows up
+const BARREL = 4.6;           // from the middle of the turret to its muzzle
 const HANG = 2.45;            // how far round from straight up a thigh hangs with nothing on the end of it
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -52,6 +54,7 @@ export function buildWalker(models, { spot, up }) {
   };
   const hullMats = { armor: paint(), frame: bare(), glow: lamps() };
   const hull = piece(m('hull'), hullMats);
+  const turretMats = { armor: hullMats.armor, frame: hullMats.frame, glow: lamps() }, turret = piece(m('turret'), turretMats), muzzle = new THREE.Vector3();
   const legs = [0, 1, 2, 3].map(() => {
     const mats = faint({ armor: paint(), frame: bare(), glow: lamps() });
     return {
@@ -117,7 +120,7 @@ export function buildWalker(models, { spot, up }) {
     g.matrixWorldNeedsUpdate = true;
   }
 
-  const state = { pitch: 0, roll: 0, t: 0, eyes: 1 };
+  const state = { pitch: 0, roll: 0, t: 0, eyes: 1, dip: 1.1 };
   const some = () => Math.random() * 2 - 1;
   const eye = new THREE.Vector3();
 
@@ -134,8 +137,8 @@ export function buildWalker(models, { spot, up }) {
 
   // w: the walker as the simulation has it. floorY: the paving. fx: where its
   // sparks go (fx.js). from, mech: where the camera and the mech are, if there
-  // are any.
-  function animate(w, dt, floorY, fx, from = null, mech = null) {
+  // are any. beam: its sweep, while there is one.
+  function animate(w, dt, floorY, fx, from = null, mech = null, beam = null) {
     state.t += dt;
     const t = state.t, h = w.hull;
     spot(w.s, w.x, w.y, Q); spot(w.s + h.hs, w.x + h.hx, w.y, AHEAD); AHEAD.sub(Q).normalize();
@@ -161,8 +164,25 @@ export function buildWalker(models, { spot, up }) {
     const dying = w.ai === 'totter' || w.ai === 'fall';
     state.eyes = lerp(state.eyes, w.ai === 'down' || w.hp <= 0 ? 0.04 : 1, ease(2.5, dt));
     const lit = state.eyes * (dying ? (Math.sin(t * 31) + Math.sin(t * 53) > -0.2 ? 1 : 0.15) : 1);
-    hullMats.glow.color.setScalar(lit);
+    // Everything on it burns up as the pulse gathers.
+    const pulse = w.act === 'windup' && w.attack === 'pulse' ? w.charge : 0;
+    hullMats.glow.color.setScalar(lit * (1 + 2.6 * pulse * (0.75 + 0.25 * Math.sin(t * (12 + 40 * pulse)))));
     if (lit > 0.1) fx.glow(eye.set(0, -0.5, -17).applyMatrix4(HM), 5.5, PAL.ember, 0.4 * lit);
+
+    // The turret: round after the mech, down at the paving ahead; along its
+    // beam while there is one; hanging, when it is done for.
+    const aim = beam && beam.sweep ? beam : null;
+    const dip = aim ? Math.atan2(aim.ds * aim.hs + aim.dx * aim.hx, -aim.dy) : dying || w.ai === 'down' || w.hp <= 0 ? 0.3 : 1.15;        // up from straight down
+    state.dip = lerp(state.dip, dip, ease(aim && aim.state === 'fire' ? 60 : 5, dt));
+    T.set(CFG.WALKER_CHIN[1], CFG.WALKER_CHIN[2], -CFG.WALKER_CHIN[0]).applyMatrix4(HM); E.copy(T);
+    spot(w.s, w.x, w.y, Z); spot(w.s + w.look.s, w.x + w.look.x, w.y, BEND); BEND.sub(Z).normalize();        // the way it is turned, flat
+    X.crossVectors(BEND, up).normalize();
+    Z.copy(BEND).multiplyScalar(-Math.sin(state.dip)).addScaledVector(up, Math.cos(state.dip));              // its back
+    Y.crossVectors(Z, X);
+    turret.matrix.makeBasis(X, Y, Z).setPosition(E).scale(T.set(SCALE, SCALE, SCALE));
+    turret.matrixWorldNeedsUpdate = true;
+    muzzle.copy(E).addScaledVector(Z, -BARREL);
+    turretMats.glow.color.setScalar(lit * (aim ? 2.5 : w.act === 'windup' && w.attack === 'sweep' ? 1 + 1.5 * w.charge : 0.6));
 
     // The hull's shade gathers as it comes down.
     const high = clamp((w.y - CFG.WALKER_HULL[2] - floorY) / CFG.WALKER_STANDS, 0, 1);
@@ -283,5 +303,6 @@ export function buildWalker(models, { spot, up }) {
     });
   }
 
-  return { root, animate };
+  // muzzle: where the end of the turret's barrel is, as it was last drawn.
+  return { root, animate, muzzle };
 }
