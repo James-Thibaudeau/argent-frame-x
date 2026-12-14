@@ -287,8 +287,8 @@ models.
   six stages), each time with upgrades mirroring the player's. Those fights
   are in arenas. It does not appear in the other stages. Its first is stage
   2's, on the carrier's deck. The frame is modelled and jointed
-  (`src/art/rival.js`, seen in the gallery), and is in the game as a body
-  with no attacks yet (see Stage 2, What it needs built): charcoal
+  (`src/art/rival.js`, seen in the gallery), and is in the game with its
+  first phase (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
   point, a blade down each forearm, a tail, clawed feet, four vanes on the
   back set in an X, and a lance rifle in the right hand.
@@ -378,10 +378,15 @@ a straight line, and a sidestep carries it clear of them. So the rifle wears
 it down slowly, and the openings are where it is hurt.
 
 - **Lance volley:** it dashes sideways and fires its rifle, shots alternately
-  led and not, as the prototype boss's are.
+  led and not, as the prototype boss's are. "Led" is for the way the mech
+  moves in an arena: its controls turn with it as it faces the rival, so a
+  held stick is a circle round the rival, and that is what the shot is aimed
+  ahead on. Circling alone does not get clear of it.
 - **Blade rush:** a line from it to the mech locks, then it comes down the
   line with both forearm blades out. Cover stops it. It is open for a moment
-  afterwards: the time to fire a charge or to swing.
+  afterwards: the time to fire a charge or to swing. Every other rush is
+  aimed where a mech that keeps going will be, so that keeping going is not
+  always the answer; turning back when the line locks is.
 - **The parry (settled):** if the mech's blade is cutting when the rush
   reaches it, the blades meet. Neither is hurt, both are thrown back, and the
   rival is open for longer than after a rush that missed. A parry ends the
@@ -398,10 +403,12 @@ it down slowly, and the openings are where it is hurt.
 
 The camera has a limit on how fast it turns, lower when the two are close:
 it sits behind the mech on the line from the boss, and a rush that passes
-the mech would otherwise swing it right round. Against a boss the mech's own
-size it also stands off to the right and a little higher, over the mech's
-shoulder, because straight behind, the mech hides the boss. (Built; the
-numbers are a first guess, to be judged once there is a rush to pass by.)
+the mech would otherwise swing it right round. The limit is still quick
+enough up close (half a turn in a little over half a second) to find the
+rival again while it is open after a rush has gone by. Against a boss the
+mech's own size it also stands off to the right and a little higher, over
+the mech's shoulder, because straight behind, the mech hides the boss.
+(Built; seen with a rush going by, not yet judged by hand.)
 
 ### What it needs built
 
@@ -416,13 +423,15 @@ numbers are a first guess, to be judged once there is a rush to pass by.)
 - Arena cover given as a list of boxes of any size, with tops the mech can
   land on, and a boss chosen by the stage. (Built: see Architecture.)
 - The rival's fight: its movement and three attacks, the parry, and the frame
-  put into the game. (Built so far: the deck, and the rival as a body.)
+  put into the game. (Built so far: the deck, the rival's movement, its
+  volley and rush, the parry, and its breaking off. Not yet: the second
+  phase, with the ship's guns and its laser swarm.)
 
 The duel is built first, before the path that leads to it, in this order:
 the boss chosen by the arena and cover as boxes, with nothing changed in
 play (built); the deck, and the rival as a body that flies, lands, runs and
 can be shot and cut (built); the volley, the rush, the parry and the
-breaking off; then the second phase. Until stage 2's path exists the duel is
+breaking off (built); then the second phase. Until stage 2's path exists the duel is
 reached with a development key, 7, as practice that pays nothing.
 
 What is built of the duel:
@@ -440,17 +449,44 @@ What is built of the duel:
   seconds and in the air for a few, by turns; every two seconds or so it
   sidesteps with the mech's dash. Where it would run into cover it goes
   round the other way and over.
-- **It does not fight back yet,** and when its hit points are gone it blows
-  up like any boss. Breaking off and leaving comes with its attacks. The autopilot dashes off the
-rush line and never parries, so the check still proves the duel can be won
-with the rifle alone; the parry has a check of its own.
+- **It attacks by turns,** a volley and then a rush, resting a second or two
+  between. Each has a wind-up that is seen and heard, and threat does not
+  shorten it.
+- **The volley** is five shots from the lance after a sidestep: the second
+  and fourth aimed where a circling mech will be, the others nearly at it.
+  Threat adds shots.
+- **The rush:** it stops and coils, and a thin line from it shows where it
+  will go. The line follows the mech for 0.6 of a second, locks and blinks
+  for 0.4, and then the rival comes down it at well over the mech's dash
+  speed and on 14 past where it was aimed. It goes by the mech like a blade,
+  not a ram: what it passes within reach of loses two hull. The line is
+  drawn as far as the rush will really get: cover, the floor and the dome
+  stop it. It does not rush a mech it has no clear way to; that gets the
+  lance.
+- **Open:** after a rush it skids to a stop and stands for a second with its
+  back to the mech, slow to turn. Parried, it is open for two.
+- **The parry:** a swing begun as the rush sets off meets its blades: from
+  its usual distance, any time in the quarter of a second it takes to
+  arrive, and not before. The lock's blink, 0.4 of a second long, is the
+  count-in. Neither is hurt, both are thrown
+  back, and it reels. A rushing rival is not cut by the swing that parries
+  it.
+- **On a touch screen** the blade, which swings by itself, does not swing at
+  a rush unless the stick is pushed towards the rival; then it parries.
+- **Beaten, it is not destroyed:** it reels, then goes up and away from the
+  mech and out through the shield, and the stage is called clear after it
+  has gone. It pays its score and salvage as any boss does.
+- **The autopilot** gets off the line of a rush, dashes or turns back when a
+  volley comes, and never swings the blade, so the check proves the duel can
+  be won with the rifle alone and without a parry. Pilots with a person's
+  reactions (a quarter and four tenths of a second) get through it too.
 
-Open: the rival's attacks and numbers, which are a first proposal; whether
-34 is the right distance for it to keep (at that range a machine the mech's
-size is small on the screen); how a
-touch screen parries, since its blade swings by itself and would meet every
-rush for nothing (proposed: by itself it does not swing at a rush unless the
-stick is pushed towards the rival); whether a parry should score; whether
+Open: every number of the rival's attacks, which are first values judged by
+the autopilot and not yet by hand; whether 34 is the right distance for it
+to keep (at that range a machine the mech's size is small on the screen);
+whether the touch rule for the parry above is right, or a touch screen wants
+a button; whether a parry should score; whether a rush that comes down from
+the air should carry on along the deck (it stops where it meets it); whether
 the sea beyond the deck's edge should be lower ground the fight can
 drop to, rather than the deck filling the dome; a tune of its own for the
 path; the names.

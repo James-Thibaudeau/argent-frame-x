@@ -90,7 +90,7 @@ export function createHud(stage) {
     const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : Math.min(1, p.s / stage.length);
     set('progress', Math.round(bar * 1000), (v) => { el.progress.style.width = `${v / 10}%`; });
     const name = foe.short;
-    const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : 'Boss destroyed') : stage.sections[stage.sectionIndex(p.s)].name;
+    const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : `${foe.short} ${foe.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = arena ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
     set('throttle', Math.round(fill * 200), (v) => { el.throttle.style.height = `${v / 2}%`; });
@@ -128,6 +128,8 @@ export function createHud(stage) {
       else if (e.type === 'shieldup') toast('Shield up', 'shield');
       else if (e.type === 'arena') { el.banner.hidden = true; replay(el.warning); }
       else if (e.type === 'phase') toast('Second phase', 'phase');
+      else if (e.type === 'parry') toast('Parried', 'shield');
+      else if (e.type === 'bossdown' && e.beaten) toast('The rival breaks off', 'phase');
       else if (e.type === 'pickup') {
         if (e.kind === 'power') toast(e.spare ? `Bonus ${CFG.POWER_SPARE_SCORE}` : `Arms up · ${WEAPONS[e.weapon]}`, 'power');
         else toast(e.spare ? `Bonus ${CFG.REPAIR_SPARE_SCORE}` : 'Hull mended', 'repair');
@@ -231,7 +233,7 @@ export function createHud(stage) {
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
-      title: stage.trial ? ['Carrier deck', `A trial of the fight with the ${foe.name.toLowerCase()}. It pays nothing.`, names.launch]
+      title: stage.trial ? ['Carrier deck', `A trial of the fight with the ${foe.name.toLowerCase()}. A swing of the blade as its rush arrives turns it aside. It pays nothing.`, names.launch]
         : ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
       pause: ['Paused', '', names.resume],
       dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],

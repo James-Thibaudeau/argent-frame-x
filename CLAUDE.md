@@ -36,7 +36,8 @@ changing anything drawn, look at it in the browser too.
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`), listed in
   `BOSSES` in `src/arena.js` and named by the arena's definition in
-  `src/stage.js`.
+  `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
+  and has a `leave` step as well; it is `sim.leaving` while it goes.
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck).
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and

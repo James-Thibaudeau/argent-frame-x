@@ -4,6 +4,10 @@
 // behind it; how far it goes and how deep it cuts come from the blade fitted
 // (parts.js). A press during a swing lines up the next. No three.js.
 //
+// The parry: an enemy that is `rushing` (the rival, coming down its line with
+// its own blades out) is not cut. The blades meet: it is marked `parried`,
+// and what happens next is its own affair (rival.js).
+//
 // It is for what the mech can get close to: turrets it flies past, and the
 // boss. What it brings down scores more than a shot would.
 
@@ -56,7 +60,10 @@ export function stepBlade(sim, input, dt) {
     if (pressed) p.bladeQueued = true;
   }
   if (p.bladeT <= 0) {
-    const go = pressed || p.bladeQueued || (!!input.autoBlade && sim.enemies.some((e) => wouldCut(sim, e)));
+    // By itself the blade does not swing at a rush, which would parry every
+    // one for nothing, unless the mech is being flown at whatever is rushing.
+    const stands = (input.throttle || 0) > 0.5;
+    const go = pressed || p.bladeQueued || (!!input.autoBlade && sim.enemies.some((e) => (!e.rushing || stands) && wouldCut(sim, e)));
     p.bladeQueued = false;
     if (!go) return;
     p.bladeT = CFG.BLADE_TIME;
@@ -69,6 +76,7 @@ export function stepBlade(sim, input, dt) {
   for (const e of sim.enemies) {
     if (p.bladeHit.includes(e.id) || !inReach(sim, e)) continue;
     p.bladeHit.push(e.id);
+    if (e.rushing) { e.parried = true; continue; }
     e.hp -= p.bladeDamage; e.flash = 0.08;
     if (e.hp <= 0) e.bladed = true;
     // The cut shows on the enemy's near side.

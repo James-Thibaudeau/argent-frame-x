@@ -93,6 +93,7 @@ export function createSim(stage, opts = {}) {
     door: null,               // the closing door ahead, once it has started
     arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
+    leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
     clearT: 0,                // counts down after the boss falls
     events: [],               // drained by whoever renders; see main.js
@@ -595,7 +596,8 @@ export function reapEnemies(sim) {
     sim.salvage += e.salvage || 0;
     // What the blade brought down scores more.
     sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult * (e.bladed ? CFG.BLADE_SCORE : 1));
-    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed });
+    // `beaten`: it was not destroyed (a boss that breaks off and leaves).
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
     if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;
