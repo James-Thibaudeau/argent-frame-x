@@ -2,9 +2,9 @@
 // red, with a beaked helm under one tall horn, hanging shoulder cowls, a blade
 // down each forearm, a tail, clawed feet and four long vanes on its back set
 // in an X. Its parts are modelled in Forma (assets/models/rival_*.glb, shaped
-// by tools/rival_model.mjs); this file joints them into a rig and stands it up.
-// Nothing in the game uses it yet: it is shown in the gallery, and the groups
-// it returns are there for whoever poses it in a fight.
+// by tools/rival_model.mjs); this file joints them into a rig and poses it:
+// standing (the gallery), and flying, running and sidestepping in the duel
+// (animate). Its attacks have no poses yet.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
@@ -18,6 +18,9 @@ export const RIVAL_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'weapon
 
 const SCALE = 0.8, LIFT = -J.SOLE * SCALE - 2.5;
 const O = [0, 0, 0];
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const flip = (p) => [-p[0], p[1], p[2]];
 
 // A rigid piece that turns about `pivot` (in body space), hung from a parent
@@ -96,5 +99,62 @@ export function buildRival(models) {
   }
   stand();
 
-  return { root, body, torso, head, arms, legs, vanes, mats, stand };
+  // In the duel. st: { dt, grounded, ahead, across (its speed forward and to
+  // its right, flat), climb (its speed upward), top (the top speed all three
+  // are measured against), cycle (the run's phase: half a turn a footfall),
+  // wait (true while it stands and waits for the mech) }.
+  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0 };
+  function animate(st) {
+    const dt = st.dt;
+    state.t += dt;
+    const g = state.ground = lerp(state.ground, st.grounded ? 1 : 0, ease(14, dt));
+    const over = Math.hypot(st.ahead, st.across), dirA = over > 1 ? st.ahead / over : 1, dirR = over > 1 ? st.across / over : 0;
+    const run = state.run = lerp(state.run, st.grounded ? Math.min(1, over / (st.top * 0.6)) : 0, ease(10, dt));
+    const wait = state.wait = lerp(state.wait, st.wait ? 1 : 0, ease(5, dt));
+    const flying = 1 - g;
+    // It leans the way it is going: forward into its speed, over into a
+    // sidestep. Measured against top speed, so a dash does not roll it over.
+    const fwd = clamp(st.ahead / st.top, -0.4, 1), side = clamp(st.across / st.top, -1.3, 1.3);
+    const pitch = state.pitch = lerp(state.pitch, st.grounded ? -0.03 - 0.2 * fwd : -0.16 - 0.4 * fwd + 0.25 * clamp(st.climb / st.top, -1, 1), ease(st.grounded ? 12 : 6, dt));
+    const bank = state.bank = lerp(state.bank, -side * (st.grounded ? 0.18 : 0.48), ease(12, dt));
+    body.rotation.set(pitch, 0, bank);
+    body.position.y = LIFT + g * run * 0.12 * Math.abs(Math.sin(st.cycle));
+    torso.rotation.set(-pitch * 0.15 * flying, 0, -bank * 0.25);
+    head.rotation.set(-pitch * 0.6, 0, -bank * 0.5);
+
+    for (const leg of legs) {
+      const a = st.cycle + (leg.side > 0 ? 0 : Math.PI);
+      const swing = 0.75 * run * Math.sin(a);
+      const lead = leg.side > 0;                            // flying, one knee is drawn up and the other leg trails
+      leg.hip.rotation.x = lerp(lead ? 0.3 : -0.32, swing * dirA + 0.12 * run + 0.05 * (1 - run), g);
+      leg.hip.rotation.z = lerp(leg.side * 0.12, leg.side * 0.07 * (1 - run) + swing * dirR, g);
+      const kneeRun = -(0.08 + run * (0.25 + 0.85 * Math.max(0, Math.cos(a))));
+      leg.knee.rotation.x = lerp(lead ? -0.95 : -0.4, kneeRun, g);
+      leg.ankle.rotation.x = lerp(-0.65, -kneeRun * 0.45 - swing * dirA * 0.35 + 0.03 * (1 - run), g);
+      leg.ankle.rotation.z = -leg.hip.rotation.z * g;
+    }
+    for (const arm of arms) {
+      const a = st.cycle + (arm.side > 0 ? Math.PI : 0), pump = run * 0.16 * Math.sin(a);
+      if (arm.weapon) {
+        // The lance stays levelled at the mech whatever the body is doing;
+        // while it waits, it is held low.
+        arm.upper.rotation.set(lerp(0.2 - pitch * 0.3, 0.12, wait), 0, arm.side * lerp(0.2, 0.14, wait));
+        arm.fore.rotation.set(lerp(-0.12 - pitch * 0.7 + pump * 0.3, -0.5, wait), 0, -arm.side * 0.14);
+      } else {
+        // The empty hand: back and out in the air, swinging on the ground.
+        arm.upper.rotation.set(lerp(-0.35, 0.12 + pump, g), 0, arm.side * lerp(0.4, 0.14, g));
+        arm.fore.rotation.set(lerp(-0.55, -0.8 - Math.abs(pump), g), 0, -arm.side * 0.14);
+      }
+    }
+    // The vanes: folded close on the ground, spread and swept back in the air.
+    for (const v of vanes) {
+      const sway = 0.03 * Math.sin(state.t * 1.7 + v.side), open = flying * (0.6 + 0.4 * Math.min(1, over / st.top));
+      v.high.rotation.set(0.95 - 0.22 * open, 0, -v.side * (0.72 + sway + 0.3 * open));
+      v.low.rotation.set(2.4 + 0.2 * open, 0, -v.side * (0.8 - sway + 0.28 * open));
+    }
+  }
+  // Where its thrust comes from, in the world, as it is posed now.
+  function thrustAt(out) { return torso.localToWorld(out.set(0, 0.75, 0.75)); }
+
+  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, thrustAt };
 }

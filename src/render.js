@@ -19,6 +19,7 @@ import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
 import { PAINT, PAL } from './art/materials.js';
 import { buildMech } from './art/mech.js';
+import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
@@ -53,6 +54,8 @@ const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
 const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
 const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
+const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's camera stands this far to the right, and this much higher
+const CAM_TURN = [3, 8];     // the most the arena's camera swings round, radians a second: boss close by, boss far off
 const VARIANT = {
   armoured: { tint: new THREE.Color(1.5, 1.75, 2.3), lamp: 1, size: 1.14 },
   elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
@@ -74,7 +77,9 @@ export async function createView(canvas, stage, rail) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 6000);
   const post = createPost(renderer, scene, camera);
 
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS], PAINT);
+  // The rival's frame is loaded only where it is fought.
+  const duel = stage.arena.boss === 'rival';
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -91,6 +96,10 @@ export async function createView(canvas, stage, rail) {
   const mech = buildMech(models);
   mech.root.matrixAutoUpdate = false;
   scene.add(mech.root);
+
+  // --- The rival's frame, where it is the boss ---------------------------------
+  const rival = duel ? buildRival(models) : null;
+  if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
 
   // Drop-line and ring: where the mech is over the floor.
   const dropGeo = new THREE.BufferGeometry();
@@ -340,6 +349,14 @@ export async function createView(canvas, stage, rail) {
         cam.shake = Math.max(cam.shake, 0.22 * e.hard);
       } else if (e.type === 'takeoff') { spot(e.s, e.x, e.y + 0.3, V1); fx.dust(V1, upV, 12, COL.dust, 12, 0.9); }
       else if (e.type === 'step') { spot(e.s, e.x, e.y + 0.15, V1); fx.dust(V1, upV, 4, COL.dust, 4, 0.5); }
+      // The rival's feet and its sidestep: the same dust, without the jolt.
+      else if (e.type === 'foeland') {
+        spot(e.s, e.x, e.y + 0.3, V1);
+        fx.dust(V1, upV, 14 + 10 * e.hard, COL.dust, 10 + 8 * e.hard, 0.9);
+        fx.ring(V1, null, 2.5 + 2 * e.hard, COL.dust, 0.3, 0.6);
+      } else if (e.type === 'foetakeoff') { spot(e.s, e.x, e.y + 0.3, V1); fx.dust(V1, upV, 12, COL.dust, 12, 0.9); }
+      else if (e.type === 'foestep') { spot(e.s, e.x, e.y + 0.15, V1); fx.dust(V1, upV, 4, COL.dust, 4, 0.5); }
+      else if (e.type === 'foedash') { spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 3.2, PAL.ember, 0.28, 1.2); }
     }
   }
 
@@ -433,8 +450,11 @@ export async function createView(canvas, stage, rail) {
       }
     }
 
-    // Drop-line, ring and a dark patch on the floor below.
-    const fy = (arena ? A.floorY : floorY(p.s)) + 0.1;
+    // Drop-line, ring and a dark patch on the floor below, or on the piece of
+    // cover the mech is over.
+    let under = arena ? A.floorY : floorY(p.s);
+    if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
+    const fy = under + 0.1;
     const dp = dropGeo.attributes.position.array;
     rail.toWorld(p.s, p.x, p.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
     rail.toWorld(p.s, p.x, fy, W); dp[3] = W[0]; dp[4] = W[1]; dp[5] = W[2];
@@ -489,9 +509,29 @@ export async function createView(canvas, stage, rail) {
     }
     foes.end();
 
+    // --- The rival's frame: where it is, turned the way it faces, posed by
+    // what it is doing; a light at its back when it flies.
+    const duelling = !!boss && boss.kind === 'rival';
+    if (rival) rival.root.visible = duelling;
+    if (duelling) {
+      spot(boss.s, boss.x, boss.y, V1);
+      spot(boss.s + boss.face.s, boss.x + boss.face.x, boss.y, V3);
+      rival.root.matrix.identity().lookAt(V1, V3, upV).setPosition(V1);
+      rival.root.matrixWorldNeedsUpdate = true;
+      rival.animate({
+        dt, grounded: boss.grounded, top: CFG.ARENA_SPEED, climb: boss.vy,
+        ahead: boss.face.s * boss.vs + boss.face.x * boss.vx, across: -boss.face.x * boss.vs + boss.face.s * boss.vx,
+        cycle: boss.stride / CFG.ARENA_STRIDE * Math.PI, wait: boss.ai === 'intro',
+      });
+      rival.root.updateMatrixWorld(true);
+      const push = boss.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, boss.speed / CFG.ARENA_SPEED);
+      fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
+      if (boss.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
+    }
+
     // --- The boss turns to face the mech; its eye and blades show what is coming.
-    foes.boss.root.visible = !!boss;
-    if (boss) {
+    foes.boss.root.visible = !!boss && !duelling;
+    if (boss && !duelling) {
       spot(boss.s, boss.x, boss.y, V1);
       const root = foes.boss.root;
       root.matrix.identity().lookAt(V1, V2, upV).setPosition(V1);
@@ -754,22 +794,33 @@ export async function createView(canvas, stage, rail) {
       cam.arena = lerp(cam.arena, 1, ease(2.4, dt));
       const bs = p.s - focus.s, bx = p.x - focus.x, bd = Math.hypot(bs, bx);
       if (bd > 2) {
-        const r = ease(6, dt);
-        cam.ds = lerp(cam.ds, bs / bd, r); cam.dx = lerp(cam.dx, bx / bd, r);
-        const l = Math.hypot(cam.ds, cam.dx) || 1;
-        cam.ds /= l; cam.dx /= l;
+        // It swings round to stay behind the mech, but only so fast, and
+        // slower the closer the two are: a boss that passes right by the mech
+        // must not throw the picture round in a moment.
+        const have = Math.atan2(cam.dx, cam.ds), want = Math.atan2(bx, bs);
+        let turn = Math.atan2(Math.sin(want - have), Math.cos(want - have));
+        const most = (CAM_TURN[0] + (CAM_TURN[1] - CAM_TURN[0]) * clamp((bd - 6) / 34, 0, 1)) * dt;
+        turn = clamp(turn * ease(6, dt), -most, most);
+        cam.ds = Math.cos(have + turn); cam.dx = Math.sin(have + turn);
       }
       // It falls back and widens with speed, so going fast looks fast.
       cam.boost = lerp(cam.boost, clamp(p.speed / CFG.ARENA_SPEED, 0, CFG.ARENA_BOOST) / CFG.ARENA_BOOST, ease(4, dt));
       const back = 10.5 + 5 * cam.boost + 3 * cam.ground;      // further off on the ground, to see it run
-      let cs = p.s + cam.ds * back, cx = p.x + cam.dx * back;
+      // A boss no bigger than the mech would be hidden behind it, so against
+      // one the camera stands off to the right and a little higher: over the
+      // mech's shoulder.
+      if (boss) cam.shoulder = lerp(cam.shoulder || 0, boss.radius < 4 ? 1 : 0, ease(3, dt));
+      const off = cam.shoulder || 0;
+      let cs = p.s + cam.ds * back + cam.dx * SHOULDER[0] * off, cx = p.x + cam.dx * back - cam.ds * SHOULDER[0] * off;
       const cr = Math.hypot(cs - A.cs, cx - A.cx), maxR = A.radius + 1;
       if (cr > maxR) { cs = A.cs + (cs - A.cs) / cr * maxR; cx = A.cx + (cx - A.cx) / cr * maxR; }
-      const cy = Math.min(p.y + 3.2 - cam.ground, A.topY - 1);
+      const cy = Math.min(p.y + 3.2 - cam.ground + SHOULDER[1] * off, A.topY - 1);
       const aFov = 60 + 20 * cam.boost + 4 * cam.ground;
       // It looks at the point half-way to the boss, but no higher than keeps
       // the mech's feet in the picture, unless the boss would leave the top.
-      const ls = lerp(p.s, focus.s, 0.5), lx = lerp(p.x, focus.x, 0.5);
+      // Half-way along its own line, that is: while it is still swinging
+      // round, the boss comes into the picture from the side.
+      const ls = p.s - cam.ds * bd * 0.5, lx = p.x - cam.dx * bd * 0.5;
       const reach = Math.hypot(ls - cs, lx - cx) || 1, half = aFov * Math.PI / 360;
       let tilt = Math.atan2(lerp(p.y, focus.y, 0.5) + 1 - cy, reach);
       tilt = Math.min(tilt, 0.9 * half - Math.atan2(cy - (p.y - CFG.ARENA_STAND), Math.hypot(p.s - cs, p.x - cx) || 1));

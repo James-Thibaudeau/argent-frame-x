@@ -10,7 +10,15 @@ import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
 
+// What each boss is called on the bar, the warning and the cards.
+const FOES = {
+  warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
+  rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel' },
+};
+
 export function createHud(stage) {
+  const foe = FOES[stage.arena.boss] || FOES.warden;
+  $('warningName').textContent = foe.name;
   const el = {
     hull: $('hull'), score: $('score'), mult: $('mult'), progress: $('progressFill'), section: $('section'),
     throttle: $('throttleFill'), setting: $('throttleSet'), speed: $('speed'), dash: $('dashFill'),
@@ -81,7 +89,8 @@ export function createHud(stage) {
     const boss = sim.boss;
     const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : Math.min(1, p.s / stage.length);
     set('progress', Math.round(bar * 1000), (v) => { el.progress.style.width = `${v / 10}%`; });
-    const label = arena ? (boss ? (boss.phase === 2 ? 'Boss · second phase' : 'Boss') : 'Boss destroyed') : stage.sections[stage.sectionIndex(p.s)].name;
+    const name = foe.short;
+    const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : 'Boss destroyed') : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = arena ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
     set('throttle', Math.round(fill * 200), (v) => { el.throttle.style.height = `${v / 2}%`; });
@@ -211,7 +220,8 @@ export function createHud(stage) {
     el.hud.classList.toggle('off', splash || kind === 'title' || kind === 'hangar');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
-      el.splashPrompt.textContent = kind === 'loading' ? 'Loading' : names.start;
+      // The models can fail before the controls have been named.
+      el.splashPrompt.textContent = kind === 'loading' ? 'Loading' : names ? names.start : '';
       el.splashPrompt.classList.toggle('wait', kind === 'loading');
       el.splashNote.textContent = kind === 'failed' ? 'The models did not load. Run it with python3 tools/serve.py.' : '';
       return;
@@ -221,10 +231,11 @@ export function createHud(stage) {
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
-      title: ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
+      title: stage.trial ? ['Carrier deck', `A trial of the fight with the ${foe.name.toLowerCase()}. It pays nothing.`, names.launch]
+        : ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
       pause: ['Paused', '', names.resume],
-      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? 'the reactor' : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
-      clear: ['Stage clear', 'Reactor warden destroyed', names.again],
+      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
+      clear: ['Stage clear', `${foe.name} ${foe.end}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
     el.overlay.classList.toggle('hangar', hangar);

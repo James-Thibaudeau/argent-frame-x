@@ -161,11 +161,33 @@ function makeTube(sections) {
   return { sectionIndex, sectionValue, tubeHW: (s) => sectionValue(s, 'hw'), tubeHH: (s) => sectionValue(s, 'hh') };
 }
 
+// --- Arenas waiting for their stage ---------------------------------------------
+// An arena written before the stage that will lead to it. makeStage(n, { arena:
+// 'deck' }) builds stage n with one of these in place of its own, so that the
+// fight can be tried by itself.
+
+// The carrier's flight deck, stage 2's: night, under floodlights, inside the
+// ship's shield. shape 'dome': the bound is a half ball standing on the floor,
+// not a drum. look: what the scenery draws it as. The cover is the ship's
+// own, and each piece's name says what it is drawn as: the island tower off
+// to one side, two raised blast deflectors, a stack of parked craft.
+const DECK = {
+  lead: 200, radius: 90, floorY: -8, shape: 'dome', look: 'deck', boss: 'rival',
+  cover: [
+    { s: 6, x: 54, hs: 20, hx: 8, h: 30, name: 'island' },
+    { s: -26, x: -18, hs: 1.2, hx: 9, h: 7, name: 'deflector' },
+    { s: 30, x: -34, hs: 1.2, hx: 9, h: 7, name: 'deflector' },
+    { s: -8, x: -60, hs: 10, hx: 7, h: 8, name: 'craft' },
+  ],
+};
+export const ARENAS = { deck: DECK };
+
 // Cover for an arena, as its definition gives it: a list of boxes standing on
 // the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from
 // the middle of the arena (s away from the gate, x to the right as you come
 // in), half its length along s and half its width along x, and how tall it
-// is. Leave `h` out and it reaches the roof.
+// is. Leave `h` out and it reaches the roof. `name`, if it has one, is for
+// the scenery.
 
 // `count` square pillars to the roof, in a ring `radius` from the middle, each
 // `half` wide either way, the first `turn` degrees round from straight ahead.
@@ -181,20 +203,27 @@ function ring(count, radius, half, turn = 0) {
 // The path is cut off at entryS and carries on dead straight past it, so in the
 // arena path coordinates are plain x, y, z: s is "north", x is "east", y is up.
 // Exported so that an arena can be built and tried apart from a stage.
+//
+// shape: 'drum' (a round wall, a floor and a flat roof at topY) or 'dome' (a
+// half ball of the arena's radius standing on the floor, so topY is the crown).
 export function makeArena(length, def) {
   const entryS = length + def.lead;    // the gate; scrolling stops here
   const cs = entryS + def.radius, cx = 0;
+  const shape = def.shape || 'drum', topY = shape === 'dome' ? def.floorY + def.radius : def.topY;
   return {
     entryS,
     cs, cx, cy: 0,                     // the middle
     radius: def.radius,
     floorY: def.floorY,
-    topY: def.topY,
+    topY,
+    shape,
+    look: def.look || 'drum',
     boss: def.boss,
     // Solid boxes, in the arena's own coordinates, for everything that meets them.
     cover: def.cover.map((c) => ({
       kind: 'box', s0: cs + c.s - c.hs, s1: cs + c.s + c.hs, x0: cx + c.x - c.hx, x1: cx + c.x + c.hx,
-      y0: def.floorY, y1: c.h === undefined ? def.topY : Math.min(def.topY, def.floorY + c.h),
+      y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
+      ...(c.name ? { name: c.name } : {}),
     })),
   };
 }
@@ -208,10 +237,14 @@ function rng(a) {
   };
 }
 
-// Builds stage `number` (counted from 1) from its definition.
-export function makeStage(number = 1) {
+// Builds stage `number` (counted from 1) from its definition. opts.arena: the
+// name of one of ARENAS to end it with in place of its own; the stage it
+// returns is then marked `trial`.
+export function makeStage(number = 1, opts = {}) {
   const def = Number.isInteger(number) ? STAGES[number - 1] : undefined;
   if (!def) throw new RangeError(`there is no stage ${number}`);
+  if (opts.arena !== undefined && !Object.hasOwn(ARENAS, opts.arena)) throw new RangeError(`there is no arena '${opts.arena}'`);
+  const arenaDef = opts.arena === undefined ? def.arena : ARENAS[opts.arena];
   const rand = rng(def.seed);
 
   // Numeric versions of `kind`, so the scenery can ease between kinds too.
@@ -274,7 +307,8 @@ export function makeStage(number = 1) {
   return {
     number, name: def.name,
     length: def.length,
-    arena: makeArena(def.length, def.arena),
+    arena: makeArena(def.length, arenaDef),
+    trial: opts.arena !== undefined,
     railPoints: def.path(),
     sections, ...tube,
     obstacles, spawns,

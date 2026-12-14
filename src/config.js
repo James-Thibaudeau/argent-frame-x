@@ -121,6 +121,20 @@ export const CFG = {
   BOSS_SHOT_SPEED: 95,
   BOSS_RING_SPEED: 60,
   BOSS_RING_COUNT: 36,      // shots in each ring of the cross burst
+
+  // The rival's frame: the size of the mech, and moving by the mech's own rules
+  // (ARENA_SPEED and the rest, above)
+  RIVAL_HP: 420,
+  RIVAL_RADIUS: 2.2,        // against shots and the blade; against walls it is the mech's own size
+  RIVAL_SCORE: 8000,
+  RIVAL_START: 45,          // it waits this far past the middle of the deck, facing the gate
+  RIVAL_INTRO: 2.4,         // ...for this long, once the mech is through
+  RIVAL_RANGE: 34,          // how far from the mech it likes to be
+  RIVAL_TURN: [2.5, 5],     // seconds it circles one way before it may go the other (least, most)
+  RIVAL_DODGE: [1.6, 3],    // seconds between its sidesteps
+  RIVAL_GROUND: [4, 7],     // seconds it stays on its feet before it takes off
+  RIVAL_AIR: [3, 6],        // ...and in the air before it lands
+  RIVAL_HEIGHT: [7, 18],    // how high over the floor it flies
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires
   BEAM_TIME: 0.5,
   BEAM_RADIUS: 2.2,
@@ -150,7 +164,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

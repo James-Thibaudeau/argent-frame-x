@@ -31,7 +31,8 @@ does not work.
 game's lighting: the mech in each pose, weapon level, back unit, frame mark,
 set of laser pods and blade (X swings it; standing, A brings the guns up), the enemies, the boss and the
 pickups. `?show=rival` is
-the rival ace's frame, standing; nothing in the game uses it yet.
+the rival ace's frame, standing; add `&pose=fly` or `&pose=run` for how it
+moves in the duel.
 
 ## Controls
 
@@ -53,6 +54,7 @@ pause and result cards and in the HUD's notes.
 | H | Open the hangar, from the briefing or a result card |
 | W / S, Space | In the hangar: choose a part, fit it |
 | 1 – 6 | Jump to a section (6 is the boss arena) |
+| 7 | Load the duel with the rival on the carrier's deck, or leave it (`?arena=deck`). Practice: it pays nothing |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
 | M | Mute |
@@ -204,6 +206,7 @@ hear the sound: look at those in the browser.
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
+| `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules. Its attacks are still to come; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena; no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
@@ -215,7 +218,7 @@ hear the sound: look at those in the browser.
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
-| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena |
+| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck) |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |
@@ -235,10 +238,10 @@ hear the sound: look at those in the browser.
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
-| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig and stood up, and where its joints are. Shown in the gallery only |
+| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
-| `tools/serve.py` | A local server that never lets the browser cache |
+| `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |
 
 ## Models
 

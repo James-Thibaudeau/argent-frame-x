@@ -23,9 +23,11 @@ function arenaPilot(sim, slow) {
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
   if (!boss) return input;
   input.auto = true;
-  // Circle one way, then the other, at about 70 units, bobbing with the boss.
+  // Circle one way, then the other, at about 70 units (less where the arena
+  // is small), bobbing with the boss.
+  const range = Math.min(70, sim.stage.arena.radius * 0.5);
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
-  input.throttle = clamp((Math.hypot(boss.s - p.s, boss.x - p.x) - 70) / 12, -1, 1);
+  input.throttle = clamp((Math.hypot(boss.s - p.s, boss.x - p.x) - range) / 12, -1, 1);
   input.y = clamp((boss.y + 7 * Math.sin(sim.t * 1.1) - p.y) / 3, -1, 1);
   let threat = !!sim.beam && sim.beam.state !== 'aim';
   for (const sh of sim.eShots) {
