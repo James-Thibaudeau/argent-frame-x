@@ -44,7 +44,7 @@
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
 import { between, confine, draw, solid, reachLength } from './arena.js';
-import { clearLine, homeIn } from './lasers.js';
+import { steerFoes } from './lasers.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = [null, ['volley', 'rush'], ['swarm', 'rush', 'volley']];     // by phase, in turn
@@ -241,32 +241,10 @@ function launchWave(sim, boss) {
     const flight = CFG.RIVAL_SWARM_FLIGHT + far / CFG.RIVAL_SWARM_SPEED + i * CFG.RIVAL_SWARM_STAGGER;
     sim.eShots.push({
       s, x, y, ps: s, px: x, py: y, vs: boss.vs - fs * back - fx * out, vx: boss.vx - fx * back + fs * out, vy: boss.vy + up,
-      kind: 'laser', home: true, flight, life: flight + CFG.RIVAL_SWARM_COAST,
+      kind: 'laser', home: true, flight, life: flight + CFG.RIVAL_SWARM_COAST, coast: CFG.RIVAL_SWARM_COAST,
     });
   }
   sim.events.push({ type: 'foelasers', n, s: boss.s, x: boss.x, y: boss.y });
-}
-
-// Every laser in the air that still has hold of the mech, once a step. A dash
-// breaks them all as it begins; cover breaks each it comes between.
-function steerSwarm(sim, boss, dt) {
-  const p = sim.player, a = sim.stage.arena;
-  const dashed = p.dashT > boss.mechDash;
-  boss.mechDash = p.dashT;
-  let broken = 0;
-  for (const sh of sim.eShots) {
-    if (!sh.home) continue;
-    if (dashed || !clearLine(sim.arenaObstacles, sh, p)) {
-      sh.home = false; sh.life = CFG.RIVAL_SWARM_COAST;
-      broken++;
-      continue;
-    }
-    // One that gets there and does no harm (the mech has just been hit) goes by.
-    if (!homeIn(sh, p, dt)) { sh.home = false; sh.life = CFG.RIVAL_SWARM_COAST; continue; }
-    // The fan must not carry it out through the floor or the roof.
-    sh.vy = (clamp(sh.y + sh.vy * dt, a.floorY + 0.5, a.topY - 0.5) - sh.y) / dt;
-  }
-  if (broken) sim.events.push({ type: 'lockbreak', n: broken, dash: dashed, s: p.s, x: p.x, y: p.y });
 }
 
 // --- The ship's guns --------------------------------------------------------------
@@ -315,7 +293,7 @@ function step(sim, boss, dt) {
   boss.flash = Math.max(0, boss.flash - dt);
   boss.t += dt;
   boss.aiT -= dt;
-  steerSwarm(sim, boss, dt);
+  steerFoes(sim, boss, dt);
   stepGuns(sim, boss, dt);
 
   // It keeps turned towards the mech, except down its line once that has

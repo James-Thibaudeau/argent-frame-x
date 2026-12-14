@@ -8,7 +8,8 @@
 // stage.js). Each boss is a file of its own, listed in BOSSES: `spawn(sim,
 // arena)` makes it as it enters, and `step(sim, boss, dt)` moves it and works
 // its attacks. One that is not destroyed when it is beaten (it is marked
-// `leaves`) also has `leave(sim, boss, dt)`, which is stepped while it goes.
+// `leaves`) also has `leave(sim, boss, dt)`, which is stepped while it goes;
+// so has one that is destroyed but too big to vanish (`wreck`).
 // A boss is an enemy like any other (type 'boss', with `kind` naming which),
 // so shots, lasers and the blade need to know nothing more.
 //
@@ -16,8 +17,9 @@
 // with hit points of its own, and it decides for itself when it is beaten.
 // The mech is locked on one part at a time (sim.target): the nearest to begin
 // with, then whichever the lock control moves it to, and when that part is
-// destroyed the nearest of those left. It may also have a `hull`, which is
-// solid and turns shots aside (body.js).
+// destroyed the nearest of those left. One with a `core` is beaten when that
+// is destroyed, and the lock comes back to it. It may also have a `hull`, which
+// is solid and turns shots aside (body.js).
 //
 // The mech hovers where it is left. Fly down onto the floor, or onto a piece
 // of cover, and it lands and runs; climb and it takes off again. With its
@@ -240,7 +242,7 @@ export function stepArena(sim, input, dt) {
   let back = null;                          // how high the hull's top is, if it is standing on that
   if (hull) {
     back = pushFromHull(hull, p, a.floorY, dt);
-    for (const e of (boss || sim.leaving).parts) if (!e.gone) pushFromLimbs(e.limbs, p, dt);
+    for (const e of (boss || sim.leaving).parts) if (!e.gone && !e.through) pushFromLimbs(e.limbs, p, dt);
   } else if (boss && !boss.rushing) {
     const ds = p.s - boss.s, dx = p.x - boss.x, dy = p.y - boss.y, d = Math.hypot(ds, dx, dy), min = boss.radius + R;
     if (d < min && d > 0.001) { p.s = boss.s + ds / d * min; p.x = boss.x + dx / d * min; p.y = boss.y + dy / d * min; }
@@ -283,13 +285,17 @@ export function stepArena(sim, input, dt) {
   stepBlade(sim, input, dt);
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);
-  // The part it was on has gone: on to the nearest of the rest.
-  if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) lockOn(sim, nearestPart(sim));
+  const core = sim.boss && sim.boss.core;
+  if (core && core.hp <= 0) sim.boss.hp = 0;
+  // The part it was on has gone: on to the core, or the nearest of the rest.
+  else if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) lockOn(sim, core || nearestPart(sim));
   if (sim.boss && sim.boss.hp <= 0) {
     // The boss is down: its shots, its beam and the guns on its side go with
-    // it. One that only breaks off is still there to be watched going.
-    const beaten = !!sim.boss.leaves, kind = sim.boss.kind;
-    if (beaten) sim.leaving = sim.boss;
+    // it, and so does what is left of its parts. One that only breaks off is
+    // still there to be watched going, and so is a wreck.
+    const beaten = !!sim.boss.leaves, kind = sim.boss.kind, left = sim.boss.parts;
+    if (beaten || sim.boss.wreck) sim.leaving = sim.boss;
+    if (left) { sim.enemies = sim.enemies.filter((e) => !left.includes(e)); sim.target = null; }
     sim.boss = null;
     sim.beam = null;
     sim.eShots.length = 0;

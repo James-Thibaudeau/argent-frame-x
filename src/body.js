@@ -8,7 +8,8 @@
 //
 // An enemy with `limbs` is hit anywhere on them, not in a ball about its
 // middle (which is still where it is aimed at). A boss with a `hull` is solid,
-// and turns aside whatever hits it there.
+// and turns aside whatever hits it there. An enemy with a `range` is armoured
+// against shots from far off (bite()).
 
 import { CFG } from './config.js';
 
@@ -20,6 +21,20 @@ export function hullOf(sim) {
   const b = sim.boss || sim.leaving;
   return (b && b.hull) || null;
 }
+
+// How much of its force a shot of the mech's still has where this enemy is, 0..1:
+// all of it, but for one armoured against shots from far off. `range`: [how far
+// off the mech can be and lose nothing, how far off it has lost what it can, what
+// is left then].
+export function bite(p, e) {
+  if (!e.range) return 1;
+  const [near, far, least] = e.range, d = Math.hypot(e.s - p.s, e.x - p.x, e.y - p.y);
+  return 1 - (1 - least) * clamp((d - near) / (far - near), 0, 1);
+}
+
+// Is it so far off that it has to be said? (Not for the first few units, or it
+// would come and go.)
+export const tooFar = (p, e) => bite(p, e) < 0.95;
 
 // --- Limbs ---------------------------------------------------------------------
 
@@ -79,8 +94,9 @@ export function pushFromLimbs(limbs, m, dt) {
 
 // --- The hull ---------------------------------------------------------------------
 
-// { s, x, y: its middle; hs, hx: which way it faces, flat; vs, vx, vy; half:
-// [forward, right, up], its size each way from the middle; faces: [f, r, u, d]
+// { s, x, y: its middle; hs, hx: which way it faces, flat; vs, vx, vy; spin:
+// how fast it is turning, to the right, radians a second; half: [forward,
+// right, up], its size each way from the middle; faces: [f, r, u, d]
 // for each, which way it looks and how far out it is }. The one that looks
 // straight up is ground to stand on.
 export function makeHull(half, cuts) {
@@ -93,7 +109,7 @@ export function makeHull(half, cuts) {
       faces.push([nf * a / n, nr * b / n, nu / n, (nf * on[0] + nr * on[1] + nu * on[2]) / n]);
     }
   }
-  return { s: 0, x: 0, y: 0, hs: 1, hx: 0, vs: 0, vx: 0, vy: 0, half, faces };
+  return { s: 0, x: 0, y: 0, hs: 1, hx: 0, vs: 0, vx: 0, vy: 0, spin: 0, half, faces };
 }
 
 // How far along the straight line from a to b (0..1) it first meets the hull,
@@ -125,13 +141,17 @@ export function inFootprint(h, p, pad = 0) {
 
 // The mech and the hull: one that has got inside is put out through the
 // nearest face and loses its speed into it. The top is a floor like any other:
-// it stands ARENA_STAND above it, and is carried along (`m.riding`). There is
+// it stands ARENA_STAND above it, and is carried along, and round (`m.riding`). There is
 // no way out downwards where there is no room to stand beneath. Returns how
 // high the top is if it is standing there, or null.
 export function pushFromHull(h, m, floorY, dt) {
   const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, top = h.y + h.half[2];
   if (m.riding) {
     m.s += h.vs * dt; m.x += h.vx * dt;
+    if (h.spin) {
+      const c = Math.cos(h.spin * dt), n = Math.sin(h.spin * dt), ds = m.s - h.s, dx = m.x - h.x;
+      m.s = h.s + ds * c - dx * n; m.x = h.x + dx * c + ds * n;
+    }
     // It keeps its feet on as the hull dips under it, unless it is climbing.
     if (m.vy <= 0 && m.y - (top + STAND) < 0.6 && m.y > top) m.y = Math.min(m.y, top + STAND);
   }

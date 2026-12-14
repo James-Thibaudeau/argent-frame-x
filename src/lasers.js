@@ -8,6 +8,8 @@
 // The first lock on a target is quick and each further one on the same target
 // slow, so the lasers are for crowds, not for one big machine. An enemy takes
 // no more locks than it needs to bring it down, and a lock needs a clear line.
+//
+// What a boss sends that homes on the mech is steered here as well (steerFoes).
 
 import { CFG } from './config.js';
 import { hullBetween, hullOf, inFootprint } from './body.js';
@@ -96,9 +98,9 @@ function launch(sim) {
 }
 
 // Turn a laser so that it meets `e` when its flight runs out: the steady push
-// that gets it there from where it is now, worked out again every step. The
-// rival's swarm is steered by this too (rival.js).
-export function homeIn(sh, e, dt) {
+// that gets it there from where it is now, worked out again every step. What
+// homes on the mech is steered by this too (steerFoes(), below).
+function homeIn(sh, e, dt) {
   const t = sh.flight, ds = e.s - sh.s, dx = e.x - sh.x, dy = e.y - sh.y;
   sh.flight -= dt;
   if (t <= dt * 1.5) { sh.vs = ds / dt; sh.vx = dx / dt; sh.vy = dy / dt; return false; }
@@ -127,6 +129,30 @@ function steer(sim, dt) {
     if (!arena) sh.vx = (clamp(sh.x + sh.vx * dt, -hw, hw) - sh.x) / dt;
     sh.vy = (clamp(sh.y + sh.vy * dt, lo, hi) - sh.y) / dt;
   }
+}
+
+// What a boss has in the air that homes on the mech: the rival's lasers and the
+// walker's missiles, shots of sim.eShots with `home` set, and `coast`, how long
+// one flies on once it has lost the mech. Once a step. A dash breaks them all as
+// it begins; cover breaks each it comes between.
+export function steerFoes(sim, boss, dt) {
+  const p = sim.player, a = sim.stage.arena;
+  const dashed = p.dashT > boss.mechDash;
+  boss.mechDash = p.dashT;
+  let broken = 0;
+  for (const sh of sim.eShots) {
+    if (!sh.home) continue;
+    if (dashed || !clearLine(sim.arenaObstacles, sh, p)) {
+      sh.home = false; sh.life = sh.coast;
+      broken++;
+      continue;
+    }
+    // One that gets there and does no harm (the mech has just been hit) goes by.
+    if (!homeIn(sh, p, dt)) { sh.home = false; sh.life = sh.coast; continue; }
+    // The fan must not carry it out through the floor or the roof.
+    sh.vy = (clamp(sh.y + sh.vy * dt, a.floorY + 0.5, a.topY - 0.5) - sh.y) / dt;
+  }
+  if (broken) sim.events.push({ type: 'lockbreak', n: broken, dash: dashed, s: p.s, x: p.x, y: p.y });
 }
 
 // Once a step, after the enemies have moved and before the shots do.

@@ -73,6 +73,10 @@ body {
    warns of will miss: it turns from red to the HUD's own colour. */
 #door.foe { background: rgba(16, 3, 2, 0.74); }
 #door.safe { color: var(--line); border-color: var(--line); text-shadow: 0 0 10px rgba(87, 230, 255, 0.6); background: rgba(2, 12, 18, 0.74); }
+/* Not a danger, only something to know: smaller, and it does not blink. */
+#door.far { color: var(--line); border-color: transparent; text-shadow: 0 0 10px rgba(87, 230, 255, 0.5); background: rgba(2, 12, 18, 0.5); padding: 6px 18px; opacity: 0.85; }
+#door.far .doorTitle { font-size: 13px; animation: none; }
+#door.far #doorInfo { margin-top: 3px; font-size: 12px; }
 .doorTitle { font-size: 16px; letter-spacing: 0.3em; text-transform: uppercase; animation: blink 0.5s steps(2) infinite; }
 #doorInfo { margin-top: 6px; font-size: 13px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 @keyframes blink { 50% { opacity: 0.35; } }
@@ -94,7 +98,7 @@ body {
 @keyframes slide { to { background-position: 39.6px 0; } }
 
 /* What you just picked up. */
-#toasts { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; }
+#toasts { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; width: max-content; max-width: 92vw; text-align: center; }
 .toast { font-family: var(--display); font-style: italic; font-weight: 600; font-size: 22px; letter-spacing: 0.3em; text-transform: uppercase; padding: 3px 18px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; background: rgba(4, 10, 18, 0.45); animation: toast 1.7s ease-out both; }
 .toast.power { color: var(--power); text-shadow: 0 0 12px rgba(93, 255, 176, 0.8); }
 .toast.repair { color: var(--repair); text-shadow: 0 0 12px rgba(111, 182, 255, 0.8); }
@@ -244,6 +248,7 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #foeParts { display: flex; gap: 7px; margin-bottom: 8px; padding: 0 4px; }
 #foeParts[hidden], #progress[hidden] { display: none; }
 #foeParts span { position: relative; flex: 1; height: 7px; background: rgba(255, 90, 60, 0.28); transform: skewX(-20deg); opacity: 0.65; }
+#foeParts .main { flex: 2.4; }
 #foeParts i { display: block; height: 100%; width: 100%; background: var(--warn); }
 #foeParts .on { opacity: 1; outline: 1px solid var(--ink); outline-offset: 2px; }
 #foeParts .on i { box-shadow: 0 0 10px var(--warn); }
@@ -403,4 +408,4 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #overlay.title.trial #prompt, #overlay.title.trial #actions { margin-top: 12px; }
 }
 #turnHint { display: none; color: var(--line); opacity: 0.9; }
-@media (orientation: portrait) { body[data-device="touch"] #turnHint { display: block; } }
+@media (orientation: portrait) { body[data-device="touch"] #turnHint { display: block; } body[data-device="touch"] #toasts { bottom: 33%; } }

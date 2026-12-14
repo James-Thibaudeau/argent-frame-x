@@ -606,12 +606,12 @@ blade, until the power comes back. Then it flies again, to the plaza where
 the machine that made the shockwave stands: a walker on four legs, as tall as
 the buildings round it. The names are working names.
 
-**Built so far:** the first three steps of the order at the end of this section,
-to be tuned by hand. Power as a state of the mech, and the plaza with a walker
-that walks, attacks, can be locked leg by leg, and is brought down. It is tried
-with `?arena=plaza` (key 8 on stage 1), as practice that pays nothing. The
-fight is over once it is down. The stage itself is not in
-the game: nothing of it shows in the stage menu. See Built so far, below.
+**Built so far:** the first four steps of the order at the end of this section,
+to be tuned by hand. Power as a state of the mech, and the whole fight with the
+walker in its plaza: on its feet, its fall, and down, until its core is
+destroyed. It is tried with `?arena=plaza` (key 8 on stage 1), as practice that
+pays nothing. The stage itself is not in the game: nothing of it shows in the
+stage menu. See Built so far, below.
 
 About 8800 long. A little under three minutes at 1.0x, because the stretch on
 foot goes by more slowly than the rest.
@@ -723,6 +723,12 @@ solid, to shots and to the mech.
 - **Sweep:** a beam from under the chin. A line on the ground marks it,
   locks, then it fires and swings through an arc, in front of the walker and
   beneath it. Cover stops it. Under the hull is not a safe place.
+- **Missiles, for a mech that stays far off** (added once the fight had been
+  played, as it was far too easy to circle at a distance and shoot). Beyond 75
+  from what it is locked on the mech's shots lose force against the walker's
+  armour, and after a while out there missiles come off its back and home,
+  whatever else it is doing. A dash or cover shakes them off. The same holds
+  once it is down. Staying far off is not forbidden; it is slow, and no safer.
 - **The pulse:** the stage's shockwave, made small. The longest and loudest
   wind-up of the fight, then a ring through the whole plaza. Solid cover
   shadows it, as it stops the beam. Caught in it, the mech loses flight, the
@@ -784,15 +790,15 @@ path. On top of that:
   moves between them from the keyboard, a gamepad and a touch screen, and
   their hit points in the HUD. A boss whose body is solid and moves, with a
   top to land on.
-- **The walker:** its model, its walk, its four attacks and its fall are built.
-  The fight once it is down is to come.
-- **Sound:** the dry click, the power going and coming back, the jump, and the
-  walker's tread, attacks and fall are built. The blackout's music and the
+- **The walker (built):** its model, its walk, its attacks, its fall, and the
+  fight once it is down.
+- **Sound:** the dry click, the power going and coming back, the jump, and all
+  of the walker's are built. The blackout's music and the
   build back are to come.
 
 ### Built so far
 
-How the first three steps were settled, where the plan above left it open. All
+How the first four steps were settled, where the plan above left it open. All
 of it can be changed by hand: the numbers are the `POWER_` and `WALKER_` ones
 in `src/config.js`.
 
@@ -828,6 +834,23 @@ in `src/config.js`.
   the time, so it can be seen where it is looking. The line follows the mech
   for a second, locks for 0.6, and then the beam comes down it from above the
   mech to the paving and back in under the hull. Two points.
+- **Range:** a shot does all its damage from within 75 of the part it is locked
+  on, less and less from there to 100, and 0.35 of it beyond (`WALKER_RANGE`).
+  That is so for the rifle, the charged shot and the lasers, against the legs
+  and the core. It is seen: the shots glance off in sparks, the mark on the
+  part goes dim, and the HUD says "Out of range" and how far it is.
+- **The missiles** are announced after two seconds out of range, with the racks
+  on its back lit and an alarm, and leave 1.3 later: two waves of six, 1.7
+  apart, and again four seconds after the last for as long as the mech stays.
+  They are on a clock of their own, over the volley, the sweep and the pulse.
+  In the volley's place they made it safer far off than near, as one dash
+  answers them all. They are steered and shaken off as the rival's lasers are,
+  by the sidestep on foot too. They do not come while it lets the mech in from
+  the gate, nor while it staggers or falls.
+- **What that comes to,** at no threat, for someone who weaves and dashes from
+  the missiles but minds nothing else: from 60 off the whole fight takes about
+  100 seconds, and from 110 about 320, and it costs nearly twice the hull.
+  Someone who only weaves at 110 is lost before it is down.
 - **The pulse** gathers for 3.8 seconds, which is long enough to reach cover
   from anywhere in the plaza. While it does, the paving is lit and what cover
   shadows stays dark: those are the places to be. Only cover stops it. A dash
@@ -837,6 +860,34 @@ in `src/config.js`.
 - **The fall** marks the paving in red, then the hull comes down and crushes
   what is under it for two points. It does not crush cover: its way round is
   kept clear of that.
+- **Down, the core** stands out of the front of its back, in a ring of torn
+  plates, with 320 hit points at no threat. From the paving the hull hides it
+  all the way round. The test pilot lands on the hull and has the core in about
+  20 seconds at no threat and 30 at threat 12; one that keeps its distance and
+  shoots takes between two and three times as long.
+- **It turns** to bring the mech off its bow, at up to 0.36 radians a second
+  with two legs to drag itself by, 0.24 with one and 0.12 with none. Not while
+  it is ridden, nor for the sweep, the pulse or a leg across its back. So it
+  can be kept behind for a while, and each leg lost makes that easier.
+- **What it does depends on where the mech is.** The turret under its chin is
+  crushed, so the sweep comes from its eye, and only ahead. Its batteries bear
+  on their own sides and upwards: hovering over its back is in their way, and
+  standing on it is not. Whatever cannot reach gives way to something that can.
+- **The slam** follows the mech on the paving or in the air, stops 0.55 before
+  it falls, and crushes within 8 for two points. A ring runs out from it as
+  from a step. Against its flank, where no foot can land, one comes down near
+  by and the ring does the work.
+- **The leg across its back** is laid flat beside the deck for 1.7 seconds, then
+  wiped over all of it in about half a second: one point, and the mech is
+  thrown off. Jump it on foot, or climb. The core draws down into the hull and
+  the plates shut over it as the leg goes by, so it is also a break in the
+  cutting.
+- **The second sweep** has 1.2 seconds of warning of its own, and does not come
+  if the mech has got behind it. Four more shots to a volley, rests of about a
+  second, and never less than seven seconds from one pulse to the next.
+- **With both legs gone** only the pulse can reach a mech on its back. That is
+  the reward for the extra work.
+- **The wreck** stays where it lies and burns, and is as solid as before.
 - **The city's lights are the mech's:** with the power out the plaza goes dark
   block by block, and comes back the same way.
 - The tower is a plain design of its own, not the title picture's. The gate
@@ -850,7 +901,7 @@ The order:
    down. **Built.**
 3. Its attacks: the footfall's harm and the jump that clears its ring, the
    hull's guns, the sweep, the pulse. **Built.**
-4. The fight once it is down.
+4. The fight once it is down. **Built.**
 5. Running on the path.
 6. The lancers.
 7. The city.

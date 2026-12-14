@@ -11,9 +11,14 @@
 //           places to be
 //   sweep   the line the beam will come down, and a faint sheet over it from
 //           the turret, with the same gaps; then the beam, and what it burns
+//   slam    once it is down (fallen.js): the circle a leg is going to come down
+//           on, as a foot's is marked, and a faint wall of light up from it, for
+//           a mech in the air there is under it too
+//   flail   the part of its back a leg is going to come across, with the light
+//           running the way that will go, and the leg's own line
 //
-// Everything lies in the plaza's own space: x to the right, y up, z towards
-// the gate, from a middle of its own on the paving.
+// The fronts lie in the plaza's own space: x to the right, y up, z towards the
+// gate, from a middle of their own on the paving.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -103,6 +108,52 @@ export function createShock(scene, arena, { placeAt, spot }) {
   const pulse = createFront(scene, COLD, { tall: 24, deep: 16 });
   let gathered = 0;
 
+  // --- A slam's wall of light, and a flail's mark on the deck: the four corners
+  // of that, each with how far it is from the leg's hip, along and across.
+  const columnU = { uCol: { value: new THREE.Color() } };
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(CFG.WALKER_SLAM, CFG.WALKER_SLAM, CFG.WALKER_SLAM_UP, 48, 1, true).translate(0, CFG.WALKER_SLAM_UP / 2, 0), light(columnU,
+    'varying float vUp, vFar; void main() { vUp = uv.y; vec4 v = modelViewMatrix * vec4(position, 1.0); vFar = -v.z; gl_Position = projectionMatrix * v; }', 'varying float vUp, vFar; uniform vec3 uCol; void main() { float d = 1.0 - vUp; gl_FragColor = vec4(uCol * (0.03 * smoothstep(12.0, 50.0, vFar) * (0.35 + d) + 0.4 * pow(d, 22.0)), 1.0); }'));
+  const DECK = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([f, r]) => [12 * f, 7 * r]);      // the top of WALKER_HULL, once its cuts are taken off
+  const deckAt = new Float32Array(12), hipAt = new Float32Array(8), deckGeo = new THREE.BufferGeometry();
+  deckGeo.setAttribute('position', new THREE.BufferAttribute(deckAt, 3)); deckGeo.setAttribute('aHip', new THREE.BufferAttribute(hipAt, 2)); deckGeo.setIndex([0, 1, 2, 0, 2, 3]);
+  const deckU = { uFrom: { value: 0 }, uSpan: { value: 1 }, uWay: { value: 1 }, uAt: { value: 0 }, uTime: { value: 0 }, uFill: { value: 0 }, uLeg: { value: 0 }, uCol: { value: EMBER } };
+  const deck = new THREE.Mesh(deckGeo, light(deckU, 'attribute vec2 aHip; varying vec2 vHip; void main() { vHip = aHip; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', `
+    varying vec2 vHip; uniform float uFrom, uSpan, uWay, uAt, uTime, uFill, uLeg; uniform vec3 uCol;
+    void main() {
+      float d = length(vHip), a = atan(vHip.y, vHip.x), wide = ${CFG.WALKER_LIMB[1].toFixed(2)};
+      // How far round it is, and how far from the two ends of the swing and from the leg.
+      float u = (a - uFrom) * uWay, over = min(u, uSpan - u) * d + wide, off = abs(sin(a - uAt)) * d, gone = (uAt - uFrom) * uWay;
+      float in1 = smoothstep(0.0, 0.4, over), edge = in1 * smoothstep(1.1, 0.5, over);
+      // Bands of light run round the way it will go, each bright at its front.
+      float run = fract(u * 1.5 - uTime), left = smoothstep(-0.05, 0.05, u - gone);
+      float a1 = uFill * left * (in1 * (0.05 + 0.55 * run * run * run * run * smoothstep(1.0, 0.97, run)) + edge * 0.9);
+      a1 += uLeg * (0.9 * smoothstep(wide, wide - 0.5, off) + 0.6 * exp(-max(0.0, off - wide) * 0.8)) * step(0.0, cos(a - uAt));
+      gl_FragColor = vec4(uCol * a1, 1.0);
+    }`));
+  for (const m of [column, deck]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.renderOrder = 3; scene.add(m); }
+  const DP = { s: 0, x: 0, y: 0 };
+  function armMark(w, clock) {
+    const m = w && w.mark, slam = m && m.kind === 'slam' ? m : null, flail = m && m.kind === 'flail' ? m : null;
+    column.visible = !!slam; deck.visible = !!flail;
+    const blink = Math.floor(clock * 18) % 2 ? 1 : 0.55;
+    if (slam) {
+      placeAt(slam.s, slam.x, Y, column.matrix); column.matrixWorldNeedsUpdate = true;
+      columnU.uCol.value.copy(EMBER).multiplyScalar(slam.locked ? 1.5 * blink : 0.35 + 0.65 * w.charge);
+    }
+    if (!flail) return;
+    const e = w.arm;
+    DECK.forEach(([f, r], i) => {
+      onHull(w.hull, [f, r, CFG.WALKER_HULL[2] + 0.3], DP); spot(DP.s, DP.x, DP.y, V).toArray(deckAt, i * 3);
+      hipAt[i * 2] = (f - e.end * CFG.WALKER_HIP[0]) * -e.end; hipAt[i * 2 + 1] = (r - e.side * CFG.WALKER_HIP[1]) * -e.side;
+    });
+    deckGeo.attributes.position.needsUpdate = deckGeo.attributes.aHip.needsUpdate = true;
+    const across = w.act !== 'windup';
+    deckU.uFrom.value = flail.from; deckU.uWay.value = flail.way; deckU.uSpan.value = Math.abs(flail.to - flail.from); deckU.uAt.value = flail.at;
+    deckU.uTime.value = (clock * 1.7) % 1000;
+    deckU.uFill.value = across ? 0.8 : flail.locked ? 1.5 * blink : 0.3 + 0.6 * w.charge;
+    deckU.uLeg.value = across ? 1.2 : flail.locked ? blink : 0.5 * w.charge;
+  }
+
   // --- The sweep: its line on the ground, two edges wide, and the sheet above it
   const open = new Float32Array((ALONG + 1) * 2), lineAt = new Float32Array((ALONG + 1) * 6), side = new Float32Array((ALONG + 1) * 2), way = new Float32Array((ALONG + 1) * 2), lineIndex = [];
   for (let i = 0; i <= ALONG; i++) { side[i * 2] = -1; side[i * 2 + 1] = 1; if (i < ALONG) { const k = i * 2; lineIndex.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
@@ -132,7 +183,7 @@ export function createShock(scene, arena, { placeAt, spot }) {
   let burn = 0, hitAt = 0;
 
   function drawLine(b, cover) {
-    const high = b.y - arena.floorY, near = -CFG.WALKER_SWEEP_UNDER, half = CFG.WALKER_SWEEP_RADIUS + CFG.PLAYER_HIT;
+    const high = b.y - arena.floorY, near = b.near, half = CFG.WALKER_SWEEP_RADIUS + CFG.PLAYER_HIT;
     RAY.s = b.s; RAY.x = b.x; RAY.y = b.y;
     for (let i = 0; i <= ALONG; i++) {
       const d = near + (b.far - near) * i / ALONG, l = Math.hypot(d, high);
@@ -147,7 +198,7 @@ export function createShock(scene, arena, { placeAt, spot }) {
     for (const name of ['position', 'aOpen', 'aWay']) line.attributes[name].needsUpdate = true;
     // The sheet: every way the beam will point, to wherever that ends.
     spot(b.s, b.x, b.y, V).toArray(sheetAt, 0);
-    const end = -Math.atan2(CFG.WALKER_SWEEP_UNDER, high);
+    const end = Math.atan2(near, high);
     for (let i = 0; i < RAYS; i++) {
       const a = b.from + (end - b.from) * i / (RAYS - 1), sn = Math.sin(a), cs = Math.cos(a);
       RAY.ds = b.hs * sn; RAY.dx = b.hx * sn; RAY.dy = -cs;
@@ -164,7 +215,7 @@ export function createShock(scene, arena, { placeAt, spot }) {
     // Where its feet are about to come down. Fainter for a mech that is well
     // away from there, or above it.
     let n = 0;
-    if (w) for (const e of w.parts) {
+    if (w) for (const e of w.legs) {
       if (e.gone || e.swing < 0 || n >= 4) continue;
       const near = e.swing, off = Math.hypot(e.to.s - p.s, e.to.x - p.x), care = 0.4 + 0.6 * clamp(1.5 - off / 40, 0, 1);
       placeAt(e.to.s, e.to.x, Y, M);
@@ -174,6 +225,17 @@ export function createShock(scene, arena, { placeAt, spot }) {
       closing.setMatrixAt(n, M2.copy(M).scale(SC.set(r, 1, r))); closing.setColorAt(n, C.copy(EMBER).multiplyScalar(0.9 * near * care));
       n++;
     }
+    // ...or a leg, on the circle that is its mark. That does not fade for a mech
+    // in the air: it is under the leg too.
+    if (w && w.mark && w.mark.kind === 'slam') {
+      const m = w.mark, near = w.act === 'windup' ? w.charge : 1, blink = m.locked && !(Math.floor(clock * 18) % 2) ? 0.6 : 1, k = CFG.WALKER_SLAM / R, r = CFG.WALKER_SLAM * (2.2 - 1.2 * near);
+      placeAt(m.s, m.x, Y, M); M2.copy(M).scale(SC.set(k, 1, k));
+      fill.setMatrixAt(n, M2); fill.setColorAt(n, C.setRGB(0.42, 0.05, 0.02).multiplyScalar((0.3 + 0.7 * near) * blink));
+      rim.setMatrixAt(n, M2); rim.setColorAt(n, C.copy(EMBER).multiplyScalar((0.5 + 0.5 * near) * blink * (m.locked ? 1.6 : 1)));
+      closing.setMatrixAt(n, M2.copy(M).scale(SC.set(r, 1, r))); closing.setColorAt(n, C.copy(EMBER).multiplyScalar(near));
+      n++;
+    }
+    armMark(w, clock);
     for (const m of [fill, rim, closing]) { m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
 
     // Its rings: each keeps the drawing it was given until it is gone.
@@ -209,7 +271,7 @@ export function createShock(scene, arena, { placeAt, spot }) {
       const blink = Math.floor(clock * 18) % 2 ? 1 : 0.5;
       lineU.uAim.value = b.state === 'aim' ? 0.7 : 0; lineU.uLock.value = b.state === 'aim' ? 0 : b.state === 'lock' ? blink : 0.5;
       hitAt = 1e9;
-      if (b.state === 'fire') { hitAt = Math.tan(Math.min(1.55, b.from + (-Math.atan2(CFG.WALKER_SWEEP_UNDER, b.y - arena.floorY) - b.from) * b.k)) * (b.y - arena.floorY); burn = 1; }
+      if (b.state === 'fire') { hitAt = Math.tan(Math.min(1.55, b.from + (Math.atan2(b.near, b.y - arena.floorY) - b.from) * b.k)) * (b.y - arena.floorY); burn = 1; }
       sheetU.uCol.value.copy(HOT).multiplyScalar(b.state === 'aim' ? 0.02 : b.state === 'lock' ? 0.045 * blink : 0.02);
       sheet.visible = strip.visible = true;
     } else {
@@ -226,21 +288,30 @@ export function createShock(scene, arena, { placeAt, spot }) {
   }
 
   // What lights up on the walker itself as each of them is prepared.
-  // muzzle: where the turret's is (art/walker.js).
+  // muzzle: where the turret's is, or its eye (art/walker.js). eyeAt: where the
+  // camera is: close to, as from its back, the lights are smaller and dimmer,
+  // so that there is something to see besides them.
   const P = { s: 0, x: 0, y: 0 };
-  function gather(w, dt, clock, fx, muzzle) {
+  function gather(w, dt, clock, fx, muzzle, eyeAt) {
     if (!w || w.act !== 'windup') return;
     const k = w.charge;
     if (w.attack === 'volley') {
       for (const [f, r, u] of CFG.WALKER_GUNS) { onHull(w.hull, [f, r * w.side, u], P); fx.glow(spot(P.s, P.x, P.y, V), 1.6 + 2.6 * k, PAL.emberHot, 0.25 + 0.75 * k); }
     } else if (w.attack === 'sweep') {
       const quick = w.actT < CFG.WALKER_SWEEP_LOCK && Math.floor(clock * 18) % 2 ? 1.5 : 1;
-      fx.glow(muzzle, (2 + 4.5 * k) * quick, PAL.emberHot, 0.3 + 0.7 * k);
+      const far = w.core ? 0.6 : 1;          // the eye is a light already
+      fx.glow(muzzle, (2 + 4.5 * k) * quick * far, PAL.emberHot, (0.3 + 0.7 * k) * far);
+    } else if (w.attack === 'slam' || w.attack === 'flail') {
+      // The end of the leg that is coming, burning against the sky.
+      const e = w.arm;
+      fx.glow(spot(e.foot.s, e.foot.x, e.foot.y, V), 4 + 6 * k, PAL.ember, 0.2 + 0.4 * k);
+      fx.glow(spot(e.ankle.s, e.ankle.x, e.ankle.y, V), 2 + 3 * k, PAL.emberHot, 0.2 + 0.5 * k);
     } else {
       // The emitter on its back, and light running up into it from all round.
       onHull(w.hull, [-2, 0, CFG.WALKER_HULL[2] + 1], P); spot(P.s, P.x, P.y, V);
-      fx.glow(V, 8 + 26 * k * k + 1.5 * Math.sin(clock * 40), COLD, 0.25 + 0.5 * k);
-      fx.glow(V, 4 + 7 * k, PAL.white, 0.2 + 0.6 * k * k);
+      const far = clamp(V.distanceTo(eyeAt) / 60, 0.3, 1);
+      fx.glow(V, (8 + 26 * k * k + 1.5 * Math.sin(clock * 40)) * far, COLD, (0.25 + 0.5 * k) * far);
+      fx.glow(V, (4 + 7 * k) * far, PAL.white, (0.2 + 0.6 * k * k) * far);
       if (dt > 0 && Math.random() < dt * (14 + 50 * k)) {
         const a = Math.random() * TAU, l = 26 + 16 * Math.random(), life = 0.5;
         spot(P.s + Math.cos(a) * l, P.x + Math.sin(a) * l, P.y + 14 * (Math.random() - 0.3), V2);

@@ -9,19 +9,24 @@
 // after the mech and dipping down the line of its beam, a list once a leg is gone, sparks
 // from a leg that is nearly through, the end of one that is (the shin topples
 // and blows up, the thigh hangs from its hip), the patches of shade under it,
-// and the outline on the paving of where it is about to come down.
+// and the outline on the paving of where it is about to come down. Once it is
+// down (src/fallen.js): the plates of its back torn open round the core, which
+// snap shut as that draws down, its eye in place of the turret, and the fires
+// it burns with when it is done for.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
+import { inFootprint } from '../body.js';
 
-export const WALKER_MODELS = ['hull', 'turret', 'hip', 'thigh', 'shin', 'foot'].map((n) => `walker_${n}`);
+export const WALKER_MODELS = ['hull', 'turret', 'hip', 'thigh', 'shin', 'foot', 'core', 'socket', 'petal'].map((n) => `walker_${n}`);
 
 const SCALE = 6;
 const TOPPLE = 1.05;          // seconds a shot-off shin takes to go over before it blows up
 const BARREL = 4.6;           // from the middle of the turret to its muzzle
 const HANG = 2.45;            // how far round from straight up a thigh hangs with nothing on the end of it
+const PETALS = 8;             // torn plates round the core
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -63,6 +68,11 @@ export function buildWalker(models, { spot, up }) {
       was: false, hang: 0, hangV: 0, blown: false, see: 1,
     };
   });
+
+  // The core in its socket, and the plates round it: each leans and is torn its own way.
+  const coreMats = { armor: hullMats.armor, frame: bare(), glow: lamps() }, core = piece(m('core'), coreMats);
+  const wellMats = { armor: hullMats.armor, frame: hullMats.frame, glow: lamps() }, socket = piece(m('socket'), wellMats);
+  const petals = Array.from({ length: PETALS }, (_, i) => ({ g: piece(m('petal'), wellMats), a: (i + 0.28 * Math.sin(i * 5.1)) / PETALS * Math.PI * 2, lean: 0.62 + 0.3 * Math.sin(i * 3.7), size: 1 + 0.22 * Math.sin(i * 2.3 + 1) }));
 
   // --- On the paving: shade under the hull and the feet, and where it will fall.
   const shade = (geo) => {
@@ -120,7 +130,7 @@ export function buildWalker(models, { spot, up }) {
     g.matrixWorldNeedsUpdate = true;
   }
 
-  const state = { pitch: 0, roll: 0, t: 0, eyes: 1, dip: 1.1 };
+  const state = { pitch: 0, roll: 0, t: 0, eyes: 1, dip: 1.1, heat: 0 };
   const some = () => Math.random() * 2 - 1;
   const eye = new THREE.Vector3();
 
@@ -147,32 +157,38 @@ export function buildWalker(models, { spot, up }) {
     // Its weight is on the feet that are down, so it leans away from one that
     // is up, and towards a corner that has nothing under it.
     let roll = 0, pitch = 0;
-    for (const e of w.parts) {
+    for (const e of w.legs) {
       const off = e.gone ? (w.ai === 'totter' ? 0.1 : 0.04) : e.swing >= 0 ? -0.014 * Math.sin(Math.PI * e.swing) : 0;
       roll += off * e.side; pitch += off * 0.7 * e.end;
     }
-    const falling = w.ai === 'fall' || w.ai === 'down';
+    const dead = w.ai === 'dead', lies = w.ai === 'down' || dead, falling = w.ai === 'fall' || lies;
     if (falling) roll = pitch = 0;
     state.roll = lerp(state.roll, roll, ease(falling ? 5 : 3, dt)); state.pitch = lerp(state.pitch, pitch, ease(falling ? 5 : 3, dt));
-    const shake = w.ai === 'totter' ? 0.012 : w.ai === 'stagger' ? 0.006 * clamp(w.aiT / CFG.WALKER_STAGGER, 0, 1) : 0;
+    // Lying there it heaves as it drags itself round.
+    const shake = w.ai === 'totter' ? 0.012 : w.ai === 'stagger' ? 0.006 * clamp(w.aiT / CFG.WALKER_STAGGER, 0, 1) : w.ai === 'down' ? 0.012 * Math.abs(w.spin) : 0;
     HM.makeBasis(RIGHT, up, Z.copy(AHEAD).negate()).setPosition(Q);
     HM.multiply(M2.makeRotationFromEuler(eul.set(-state.pitch + shake * Math.sin(t * 47), 0, -state.roll + shake * Math.sin(t * 39 + 1))));
     hull.matrix.copy(HM).scale(T.set(SCALE, SCALE, SCALE));
     hull.matrixWorldNeedsUpdate = true;
 
-    // Its eyes burn steady; they stutter as it goes, and go out when it is down.
+    // Its eyes burn steady; they stutter as it falls, fail as it hits the
+    // paving, and light again as it starts once more. They go out for good when
+    // its core does.
     const dying = w.ai === 'totter' || w.ai === 'fall';
-    state.eyes = lerp(state.eyes, w.ai === 'down' || w.hp <= 0 ? 0.04 : 1, ease(2.5, dt));
+    state.eyes = lerp(state.eyes, dead || w.hp <= 0 || (lies && w.aiT > 0.5) ? 0.04 : 1, ease(dead ? 6 : 3.5, dt));
     const lit = state.eyes * (dying ? (Math.sin(t * 31) + Math.sin(t * 53) > -0.2 ? 1 : 0.15) : 1);
     // Everything on it burns up as the pulse gathers.
     const pulse = w.act === 'windup' && w.attack === 'pulse' ? w.charge : 0;
     hullMats.glow.color.setScalar(lit * (1 + 2.6 * pulse * (0.75 + 0.25 * Math.sin(t * (12 + 40 * pulse)))));
-    if (lit > 0.1) fx.glow(eye.set(0, -0.5, -17).applyMatrix4(HM), 5.5, PAL.ember, 0.4 * lit);
+    // Down, its eye is what the sweep comes from, and it swells as that comes.
+    const stare = lies && (w.attack === 'sweep' ? (beam && beam.state === 'fire' ? 1.2 : w.charge) : 0);
+    eye.set(CFG.WALKER_EYE[1], CFG.WALKER_EYE[2], -CFG.WALKER_EYE[0] - 0.4).applyMatrix4(HM);
+    if (lit > 0.1) fx.glow(eye, 5.5 + 1.5 * stare, PAL.ember, (0.4 + 0.3 * stare) * lit);
 
     // The turret: round after the mech, down at the paving ahead; along its
     // beam while there is one; hanging, when it is done for.
     const aim = beam && beam.sweep ? beam : null;
-    const dip = aim ? Math.atan2(aim.ds * aim.hs + aim.dx * aim.hx, -aim.dy) : dying || w.ai === 'down' || w.hp <= 0 ? 0.3 : 1.15;        // up from straight down
+    const dip = aim && !lies ? Math.atan2(aim.ds * aim.hs + aim.dx * aim.hx, -aim.dy) : falling || dying ? 0.3 : 1.15;        // up from straight down
     state.dip = lerp(state.dip, dip, ease(aim && aim.state === 'fire' ? 60 : 5, dt));
     T.set(CFG.WALKER_CHIN[1], CFG.WALKER_CHIN[2], -CFG.WALKER_CHIN[0]).applyMatrix4(HM); E.copy(T);
     spot(w.s, w.x, w.y, Z); spot(w.s + w.look.s, w.x + w.look.x, w.y, BEND); BEND.sub(Z).normalize();        // the way it is turned, flat
@@ -181,8 +197,17 @@ export function buildWalker(models, { spot, up }) {
     Y.crossVectors(Z, X);
     turret.matrix.makeBasis(X, Y, Z).setPosition(E).scale(T.set(SCALE, SCALE, SCALE));
     turret.matrixWorldNeedsUpdate = true;
-    muzzle.copy(E).addScaledVector(Z, -BARREL);
+    turret.visible = !lies;            // it is under the hull
+    if (lies) muzzle.copy(eye); else muzzle.copy(E).addScaledVector(Z, -BARREL);
     turretMats.glow.color.setScalar(lit * (aim ? 2.5 : w.act === 'windup' && w.attack === 'sweep' ? 1 + 1.5 * w.charge : 0.6));
+
+    // Its missiles about to leave: the racks on its back light up, faster and faster.
+    if (w.salvo && w.salvo.k > 0 && w.salvo.k < 1) {
+      const k = w.salvo.k, beat = 0.55 + 0.45 * Math.sin(t * (14 + 34 * k));
+      for (const [f, r, u] of CFG.WALKER_RACKS) for (const side of [1, -1]) fx.glow(T.set(r * side, u + 0.6, -f).applyMatrix4(HM), 3.5 + 5.5 * k * beat, PAL.emberHot, 0.45 + 0.55 * k * beat);
+    }
+
+    animateCore(w, dt, t, fx, dead, lit, pulse);
 
     // The hull's shade gathers as it comes down.
     const high = clamp((w.y - CFG.WALKER_HULL[2] - floorY) / CFG.WALKER_STANDS, 0, 1);
@@ -198,7 +223,7 @@ export function buildWalker(models, { spot, up }) {
       fill.material.color.setRGB(0.22, 0.025, 0.014).multiplyScalar(0.5 + 0.5 * beat);
     }
 
-    w.parts.forEach((e, i) => {
+    w.legs.forEach((e, i) => {
       const leg = legs[i];
       if (leg.was && !e.gone) { leg.was = leg.blown = false; leg.toes.set(0, 0, 0); }      // a new fight
       if (!e.gone) {
@@ -217,7 +242,7 @@ export function buildWalker(models, { spot, up }) {
         if (leg.toes.lengthSq() < 0.5) leg.toes.copy(leg.out);
         else if (e.swing >= 0) leg.toes.lerp(leg.out, ease(6, dt)).normalize();
       }
-      const standing = !e.gone || e.goneT < TOPPLE;
+      const standing = !e.gone || (e.goneT < TOPPLE && !(leg.was && leg.blown));
       leg.shin.visible = leg.foot.visible = leg.shade.visible = standing;
 
       if (!e.gone) {
@@ -225,18 +250,30 @@ export function buildWalker(models, { spot, up }) {
         E.copy(K).sub(H); E.addScaledVector(BEND, -E.dot(BEND) / n);          // out from the line of the leg to its knee
         set(leg.thigh, H, Y.copy(K).sub(H), E);
         set(leg.shin, K, Y.copy(K).sub(A), E);
-        // The foot: in the air its claws hang.
-        const droop = e.swing >= 0 ? 0.42 * Math.sin(Math.PI * Math.min(1, e.swing * 1.12)) : 0;
-        Q.copy(up).addScaledVector(leg.toes, droop).normalize();
-        set(leg.foot, T.copy(A).addScaledVector(Q, -CFG.WALKER_ANKLE).clone(), Q, leg.toes);
-        const up01 = clamp((e.foot.y - floorY) / CFG.WALKER_LIFT, 0, 1);
-        spot(e.foot.s, e.foot.x, floorY, F);
+        if (e.at) {
+          // An arm: its foot is where the rules have it, hanging or stretched
+          // out along the shin, when the claws stand up from it.
+          const flatOut = clamp(e.bend, 0, 1);
+          Q.copy(A).sub(F).normalize();
+          if (e.mode !== 'rest' && e.mode !== 'stuck') leg.toes.lerp(BEND.copy(leg.out), ease(8, dt)).normalize();
+          set(leg.foot, F.clone(), Q.clone(), T.copy(leg.toes).multiplyScalar(1 - flatOut).addScaledVector(up, flatOut).clone());
+        } else {
+          // The foot: in the air its claws hang.
+          const droop = e.swing >= 0 ? 0.42 * Math.sin(Math.PI * Math.min(1, e.swing * 1.12)) : 0;
+          Q.copy(up).addScaledVector(leg.toes, droop).normalize();
+          set(leg.foot, T.copy(A).addScaledVector(Q, -CFG.WALKER_ANKLE).clone(), Q, leg.toes);
+        }
+        // Over its own back the shade is on that.
+        const on = lies && inFootprint(h, e.foot, -1) ? h.y + h.half[2] : floorY, up01 = clamp((e.foot.y - on) / CFG.WALKER_LIFT, 0, 1);
+        spot(e.foot.s, e.foot.x, on, F);
         flat(leg.shade, F, leg.toes, 0.12, 7 + 2 * up01, 9 + 2 * up01);
-        leg.shade.material.opacity = 0.8 - 0.4 * up01;
+        leg.shade.material.opacity = (0.8 - 0.4 * up01) * clamp(1.6 - (e.foot.y - on) / 30, 0, 1);
       } else {
         if (!leg.was) {
           // It has just gone: the knee bursts.
-          leg.was = true; leg.blown = false; leg.hangV = 2.5;
+          leg.was = true; leg.blown = e.foot.y > floorY + 3 && lies; leg.hangV = 2.5;
+          // One that was up in the air has nothing to topple about: it goes there and then.
+          if (leg.blown) for (const k of [0.15, 0.5, 0.85]) fx.explosion(T.copy(A).lerp(K, k).clone(), null, 3.2, k > 0.5 ? PAL.emberHot : PAL.ember);
           leg.hang = Math.acos(clamp(E.copy(K).sub(H).normalize().dot(up), -1, 1));
           fx.explosion(K, null, 4, PAL.ember);
         }
@@ -292,8 +329,10 @@ export function buildWalker(models, { spot, up }) {
       const left = e.gone ? 0 : e.hp / e.maxHp;
       leg.mats.armor.emissive.setRGB(0.06, 0.04, 0.028).multiplyScalar(e.flash > 0 ? 1 : 0);
       const fails = left < 0.3 && Math.sin(t * 23 + i * 2) + Math.sin(t * 41 + i) > 0.5;
-      leg.mats.glow.color.setScalar(e.gone ? 0.04 : (fails ? 0.25 : 1) * (falling ? state.eyes : 1));
-      if (!e.gone && left < 0.6 && dt > 0 && Math.random() < dt * (0.65 - left) * 14) {
+      // An arm about to strike burns, and beats once it has made up its mind.
+      const strikes = w.arm === e && w.mark ? (w.mark.locked && Math.floor(t * 18) % 2 ? 4 : 2.2) : 1;
+      leg.mats.glow.color.setScalar(e.gone ? 0.04 : (fails ? 0.25 : 1) * (falling ? state.eyes : 1) * strikes);
+      if (!e.gone && !dead && left < 0.6 && dt > 0 && Math.random() < dt * (0.65 - left) * 14) {
         const on = Math.random();
         T.copy(A).lerp(K, 0.25 + 0.75 * on);
         T.addScaledVector(RIGHT, 2.2 * some()).addScaledVector(AHEAD, 2.2 * some());
@@ -303,6 +342,47 @@ export function buildWalker(models, { spot, up }) {
     });
   }
 
-  // muzzle: where the end of the turret's barrel is, as it was last drawn.
+  // The core, if it is showing: up out of the split in the hull's back, or drawn
+  // down into it with the plates closed over it. When it has gone the well burns.
+  const C = new THREE.Vector3(), AT = new THREE.Vector3(), LEAN = new THREE.Vector3(), POINT = new THREE.Vector3(), UPH = new THREE.Vector3();
+  function animateCore(w, dt, t, fx, dead, lit, pulse) {
+    const c = w.core;
+    core.visible = !!c && !dead; socket.visible = !!c;
+    for (const q of petals) q.g.visible = !!c;
+    if (!c) { state.heat = 0; return; }
+    const [f, r] = CFG.WALKER_CORE, deck = CFG.WALKER_HULL[2] + 0.2;
+    UPH.setFromMatrixColumn(HM, 1).normalize();
+    AT.set(r, deck, -f).applyMatrix4(HM);
+    set(socket, AT.clone(), UPH, AHEAD);
+    const open = c.open * c.open * (3 - 2 * c.open), shut = Math.max(1 - open, c.duck * c.duck * (3 - 2 * c.duck));
+    const left = Math.max(0, c.hp / c.maxHp), beat = 0.5 + 0.5 * Math.sin(t * (5 + 14 * (1 - left)));
+    if (!dead) {
+      // It turns as it burns, and beats faster the less there is left of it.
+      spot(c.s, c.x, c.y, C);
+      set(core, C.clone(), UPH, LEAN.copy(AHEAD).applyAxisAngle(UPH, t * 0.9));
+      coreMats.glow.color.setScalar((c.flash > 0 ? 3.4 : 1.1 + 0.9 * beat + 2 * pulse) * (0.4 + 0.6 * lit));
+      if (shut < 0.7) {
+        fx.glow(C, 8 + 2.5 * beat, PAL.ember, (0.34 + 0.22 * beat) * (1 - shut));
+        if (dt > 0 && left < 0.6 && Math.random() < dt * (0.7 - left) * 16) fx.sparks(C, null, 5, PAL.emberHot, 20, 0.16, 0.5);
+      }
+    } else if (dt > 0) {
+      // A fire in the well, and others over the hull, for as long as it lies there.
+      state.heat += dt;
+      if (Math.random() < dt * 26) fx.sparks(T.copy(AT).addScaledVector(UPH, 1), null, 3, PAL.ember, 22, 0.22, 0.9);
+      if (Math.random() < dt * 14) { T.set((Math.random() - 0.5) * 12, deck, (Math.random() - 0.5) * 24).applyMatrix4(HM); fx.flash(T.clone(), null, 2 + 3 * Math.random(), PAL.ember, 0.5, 1.3); }
+      fx.glow(AT, 11 + Math.sin(t * 17), PAL.ember, 0.55 * clamp(state.heat * 4, 0, 1));
+    }
+    wellMats.glow.color.setScalar(dead ? 0.7 + 0.3 * Math.sin(t * 13) : (0.5 + 0.8 * beat) * (1 - 0.8 * shut));
+    for (const q of petals) {
+      POINT.copy(AHEAD).applyAxisAngle(UPH, q.a);
+      // Shut, each lies flat over the well; open, it stands up and leans out.
+      const a = lerp(-1.5, q.lean, 1 - shut);
+      LEAN.copy(UPH).multiplyScalar(Math.cos(a)).addScaledVector(POINT, Math.sin(a));
+      T.copy(AT).addScaledVector(POINT, 4.25).addScaledVector(UPH, 0.16 + 0.14 * shut);
+      set(q.g, T.clone(), LEAN, E.copy(POINT).multiplyScalar(Math.cos(a)).addScaledVector(UPH, -Math.sin(a)).clone(), SCALE * q.size);
+    }
+  }
+
+  // muzzle: where the end of the turret's barrel is, as it was last drawn, or its eye.
   return { root, animate, muzzle };
 }

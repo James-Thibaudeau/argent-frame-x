@@ -9,6 +9,7 @@ import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
+import { tooFar } from './body.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,22 +19,27 @@ const $ = (id) => document.getElementById(id);
 const FOES = {
   warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
   rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel', down: 'The rival breaks off' },
-  walker: { name: 'Walker', short: 'Walker', end: 'brought down', where: 'the plaza', down: 'The walker is down', parts: true, power: true },
+  walker: { name: 'Walker', short: 'Walker', end: 'destroyed', where: 'the plaza', down: 'Walker destroyed', core: 'It is down: go for the core', parts: true, power: true },
 };
 
 // What the box says of the walker's attacks (walker.js, warning()): its name,
-// what to do about it, and what it says once the mech is clear.
+// what to do about it, what it says once the mech is clear, and what there is to
+// do about it on the walker's back, if that is something else.
 const DANGERS = {
   foot: ['Foot coming down', 'get off the mark'],
   sweep: ['Sweep beam', 'get off the line', 'clear of the line'],
-  pulse: ['Pulse', 'get behind cover', 'in cover: stay there'],
+  pulse: ['Pulse', 'get behind cover', 'in cover: stay there', 'stay on its back'],
+  salvo: ['Missiles coming', 'be ready to dash, or take cover', 'in cover: stay there'],
+  missiles: ['Missiles homing', 'dash, or take cover'],
+  slam: ['Leg coming down', 'get off the mark'],
+  flail: ['Leg coming across', 'jump it', 'clear of it'],
 };
 
 // The briefing for an arena being tried by itself, by the boss in it: where it
 // is, and what there is to know. names: controlText().
 const TRIALS = {
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
-  walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns everything aside: destroy two of its legs. The lock is on one at a time. ${names.lock}. Every step sends a ring over the paving. Its pulse puts your power out: get behind cover, or be ready to run and jump. It pays nothing.`],
+  walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
 
 export function createHud(stage) {
@@ -113,12 +119,14 @@ export function createHud(stage) {
     const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : Math.min(1, p.s / stage.length);
     set('progress', Math.round(bar * 1000), (v) => { el.progress.style.width = `${v / 10}%`; });
     // One made of parts has a bar for each of them, the one it is locked on
-    // brighter, in place of the one bar.
+    // brighter, in place of the one bar: the part that ends it, if it has one,
+    // the widest.
     const parts = arena && boss && boss.parts;
-    set('parts', parts ? parts.length : 0, (n) => {
-      el.foeParts.hidden = !n; $('progress').hidden = !!n;
+    set('parts', parts ? parts.map((e) => (e === boss.core ? 'main' : 'part')).join(' ') : '', (v) => {
+      el.foeParts.hidden = !v; $('progress').hidden = !!v;
       el.foeParts.textContent = '';
-      for (let i = 0; i < n; i++) el.foeParts.appendChild(document.createElement('span')).appendChild(document.createElement('i'));
+      forgetParts();
+      if (v) for (const name of v.split(' ')) { const bar = el.foeParts.appendChild(document.createElement('span')); bar.className = name; bar.appendChild(document.createElement('i')); }
     });
     if (parts) parts.forEach((e, i) => {
       const bar = el.foeParts.children[i];
@@ -126,7 +134,7 @@ export function createHud(stage) {
       set(`partOn${i}`, sim.target === e, (v) => { bar.classList.toggle('on', v); });
     });
     const on = parts && sim.target && sim.target.name;
-    const name = on ? `${foe.short} · ${on} leg` : foe.short;
+    const name = on ? `${foe.short} · ${sim.target.type === 'leg' ? `${on} leg` : on.toLowerCase()}` : foe.short;
     const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : `${foe.short} ${foe.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = arena ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
@@ -143,10 +151,12 @@ export function createHud(stage) {
     // and of what the walker is about to do.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
-    const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && sim.eShots.some((sh) => sh.home);
     const danger = arena && warning(sim);
+    const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
     const dark = !p.power && !door && !shells && !circle && !homing && !danger;
-    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || dark, (v) => { el.door.hidden = !v; });
+    // With nothing worse to tell: what it is locked on is too far off to be hurt much.
+    const far = arena && !circle && !homing && !danger && !dark && boss && boss.ai !== 'intro' && sim.target && tooFar(p, sim.target);
+    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || dark || !!far, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
@@ -166,15 +176,21 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear] = DANGERS[danger.what];
+      const [title, act, clear, riding] = DANGERS[danger.what];
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
-      set('doorInfo', `${danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : ''}${danger.safe ? clear : act}`, (v) => { el.doorInfo.textContent = v; });
+      set('doorInfo', `${danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : ''}${danger.safe ? clear : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
     }
     set('doorFoe', !!danger || (arena && dark), (v) => { el.door.classList.toggle('foe', v); });
+    set('doorFar', !!far, (v) => { el.door.classList.toggle('far', v); });
     set('doorSafe', !!danger && danger.safe, (v) => { el.door.classList.toggle('safe', v); });
     if (dark) {
       set('doorTitle', 'Power out', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}${jump || 'the blade still works'}`, (v) => { el.doorInfo.textContent = v; });
+    }
+    if (far) {
+      const t = sim.target;
+      set('doorTitle', 'Out of range', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', `${Math.round(Math.hypot(t.s - p.s, t.x - p.x, t.y - p.y))} m  ·  shots glance off: get within ${t.range[0]}`, (v) => { el.doorInfo.textContent = v; });
     }
     // An arrow at the edge of the screen when the boss is out of view.
     const show = !!(bossScreen && bossScreen.show);
@@ -196,6 +212,7 @@ export function createHud(stage) {
       else if (e.type === 'phase') toast('Second phase', 'phase');
       else if (e.type === 'parry') toast('Parried', 'shield');
       else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
+      else if (e.type === 'coreopen' && foe.core) toast(foe.core, 'phase');
       else if (e.type === 'bossdown' && foe.down) toast(foe.down, 'phase');
       else if (e.type === 'powerback') toast('Power back', 'power');
       else if (e.type === 'pickup') {
@@ -210,9 +227,10 @@ export function createHud(stage) {
     el.banner.hidden = el.warning.hidden = true;
     el.toasts.textContent = '';
     delete last.sectionIndex;
-    for (let i = 0; i < 8; i++) { delete last[`part${i}`]; delete last[`partOn${i}`]; }
+    forgetParts();
     delete last.parts;
   }
+  function forgetParts() { for (let i = 0; i < 8; i++) { delete last[`part${i}`]; delete last[`partOn${i}`]; } }
 
   function flash() {
     el.flash.classList.add('on');
