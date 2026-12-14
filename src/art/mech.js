@@ -240,18 +240,23 @@ export function buildMech(models) {
   // The energy shield has just taken a hit.
   function shieldHit() { state.struck = 1; }
 
-  const state = { carry: 0, ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
+  const state = { power: 1, carry: 0, ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
   const REST = { out: 0, sweep: 0, lit: 0, side: 1 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
   //       thrust (0..), boost (0..1), safe (0..1: dash shield),
   //       guard (0..1: how much charge the energy shield holds),
   //       locked (0..1: how many of the laser locks are taken),
+  //       dark (true: its power is out, and all its lights with it, but the blade's),
   //       carry (0..1: the guns lowered, as in the start screen's picture),
   //       blade (how the blade stands: bladePose() in blade.js; none is folded away) }
   function animate(st) {
     const dt = st.dt;
     state.t += dt;
+    // Its lamps go out at once with its power, and stutter as they come back.
+    state.power = Math.min(1, Math.max(0, state.power + (st.dark ? -dt / 0.12 : dt / 0.7)));
+    const on = state.power >= 1 ? 1 : state.power * (Math.sin(state.t * 70) > -0.3 ? 1 : 0.25), gain = lampGain * (0.02 + 0.98 * on);
+    mats.glow.color.setScalar(gain);
     const g = state.ground = lerp(state.ground, st.grounded ? 1 : 0, ease(14, dt));
     const run = state.runK = lerp(state.runK, st.grounded ? Math.min(1, st.over / (st.top * 0.6)) : 0, ease(10, dt));
     state.thrust = lerp(state.thrust, st.thrust * (1 - 0.8 * g), ease(10, dt));
@@ -328,7 +333,7 @@ export function buildMech(models) {
     }
     lightMat.uniforms.uLevel.value = lit * (1.5 + 0.25 * (fitted.blade - 1));
     lightMat.uniforms.uTime.value = state.t;
-    bladeMats.glow.color.setScalar((0.55 + 3.2 * lit) * lampGain);
+    bladeMats.glow.color.setScalar(0.55 * gain + 3.2 * lit * lampGain);
     // Laser pods stay level, like the guns. Their lids lift a little with each
     // lock, and fly open and settle again at a launch.
     const open = Math.max(0.5 * state.locked, 1.15 * Math.min(1, state.volley * 1.8));
@@ -336,23 +341,24 @@ export function buildMech(models) {
       b.pod.rotation.set(-st.pitch * 0.62, 0, -b.side * 0.1);
       b.lid.rotation.x = open;
     }
-    podMats.glow.color.setScalar((0.5 + 1.1 * state.locked + 3 * state.volley * state.volley) * lampGain);
+    podMats.glow.color.setScalar((0.5 + 1.1 * state.locked + 3 * state.volley * state.volley) * gain);
     bits.forEach((b, i) => {
       const bob = Math.sin(state.t * 2.6 + i * 1.7);
       b.g.position.set(b.side * (2.25 + 0.08 * bob) - WAIST[0], 1.3 + 0.12 * bob - WAIST[1], 0.25 + 0.3 * state.flare - WAIST[2]);
       b.g.rotation.set(-Math.PI / 2 - st.pitch * 0.8, 0, -b.side * 0.12 * bob);
     });
-    binderMats.glow.color.setScalar((0.8 + 1.6 * state.flare + 0.1 * Math.sin(state.t * 7)) * lampGain);
+    binderMats.glow.color.setScalar((0.8 + 1.6 * state.flare + 0.1 * Math.sin(state.t * 7)) * gain);
     flameMat.uniforms.uTime.value = state.t;
     for (const f of flames) {
       const len = (0.1 + state.thrust * 1.0) * f.userData.reach * (0.92 + 0.08 * Math.sin(state.t * 53 + f.userData.radius * 90));
       const wide = f.userData.radius * (1 + 0.25 * state.flare);
-      f.scale.set(wide, Math.max(0.01, len), wide);
+      f.visible = on > 0.05;
+      f.scale.set(wide, Math.max(0.01, len * on), wide);
     }
     // The dash's shield is bright; the energy shield is a thin outline that
     // flares, flickering, when it takes a hit.
     const struck = state.struck * state.struck * (Math.floor(state.t * 30) % 2 ? 2.6 : 1.4);
-    const bright = Math.max(state.shield * 1.6, struck), outline = state.guard * (0.16 + 0.03 * Math.sin(state.t * 3));
+    const bright = Math.max(state.shield * 1.6, struck), outline = on * state.guard * (0.16 + 0.03 * Math.sin(state.t * 3));
     const level = Math.max(bright, outline);
     shield.visible = level > 0.02;
     shield.material.uniforms.uEdge.value = bright > outline ? 2.2 : 10;

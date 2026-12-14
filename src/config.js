@@ -124,6 +124,17 @@ export const CFG = {
   ARENA_RUN_ACCEL: 460,     // feet grip: on the ground it starts, stops and turns quicker than in the air
   ARENA_STRIDE: 4.5,        // ground covered per footfall when running
 
+  BODY_SHOVE: 110,          // the fastest a boss's solid body pushes the mech out of it, units/s
+
+  // Power (power.js): with it out there is no flight, rifle, laser, boost or
+  // energy shield, and the mech drops to its feet and runs
+  POWER_OUT: 5,             // seconds it is out for, where nothing else says
+  POWER_FALL: 70,           // how fast it falls with its thrusters dead, units/s each second...
+  POWER_FALL_MAX: 75,       // ...and at most
+  POWER_STEER: 55,          // how much it can change course on the way down
+  POWER_RUN: 0.6,           // of flight's pace: a run
+  POWER_SIDESTEP: 85,       // the dash, on its legs: as long and as safe as the other, not as far
+
   // The stage 1 boss
   BOSS_HP: 520,
   BOSS_RADIUS: 7,
@@ -191,6 +202,43 @@ export const CFG = {
   RIVAL_GUN_DAMAGE: 1,
   RIVAL_REEL: 0.6,          // beaten, it reels for this long, then leaves
   RIVAL_LEAVE_SPEED: 150,
+  // Stage 3's boss: a walker on four legs. Its hull turns everything aside, and
+  // it falls when two of its legs are destroyed. Where it is measured from:
+  // half sizes from the middle of the hull, [forward, right, up]
+  WALKER_HULL: [16, 10, 7],
+  // The edges taken off that block: which way each cut looks [forward, right,
+  // up], and a point on it. tools/walker_model.mjs has the same shape.
+  WALKER_CUTS: [
+    [1, 1, 0, [16, 5, 0]],      // the corners, seen from above
+    [0, 6, 3, [0, 7, 7]],       // the shoulders
+    [0, 6, -4, [0, 10, -1]],    // the flanks, in towards the belly
+    [6, 0, 4, [16, 0, 1]],      // the brow
+    [5, 0, -4, [16, 0, -2]],    // the chin
+  ],
+  WALKER_STANDS: 22,        // how far the underside of the hull is above the floor
+  WALKER_HIP: [12, 9, -1],  // where each leg is hung, from the hull's middle (forward and right either way)
+  WALKER_FOOT: [26, 23],    // where each foot stands at rest, the same way
+  WALKER_THIGH: 21,         // hip to knee...
+  WALKER_SHIN: 40,          // ...and knee to ankle
+  WALKER_ANKLE: 3.5,        // how high the ankle is over the sole
+  WALKER_LIMB: [2.8, 2.4, 4.2],   // how thick the thigh, the shin and the foot are, half across
+  WALKER_LEG_HP: 180,
+  WALKER_LEG_SCORE: 2500,
+  WALKER_FALLS_AT: 2,       // legs destroyed
+  WALKER_AIM: [5, 26],      // how high over the floor a leg is aimed at (least, most): level with the mech, if it can be
+  WALKER_INTRO: 2.4,        // seconds it stands, once the mech is through the gate
+  WALKER_CIRCUIT: 78,       // it walks round the middle of the plaza, this far out
+  WALKER_PACE: 4.5,         // units/s
+  WALKER_STEP: 1.5,         // seconds from one foot lifting to the next
+  WALKER_SWING: 1.0,        // ...and how long each is in the air
+  WALKER_LIFT: 7.5,         // how high it is picked up
+  WALKER_STAGGER: 1.5,      // seconds it stands reeling when the first leg goes
+  WALKER_TOTTER: 1.3,       // ...and before it comes down when the second does, its shadow marking where
+  WALKER_FALL: 50,          // how fast it comes down, units/s each second
+  WALKER_SPLAY: 34,         // how far out from its hips the feet it has left slide as it does, if there is room
+  WALKER_CRUSH: 2,          // damage, to what is under it
+  WALKER_DOWN: 1.6,         // seconds it lies there before the fight is over
+  WALKER_TURN: 9,           // how fast the mech turns to face the part it is locked on, radians a second
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires
   BEAM_TIME: 0.5,
   BEAM_RADIUS: 2.2,
@@ -220,7 +268,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120, leg: 30 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },
@@ -288,5 +336,6 @@ export const MUSIC = {
     windup: [0.5, 0.8], beamlock: [0.4, 0.35], beam: [0.5, 0.5], phase: [0.35, 0.8],
     minearm: [0.45, 0.4], mineburst: [0.65, 0.25], hurt: [0.4, 0.4], kill: [0.75, 0.2],
     door: [0.5, 0.5], arena: [0.6, 2.1], pickup: [0.65, 0.35],
+    powerout: [0.25, 1.4], totter: [0.45, 1.6], walkerdown: [0.3, 1.2],
   },
 };

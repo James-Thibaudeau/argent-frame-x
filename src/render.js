@@ -14,12 +14,14 @@ import { crossing } from './sim.js';
 import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
+import { hullOf, inFootprint } from './body.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
 import { PAINT, PAL } from './art/materials.js';
 import { buildMech } from './art/mech.js';
 import { buildRival, RIVAL_MODELS } from './art/rival.js';
+import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
@@ -51,8 +53,8 @@ const COL = {
   dust: new THREE.Color(0.35, 0.6, 0.7),
   trail: new THREE.Color(0.1, 0.55, 0.85),
 };
-const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet };
-const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6 };
+const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet, leg: PAL.ember };
+const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6, leg: 4 };
 // Variants (see sim.js): how their paint and lamps differ, and how much bigger they are.
 const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
@@ -81,9 +83,9 @@ export async function createView(canvas, stage, rail) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 6000);
   const post = createPost(renderer, scene, camera);
 
-  // The rival's frame is loaded only where it is fought.
-  const duel = stage.arena.boss === 'rival';
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : [])], PAINT);
+  // The rival's frame and the walker are loaded only where they are fought.
+  const duel = stage.arena.boss === 'rival', stalked = stage.arena.boss === 'walker';
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -104,6 +106,8 @@ export async function createView(canvas, stage, rail) {
   // --- The rival's frame, where it is the boss ---------------------------------
   const rival = duel ? buildRival(models) : null;
   if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
+  const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
+  if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
 
   // Drop-line and ring: where the mech is over the floor.
@@ -226,6 +230,8 @@ export async function createView(canvas, stage, rail) {
   // Events from the simulation that have something to show.
   function consume(events, sim) {
     const p = sim.player, arena = sim.mode === 'arena';
+    // Something lands or goes off over there: the nearer, the harder the jolt.
+    const jolt = (e, most, reach) => { cam.shake = Math.max(cam.shake, most / (1 + Math.hypot(e.s - p.s, e.x - p.x) / reach)); };
     placeAt(p.s, p.x, p.y, mech.root.matrix);      // it has moved since the last picture, and its muzzles with it
     for (const e of events) {
       if (e.type === 'fire') mech.kick();
@@ -264,7 +270,12 @@ export async function createView(canvas, stage, rail) {
         spot(p.s, p.x, p.y, V1);
         fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 3, PAL.cyan, 0.4, 0.7);
       }
-      else if (e.type === 'kill' && e.beaten) {
+      // The walker has been down a while already: only its last lights go.
+      else if (e.type === 'kill' && e.beaten && sim.leaving && sim.leaving.kind === 'walker') {
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 14, PAL.ember, 0.5, 0.9);
+        fx.sparks(V1, null, 30, PAL.ember, 34, 0.2, 0.8);
+      } else if (e.type === 'kill' && e.beaten) {
         // Beaten, not destroyed: it is knocked reeling, and nothing blows up.
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 9, PAL.white, 0.3, 1.8);
@@ -291,6 +302,7 @@ export async function createView(canvas, stage, rail) {
         if (e.variant) fx.ring(V1, vel, 7, e.variant === 'elite' ? PAL.amber : PAL.white, 0.4, 1.1);
         if (e.blade) fx.ring(V1, vel, 11, COL.blade, 0.45, 1.3);
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
+        if (e.enemy === 'leg') { fx.ring(V1, null, 26, PAL.emberHot, 0.5, 1.2); jolt(e, 0.8, 60); }
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
         if (e.blade) {
@@ -408,6 +420,38 @@ export async function createView(canvas, stage, rail) {
         fx.ring(V1, null, CFG.RIVAL_GUN_RADIUS * 1.6, PAL.emberHot, 0.45, 1.1);
         fx.dust(V1, upV, 26, COL.dust, 26, 1.3);
         cam.shake = Math.max(cam.shake, 0.6 - Math.hypot(e.s - p.s, e.x - p.x) / 70);
+      } else if (e.type === 'deflect') {
+        // The walker's hull: a shot glances off it, with a spark and no flash of a hit.
+        spot(e.s, e.x, e.y, V1);
+        fx.sparks(V1, null, e.heavy ? 12 : 4, PAL.amber, e.heavy ? 26 : 18, 0.1, 0.3);
+        fx.flash(V1, null, e.heavy ? 2.4 : 0.9, PAL.amber, 0.1, 0.8);
+      } else if (e.type === 'footfall') {
+        // Each of the walker's feet lands like the weight it is.
+        spot(e.s, e.x, e.y + 0.4, V1);
+        fx.dust(V1, upV, 22, COL.dust, 26, 1.8);
+        fx.ring(V1, null, 9, COL.dust, 0.45, 0.8);
+        jolt(e, 0.55, 45);
+      } else if (e.type === 'stagger' || e.type === 'totter') {
+        jolt(e, e.type === 'totter' ? 0.9 : 0.5, 80);
+      } else if (e.type === 'walkerdown') {
+        // The hull comes down on the paving: dust all the way round it.
+        spot(e.s, e.x, e.y + 0.6, V1);
+        for (const [n, speed] of [[40, 70], [40, 44], [30, 24]]) fx.dust(V1, upV, n, COL.dust, speed, 3.4);
+        fx.ring(V1, null, 34, COL.dust, 0.7, 1.2); fx.ring(V1, null, 60, PAL.ember, 0.9, 0.7);
+        for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; fx.sparks(spot(e.s + Math.cos(a) * 13, e.x + Math.sin(a) * 13, e.y + 1, V2), null, 6, PAL.ember, 26, 0.18, 0.6); }
+        jolt(e, 1.3, 120);
+      } else if (e.type === 'powerout') {
+        // Everything stops: a few blue sparks crawl off the mech.
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        spot(p.s, p.x, p.y, V1);
+        fx.ring(V1, vel, 5, PAL.cyan, 0.3, 0.8);
+        fx.sparks(V1, vel, 16, PAL.cyan, 14, 0.09, 0.5);
+        cam.shake = Math.max(cam.shake, 0.4);
+      } else if (e.type === 'powerback') {
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        spot(p.s, p.x, p.y, V1);
+        fx.ring(V1, vel, 8, PAL.cyan, 0.5, 1.3);
+        fx.flash(V1, vel, 4, PAL.cyan, 0.3, 0.9);
       } else if (e.type === 'shellpass') {
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 16, PAL.cyan, 0.4, 1.6);
@@ -427,7 +471,15 @@ export async function createView(canvas, stage, rail) {
     const arena = sim.mode === 'arena';
     const boss = sim.boss;
     clock += dt;
-    if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
+    // A boss made of parts is looked at where it is locked on, but a little up
+    // towards its hull; and the eye is drawn, not thrown, from part to part.
+    const part = boss && boss.parts ? sim.target : null;
+    if (boss && boss.parts) {
+      const to = part || boss, k = focus.on ? ease(5, dt) : 1;
+      focus.s = lerp(focus.s, to.s, k); focus.x = lerp(focus.x, to.x, k); focus.y = lerp(focus.y, part ? lerp(part.y, boss.y + CFG.WALKER_HULL[2], 0.35) : boss.y, k);
+      focus.on = true;
+    } else if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
+    else focus.on = false;
     for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { later[i].run(); later.splice(i, 1); } }
     placeAt(p.s, 0, 0, M); pathUp.setFromMatrixColumn(M, 1);
     const up = arena ? upV : pathUp;
@@ -437,7 +489,7 @@ export async function createView(canvas, stage, rail) {
     // stands more upright, tipping forward as it flies at it.
     placeAt(p.s, p.x, p.y, mech.root.matrix);
     mech.root.matrixWorldNeedsUpdate = true;
-    const onFloor = arena && p.grounded;
+    const onFloor = p.grounded;                 // on the path only with its power out, when it runs
     // In the hangar it hangs upright, to be looked over.
     let side = p.vx, wantYaw = 0, wantPitch = hangar ? -0.1 : -0.6, wantBank = -p.vx * 0.022, wantNod = p.vy * 0.014, ahead = 0, across = 0;
     if (arena) {
@@ -452,6 +504,7 @@ export async function createView(canvas, stage, rail) {
       wantNod = onFloor ? 0 : clamp(p.vy / CFG.ARENA_SPEED, -1, 1) * 0.35;
       side *= 24;                                             // in the units the path uses, for the twist below
     }
+    else if (onFloor) { wantPitch = -0.2; wantNod = 0; wantBank *= 0.5; ahead = CFG.ARENA_SPEED * CFG.POWER_RUN * p.mult; }
     let turn = wantYaw - yaw;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));        // the short way round
     yaw += turn * ease(14, dt);
@@ -467,7 +520,7 @@ export async function createView(canvas, stage, rail) {
       dirA: over > 0.5 ? ahead / over : 0, dirR: over > 0.5 ? across / over : 0,
       cycle: (p.stride / CFG.ARENA_STRIDE) * Math.PI,
       thrust: push + (p.dashT > 0 ? 1.2 : 0) + (p.boosting ? 1.3 : 0),
-      boost: p.boosting ? 1 : 0, safe: p.dashT > 0 ? 1 : 0,
+      boost: p.boosting ? 1 : 0, safe: p.dashT > 0 && p.power ? 1 : 0, dark: !p.power,
       guard: p.shieldMax ? p.shield / p.shieldMax : 0,
       locked: p.laserMax ? p.locks.length / p.laserMax : 0,
       blade: bladePose(p, bladeNow),
@@ -478,7 +531,7 @@ export async function createView(canvas, stage, rail) {
 
     // What it leaves in the air behind it.
     trailT -= dt;
-    if (shown && !onFloor && dt > 0 && trailT <= 0) {
+    if (shown && !onFloor && p.power && dt > 0 && trailT <= 0) {
       trailT = 0.012;
       for (const sx of [-0.2, 0.2]) {
         V1.set(sx, 0.2, 0.85).applyMatrix4(mech.lean.matrixWorld);
@@ -511,6 +564,8 @@ export async function createView(canvas, stage, rail) {
     // cover the mech is over.
     let under = arena ? A.floorY : floorY(p.s);
     if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
+    const giantHull = arena ? hullOf(sim) : null;          // or the back of the walker, when it is over that
+    if (giantHull && p.y > giantHull.y && inFootprint(giantHull, p, 0)) under = Math.max(under, giantHull.y + CFG.WALKER_HULL[2]);
     const fy = under + 0.1;
     const dp = dropGeo.attributes.position.array;
     rail.toWorld(p.s, p.x, p.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
@@ -612,9 +667,16 @@ export async function createView(canvas, stage, rail) {
       if (fast) fx.flash(rival.thrustAt(V3), null, 1.3, PAL.ember, 0.16, 0.45);
     }
 
-    // --- The boss turns to face the mech; its eye and blades show what is coming.
-    foes.boss.root.visible = !!boss && !duelling;
-    if (boss && !duelling) {
+    // --- The walker: the hull and the legs where the simulation has them. It is
+    // left lying where it fell.
+    const beast = [boss, sim.leaving].find((b) => b && b.kind === 'walker');
+    if (giant) giant.root.visible = !!beast;
+    if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3));
+
+    // --- The warden turns to face the mech; its eye and blades show what is coming.
+    const ward = !!boss && boss.kind === 'warden';
+    foes.boss.root.visible = ward;
+    if (ward) {
       spot(boss.s, boss.x, boss.y, V1);
       const root = foes.boss.root;
       root.matrix.identity().lookAt(V1, V2, upV).setPosition(V1);
@@ -766,17 +828,22 @@ export async function createView(canvas, stage, rail) {
     const closed = 1 - 0.62 * charge + (charge >= 1 ? 0.04 * Math.sin(clock * 50) : 0);
     nearRing.material.color.copy(COL.player).lerp(COL.charged, charge);
     if (arena) {
-      if (boss) {
-        // A small, dim diamond on the boss: it must not hide the eye's warnings.
-        const size = boss.radius * 0.5;
-        lockMark.matrix.compose(spot(boss.s, boss.x, boss.y, V1), camera.quaternion, SC.set(size, size, 1));
+      // What it is locked on: the boss, or one part of it.
+      const on = boss && boss.parts ? part : boss;
+      if (on) {
+        // A small, dim diamond on the boss: it must not hide the eye's
+        // warnings. On a part it says which is the one, so it keeps about the
+        // same size on the screen however far off that is.
+        spot(on.s, on.x, on.y, V1);
+        const size = part ? clamp(0.034 * V3.copy(V1).sub(camera.position).length(), 0.7, on.radius * 1.6) : on.radius * 0.5;
+        lockMark.matrix.compose(V1, camera.quaternion, SC.set(size, size, 1));
       }
       lockMark.material.color.setRGB(1.3, 1.1, 0.3);
-      lockMark.material.opacity = 0.5;
-      if (boss && charge > 0) nearRing.matrix.compose(spot(boss.s, boss.x, boss.y, V1), camera.quaternion, SC.set(boss.radius * 1.5 * closed, boss.radius * 1.5 * closed, 1));
-      nearRing.visible = !!boss && charge > 0;
+      lockMark.material.opacity = part ? 0.8 : 0.5;
+      if (on && charge > 0) nearRing.matrix.compose(spot(on.s, on.x, on.y, V1), camera.quaternion, SC.set(on.radius * 1.5 * closed, on.radius * 1.5 * closed, 1));
+      nearRing.visible = !!on && charge > 0;
       farRing.visible = false;
-      lockMark.visible = !!boss && sim.state === 'play' && !title;
+      lockMark.visible = !!on && sim.state === 'play' && !title;
     } else {
       lockMark.material.color.setRGB(2.4, 2.0, 0.5);
       lockMark.material.opacity = 0.9;
@@ -866,7 +933,7 @@ export async function createView(canvas, stage, rail) {
       }
     }
     dustGeo.attributes.position.needsUpdate = true;
-    dustLines.visible = !hangar;              // nothing rushes past a mech that hangs still
+    dustLines.visible = !hangar && (world.dusty || !arena);              // nothing rushes past a mech that hangs still
 
     // --- Camera ---
     // Chase: behind and above. It follows the mech only part of the way, so
@@ -877,10 +944,13 @@ export async function createView(canvas, stage, rail) {
     cam.x = lerp(cam.x, p.x * 0.62, ease(9, dt));
     cam.y = lerp(cam.y, p.y * 0.62, ease(9, dt));
     cam.side = lerp(cam.side, sideOn && !arena ? 1 : 0, ease(5, dt));
-    const camS = p.s - (8.5 + 6 * cam.k);
+    // With the power out it goes down with the mech, all the way: that one is
+    // on the floor, which is as low as it can be, and has to be seen to run.
+    cam.low = lerp(cam.low || 0, !p.power && !arena ? 1 : 0, ease(3.5, dt));
+    const camS = p.s - (8.5 + 6 * cam.k + 3.5 * cam.low);
     const top = stage.tubeHH(camS) + FLOOR_MARGIN - 0.7;
-    spot(camS, cam.x, Math.min(cam.y + 2.9, top), cPos);
-    spot(p.s + 60, lerp(cam.x, p.x, 0.6), lerp(cam.y, p.y, 0.6) + 1.5, cLook);
+    spot(camS, lerp(cam.x, p.x * 0.9, cam.low), Math.min(lerp(cam.y + 2.9, p.y + 3.4, cam.low), top), cPos);
+    spot(p.s + 60, lerp(cam.x, p.x, 0.6), lerp(lerp(cam.y, p.y, 0.6) + 1.5, p.y + 2.5, cam.low), cLook);
     placeAt(camS, 0, 0, M);
     cam.roll = lerp(cam.roll, -side * 0.0035, ease(6, dt));
     cUp.setFromMatrixColumn(M, 1).addScaledVector(V1.setFromMatrixColumn(M, 0), cam.roll);
@@ -922,7 +992,15 @@ export async function createView(canvas, stage, rail) {
       let cs = p.s + cam.ds * back + cam.dx * SHOULDER[0] * off, cx = p.x + cam.dx * back - cam.ds * SHOULDER[0] * off;
       const cr = Math.hypot(cs - A.cs, cx - A.cx), maxR = A.radius + 1;
       if (cr > maxR) { cs = A.cs + (cs - A.cs) / cr * maxR; cx = A.cx + (cx - A.cx) / cr * maxR; }
-      const cy = Math.min(p.y + 3.2 - cam.ground + SHOULDER[1] * off, A.topY - 1);
+      let cy = Math.min(p.y + 3.2 - cam.ground + SHOULDER[1] * off, A.topY - 1);
+      // Not from inside a hull: it goes over the top of one, or under it.
+      let clear = 0;
+      if (giantHull && inFootprint(giantHull, { s: cs, x: cx }, 1.5)) {
+        const over = giantHull.y + CFG.WALKER_HULL[2] + 1.6 - cy, below = giantHull.y - CFG.WALKER_HULL[2] - 1.2 - cy;
+        if (over > 0 && below < 0) clear = over < -below ? over : below;
+      }
+      cam.clear = lerp(cam.clear || 0, clear, ease(7, dt));
+      cy += cam.clear;
       const aFov = 60 + 20 * cam.boost + 4 * cam.ground;
       // It looks at the point half-way to the boss, but no higher than keeps
       // the mech's feet in the picture, unless the boss would leave the top.
@@ -974,7 +1052,8 @@ export async function createView(canvas, stage, rail) {
     bossScreen.show = false;
     if (arena && boss) {
       camera.updateMatrixWorld();
-      spot(boss.s, boss.x, boss.y, V1).project(camera);
+      const on = part || boss;
+      spot(on.s, on.x, on.y, V1).project(camera);
       const behind = V1.z > 1;
       if (behind || Math.abs(V1.x) > 0.95 || Math.abs(V1.y) > 0.95) {
         const l = Math.hypot(V1.x, V1.y) || 1, flip = behind ? -1 : 1;

@@ -8,6 +8,8 @@ import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
+import { drop, stepPower } from './power.js';
+import { hullOf, meetsHull, meetsLimb } from './body.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -76,9 +78,12 @@ export function createSim(stage, opts = {}) {
       parts: kit.parts,
       boostRecharge: kit.boostRecharge, boostDrain: kit.boostDrain, dashCooldown: kit.dashCooldown,
       shield: kit.shield, shieldMax: kit.shield, shieldRecharge: kit.shieldRecharge, shieldT: 0,
-      grounded: false,        // arena only: standing or running, on the floor or on a piece of cover
-      groundY: 0,             // ...and how high what it stands on is
-      stride: 0,              // arena only: distance run, for footfalls and the legs
+      power: true, powerT: 0, // false with the power out (power.js), and then the seconds until it is back
+      grounded: false,        // standing or running: in the arena on the floor or on a piece of cover, on the path only with the power out
+      groundY: 0,             // ...and, in the arena, how high what it stands on is
+      stride: 0,              // distance run, for footfalls and the legs
+      riding: false,          // arena only: what it is standing on is the boss's hull (body.js)
+      lockHeld: false,        // arena only: the control that moves the lock from part to part is down
     },
     enemies: [],
     pShots: [],
@@ -174,13 +179,16 @@ function stepBarrage(sim, dt) {
     // The water stands: flying into it is flying into a wall.
     if (p.ps < b.s && p.s >= b.s && p.x > b.x0 && p.x < b.x1 && p.inv <= 0 && sim.state === 'play') {
       hurt(sim, 1, 'crash');
-      p.mult = CFG.THROTTLE_MIN;
+      p.mult = slowest(p);
       p.boosting = false;
     }
     b.wall -= dt;
     if (b.wall <= 0) sim.barrages.splice(i, 1);
   }
 }
+
+// What a crash slows the level to.
+const slowest = (p) => CFG.THROTTLE_MIN * (p.power ? 1 : CFG.POWER_RUN);
 
 // Did a moving point pass within `radius` of a moving target this step?
 // Both carry their previous position (ps, px, py).
@@ -272,6 +280,8 @@ export function trigger(sim, input, dt, shoot) {
   p.fireHeld = held;
   p.fireCd -= dt;
   if (p.fireCd < -dt) p.fireCd = 0;
+  // With the power out there is only the click.
+  if (!p.power) { if (pressed) sim.events.push({ type: 'dry' }); return; }
 
   if (letGo && p.charge > 0) {
     const power = p.charge;
@@ -377,12 +387,12 @@ function pickTarget(sim) {
 }
 
 // The mech is hit. The energy shield, if it has a charge, takes the whole of
-// one hit for the hull.
+// one hit for the hull. With the power out there is no shield.
 export function hurt(sim, amount, kind) {
   const p = sim.player;
   p.inv = CFG.HIT_INV;
   p.shieldT = p.shieldRecharge;
-  if (p.shield > 0) {
+  if (p.shield > 0 && p.power) {
     p.shield--;
     sim.events.push({ type: 'shield', left: p.shield });
     return;
@@ -396,10 +406,17 @@ export function hurt(sim, amount, kind) {
   }
 }
 
+// It has run `far` further: a footfall for each stride. y: how high the ground is.
+export function footfalls(sim, far, y) {
+  const p = sim.player, before = Math.floor(p.stride / CFG.ARENA_STRIDE);
+  p.stride += far;
+  if (Math.floor(p.stride / CFG.ARENA_STRIDE) !== before) sim.events.push({ type: 'step', s: p.s, x: p.x, y });
+}
+
 // The energy shield wins a charge back after a while without being hit.
 export function stepShield(sim, dt) {
   const p = sim.player;
-  if (p.shield >= p.shieldMax) return;
+  if (p.shield >= p.shieldMax || !p.power) return;
   p.shieldT -= dt;
   if (p.shieldT > 0) return;
   p.shield++;
@@ -416,9 +433,11 @@ export function step(sim, input, dt) {
   const p = sim.player, stage = sim.stage;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
+  stepPower(sim, dt);
   stepShield(sim, dt);
 
-  let ix = clamp(input.x || 0, -1, 1), iy = clamp(input.y || 0, -1, 1);
+  // With the power out there is no up or down to steer: it falls, and runs.
+  let ix = clamp(input.x || 0, -1, 1), iy = p.power ? clamp(input.y || 0, -1, 1) : 0;
   const il = Math.hypot(ix, iy);
   if (il > 1) { ix /= il; iy /= il; }
 
@@ -429,28 +448,29 @@ export function step(sim, input, dt) {
   const pressed = input.dash && !p.dashHeld;
   p.dashHeld = !!input.dash;
   if (pressed && il > 0.2) {
-    if (p.dashCd <= 0) {
+    if (p.dashCd <= 0 && (p.power || p.grounded)) {
       p.dashT = CFG.DASH_TIME;
       p.dashX = ix / il; p.dashY = iy / il;
       p.dashCd = p.dashCooldown;
       p.dashInv = CFG.DASH_INV;
       sim.events.push({ type: 'dash' });
     }
-  } else if (pressed && p.boost >= CFG.BOOST_MIN_START) {
+  } else if (pressed && p.power && p.boost >= CFG.BOOST_MIN_START) {
     p.boosting = true;
     sim.events.push({ type: 'boost' });
   }
   // A boost lasts while the button stays held and the gauge holds out; you
   // can steer freely during it.
   if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
-  p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
+  if (p.power) p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
 
   // --- Throttle: forward and back move the setting, and it stays there ------
   const th = clamp(input.throttle || 0, -1, 1);
   p.throttle = clamp(p.throttle + th * CFG.THROTTLE_LEVER_RATE * dt, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
-  const want = p.throttle + (p.boosting ? CFG.BOOST_ADD : 0);
+  // On its feet, with the power out, the same setting is a run's pace.
+  const want = p.power ? p.throttle + (p.boosting ? CFG.BOOST_ADD : 0) : p.throttle * CFG.POWER_RUN;
   const maxStep = (p.boosting ? CFG.BOOST_RATE : CFG.THROTTLE_RATE) * dt;
-  p.mult = clamp(p.mult + clamp(want - p.mult, -maxStep, maxStep), CFG.THROTTLE_MIN, CFG.THROTTLE_MAX + CFG.BOOST_ADD);
+  p.mult = clamp(p.mult + clamp(want - p.mult, -maxStep, maxStep), p.power && p.mult >= CFG.THROTTLE_MIN ? CFG.THROTTLE_MIN : CFG.THROTTLE_MIN * CFG.POWER_RUN, CFG.THROTTLE_MAX + CFG.BOOST_ADD);
   p.speed = CFG.BASE_SPEED * p.mult;
   p.s += p.speed * dt;
 
@@ -460,17 +480,23 @@ export function step(sim, input, dt) {
     const v = p.dashT > 0 ? CFG.DASH_SPEED : CFG.MOVE_SPEED;
     p.vx = p.dashX * v; p.vy = p.dashY * v;
   } else {
-    let dvx = ix * CFG.MOVE_SPEED - p.vx, dvy = iy * CFG.MOVE_SPEED - p.vy;
+    let dvx = ix * CFG.MOVE_SPEED - p.vx, dvy = p.power ? iy * CFG.MOVE_SPEED - p.vy : 0;
     const dl = Math.hypot(dvx, dvy), maxDv = CFG.MOVE_ACCEL * dt;
     if (dl > maxDv) { dvx *= maxDv / dl; dvy *= maxDv / dl; }
     p.vx += dvx; p.vy += dvy;
   }
+  if (!p.power) drop(p, dt);
   p.x += p.vx * dt; p.y += p.vy * dt;
   const hw = stage.tubeHW(p.s) - CFG.PLAYER_RADIUS, hh = stage.tubeHH(p.s) - CFG.PLAYER_RADIUS;
   if (p.x > hw) { p.x = hw; if (p.vx > 0) p.vx = 0; }
   if (p.x < -hw) { p.x = -hw; if (p.vx < 0) p.vx = 0; }
   if (p.y > hh) { p.y = hh; if (p.vy > 0) p.vy = 0; }
   if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
+  // On the path it is only ever on its feet with the power out.
+  const down = !p.power && p.y <= -hh + 1e-9;
+  if (down !== p.grounded) sim.events.push({ type: down ? 'land' : 'takeoff', s: p.s, x: p.x, y: -stage.tubeHH(p.s), hard: 1 });
+  p.grounded = down;
+  if (down) footfalls(sim, p.speed * dt, -stage.tubeHH(p.s));
 
   // --- Closing doors -----------------------------------------------------
   sim.door = null;
@@ -602,7 +628,7 @@ export function step(sim, input, dt) {
     for (const o of near) {
       if (!inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8)) continue;
       hurt(sim, o.closing ? 2 : 1, 'crash');
-      p.mult = CFG.THROTTLE_MIN;      // the setting is untouched, so speed builds back
+      p.mult = slowest(p);            // the setting is untouched, so speed builds back
       p.boosting = false;
       break;
     }
@@ -618,8 +644,11 @@ export function step(sim, input, dt) {
 
 // The mech's shots: move, hit enemies, stop at obstacles. A full charged shot
 // (it carries `hit`) goes on through an enemy, and harms each only once. A
-// homing laser (it carries `home`) harms only its target while that lives.
+// homing laser (it carries `home`) harms only its target while that lives. An
+// enemy with limbs is hit on those, and a boss's hull turns a shot aside
+// (body.js): whichever it comes to first.
 export function movePlayerShots(sim, dt, obstacles) {
+  const hull = hullOf(sim);
   for (let i = sim.pShots.length - 1; i >= 0; i--) {
     const sh = sim.pShots[i];
     sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
@@ -627,14 +656,22 @@ export function movePlayerShots(sim, dt, obstacles) {
     sh.life -= dt;
     let dead = sh.life <= 0;
     if (!dead) {
+      const turned = hull ? meetsHull(hull, sh.ps, sh.px, sh.py, sh.s, sh.x, sh.y) : -1;
       for (const e of sim.enemies) {
         if ((sh.hit && sh.hit.includes(e.id)) || (sh.home && sh.home !== e)) continue;
-        if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
+        if (e.limbs) {
+          const at = meetsLimb(e.limbs, sh, sh.radius || CFG.SHOT_RADIUS);
+          if (at < 0 || (turned >= 0 && turned < at)) continue;
+        } else if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
         e.hp -= sh.dmg || 1; e.flash = 0.08;
         sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser' });
         if (sh.hit) { sh.hit.push(e.id); continue; }
         dead = true;
         break;
+      }
+      if (!dead && turned >= 0) {
+        dead = true;
+        sim.events.push({ type: 'deflect', s: sh.ps + (sh.s - sh.ps) * turned, x: sh.px + (sh.x - sh.px) * turned, y: sh.py + (sh.y - sh.py) * turned, heavy: sh.kind === 'charged' });
       }
     }
     if (!dead) {

@@ -11,6 +11,11 @@ import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { buildMech } from './art/mech.js';
 import { buildRival, RIVAL_MODELS } from './art/rival.js';
+import { buildWalker, WALKER_MODELS } from './art/walker.js';
+import './sim.js';                       // before any boss: they import each other
+import { walker } from './walker.js';
+import { createFx } from './art/fx.js';
+import { makeStage } from './stage.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
 import { PAINT, FOE_MATS } from './art/materials.js';
 import { createFoes } from './art/foes.js';
@@ -80,6 +85,29 @@ const SHOWS = {
     };
   },
 };
+// Stage 3's giant, walking on the spot as the simulation walks it, or, with
+// pose=stand, standing; pose=fall shoots two of its legs away, over and over.
+// Its models are loaded when it is first asked for.
+SHOWS.walker = async () => {
+  const loaded = await loadModels(WALKER_MODELS, PAINT), stage = makeStage(1, { arena: 'plaza' }), a = stage.arena;
+  const sim = { stage, threat: 0, nextId: 1, events: [], enemies: [], target: null, arenaObstacles: [], player: { s: a.cs, x: 0, y: a.floorY + 12, inv: 1 } };
+  let w = walker.spawn(sim, a), since = 0;
+  const rig = buildWalker(loaded, { up: new THREE.Vector3(0, 1, 0), spot: (s, x, y, out) => out.set(x - w.x, y - a.floorY, w.s - s) });
+  const fx = createFx(scene);
+  return {
+    object: rig.root, radius: 34, floorY: 0, ground: 6, lookY: 20,
+    update(dt, t, o) {
+      since += dt;
+      if (o.pose === 'fall' && since > 2 && w.parts[0].hp > 0) w.parts[0].hp = 0;
+      if (o.pose === 'fall' && since > 5) w.parts[3].hp = 0;
+      if (o.pose === 'fall' && since > 12) { w = walker.spawn(sim, a); since = 0; }
+      if (o.pose !== 'stand') for (let k = dt; k > 0; k -= 1 / 120) walker.step(sim, w, Math.min(k, 1 / 120));
+      sim.events.length = 0;
+      rig.animate(w, dt, a.floorY, fx);
+      fx.update(dt);
+    },
+  };
+};
 // Enemies, shown one at a time as plain meshes.
 const foes = createFoes(scene, models);
 const still = (names, radius, floorY) => () => {
@@ -127,6 +155,7 @@ async function show(name) {
   current = await SHOWS[name]();
   scene.add(current.object);
   floor.position.y = current.floorY;
+  floor.scale.setScalar(current.ground || 1);
   scene.children.find((c) => c.isLineSegments).position.y = current.floorY + 0.01;
   if (!view.dist || name !== state.show) view.dist = current.radius * 3.4;
   state.show = name;
@@ -169,18 +198,24 @@ window.addEventListener('keydown', (e) => {
 let last = performance.now(), t = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
-  last = now; t += dt;
+  draw(Math.min(0.1, (now - last) / 1000));
+  last = now;
+}
+// One picture, dt seconds on from the last. (Also window.gallery.draw, to step
+// it by hand where the page is given no frames of its own.)
+function draw(dt) {
+  t += dt;
   if (!current) return;
   view.yaw += view.spin * dt;
   current.update(dt, t, state);
   const c = Math.cos(view.tilt);
-  camera.position.set(Math.sin(view.yaw) * c * view.dist, Math.sin(view.tilt) * view.dist + num('lookY', 0), Math.cos(view.yaw) * c * view.dist);
-  camera.lookAt(0, num('lookY', -0.3), 0);
+  const high = num('lookY', current.lookY || 0);
+  camera.position.set(Math.sin(view.yaw) * c * view.dist, Math.sin(view.tilt) * view.dist + high, Math.cos(view.yaw) * c * view.dist);
+  camera.lookAt(0, high || -0.3, 0);
   post.render(dt);
 }
 
 resize();
 await show(SHOWS[state.show] ? state.show : 'mech');
 requestAnimationFrame(frame);
-window.gallery = { state, view, scene, camera, renderer, show };
+window.gallery = { state, view, scene, camera, renderer, show, draw };

@@ -4,7 +4,8 @@
 // conduit's ribs and lamps, the obstacles, and the boss's arena: stage 1's
 // drum, or the carrier's flight deck. Everything that never moves is merged
 // into a few big meshes. A stage that is not the station (stage.look) has its
-// place built by a file of its own: the coast is src/art/coast.js.
+// place built by a file of its own: the coast is src/art/coast.js. So has an
+// arena that is neither the drum nor the deck: the plaza is src/art/plaza.js.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
@@ -12,6 +13,7 @@ import { gapHalfWidth } from '../sim.js';
 import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
 import { buildCoast } from './coast.js';
+import { buildPlaza } from './plaza.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -269,7 +271,7 @@ function buildSky() {
 // --- The world -----------------------------------------------------------------
 // lights: the scene's lamps (lighting.js), for a place that changes them as it goes.
 export function createWorld(scene, stage, rail, renderer, lights) {
-  const tools = pathTools(rail), { placeAt, P } = tools;
+  const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
   const station = stage.look !== 'coast';
   const textures = panelTextures(renderer);
@@ -501,7 +503,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (A.look !== 'deck') {
+  if (A.look !== 'deck' && A.look !== 'plaza') {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -699,8 +701,21 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const sky = place ? place.sky : buildSky();
   scene.add(sky);
 
+  // An arena that is a place apart: while the mech is in it, nothing of what
+  // the path ran through is to be seen.
+  const outside = scene.children.filter((o) => !before.has(o));
+  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass }) : null;
+  let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
+  function frame(sim, dt, camera, fx) {
+    if (place) place.frame(sim, dt, camera, fx);
+    if (!plaza) return;
+    const inside = plaza.frame(sim, dt, camera, fx);
+    if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }
+    else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
+  }
   // foe: how much of its paint and of its lamps an enemy shows in this light.
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame: place ? place.frame : () => {}, foe: place ? place.foe : { tint: 1, lamp: 1 } };
+  // dusty: whether dust hangs in the arena's air; the plaza has rain instead.
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 } };
 }

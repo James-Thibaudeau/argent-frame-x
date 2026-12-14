@@ -2,13 +2,15 @@
 // is swept over, and a press launches one laser at each. The same on the path
 // and in the arena. A laser is one of the mech's shots (sim.pShots, kind
 // 'laser') that carries its target in `home` and is steered here; sim.js moves
-// it and works out what it hits. No three.js.
+// it and works out what it hits. With the power out (power.js) none gather and
+// none leave; those already on their way fly on. No three.js.
 //
 // The first lock on a target is quick and each further one on the same target
 // slow, so the lasers are for crowds, not for one big machine. An enemy takes
 // no more locks than it needs to bring it down, and a lock needs a clear line.
 
 import { CFG } from './config.js';
+import { hullBetween, hullOf, inFootprint } from './body.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -48,11 +50,13 @@ export function clearLine(obstacles, a, b, gapOf) {
 
 // The enemy the next lock would go to: one under the reticle that can take
 // another, those with none first, then the nearest the aim line. In the arena
-// the mech always faces the boss, so that is always under the reticle.
+// the mech always faces the boss, so that is always under the reticle; of a
+// boss made of parts, the part it is locked on.
 function nextLock(sim, obstacles, gapOf) {
-  const p = sim.player, arena = sim.mode === 'arena';
+  const p = sim.player, arena = sim.mode === 'arena', hull = hullOf(sim), parts = arena && sim.boss && sim.boss.parts;
   let best = null, bestScore = Infinity;
   for (const e of sim.enemies) {
+    if (parts && e !== sim.target) continue;
     const ds = e.s - p.s, have = locksOn(p, e);
     if (have * CFG.LASER_DAMAGE >= e.hp) continue;
     let score = 0;
@@ -62,7 +66,7 @@ function nextLock(sim, obstacles, gapOf) {
       if (score > 1) continue;
     }
     if (have) score += 10;
-    if (score < bestScore && clearLine(obstacles, p, e, gapOf)) { bestScore = score; best = e; }
+    if (score < bestScore && clearLine(obstacles, p, e, gapOf) && !hullBetween(hull, p, e)) { bestScore = score; best = e; }
   }
   return best;
 }
@@ -108,7 +112,7 @@ export function homeIn(sh, e, dt) {
 // Each of the mech's, once a step. One whose target has gone flies straight
 // on and fades.
 function steer(sim, dt) {
-  const arena = sim.mode === 'arena', a = sim.stage.arena;
+  const arena = sim.mode === 'arena', a = sim.stage.arena, hull = hullOf(sim);
   for (const sh of sim.pShots) {
     if (sh.kind !== 'laser' || !sh.home) continue;
     const e = sh.home;
@@ -116,7 +120,10 @@ function steer(sim, dt) {
     if (!homeIn(sh, e, dt)) continue;
     // The fan must not carry it out through the walls or the floor.
     const hw = arena ? Infinity : sim.stage.tubeHW(sh.s), hh = arena ? 0 : sim.stage.tubeHH(sh.s);
-    const lo = arena ? a.floorY + 0.5 : -hh, hi = arena ? a.topY - 0.5 : hh;
+    const lo = arena ? a.floorY + 0.5 : -hh;
+    let hi = arena ? a.topY - 0.5 : hh;
+    // Nor up into the hull of a boss the mech is fighting from beneath.
+    if (hull && sh.y < hull.y - hull.half[2] && inFootprint(hull, sh, 3)) hi = hull.y - hull.half[2] - 0.5;
     if (!arena) sh.vx = (clamp(sh.x + sh.vx * dt, -hw, hw) - sh.x) / dt;
     sh.vy = (clamp(sh.y + sh.vy * dt, lo, hi) - sh.y) / dt;
   }
@@ -133,10 +140,11 @@ export function stepLasers(sim, input, dt, obstacles, gapOf) {
   p.locks = p.locks.filter((e) => sim.enemies.includes(e) && (arena || e.s > p.s + 2));
 
   if (pressed) {
-    if (p.locks.length) launch(sim);
+    if (!p.power) sim.events.push({ type: 'dry' });
+    else if (p.locks.length) launch(sim);
     else sim.events.push({ type: 'nolock' });
   }
-  if (p.laserCd <= 0 && p.locks.length < p.laserMax) {
+  if (p.power && p.laserCd <= 0 && p.locks.length < p.laserMax) {
     const e = nextLock(sim, obstacles, gapOf);
     if (!e) p.lockT = 0;
     else {
