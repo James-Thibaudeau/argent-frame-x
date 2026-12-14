@@ -61,7 +61,7 @@ export function createInput(handlers = {}) {
     else if (e.code === 'KeyB') handlers.autopilot?.();
     else if (e.code === 'KeyV') handlers.arenaSwap?.();
     else if (e.code === 'KeyO') handlers.power?.();
-    else if (/^Digit[1-9]$/.test(e.code)) handlers.jump?.(Number(e.code.slice(5)) - 1);
+    else if (/^Digit[0-9]$/.test(e.code)) handlers.jump?.(Number(e.code.slice(5)) - 1);
   });
   window.addEventListener('keyup', (e) => down.delete(e.code));
   window.addEventListener('blur', () => down.clear());

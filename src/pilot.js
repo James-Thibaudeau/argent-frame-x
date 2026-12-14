@@ -10,7 +10,8 @@
 // of the sweep, gets behind cover while the pulse gathers, and on foot, if it
 // is caught, jumps the rings and keeps out from under the feet; and when that
 // is down it lands on its back, cuts at the core and gets over the legs that
-// come across. It leaves the rifle firing by itself (`auto`), and never
+// come across. On the path with the power out it runs: round, over and under
+// what lies in the way, with its blade swinging by itself. It leaves the rifle firing by itself (`auto`), and never
 // charges a shot or launches the lasers, nor swings the blade but there (so it
 // never parries), so what it can clear can be cleared without them. The headless
 // check uses it to prove the stages and the bosses can be beaten; in the game
@@ -20,6 +21,7 @@ import { CFG } from './config.js';
 import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
 import { approach, reachLength } from './arena.js';
 import { inFootprint } from './body.js';
+import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 import { flailDue } from './fallen.js';
 
@@ -246,8 +248,43 @@ function clearOfBarrage(sim) {
   return best;
 }
 
+// On foot, with the power out on the path (run.js): steer for the nearest way
+// between what is too tall to pass any other way, jump what is low, slide under
+// what hangs, and let the blade swing by itself.
+function runPilot(sim) {
+  const p = sim.player, street = streetY(sim.stage, p.s), look = p.speed * 1.7, hw = sim.stage.tubeHW(p.s) - 1.2, M = 1.5;
+  const input = { x: 0, y: 0, throttle: clamp((1 - p.throttle) * 8, -1, 1), fire: false, auto: false, autoBlade: true, dash: false };
+  const isLow = (o) => o.y1 - street < CFG.RUN_LOW + 0.1, isOver = (o) => o.y0 - street > CFG.RUN_OVER - 0.1;
+  let ways = [[-hw, hw]], tx = p.x;
+  const walls = [];                        // what is too tall, nearest first
+  // The nearest way there is time to get to without running across the front of something.
+  const inTime = (x) => walls.every((o) => Math.max(x, p.x) < o.x0 - M || Math.min(x, p.x) > o.x1 + M || (o.s0 - 1 - p.s) / p.speed > Math.abs(x - p.x) / CFG.RUN_ACROSS + 0.15);
+  const nearest = (list) => list.map(([a, b]) => clamp(p.x, a, b)).filter((x) => x === p.x || walls.length < 2 || inTime(x)).sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x))[0];
+  for (const o of sim.obstacles) {
+    if (o.s1 < p.s - 1) continue;
+    if (o.s0 > p.s + look) break;
+    if (o.kind !== 'box') continue;
+    const t = (o.s0 - 1 - p.s) / p.speed;
+    if (!isLow(o) && !isOver(o)) {
+      const left = ways.flatMap(([a, b]) => [[a, Math.min(b, o.x0 - M)], [Math.max(a, o.x1 + M), b]]).filter(([a, b]) => b > a);
+      walls.push(o);
+      const to = nearest(left);
+      if (to !== undefined) { ways = left; tx = to; }
+      continue;
+    }
+    // Where it will be across the street by then.
+    const x = p.x + clamp(tx - p.x, -CFG.RUN_ACROSS * Math.max(0, t), CFG.RUN_ACROSS * Math.max(0, t));
+    if (x < o.x0 - 1 || x > o.x1 + 1) continue;
+    if (isLow(o) && t > 0 && t < 0.28 && !input.y && p.grounded) input.y = p.jumpHeld ? 0 : 1;
+    if (isOver(o) && t < 0.2) input.y = -1;
+  }
+  input.x = clamp((tx - p.x) / 0.8, -1, 1);
+  return input;
+}
+
 export function pilot(sim) {
   if (sim.mode === 'arena') return arenaPilot(sim);
+  if (!sim.player.power) return runPilot(sim);
   const p = sim.player, st = sim.stage;
   // Flat out for the door, back to base speed afterwards.
   const shells = clearOfBarrage(sim);

@@ -2,7 +2,8 @@
 // and indigo armour with sharp ridges, swept shoulder shields, a crested helm,
 // wing binders on the back and real feet. Its parts are modelled in Forma
 // (assets/models/mech_*.glb, shaped by tools/mech_model.mjs); this file joints
-// them into a rig and poses it: flying, standing, running, firing. What is
+// them into a rig and poses it: flying, standing, running, jumping, sliding
+// along the ground, firing. What is
 // fitted shows (setLoadout): the weapon level is a rifle in the right hand,
 // then one in each, then a long beam lance in each; the back unit is one pair
 // of binders, then two, then floating fins as well; the shoulders are one laser
@@ -55,6 +56,12 @@ const WRIST = [1.0, 0, -1.03], GRIP = [1.0, -0.01, -1.2];        // GRIP is the 
 const MUZZLE = { rifle: [0, 0.25, -2.32], lance: [0, 0.25, -2.92] };   // from the grip
 const BLADE = [1.0, -0.235, -0.8];             // the blade's hinge, under the forearm (the left arm carries it)
 const BLADE_LIGHT = [0, 3.3, 4.2, 5.1];       // how far its light reaches from the hinge, by the mark fitted
+
+// Its legs in a jump and in a slide: the thigh forward of straight down, the
+// knee, the ankle, and how far the leg is out to the side. drop: how far the
+// body comes down.
+const LEAP = { lead: [1.05, -1.5, 0.1, 0.06], trail: [0.2, -1.35, -0.5, 0.1] };
+const SLIDE = { drop: 1.62, lead: [1.32, -0.1, 0.2, 0.1], trail: [1.15, -2.15, -0.5, 0.32] };
 
 // models: what loadModels(MECH_MODELS) returned.
 export function buildMech(models) {
@@ -240,7 +247,7 @@ export function buildMech(models) {
   // The energy shield has just taken a hit.
   function shieldHit() { state.struck = 1; }
 
-  const state = { power: 1, carry: 0, ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
+  const state = { power: 1, carry: 0, slide: 0, leap: 0, sprint: 0, ground: 0, runK: 0, thrust: 1, flare: 0, t: 0, shield: 0, guard: 0, struck: 0, volley: 0, locked: 0 };
   const REST = { out: 0, sweep: 0, lit: 0, side: 1 };
   // st: { dt, grounded, pitch, over (ground speed), top (ground top speed),
   //       dirA, dirR (which way it runs, in its own frame), cycle (run phase),
@@ -249,6 +256,9 @@ export function buildMech(models) {
   //       locked (0..1: how many of the laser locks are taken),
   //       dark (true: its power is out, and all its lights with it, but the blade's),
   //       carry (0..1: the guns lowered, as in the start screen's picture),
+  //       slide (0..1: down on one leg, the other out in front of it),
+  //       leap (0..1: in the air off its own legs, knees drawn up),
+  //       sprint (0..1: a run all out, with the whole body in it),
   //       blade (how the blade stands: bladePose() in blade.js; none is folded away) }
   function animate(st) {
     const dt = st.dt;
@@ -267,28 +277,44 @@ export function buildMech(models) {
     state.volley = Math.max(0, state.volley - dt * 1.5);
     state.struck = Math.max(0, state.struck - dt * 2.4);
     const carry = state.carry = lerp(state.carry, st.carry || 0, ease(7, dt));
+    const slide = state.slide = lerp(state.slide, st.slide || 0, ease(st.slide ? 26 : 13, dt));
+    const leap = state.leap = lerp(state.leap, st.leap || 0, ease(16, dt));
+    const sprint = state.sprint = lerp(state.sprint, st.sprint || 0, ease(9, dt)), all = sprint * run * g * (1 - slide);
+    const beat = Math.sin(st.cycle);
     body.rotation.x = st.pitch;
-    const flying = 1 - g;
+    // Running all out the weight goes from foot to foot, and the shoulders go
+    // round against the hips.
+    body.rotation.z = -0.06 * all * beat; body.rotation.y = 0.12 * all * beat;
+    const flying = (1 - g) * (1 - leap);
 
     // The head keeps looking where it is going; the waist takes up a little of
     // the lean, and turns with a swing of the blade.
     const cut = st.blade || REST, across = -cut.sweep * cut.side;      // 1 drawn back to the left, -1 swung through to the right
     head.rotation.x = -st.pitch * 0.62;
     torso.rotation.x = st.pitch * -0.12 * flying;
-    torso.rotation.y = 0.3 * cut.out * across;
+    torso.rotation.y = 0.3 * cut.out * across - 0.34 * all * beat * (1 - cut.out);
     head.rotation.y = -0.7 * torso.rotation.y;
-    body.position.y = lift + g * run * 0.12 * Math.abs(Math.sin(st.cycle));
+    body.position.y = lift + g * run * (0.12 + 0.16 * sprint) * Math.abs(beat) * (1 - slide) - SLIDE.drop * slide;
 
     for (const leg of legs) {
       const a = st.cycle + (leg.side > 0 ? 0 : Math.PI);
-      const swing = 0.75 * run * Math.sin(a);
+      const swing = (0.75 + 0.2 * sprint) * run * Math.sin(a);
       const lead = leg.side > 0;                            // flying, one leg leads
       leg.hip.rotation.x = lerp(lead ? 0.42 : -0.1, swing * st.dirA + 0.12 * run, g);
       leg.hip.rotation.z = lerp(leg.side * 0.1, leg.side * 0.07 * (1 - run) + swing * st.dirR, g);
-      const kneeRun = -(0.06 + run * (0.25 + 0.85 * Math.max(0, Math.cos(a))));
+      const kneeRun = -(0.06 + run * (0.25 + (0.85 + 0.75 * sprint) * Math.max(0, Math.cos(a))));
       leg.knee.rotation.x = lerp(lead ? -0.85 : -0.25, kneeRun, g);
       leg.ankle.rotation.x = lerp(-0.6, -kneeRun * 0.45 - swing * st.dirA * 0.35, g);
-      leg.ankle.rotation.z = -leg.hip.rotation.z * g;
+      // Jumping, the knees come up; sliding, one leg goes out in front and the
+      // other is folded under. Both are set from upright, whatever the lean.
+      for (const [k, pose] of [[leap, lead ? LEAP.lead : LEAP.trail], [slide, lead ? SLIDE.lead : SLIDE.trail]]) {
+        if (k < 0.001) continue;
+        leg.hip.rotation.x = lerp(leg.hip.rotation.x, pose[0] - st.pitch, k);
+        leg.hip.rotation.z = lerp(leg.hip.rotation.z, leg.side * pose[3], k);
+        leg.knee.rotation.x = lerp(leg.knee.rotation.x, pose[1], k);
+        leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, pose[2], k);
+      }
+      leg.ankle.rotation.z = -leg.hip.rotation.z * g * (1 - slide);
     }
     for (const arm of arms) {
       arm.kick = Math.max(0, arm.kick - dt * 9);

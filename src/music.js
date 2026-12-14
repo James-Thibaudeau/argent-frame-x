@@ -1,6 +1,8 @@
 // music.js — the music, all synthesised: a driving track for the scrolling
 // path whose layers come and go with the level's speed, a tenser one for the
-// boss's arena, and the low drone under both. This file holds the notes and
+// boss's arena, and the low drone under both. Where the path is run in the dark
+// (run.js) the track stops dead and leaves the drone and a slow kick; as the
+// power comes back it builds up again over two bars. This file holds the notes and
 // the sequencer; tempo, levels and layer thresholds are MUSIC in config.js.
 //
 // Notes are handed to WebAudio a fraction of a second ahead, from update(),
@@ -75,6 +77,7 @@ const BEAT = {
   arena2: 'X..X......X..x..',
   beats:  '....x...x...x...',
   pulse:  'X..x....X..x....',                  // the lead-in: a heartbeat
+  street: 'X.........x.....',                  // the run in the dark: half as often again
 };
 const hit = (beat, i) => (beat[i] === 'X' ? 1 : beat[i] === 'x' ? 0.5 : 0);
 
@@ -86,6 +89,7 @@ export function createMusic(ctx, dest, noiseBuf) {
   const out = gainNode(MUSIC.LEVEL, dest);
   const duck = gainNode(1, out);
   const fader = gainNode(0, duck);
+  const street = gainNode(1, fader);           // what is left of the path's track in the dark
   const tracks = {
     path: { name: 'path', step: 15 / MUSIC.PATH_BPM, first: 0, play: pathStep },
     arena: { name: 'arena', step: 15 / MUSIC.ARENA_BPM, first: -MUSIC.LEAD_IN, play: arenaStep },
@@ -187,6 +191,29 @@ export function createMusic(ctx, dest, noiseBuf) {
 
   function pathStep(tr, bar, i, t) {
     const L = MUSIC.PATH_LAYERS, dur = tr.step, to = tr.bus, wet = [tr.bus, tr.echo];
+    if (dark) {
+      kick(street, t, hit(BEAT.street, i));
+      if (i === 0) tuneDrone(A1, false, t);
+      return;
+    }
+    // The power is just back: from the top of the next bar the bass and the
+    // arpeggio, then a roll on the snare into all of it.
+    if (back >= 0) {
+      if (i === 0) back++;
+      if (back === 0) { kick(street, t, hit(BEAT.street, i)); return; }
+      if (back === 1 && i === 0) { to.gain.cancelScheduledValues(t); to.gain.setTargetAtTime(1, t - 0.02, 0.004); }
+      if (back > 2) back = -1;
+      else {
+        const k = back - 1 + i / 16;
+        kick(to, t, hit(BEAT.half, i));
+        if (back === 2) snare(to, t, (0.15 + i * 0.05) * (i < 8 ? 1 - i % 2 : 1));
+        note(to, 'sawtooth', hz(A1 + (i % 4 === 2 ? 12 : 0)), t, dur * 0.95, MIX.bass * (i % 2 ? 0.5 * k : 0.6 + 0.2 * k), 260 + k * 420, 140, { q: 4 });
+        note(wet, 'sawtooth', hz(CHORDS.Am.tones[ARP[(back * 16 + i) % ARP.length]] + 12), t, dur * 1.6, MIX.arp * 0.6 * k, 500 + k * 1100, 400, { q: 1.5 });
+        // ...which starts a block of eight bars of its own, so it comes in with a crash.
+        if (back === 2 && i === 15) bar = Math.ceil((bar + 1) / 8) * 8 - 1;
+        return;
+      }
+    }
     const block = PATH_FORM[Math.floor(bar / 8) % PATH_FORM.length], inBlock = bar % 8;
     const chord = CHORDS[block.chords[inBlock]], odd = i % 2 === 1;
     const push = Math.min(1, drive), run = layer(L.run), surge = layer(L.surge), broken = layer(L.break);
@@ -266,6 +293,7 @@ export function createMusic(ctx, dest, noiseBuf) {
   let fromTop = true;          // after a result the piece starts again; after a pause it carries on
   let drive = 0, phase2 = false;
   let rest = 0;                // seconds of drone still to go after the boss falls
+  let dark = false, back = -1; // the path is being run in the dark; and since, how many bars the track has built for, or -1
   let last = ctx.currentTime;
   let duckTo = 1, duckUntil = 0;
 
@@ -274,13 +302,14 @@ export function createMusic(ctx, dest, noiseBuf) {
     tr.bus.gain.cancelScheduledValues(at);
     tr.bus.gain.setTargetAtTime(1, at - 0.02, 0.004);
     track = tr;
-    bar = tr.first; step = 0; next = at;
+    bar = tr.first; step = 0; next = at; back = -1;
     fromTop = false;
   }
 
   // Called every frame: mult is the speed multiplier, running is false when
-  // paused or on a card, tense is true while there is a boss in the arena.
-  function update(mult, running, tense) {
+  // paused or on a card, tense is true while there is a boss in the arena, and
+  // noPower while the path is run with the power out.
+  function update(mult, running, tense, noPower = false) {
     const t = ctx.currentTime, dt = t - last;
     last = t;
     if (running && rest > 0) rest -= dt;
@@ -290,7 +319,7 @@ export function createMusic(ctx, dest, noiseBuf) {
     const time = tense ? MUSIC.ARENA_DRIVE_TIME : want > drive ? MUSIC.DRIVE_RISE : MUSIC.DRIVE_FALL;
     drive += (want - drive) * (1 - Math.exp(-dt / time));
 
-    droneGain.gain.setTargetAtTime(!running ? MIX.droneIdle : tense ? MIX.droneArena : MIX.drone, t, 0.6);
+    droneGain.gain.setTargetAtTime(!running ? MIX.droneIdle : tense || dark ? MIX.droneArena : MIX.drone, t, 0.6);
     droneFilter.frequency.setTargetAtTime(tense ? 700 : 300 + mult * 160, t, 0.5);
 
     if (!running || rest > 0) {
@@ -300,6 +329,12 @@ export function createMusic(ctx, dest, noiseBuf) {
         if (rest > 0) tuneDrone(A1, false, t);
       }
       return;
+    }
+    if (noPower !== dark) {
+      dark = noPower;
+      back = dark ? -1 : 0;
+      // It stops dead, with the notes already handed over.
+      if (dark) { tracks.path.bus.gain.cancelScheduledValues(t); tracks.path.bus.gain.setTargetAtTime(0, t, 0.025); }
     }
     const tr = tense ? tracks.arena : tracks.path;
     if (!playing) {

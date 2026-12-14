@@ -8,7 +8,8 @@ import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
-import { drop, stepPower } from './power.js';
+import { online, stepPower } from './power.js';
+import { onFoot, stepBlackout, stepRun, strikes } from './run.js';
 import { bite, hullOf, meetsHull, meetsLimb } from './body.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -79,12 +80,16 @@ export function createSim(stage, opts = {}) {
       boostRecharge: kit.boostRecharge, boostDrain: kit.boostDrain, dashCooldown: kit.dashCooldown,
       shield: kit.shield, shieldMax: kit.shield, shieldRecharge: kit.shieldRecharge, shieldT: 0,
       power: true, powerT: 0, // false with the power out (power.js), and then the seconds until it is back
+      wakeT: Infinity,        // seconds since it came back, while its systems are still doing so one by one
       grounded: false,        // standing or running: in the arena on the floor or on a piece of cover, on the path only with the power out
-      groundY: 0,             // ...and, in the arena, how high what it stands on is
+      groundY: 0,             // ...and how high what it stands on is
       stride: 0,              // distance run, for footfalls and the legs
       riding: false,          // arena only: what it is standing on is the boss's hull (body.js)
       lockHeld: false,        // arena only: the control that moves the lock from part to part is down
-      jumpHeld: false, jumpT: 0,   // arena only: so is the one that jumps (power.js), and how much longer a press of it is kept
+      jumpHeld: false, jumpT: 0,   // so is the one that jumps (power.js), and how much longer a press of it is kept
+      // Running on the path (run.js): the same of the control that slides, how
+      // long the slide has gone on, and how much longer it is leaping back into flight.
+      duckHeld: false, duckT: 0, slideT: 0, leapT: 0,
     },
     enemies: [],
     pShots: [],
@@ -99,6 +104,7 @@ export function createSim(stage, opts = {}) {
     door: null,               // the closing door ahead, once it has started
     barrages: [],             // lines of shells on their way, or standing as water (see stepBarrage)
     barrageIdx: 0,
+    blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
@@ -236,6 +242,7 @@ function spawn(sim, sp) {
       where: sp.where,
       s: sp.s, x: sp.x, y: sp.y, ps: sp.s, px: sp.x, py: sp.y,
       vs: 0, vx: 0, vy: 0, fireCd: 0.4 + sim.rand() * 0.6, flash: 0,
+      dead: sim.blackout && onFoot(sim.stage, sp.s),     // its power is out too, and for good
     });
   }
   const e = sim.enemies[sim.enemies.length - 1];
@@ -284,7 +291,7 @@ export function trigger(sim, input, dt, shoot) {
   p.fireCd -= dt;
   if (p.fireCd < -dt) p.fireCd = 0;
   // With the power out there is only the click.
-  if (!p.power) { if (pressed) sim.events.push({ type: 'dry' }); return; }
+  if (!online(p, 'rifle')) { if (pressed) sim.events.push({ type: 'dry' }); return; }
 
   if (letGo && p.charge > 0) {
     const power = p.charge;
@@ -395,7 +402,7 @@ export function hurt(sim, amount, kind) {
   const p = sim.player;
   p.inv = CFG.HIT_INV;
   p.shieldT = p.shieldRecharge;
-  if (p.shield > 0 && p.power) {
+  if (p.shield > 0 && online(p, 'shield')) {
     p.shield--;
     sim.events.push({ type: 'shield', left: p.shield });
     return;
@@ -419,7 +426,7 @@ export function footfalls(sim, far, y) {
 // The energy shield wins a charge back after a while without being hit.
 export function stepShield(sim, dt) {
   const p = sim.player;
-  if (p.shield >= p.shieldMax || !p.power) return;
+  if (p.shield >= p.shieldMax || !online(p, 'shield')) return;
   p.shieldT -= dt;
   if (p.shieldT > 0) return;
   p.shield++;
@@ -436,11 +443,14 @@ export function step(sim, input, dt) {
   const p = sim.player, stage = sim.stage;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
+  stepBlackout(sim);
   stepPower(sim, dt);
   stepShield(sim, dt);
 
   // With the power out there is no up or down to steer: it falls, and runs.
+  // As it comes back the thrusters carry it up, whatever is held.
   let ix = clamp(input.x || 0, -1, 1), iy = p.power ? clamp(input.y || 0, -1, 1) : 0;
+  if (p.leapT > 0) { p.leapT -= dt; iy = 1; }
   const il = Math.hypot(ix, iy);
   if (il > 1) { ix /= il; iy /= il; }
 
@@ -478,28 +488,29 @@ export function step(sim, input, dt) {
   p.s += p.speed * dt;
 
   // --- Moving across the tube ------------------------------------------------
-  if (p.dashT > 0) {
+  if (!p.power) stepRun(sim, ix, clamp(input.y || 0, -1, 1), dt);
+  else if (p.dashT > 0) {
     p.dashT -= dt;
     const v = p.dashT > 0 ? CFG.DASH_SPEED : CFG.MOVE_SPEED;
     p.vx = p.dashX * v; p.vy = p.dashY * v;
   } else {
-    let dvx = ix * CFG.MOVE_SPEED - p.vx, dvy = p.power ? iy * CFG.MOVE_SPEED - p.vy : 0;
+    let dvx = ix * CFG.MOVE_SPEED - p.vx, dvy = iy * CFG.MOVE_SPEED - p.vy;
     const dl = Math.hypot(dvx, dvy), maxDv = CFG.MOVE_ACCEL * dt;
     if (dl > maxDv) { dvx *= maxDv / dl; dvy *= maxDv / dl; }
     p.vx += dvx; p.vy += dvy;
   }
-  if (!p.power) drop(p, dt);
-  p.x += p.vx * dt; p.y += p.vy * dt;
+  if (p.power) {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.jumpHeld = input.y > 0.5; p.duckHeld = input.y < -0.5;      // held as the power goes, it is not a press
+    if (p.grounded) { p.grounded = false; sim.events.push({ type: 'takeoff', s: p.s, x: p.x, y: p.groundY, hard: 1 }); }
+  }
   const hw = stage.tubeHW(p.s) - CFG.PLAYER_RADIUS, hh = stage.tubeHH(p.s) - CFG.PLAYER_RADIUS;
   if (p.x > hw) { p.x = hw; if (p.vx > 0) p.vx = 0; }
   if (p.x < -hw) { p.x = -hw; if (p.vx < 0) p.vx = 0; }
   if (p.y > hh) { p.y = hh; if (p.vy > 0) p.vy = 0; }
   if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
-  // On the path it is only ever on its feet with the power out.
-  const down = !p.power && p.y <= -hh + 1e-9;
-  if (down !== p.grounded) sim.events.push({ type: down ? 'land' : 'takeoff', s: p.s, x: p.x, y: -stage.tubeHH(p.s), hard: 1 });
-  p.grounded = down;
-  if (down) footfalls(sim, p.speed * dt, -stage.tubeHH(p.s));
+  // On the path it is only ever on its feet with the power out (run.js).
+  if (p.grounded && !p.slideT) footfalls(sim, p.speed * dt * Math.min(1, CFG.ARENA_STRIDE / (p.speed * CFG.RUN_BEAT)), p.groundY);
 
   // --- Closing doors -----------------------------------------------------
   sim.door = null;
@@ -536,7 +547,7 @@ export function step(sim, input, dt) {
       e.x = clamp(e.bx + e.ax * Math.sin(e.wx * e.t + e.ph), -ew, ew);
       e.y = clamp(e.by + e.ay * Math.cos(e.wy * e.t + e.ph), -eh, eh);
       e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
-      if (!leaving && e.rel < 150 && e.fireCd <= 0) {
+      if (!leaving && !sim.blackout && e.rel < 150 && e.fireCd <= 0) {
         if (e.type === 'gunship') {
           // A fan across the mech, flat one time and upright the next.
           const upright = e.volleys++ % 2 === 1, n = CFG.GUNSHIP_FAN;
@@ -580,7 +591,7 @@ export function step(sim, input, dt) {
     } else {
       // Turrets are bolted to the world: go faster and they arrive sooner.
       const ds = e.s - p.s;
-      if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0) {
+      if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0 && !e.dead && !sim.blackout) {
         enemyFire(sim, e, -CFG.TURRET_SHOT_SPEED);
         e.fireCd = 1.15 * e.pace;
       }
@@ -590,7 +601,7 @@ export function step(sim, input, dt) {
   }
 
   // --- The mech fires ------------------------------------------------------
-  sim.target = pickTarget(sim);
+  sim.target = p.power ? pickTarget(sim) : null;
   const tg = sim.target;
   trigger(sim, input, dt, (off, dmg, kind) => {
     const sh = {
@@ -629,7 +640,8 @@ export function step(sim, input, dt) {
   // The level never stops, so a crash costs hull and speed and you carry on.
   if (sim.state === 'play' && p.inv <= 0) {
     for (const o of near) {
-      if (!inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8)) continue;
+      // A ball in flight; on its feet, as tall as it is.
+      if (p.power || o.kind !== 'box' ? !inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8) : !strikes(p, o)) continue;
       hurt(sim, o.closing ? 2 : 1, 'crash');
       p.mult = slowest(p);            // the setting is untouched, so speed builds back
       p.boosting = false;

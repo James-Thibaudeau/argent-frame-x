@@ -61,6 +61,7 @@ const LASERS = 'Homing lasers: sweep the reticle over targets to lock them, then
 const BLADE = 'Blade: a swing cuts whatever is in reach';
 const LOCK = 'Lock: moves on to the next part of the target. Without it the lock goes to the nearest part left';
 const JUMP = 'On its feet with the power out: jump';
+const RUN = 'Running the street with the power out: jump · slide';
 const DASH = 'With a direction: dash (passes through shots). With none: hold to boost';
 
 // Everything the game says about its controls, for one device:
@@ -68,11 +69,11 @@ const DASH = 'With a direction: dash (passes through shots). With none: hold to 
 // In `rows`, `keys` is a list of key caps; 'or', '·' and '–' between them are
 // plain words. A row with `label` instead has a heading in place of keys. One
 // with `only` is for certain fights: 'parts', a boss made of parts; 'power',
-// one that can put the mech's power out; 'trial',
-// an arena being tried by itself. `lock` is the first of those as a sentence.
+// one that can put the mech's power out; 'foot', a stage with a section on
+// foot; 'trial', something being tried by itself. `lock` is the first of those as a sentence.
 // `jump` is what jumps when the mech's power is out, in an arena: the control
 // that climbs, and so a function of whether that is swapped with the other, as
-// `arena` is.
+// `arena` is. `run` is what jumps and what slides in a section on foot.
 export function controlText(device) {
   if (device.kind === 'gamepad') {
     const n = NAMES[device.pad] || NAMES.generic;
@@ -89,6 +90,7 @@ export function controlText(device) {
         { keys: [b(PAD.LOCK)], text: `${LOCK}. It is the right stick, pressed in`, only: 'parts' },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.FASTER)], text: JUMP, only: 'power' },
+        { keys: ['Left stick up', '·', 'down'], text: RUN, only: 'foot' },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
         { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
       ],
@@ -107,6 +109,7 @@ export function controlText(device) {
       lockNote: `${b(PAD.LOCK)} moves the lock`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
       jump: () => `${b(PAD.FASTER)} jumps`,
+      run: 'Left stick: up jumps, down slides',
     };
   }
   if (device.kind === 'touch') {
@@ -121,6 +124,7 @@ export function controlText(device) {
         { keys: ['Lock'], text: LOCK, only: 'parts' },
         { label: 'In the arena', text: 'The left thumb moves forward, back, left and right. ▲ and ▼ climb and dive. Dive onto the floor to land and run' },
         { keys: ['▲'], text: JUMP, only: 'power' },
+        { label: 'On the street', text: 'Running with the power out: the left thumb up jumps, down slides', only: 'foot' },
         { keys: ['Cam', '·', 'II'], text: 'Chase or side-on camera · pause' },
       ],
       start: 'Tap to start',
@@ -136,6 +140,7 @@ export function controlText(device) {
       lockNote: '',                              // its button is there to see
       arena: () => '',                           // the buttons say what they do
       jump: () => '▲ jumps',
+      run: 'Left thumb: up jumps, down slides',
     };
   }
   return {
@@ -150,6 +155,7 @@ export function controlText(device) {
       { keys: ['Tab', 'or', 'U'], text: LOCK, only: 'parts' },
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['↑', 'or', 'E'], text: JUMP, only: 'power' },
+      { keys: ['W', '·', 'S'], text: RUN, only: 'foot' },
       { keys: ['C'], text: 'Chase or side-on camera' },
       { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
       { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next open stage' },
@@ -171,6 +177,7 @@ export function controlText(device) {
     lockNote: 'Tab moves the lock',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
     jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
+    run: 'W jumps  ·  S slides',
   };
 }
 

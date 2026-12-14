@@ -136,6 +136,24 @@ export const CFG = {
   POWER_SIDESTEP: 85,       // the dash, on its legs: as long and as safe as the other, not as far
   POWER_JUMP: 26,           // how fast it leaves the ground when it jumps: about 4.8 up, and down again in 0.75 s
   POWER_JUMP_EARLY: 0.15,   // pressed this long before its feet are down, it jumps as they land
+  // On the path it comes back a system at a time: the thrusters, and this many
+  // seconds after them the rest
+  POWER_WAKE: { rifle: 0.6, lasers: 1.2, shield: 1.8 },
+
+  // Running on the path (run.js), in a section on foot
+  RUN_BEAT: 0.15,           // seconds between footfalls, at least: going faster than that its strides are longer
+  RUN_ACROSS: 20,           // how fast it goes from side to side
+  RUN_SIDESTEP: 58,         // the dash, on its legs
+  RUN_BODY: [0.6, 4.4, 2.0],   // what of it can run into things, up from the ground: from its shins, to its head, or to its shoulders in a slide
+  RUN_STEP: 0.7,            // it steps up onto what is only this much higher than its feet
+  RUN_SLIDE: [0.45, 1.1],   // seconds a slide lasts, let go at once and held on
+  RUN_SLIDE_STEER: 0.5,     // of RUN_ACROSS, while it slides
+  RUN_DIVE: 110,            // how much faster it falls with the slide held in the air, units/s each second
+  RUN_LEAP: 0.4,            // seconds its thrusters carry it up off the street as they come back
+  // What stands in the way of a run, by how it is passed
+  RUN_LOW: 3.2,             // jumped: at most this high
+  RUN_OVER: 2.7,            // slid under: at least this far off the ground
+  RUN_TALL: 7,              // run round: at least this high
 
   // The stage 1 boss
   BOSS_HP: 520,

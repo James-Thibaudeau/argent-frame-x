@@ -13,10 +13,11 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, ARENAS, STAGE_COUNT, STAGE_NAMES } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES, FLOOR_MARGIN } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
-import { cutPower, restorePower } from '../src/power.js';
+import { cutPower, restorePower, online } from '../src/power.js';
+import { STAND as RUN_STAND, onFoot, streetY, strikes } from '../src/run.js';
 import { bite, hullBetween, inFootprint, nearestOn } from '../src/body.js';
 import { kneeOf, offSweep, onHull, ringDue, sheltered, warning } from '../src/walker.js';
 import { bears, flailDue, seesMech } from '../src/fallen.js';
@@ -103,6 +104,15 @@ for (const dir of ['src', 'src/art', 'tools']) {
   ctx.currentTime += 60;                    // a minute with no frames
   made.length = 0; music.update(1, true, false);
   ok('no burst of missed notes after a gap', made.length < usual / 2, `${made.length} at once, against ${usual} in two seconds`);
+
+  // The run in the dark: the track stops, but for a slow kick, and builds up
+  // again over two bars.
+  const bar4 = 4 * 240 / MUSIC.PATH_BPM, dark = (seconds, out) => { made.length = 0; for (let i = 0; i < seconds * 60; i++) { ctx.currentTime += 1 / 60; music.update(0.6, true, false, out); } return made.slice(); };
+  keep(play(bar4, 0.6));
+  const lit = keep(dark(bar4, false)).length, out = keep(dark(bar4, true)).length;
+  ok('with the power out on the path only a slow kick is left of the music', out >= 4 && out <= 9, `${out} sounds in four bars, against ${lit}`);
+  const bars = [0, 1, 2, 3, 4].map(() => keep(dark(bar4 / 4, false)).length);
+  ok('...and it builds up again when the power is back', bars[1] > out / 4 * 5 && bars[4] >= lit / 4 * 0.8 && bars[0] < lit / 4, `${bars.join(', ')} a bar, against ${(lit / 4).toFixed(0)}`);
 
   music.consume([{ type: 'arena' }]);
   const leadIn = MUSIC.LEAD_IN * 240 / MUSIC.ARENA_BPM;
@@ -707,7 +717,7 @@ for (const throttle of [-1, 0, 1]) {
   const yard = makeStage(1, { arena: 'deck' }), D = yard.arena;
   const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, EPS = 1e-6;
   const refused = (name) => { try { makeStage(1, { arena: name }); return false; } catch (err) { return err instanceof RangeError; } };
-  ok('an arena can be tried in place of a stage\'s own', yard.trial === true && stage.trial === false && yard.number === 1 && yard.length === stage.length
+  ok('an arena can be tried in place of a stage\'s own', yard.trial === 'arena' && stage.trial === false && yard.number === 1 && yard.length === stage.length
     && D.entryS === stage.arena.entryS && D !== stage.arena);
   ok('an arena that is not in the list is refused', refused('nowhere') && refused('') && refused('toString'));
   ok('every arena waiting for its stage builds, with a boss there is', Object.keys(ARENAS).length > 0 && Object.keys(ARENAS).every((name) => {
@@ -1275,6 +1285,194 @@ for (const throttle of [-1, 0, 1]) {
   ok('...that the throttle still sets, and that never stops', p.throttle === CFG.THROTTLE_MIN && Math.abs((p.s - s0) / CFG.BASE_SPEED - CFG.POWER_RUN * CFG.THROTTLE_MIN) < 0.02);
   restorePower(g); watch(g, 1.5, { ...NONE, y: 1, throttle: 1 });
   ok('...and when it is back the mech takes off and the level speeds up', !p.grounded && p.y > floor + 5 && p.mult > 1);
+}
+
+// --- Running on the path (src/run.js) -------------------------------------------
+// The practice street: what it is laid out of, and the jump, slide and sidestep
+// that get past it.
+{
+  const street = makeStage(1, { path: 'street' }), foot = street.sections.filter((q) => q.foot);
+  const FROM = foot[0].from, TO = street.sections[street.sections.indexOf(foot[0]) + 1].from;
+  ok('a path with no stage yet can be tried, and is not in the menu', street.trial === 'path' && street.number === 3 && street.arena.boss === 'walker' && STAGE_COUNT === 2 && !STAGE_NAMES.includes(street.name)
+    && Object.keys(PATHS).every((name) => makeStage(1, { path: name }).sections.length > 0));
+  let threw = false; try { makeStage(1, { path: 'nowhere' }); } catch (e) { threw = e instanceof RangeError; }
+  ok('...and one that does not exist is refused', threw);
+  ok('only a section marked for it is gone through on foot', foot.length === 1 && !onFoot(street, FROM - 1) && onFoot(street, FROM) && onFoot(street, TO - 1) && !onFoot(street, TO) && [1, 2].every((n) => makeStage(n).sections.every((q) => !q.foot)));
+  {
+    const r = makeRail(street.railPoints, 2, street.arena.entryS), a = [0, 0, 0];
+    let lo = Infinity, hi = -Infinity;
+    for (let s = 0; s < street.arena.entryS; s += 10) { r.toWorld(s, 0, streetY(street, s), a); lo = Math.min(lo, a[1]); hi = Math.max(hi, a[1]); }
+    ok('the street lies level, and meets the plaza\'s paving', hi - lo < 0.4 && Math.abs(streetY(street, street.length) - street.arena.floorY) < 0.01, `${lo.toFixed(2)} to ${hi.toFixed(2)}`);
+  }
+
+  // --- Its layout: every wreck is plainly one of three kinds, and there is a way past each row.
+  const wrecks = street.obstacles.filter((o) => o.s0 > FROM && o.s0 < TO), F = streetY(street, FROM + 200);
+  const kind = (o) => (o.y1 - F <= CFG.RUN_LOW + 1e-6 ? 'low' : o.y0 - F >= CFG.RUN_OVER - 1e-6 ? 'over' : o.y0 <= F + 1e-6 && o.y1 - F >= CFG.RUN_TALL - 1e-6 ? 'tall' : '?');
+  const n = { low: 0, over: 0, tall: 0, '?': 0 }; for (const o of wrecks) n[kind(o)]++;
+  ok('every wreck on the street is one to jump, one to slide under or one to run round', n['?'] === 0 && n.low > 2 && n.over > 2 && n.tall > 2, JSON.stringify(n));
+  ok('none is so long that a mech that has run into it is hurt by it twice', wrecks.every((o) => o.s1 - o.s0 + 2 < CFG.HIT_INV * CFG.BASE_SPEED * CFG.THROTTLE_MIN * CFG.POWER_RUN));
+  ok('there is time to see the first one after landing, and to look up after the last', wrecks[0].s0 - FROM > 120 && TO - wrecks[wrecks.length - 1].s1 > 80);
+  const HW = street.tubeHW(FROM + 300) - CFG.PLAYER_RADIUS;
+  ok('what is too tall to pass never closes the street', wrecks.filter((o) => kind(o) === 'tall').every((o) => {
+    const row = wrecks.filter((q) => kind(q) === 'tall' && q.s0 < o.s1 && q.s1 > o.s0);
+    for (let x = -HW; x <= HW; x += 0.25) if (row.every((q) => x < q.x0 - 1.8 || x > q.x1 + 1.8) ) return true;
+    return false;
+  }));
+  ok('nothing is sent up, and no shells are laid, while the power is out', street.spawns.every((q) => q.type === 'turret' || q.at < FROM - 100 || q.at >= TO) && street.barrages.length === 0);
+
+  // --- One kind of wreck at a time, on an empty street.
+  const bare = (list = [], opts = {}) => {
+    const g = createSim({ ...street, obstacles: list, spawns: [] }, { startS: FROM - 60, ...opts });
+    run(g, 2.2, NONE); g.events.length = 0;
+    return g;
+  };
+  const watch = (g, seconds, input, each) => {
+    const all = [];
+    for (let i = 0; i < Math.round(seconds / DT) && g.state === 'play'; i++) { step(g, typeof input === 'function' ? input(g, i) : input, DT); if (each) each(g); all.push(...g.events); g.events.length = 0; }
+    return all;
+  };
+  const of = (all, type) => all.filter((e) => e.type === type);
+  const box = (s, len, x0, x1, y0, y1) => ({ kind: 'box', s0: s, s1: s + len, x0, x1, y0: F + y0, y1: F + y1, closing: null });
+  const LOW = (s, len = 5) => box(s, len, -15, 15, 0, CFG.RUN_LOW), OVER = (s, len = 5) => box(s, len, -15, 15, CFG.RUN_OVER, 8), TALL = (s, x0, x1) => box(s, 8, x0, x1, 0, CFG.RUN_TALL);
+  const fast = [CFG.THROTTLE_MIN, 1, CFG.THROTTLE_MAX];
+
+  // Going dark: from flight to its feet.
+  {
+    const g = createSim({ ...street, obstacles: [], spawns: [] }, { startS: FROM - 60 }), p = g.player;
+    const ev = watch(g, 3, { ...NONE, y: 0.4 });
+    ok('the power goes as the mech comes into the section, and it lands running, unharmed', g.blackout && !p.power && p.grounded && p.hull === p.maxHull && of(ev, 'blackout').length === 1 && of(ev, 'powerout').length === 1 && of(ev, 'land').length === 1 && Math.abs(p.y - F - RUN_STAND) < 1e-6);
+    ok('...and stands on the street, not over it', Math.abs(RUN_STAND - CFG.PLAYER_RADIUS - FLOOR_MARGIN) < 1e-9 && Math.abs(p.groundY - F) < 1e-6);
+    const s0 = p.s; watch(g, 1, NONE);
+    ok('...at a run\'s pace', Math.abs((p.s - s0) / CFG.BASE_SPEED - CFG.POWER_RUN) < 0.02);
+    const down = watch(g, 8, NONE);
+    ok('running, it does not leave the ground', of(down, 'land').length === 0 && of(down, 'jump').length === 0 && of(down, 'step').length > 20);
+  }
+  // The street's floor rises and falls in the tube where sections meet: its feet keep to it.
+  {
+    const uneven = { ...street, obstacles: [], spawns: [], tubeHH: (s) => 9 + 4 * Math.sin((s - FROM) / 60) };
+    const g = createSim(uneven, { startS: FROM - 10 }), p = g.player; watch(g, 1.6, NONE);
+    let off = 0; const ev = watch(g, 12, { ...NONE, throttle: 1 }, () => { off = Math.max(off, Math.abs(p.y - RUN_STAND - streetY(uneven, p.s))); });
+    ok('its feet keep to a street that rises and falls', off < 1e-6 && of(ev, 'land').length === 0 && p.hull === p.maxHull, `${off}`);
+  }
+
+  // The jump.
+  {
+    const g = bare(), p = g.player; let top = 0;
+    const ev = watch(g, 2, { ...NONE, y: 1 }, () => { top = Math.max(top, p.y - RUN_STAND - F); });
+    ok('up is a jump, once for each press, and it comes down again', of(ev, 'jump').length === 1 && of(ev, 'land').length === 1 && p.grounded && top > CFG.RUN_LOW + 1 && top < CFG.RUN_TALL - 1, `${top.toFixed(1)} up`);
+  }
+  // How many seconds' worth of different moments to press does each wreck allow, at each pace?
+  const window_ = (make, act, thr) => {
+    let good = 0; const STEP = 1 / 40;
+    for (let early = 0; early < 1.4; early += STEP) {
+      const g = bare([make(FROM + 180)]), p = g.player; p.throttle = thr; p.mult = thr * CFG.POWER_RUN; p.hull = 9;
+      watch(g, 12, (q) => { const t = (FROM + 180 - q.player.s) / (q.player.speed || 1); return t > 1.6 || q.player.s > FROM + 200 ? NONE : act(t, early); });
+      if (p.hull === 9 && p.s > FROM + 190) good += STEP;
+    }
+    return good;
+  };
+  const tap = (y, hold) => (t, early) => ({ ...NONE, y: t <= early && t > early - hold ? y : 0 });
+  for (const thr of fast) {
+    const j = window_(LOW, tap(1, 0.1), thr), sl = window_(OVER, tap(-1, 0.1), thr), held = window_(OVER, tap(-1, 0.6), thr);
+    ok(`a low wreck is jumped with time to spare, at ${thr}x`, j > 0.4, `${j.toFixed(2)} s of moments that work`);
+    ok(`one that hangs is slid under, at ${thr}x`, sl > 0.2 && held > 0.6, `${sl.toFixed(2)} s tapped, ${held.toFixed(2)} s held`);
+  }
+  {
+    const into = (o, input) => { const g = bare([o]); const ev = watch(g, 12, (q) => ((o.s0 - q.player.s) / q.player.speed < 0.3 ? input : NONE)); return { hurts: of(ev, 'hurt'), p: g.player, g }; };
+    const L = LOW(FROM + 180), O = OVER(FROM + 180), T = TALL(FROM + 180, -15, 3);
+    ok('run into, each of them costs one point of hull and some speed, and the mech runs on', [L, O, T].every((o) => { const r = into(o, NONE); return r.hurts.length === 1 && r.hurts[0].kind === 'crash' && r.p.hull === CFG.HULL - 1 && r.p.s > o.s1 + 50; }));
+    ok('a low one cannot be slid under, nor one that hangs be jumped, nor a tall one either', into(L, { ...NONE, y: -1 }).hurts.length === 1 && into(O, { ...NONE, y: 1 }).hurts.length === 1 && into(T, { ...NONE, y: 1 }).hurts.length === 1 && into(T, { ...NONE, y: -1 }).hurts.length === 1);
+    const g = bare([T]), ev = watch(g, 9, { ...NONE, x: 1 }); ok('a tall one is run round', of(ev, 'hurt').length === 0 && g.player.s > T.s1);
+    // Come down on a low one and it is a floor.
+    const tram = box(FROM + 180, 16, -4, 4, 0, CFG.RUN_LOW), h = bare([tram]); let on = 0;
+    const ev2 = watch(h, 7, (q) => ({ ...NONE, y: tram.s0 - q.player.s < 12 && tram.s0 - q.player.s > 4 ? 1 : 0 }), (q) => { if (q.player.grounded && Math.abs(q.player.groundY - tram.y1) < 1e-6) on++; });
+    ok('a long low one can be landed on and run along, and it drops off the end', on * DT > 0.05 && of(ev2, 'hurt').length === 0 && of(ev2, 'land').length === 2 && Math.abs(h.player.groundY - F) < 1e-6, `${(on * DT).toFixed(2)} s on it`);
+  }
+
+  // The slide.
+  {
+    const long = (input, list = []) => { const g = bare(list); let t = 0, most = 0; const ev = watch(g, 4, input, (q) => { t = q.player.slideT > 0 ? t + DT : 0; most = Math.max(most, t); }); return { most, ev, g }; };
+    const tapped = long((g, i) => ({ ...NONE, y: i < 6 ? -1 : 0 })), kept = long({ ...NONE, y: -1 });
+    ok('down is a slide: short for a tap, longer held, and no longer than that', of(tapped.ev, 'slide').length === 1 && Math.abs(tapped.most - CFG.RUN_SLIDE[0]) < 0.03 && of(kept.ev, 'slide').length === 1 && Math.abs(kept.most - CFG.RUN_SLIDE[1]) < 0.03 && kept.g.player.slideT === 0, `${tapped.most.toFixed(2)} and ${kept.most.toFixed(2)} s`);
+    const roof = long((g, i) => ({ ...NONE, y: i > 60 && i < 70 ? -1 : 0 }), [OVER(FROM + 74, 60)]);
+    ok('it never ends underneath something', of(roof.ev, 'hurt').length === 0 && roof.most > CFG.RUN_SLIDE[1] * 1.2 && roof.g.player.s > FROM + 136, `${roof.most.toFixed(2)} s`);
+    const cut = long((g, i) => ({ ...NONE, y: i < 12 ? -1 : i < 40 ? 1 : 0 }));
+    ok('a jump cuts it short', of(cut.ev, 'jump').length === 1 && cut.most < CFG.RUN_SLIDE[0] * 0.6);
+    const wait = long((g) => { const s = g.player.s - (FROM + 74); return { ...NONE, y: s < -7 ? 0 : s < 1 ? -1 : 1 }; }, [OVER(FROM + 74, 20)]);
+    ok('...but not up into what is over it: that waits until it is clear', of(wait.ev, 'hurt').length === 0 && of(wait.ev, 'jump').length === 1 && of(wait.ev, 'jump')[0].s > FROM + 93, `${JSON.stringify(of(wait.ev, 'jump'))}`);
+    const air = (y) => { const g = bare(); watch(g, 0.2, { ...NONE, y: 1 }); let t = 0; const ev = watch(g, 1.5, (q) => ({ ...NONE, y }), (q) => { if (!q.player.grounded) t += DT; }); return { t, ev }; };
+    const dive = air(-1), fall = air(0);
+    ok('down in the air brings it down sooner, into a slide', dive.t < fall.t * 0.75 && of(dive.ev, 'slide').length === 1 && of(fall.ev, 'slide').length === 0, `${dive.t.toFixed(2)} against ${fall.t.toFixed(2)} s`);
+  }
+
+  // Across the street, and the sidestep.
+  {
+    const g = bare(), p = g.player, x0 = p.x; watch(g, 0.5, { ...NONE, x: 1 });
+    ok('it runs from side to side, a little slower than it flies', p.x - x0 > CFG.RUN_ACROSS * 0.4 && CFG.RUN_ACROSS < CFG.MOVE_SPEED && p.grounded);
+    const dashTo = (power) => { const h = power ? createSim({ ...street, obstacles: [], spawns: [] }, { startS: 300 }) : bare(); const q = h.player, a = q.x; const ev = watch(h, CFG.DASH_TIME, { ...NONE, x: 1, dash: true }); return { d: q.x - a, ev, q }; };
+    const side = dashTo(false), air = dashTo(true);
+    ok('a dash is a sidestep on its legs: not as far, flat, and as safe', of(side.ev, 'dash').length === 1 && side.d > 5 && side.d < air.d * 0.85 && side.q.grounded && side.q.dashInv > 0, `${side.d.toFixed(1)} against ${air.d.toFixed(1)}`);
+    const h = bare(); ok('with no direction it does nothing', watch(h, 1, { ...NONE, dash: true }).every((e) => e.type === 'step') && !h.player.boosting);
+    const u = bare(); ok('...and up or down is no direction for it', of(watch(u, 0.2, (q, i) => ({ ...NONE, y: -1, dash: i > 2 })), 'dash').length === 0);
+  }
+
+  // --- Nothing of theirs works either, and everything of the mech's is out to the end.
+  {
+    const full = loadout(Object.fromEntries(SLOTS.map((q) => [q.id, topMark(q.id)])));
+    const g = createSim(street, { startS: FROM - 250, loadout: full }), p = g.player;
+    p.hull = p.maxHull = 99;
+    const before = watch(g, 3.5, (q) => ({ ...pilot(q), auto: false, throttle: 1 }));
+    ok('(they were flying and firing up to then)', of(before, 'efire').length > 0);
+    while (!g.blackout) watch(g, DT, pilot(g));
+    ok('what was in the air comes down, and its shots with it', g.enemies.every((e) => e.type === 'turret') && g.eShots.length === 0);
+    let shots = 0, locks = 0, boosts = 0, aims = 0;
+    const mash = (q, i) => ({ ...pilot(q), fire: i % 50 < 25, lasers: i % 70 < 20, auto: i % 400 < 200 });
+    const seen = []; while (g.blackout) seen.push(...watch(g, DT, (q) => mash(q, Math.round(q.t / DT)), (q) => { shots += q.eShots.length + q.pShots.length; locks += p.locks.length; boosts += p.boosting ? 1 : 0; aims += q.target ? 1 : 0; }));
+    ok('nothing shoots in the dark: not the mech, not the turrets', shots === 0 && of(seen, 'efire').length === 0 && of(seen, 'fire').length === 0 && locks === 0 && boosts === 0 && aims === 0, `${shots}, ${locks}, ${boosts}, ${aims}`);
+    ok('...and the trigger clicks', of(seen, 'dry').length > 20);
+    ok('the blade cuts the dead turrets it passes', of(seen, 'kill').length > 3 && of(seen, 'kill').every((e) => e.enemy === 'turret' && e.blade), `${of(seen, 'kill').length}`);
+    // Out at the end: the thrusters, and then the rest in turn.
+    const back = [...seen.filter((e) => e.type === 'powerback')];
+    const at = {}, t0 = g.t - DT; let high = -99;
+    ok('the power is back at the end of it, in turn', back.length === 1 && back[0].inTurn && p.power && !online(p, 'rifle') && !online(p, 'lasers') && !online(p, 'shield'));
+    const wake = watch(g, 2.6, (q) => ({ ...NONE, fire: Math.round(q.t / DT) % 30 < 15 }), (q) => { for (const k of ['rifle', 'lasers', 'shield']) if (at[k] === undefined && online(p, k)) at[k] = q.t - t0; if (q.t - t0 < 0.8) high = Math.max(high, p.y - streetY(street, p.s) - RUN_STAND); });
+    ok('...the thrusters first, and it leaps off the street, with nothing held', high > 5 && of([...seen.slice(-40), ...wake], 'takeoff').length === 1 && !p.grounded, `${high.toFixed(1)} up in 0.8 s`);
+    ok('...then the rifle, the lasers, and the shield, charged', Object.entries(CFG.POWER_WAKE).every(([k, t]) => Math.abs(at[k] - t) < 0.05) && of(wake, 'online').map((e) => e.what).join() === 'rifle,lasers,shield' && p.shield === p.shieldMax && of(wake, 'fire').length > 0, JSON.stringify(at));
+    const none = createSim({ ...street, obstacles: [], spawns: [] }, { startS: TO - 30 }); ok('...which is not spoken of by a mech that has none', watch(none, 4, NONE).filter((e) => e.type === 'online').every((e) => e.what !== 'shield'));
+  }
+
+  // --- The whole of it, run by the autopilot at every pace: it can be done without a scratch.
+  const through = (thr, opts, input = pilot) => {
+    const g = createSim(street, { startS: FROM - 20, ...opts }), hits = []; let n = 0;
+    while (g.state === 'play' && g.player.s < TO && n++ < 120 * 120) { const i = input(g, n); if (thr) i.throttle = clamp((thr - g.player.throttle) * 8, -1, 1); step(g, i, DT); for (const e of g.events) if (e.type === 'hurt') hits.push(`${e.kind} at ${Math.round(g.player.s - FROM)}`); g.events.length = 0; }
+    return { g, hits, secs: n * DT };
+  };
+  for (const thr of [0.6, 0.8, 1, 1.2, 1.4, 1.6]) { const r = through(thr, {}); ok(`the street can be run without a scratch, at ${thr}x`, r.hits.length === 0 && r.g.player.s >= TO, r.hits.join(', ')); }
+  const usual = through(1, {}).secs;
+  ok('at the usual pace it takes about forty seconds', usual > 34 && usual < 46, `${usual.toFixed(1)} s`);
+  ok('...and with the mech doing nothing it is not got through', through(0, {}, () => ({ ...NONE })).g.state === 'dead');
+  // Hands all over the controls: never off the street, never through it, never stopped.
+  {
+    let bad = '', seed = 5; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let k = 0; k < 6 && !bad; k++) {
+      let held = { ...NONE };
+      const g = createSim(street, { startS: FROM - 20, seed: k + 1 }), p = g.player; p.hull = 1e9;
+      for (let i = 0; i < 70 / DT && p.s < TO + 60; i++) {
+        if (i % 14 === 0) held = { ...NONE, x: Math.round(rnd() * 2 - 1), y: Math.round(rnd() * 2 - 1), throttle: Math.round(rnd() * 2 - 1), dash: rnd() < 0.3, blade: rnd() < 0.3, fire: rnd() < 0.5 };
+        const s = p.s; step(g, held, DT); g.events.length = 0;
+        if (!(p.s > s)) bad = 'stopped'; if (Math.abs(p.x) > street.tubeHW(p.s)) bad = 'off the side';
+        if (p.y - RUN_STAND < streetY(street, p.s) - 0.02) bad = `under the street at ${p.s}`; if (![p.x, p.y, p.vx, p.vy].every(Number.isFinite)) bad = 'not a number';
+        if (!p.power && p.grounded && Math.abs(p.y - RUN_STAND - p.groundY) > 1e-6) bad = 'off its feet';
+      }
+      if (p.s < TO) bad = bad || 'did not get there';
+    }
+    ok('whatever is held it stays on the street and goes on', !bad, bad);
+  }
+  // And the rest of the practice, to the plaza and the walker.
+  {
+    const g = createSim(street, { seed: 2 }); let n = 0; while (g.state === 'play' && g.mode === 'path' && n++ < 130 / DT) { step(g, pilot(g), DT); g.events.length = 0; }
+    ok('the autopilot gets from the tunnel to the plaza, where the walker is', g.mode === 'arena' && g.boss && g.boss.kind === 'walker' && g.player.power, `${g.state} at ${Math.round(g.player.s)}`);
+  }
 }
 
 // --- The plaza, and the walker (src/walker.js, src/body.js) -----------------------
@@ -2628,7 +2826,9 @@ for (const throttle of [-1, 0, 1]) {
   for (const d of devices) {
     const t = controlText(d), arena = t.rows.find((r) => r.label === 'In the arena').text, row = t.rows.find((r) => r.only === 'power'), who = d.kind === 'gamepad' ? d.pad : d.kind, key = t.jump(false).split(' ')[0];
     ok(`${who}: it says what jumps, and that is what climbs`, / jumps$/.test(t.jump(false)) && row && / jump$/.test(row.text) && row.keys[0] === key && arena.includes(key) && (d.kind !== 'gamepad' || key === t.rows[1].keys[0]), `${t.jump(false)} / ${JSON.stringify(row)}`);
-    ok(`${who}: ...and only where the power can go out`, t.rows.every((r) => r.only === 'power' || !/power out/.test(r.text)));
+    ok(`${who}: ...and only where the power can go out`, t.rows.every((r) => r.only === 'power' || r.only === 'foot' || !/power out/.test(r.text)));
+    const foot = t.rows.find((r) => r.only === 'foot');
+    ok(`${who}: it says what jumps and what slides on the street, only where there is a street to run`, /jumps.*slides/.test(t.run) && foot && /jump.*slide/.test(foot.text) && (foot.label || foot.keys.every((k) => k === '·' || t.run.toLowerCase().includes(k.toLowerCase().replace('left stick up', 'left stick')))), `${t.run} / ${JSON.stringify(foot)}`);
   }
   ok('...and on the keyboard it moves with the climb when that is swapped', /^W /.test(controlText({ kind: 'keyboard' }).jump(true)) && /^W S up/.test(controlText({ kind: 'keyboard' }).arena(true)));
   ok('pressing the right stick in moves it, whatever that is called', PAD.LOCK === 11 && controlText({ kind: 'gamepad', pad: 'xbox' }).rows.find((r) => r.only).keys.join() === 'RS' && controlText({ kind: 'gamepad', pad: 'dualsense' }).rows.find((r) => r.only).keys.join() === 'R3');

@@ -9,10 +9,11 @@
 // sim.js, the lasers in lasers.js, flight in arena.js. The scenery reads it
 // too, to put its own lights out.
 //
-// What goes out comes back together, and the energy shield comes back charged.
+// What goes out comes back together, or on the path one system after another
+// (online()), and the energy shield comes back charged.
 //
 // On its feet with the power out the mech can still jump: the control that
-// would climb, once for each press.
+// would climb, once for each press. Running on the path is run.js.
 
 import { CFG } from './config.js';
 
@@ -32,20 +33,38 @@ export function cutPower(sim, seconds = Infinity) {
   sim.events.push({ type: 'powerout', s: p.s, x: p.x, y: p.y, seconds });
 }
 
-export function restorePower(sim) {
+// inTurn: the thrusters now, and the rest after them, in POWER_WAKE's order.
+export function restorePower(sim, inTurn = false) {
   const p = sim.player;
   if (p.power) return;
   p.power = true;
   p.powerT = 0;
-  p.shield = p.shieldMax;
-  p.shieldT = p.shieldRecharge;
-  sim.events.push({ type: 'powerback', s: p.s, x: p.x, y: p.y });
+  p.slideT = 0;
+  p.wakeT = inTurn ? 0 : Infinity;
+  if (!inTurn) recharge(p);
+  sim.events.push({ type: 'powerback', s: p.s, x: p.x, y: p.y, inTurn });
 }
+function recharge(p) { p.shield = p.shieldMax; p.shieldT = p.shieldRecharge; }
+
+// Is this system working: 'rifle', 'lasers' or 'shield'? (Flight and the boost
+// go by p.power itself.)
+export const online = (p, what) => p.power && p.wakeT >= CFG.POWER_WAKE[what];
 
 // Once a step, before anything that asks about it.
 export function stepPower(sim, dt) {
   const p = sim.player;
-  if (p.power) return;
+  if (p.power) {
+    if (p.wakeT === Infinity) return;
+    const was = p.wakeT;
+    p.wakeT += dt;
+    for (const [what, at] of Object.entries(CFG.POWER_WAKE)) {
+      if (was >= at || p.wakeT < at) continue;
+      if (what === 'shield') recharge(p);
+      if (what !== 'shield' || p.shieldMax) sim.events.push({ type: 'online', what });
+    }
+    if (Object.values(CFG.POWER_WAKE).every((at) => p.wakeT >= at)) p.wakeT = Infinity;
+    return;
+  }
   p.powerT -= dt;
   if (p.powerT <= 0) restorePower(sim);
 }

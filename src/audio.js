@@ -157,6 +157,12 @@ export function createAudio() {
       else if (e.type === 'dash') noise(0.2, 0.25, 600, 3500);
       else if (e.type === 'step') { noise(0.06, 0.16, 500, 120); tone('sine', 95, 50, 0.07, 0.2); }
       else if (e.type === 'land') { noise(0.22, 0.25 + 0.15 * e.hard, 700, 80); tone('sine', 120, 35, 0.25, 0.4); }
+      // Down on one knee, metal along the street.
+      else if (e.type === 'slide') { noise(0.5, 0.3, 4200, 1400); noise(0.3, 0.22, 700, 240); tone('sawtooth', 190, 120, 0.35, 0.04); }
+      // Its systems come back one by one, each a little higher.
+      else if (e.type === 'online') { const hz = { rifle: 440, lasers: 587, shield: 740 }[e.what]; tone('triangle', hz, hz, 0.09, 0.15); after(80, () => tone('triangle', hz * 1.5, hz * 1.5, 0.16, 0.14)); }
+      // What was in the air, coming down.
+      else if (e.type === 'fall') { tone('sawtooth', 700, 70, 0.8, 0.05); after(700, () => { noise(0.4, 0.24, 1100, 90); tone('sine', 120, 38, 0.35, 0.22); }); }
       else if (e.type === 'jump') { noise(0.1, 0.2, 900, 260); tone('sine', 110, 210, 0.12, 0.16); }
       else if (e.type === 'takeoff') noise(0.3, 0.2, 400, 2600);
       else if (e.type === 'boost') { noise(0.5, 0.3, 300, 4500); tone('sawtooth', 90, 260, 0.4, 0.15); }
@@ -243,10 +249,11 @@ export function createAudio() {
 
   // Called every frame: mult is the throttle multiplier, running is false when
   // paused or over, tense is true in the boss's arena.
-  function update(mult, running, tense) {
+  // noPower is true while the path is run with the power out.
+  function update(mult, running, tense, noPower) {
     if (!ctx) return;
     if (!running) gatherEnd();
-    music.update(mult, running, tense);
+    music.update(mult, running, tense, noPower);
   }
 
   function toggleMute() {
