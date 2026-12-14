@@ -5,6 +5,11 @@
 // the path, and the few things here that move: the felled tree, the barrage
 // and the spray off the water.
 //
+// Trees are a few shapes drawn many at a time (scatter): crowns heaped from
+// rounded lobes, trunks with buttress roots, limbs, palms. Their leaves and
+// bark are painted here on canvases. `foe` says how enemies should be drawn
+// against the sky of the moment, which render.js reads through world.js.
+//
 // The land is one function of where a point is in the world (topAt): how far
 // it is from a straight shoreline decides sand, scrub or forest, so the sea
 // can be one flat sheet. The path's tube is cut into that. world.js calls
@@ -13,6 +18,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gapHalfHeight, gapMidY } from '../sim.js';
 
 const TAU = Math.PI * 2;
@@ -37,6 +43,7 @@ const fbm = (x, z) => 0.5 * noise(x, z) + 0.25 * noise(x * 2.03 + 7.1, z * 2.03 
 
 // --- Colours, linear. Paint, not light: all well under 1 so daylight does not bloom.
 const LEAVES = [[0.05, 0.17, 0.05], [0.07, 0.21, 0.06], [0.1, 0.24, 0.05], [0.035, 0.12, 0.05], [0.13, 0.23, 0.07]];
+const BLOOM = [0.3, 0.27, 0.09], FLUSH = [0.17, 0.27, 0.05];     // a crown in flower, and one in new leaf
 const BARK = [0.2, 0.15, 0.1], MOSS = [0.08, 0.14, 0.05], SOIL = [0.11, 0.085, 0.05], SHADE = [0.012, 0.024, 0.012];
 const SAND = [0.56, 0.46, 0.3], WET = [0.3, 0.25, 0.17], SCRUBBY = [0.18, 0.24, 0.09], ROCK = [0.17, 0.16, 0.15];
 const CHAR = [0.3, 0.31, 0.35], RUST = [0.32, 0.1, 0.09], STEEL = [0.26, 0.27, 0.32], HULL = [0.1, 0.11, 0.14];
@@ -49,11 +56,12 @@ const MARK = [0.9, 0.38, 0.08];     // the enemy's markers on what is in the way
 // ends up heading, and above the horizon. laz, lel, lcol, key: the same for
 // the scene's key lamp, which is the sun until it sets and the moon after, and
 // at the very end the deck's floodlights (the lamps the arena is built for).
+// foe, lamp: how much of its paint and of its lamps an enemy shows there.
 const DAY = [
   { s: 0, az: 0.9, el: 0.8, sun: [1, 0.93, 0.8], laz: 0.9, lel: 0.8, lcol: [1, 0.95, 0.86], key: 1.25, rim: 0.7,
     top: [0.045, 0.16, 0.42], hor: [0.36, 0.52, 0.68], fog: [0.33, 0.47, 0.6], near: 240, far: 2700,
     sky: [0.5, 0.66, 0.9], ground: [0.09, 0.15, 0.05], hemi: 0.6, env: 0.5, stars: 0, cloud: [0.82, 0.86, 0.9], clouds: 0.75,
-    deep: [0.015, 0.075, 0.13], shallow: [0.05, 0.27, 0.27], shaft: 0, expo: 1.0 },
+    deep: [0.015, 0.075, 0.13], shallow: [0.05, 0.27, 0.27], shaft: 0, expo: 1.0, foe: 1, lamp: 1 },
   { s: 850 },
   // Under the trees: the sun comes down in shafts, and the rest is green shade.
   { s: 1350, key: 0.62, sky: [0.3, 0.5, 0.26], ground: [0.05, 0.09, 0.03], hemi: 0.52, fog: [0.1, 0.2, 0.11], near: 110, far: 1000, shaft: 1, env: 0.42 },
@@ -65,17 +73,19 @@ const DAY = [
   { s: 4200 },
   // Out onto the beach at sundown.
   { s: 4480, key: 1.2, rim: 0.8, sky: [0.6, 0.48, 0.46], ground: [0.22, 0.15, 0.08], hemi: 0.5, fog: [0.58, 0.38, 0.24], near: 300, far: 3600, env: 0.5,
-    deep: [0.03, 0.06, 0.11], shallow: [0.12, 0.2, 0.2] },
-  { s: 5700, az: 0.12, el: 0.09, laz: 0.12, lel: 0.14 },
-  // The crossing: the sun on the horizon dead ahead, then gone.
-  { s: 6500, az: 0, el: 0.035, laz: 0, lel: 0.1, sun: [1, 0.42, 0.14], lcol: [1, 0.52, 0.26], key: 0.95,
+    deep: [0.03, 0.06, 0.11], shallow: [0.12, 0.2, 0.2], foe: 0.55, lamp: 1.6 },
+  { s: 5700, az: 0.2, el: 0.09, laz: 0.2, lel: 0.14 },
+  // The crossing: the sun on the horizon, a little to one side of the way
+  // ahead so that what flies there is not lost in it, then gone. Against
+  // that sky the enemy is a dark shape with its lamps burning.
+  { s: 6500, az: 0.27, el: 0.035, laz: 0.27, lel: 0.1, sun: [1, 0.42, 0.14], lcol: [1, 0.52, 0.26], key: 0.95, foe: 0.22, lamp: 2.6,
     top: [0.06, 0.06, 0.24], hor: [0.78, 0.31, 0.13], fog: [0.42, 0.2, 0.14], far: 4400, sky: [0.5, 0.34, 0.4], ground: [0.12, 0.08, 0.07], cloud: [0.85, 0.36, 0.22],
     deep: [0.02, 0.03, 0.07], shallow: [0.05, 0.08, 0.1] },
-  { s: 7700, el: -0.07, laz: -0.5, lel: 0.5, sun: [0.75, 0.2, 0.1], lcol: [0.5, 0.56, 0.9], key: 0.42, rim: 0.9, stars: 0.5,
+  { s: 7700, el: -0.07, laz: -0.5, lel: 0.5, sun: [0.75, 0.2, 0.1], lcol: [0.5, 0.56, 0.9], key: 0.42, rim: 0.9, stars: 0.5, foe: 0.7, lamp: 1.6,
     top: [0.016, 0.024, 0.1], hor: [0.28, 0.12, 0.17], fog: [0.075, 0.05, 0.1], far: 3600, sky: [0.26, 0.26, 0.46], ground: [0.04, 0.035, 0.05], hemi: 0.5,
     cloud: [0.2, 0.1, 0.16], clouds: 0.6, deep: [0.008, 0.012, 0.035], shallow: [0.012, 0.02, 0.045], env: 0.55 },
   // Night, up the wake.
-  { s: 8650, el: -0.3, laz: -0.6, lel: 0.7, sun: [0.1, 0.03, 0.04], lcol: [0.55, 0.64, 0.95], key: 0.5, rim: 1, stars: 1,
+  { s: 8650, el: -0.3, laz: -0.6, lel: 0.7, sun: [0.1, 0.03, 0.04], lcol: [0.55, 0.64, 0.95], key: 0.5, rim: 1, stars: 1, foe: 1, lamp: 1,
     top: [0.003, 0.006, 0.016], hor: [0.014, 0.022, 0.05], fog: [0.012, 0.02, 0.04], near: 220, far: 2800, sky: [0.3, 0.38, 0.6], ground: [0.02, 0.03, 0.045], hemi: 0.55,
     cloud: [0.02, 0.03, 0.05], clouds: 0.5, deep: [0.004, 0.008, 0.018], shallow: [0.005, 0.01, 0.022], env: 0.6, expo: 1.05 },
   { s: 9250 },
@@ -121,9 +131,10 @@ class Heap {
 }
 
 // Many copies of one shape, kept in lots by distance along the path so that
-// the lots out of sight are not drawn.
-function scatter(scene, geometry, material, lot = 420) {
-  const lots = new Map();
+// the lots out of sight are not drawn. With a plainer shape given as well,
+// a lot is drawn in full only near the mech (see `near`) and plainly beyond.
+function scatter(scene, geometry, material, lot = 420, plain = null) {
+  const lots = new Map(), built = [];
   return {
     add(s, matrix, col) {
       const k = Math.floor(s / lot);
@@ -133,14 +144,22 @@ function scatter(scene, geometry, material, lot = 420) {
       b.c.push(col[0], col[1], col[2]);
     },
     build() {
-      for (const b of lots.values()) {
+      for (const [k, b] of lots) {
         const mesh = new THREE.InstancedMesh(geometry, material, b.m.length / 16);
         mesh.instanceMatrix.array.set(b.m);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.c), 3);
         mesh.computeBoundingSphere();
         scene.add(mesh);
+        if (!plain) continue;
+        const far = new THREE.InstancedMesh(plain, material, mesh.count);
+        far.instanceMatrix = mesh.instanceMatrix; far.instanceColor = mesh.instanceColor;
+        far.boundingSphere = mesh.boundingSphere;
+        scene.add(far);
+        built.push({ from: k * lot, to: (k + 1) * lot, mesh, far });
       }
     },
+    // s: where the mech is. Lots from a little behind it to `ahead` of it are drawn in full.
+    near(s, ahead) { for (const b of built) { const full = b.to > s - 40 && b.from < s + ahead; b.mesh.visible = full; b.far.visible = !full; } },
   };
 }
 
@@ -170,6 +189,96 @@ function grain(renderer, streaks) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
+}
+
+// Painted pictures that tile, for what the trees are made of. They are grey,
+// so that each tree's own colour can be laid over them, and each also stands
+// in for how high the surface is, so the light catches it.
+const painted = (canvas, renderer, wrap = true) => {
+  const t = new THREE.CanvasTexture(canvas);
+  if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+};
+const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+// Leaves, heaped on each other: the ones underneath dark, the ones on top light.
+function foliage(renderer) {
+  const N = 512, c = document.createElement('canvas'), rnd = dice(4242), COUNT = 2600;
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2c3526'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < COUNT; i++) {
+    const d = i / COUNT, x = rnd() * N, y = rnd() * N, a = rnd() * TAU, len = 8 + rnd() * 9, wid = len * (0.36 + 0.16 * rnd());
+    const lum = 95 + 160 * Math.pow(d, 0.7) * (0.6 + 0.4 * rnd());
+    const col = `rgb(${Math.round(lum * (0.8 + 0.2 * rnd()))},${Math.round(lum)},${Math.round(lum * (0.6 + 0.3 * rnd()))})`;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      if (x + ox < -22 || x + ox > N + 22 || y + oy < -22 || y + oy > N + 22) continue;
+      g.save(); g.translate(x + ox, y + oy); g.rotate(a);
+      g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, len, wid, 0, 0, TAU); g.fill();
+      // One half of the blade turned from the light, and the rib down the middle.
+      g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(0, wid * 0.5, len * 0.94, wid * 0.5, 0, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.stroke();
+      g.restore();
+    }
+  }
+  // The hollows between one bough's leaves and the next.
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * N, y = rnd() * N, r = 26 + rnd() * 44;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      if (x + ox < -r || x + ox > N + r || y + oy < -r || y + oy > N + r) continue;
+      const shade = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      shade.addColorStop(0, 'rgba(6,14,6,0.42)'); shade.addColorStop(1, 'rgba(6,14,6,0)');
+      g.fillStyle = shade; g.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r);
+    }
+  }
+  return painted(c, renderer);
+}
+
+// Bark: furrows running up the trunk, cracks across them, and patches of lichen.
+function bark(renderer) {
+  const W = 256, H = 512, c = document.createElement('canvas'), rnd = dice(977);
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8c8880'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 40; i++) {
+    const x = rnd() * W, y = rnd() * H, r = 10 + rnd() * 26;
+    for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) { g.fillStyle = `rgba(${rnd() < 0.5 ? '200,205,190' : '60,58,52'},0.1)`; g.beginPath(); g.arc(x + ox, y + oy, r, 0, TAU); g.fill(); }
+  }
+  for (let i = 0; i < 96; i++) {
+    const x0 = rnd() * W, dark = i % 3 !== 0, f1 = 1 + Math.floor(rnd() * 3), f2 = 3 + Math.floor(rnd() * 4), p1 = rnd() * TAU, p2 = rnd() * TAU, sway = 2 + rnd() * 5;
+    g.strokeStyle = dark ? `rgba(18,14,10,${0.3 + 0.45 * rnd()})` : `rgba(236,228,214,${0.12 + 0.22 * rnd()})`;
+    g.lineWidth = dark ? 1.2 + rnd() * 3.2 : 1 + rnd() * 2.4;
+    for (const ox of [-W, 0, W]) {
+      g.beginPath();
+      for (let y = -8; y <= H + 8; y += 8) { const x = x0 + ox + sway * Math.sin(y / H * TAU * f1 + p1) + 1.5 * Math.sin(y / H * TAU * f2 + p2); if (y < 0) g.moveTo(x, y); else g.lineTo(x, y); }
+      g.stroke();
+    }
+  }
+  for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(14,11,8,${0.25 + 0.4 * rnd()})`; g.fillRect(rnd() * W, rnd() * H, 3 + rnd() * 8, 1 + rnd() * 1.6); }
+  const t = painted(c, renderer);
+  t.repeat.set(2, 4);
+  return t;
+}
+
+// One frond of a palm, lying along the picture: its rib, and the leaflets cut
+// out either side of it. What is between them is see-through.
+function frond(renderer) {
+  const W = 256, H = 64, c = document.createElement('canvas'), rnd = dice(31);
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  for (let x = 5; x < 246; x += 6.2) {
+    const u = x / W, reach = 29 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1)), 0.55);
+    for (const side of [-1, 1]) {
+      const l = 165 + rnd() * 80;
+      g.strokeStyle = `rgb(${Math.round(l * 0.82)},${Math.round(l)},${Math.round(l * 0.62)})`; g.lineWidth = 4.4;
+      g.beginPath(); g.moveTo(x, H / 2); g.quadraticCurveTo(x + 6, H / 2 + side * reach * 0.6, x + 11 + rnd() * 3, H / 2 + side * reach); g.stroke();
+    }
+  }
+  g.strokeStyle = '#d2d6ac'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(250, H / 2); g.stroke();
+  return painted(c, renderer, false);
 }
 
 const NOISE_GLSL = `
@@ -204,12 +313,12 @@ function buildSky() {
         // The glow round the sun spreads along the horizon when it is low.
         float low = 1.0 - smoothstep(0.0, 0.45, uSun.y);
         float along = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), 0.0);
-        col += uSunCol * (pow(sd, 5.0) * 0.2 + pow(sd, 48.0) * 0.45 + low * pow(along, 6.0) * exp(-up * 7.0) * 0.55);
+        col += uSunCol * (pow(sd, 5.0) * 0.14 + pow(sd, 48.0) * 0.3 + low * pow(along, 6.0) * exp(-up * 7.0) * 0.4);
         // Cloud: streaks that thin out towards the horizon, lit on the sun's side.
         vec2 q = d.xz / (up + 0.14);
         float c = smoothstep(0.5, 0.78, fbm(q * vec2(0.9, 1.5) + vec2(uTime * 0.004, 3.0))) * smoothstep(0.015, 0.2, d.y) * uClouds;
         col = mix(col, uCloud * (0.55 + 0.45 * up) + uSunCol * (pow(sd, 3.0) * 0.45 + low * pow(along, 3.0) * 0.25), c * 0.85);
-        col += uSunCol * pow(sd, 1500.0) * 14.0 * (1.0 - c);
+        col += uSunCol * pow(sd, 1500.0) * 6.0 * (1.0 - c);
         col += (vec3(0.8, 0.9, 1.0) * stars(d, 210.0, 0.985) + vec3(1.0, 0.85, 0.7) * stars(d, 85.0, 0.992) * 1.5) * uStars * smoothstep(0.0, 0.2, d.y) * (1.0 - c);
         // Below the horizon it is the haze, where the sea runs out.
         col = mix(col, uFog, smoothstep(0.0, -0.04, d.y));
@@ -257,7 +366,7 @@ function buildSea(level, shore, wake) {
         vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 46.0, off));
         vec3 col = mix(body, sky, 0.1 + 0.9 * fres);
         float sd = max(dot(r, uSun), 0.0);
-        col += uSunCol * (pow(sd, 260.0) * 7.0 + pow(sd, 22.0) * 0.32) * smoothstep(-0.12, 0.02, uSun.y);
+        col += uSunCol * (pow(sd, 260.0) * 4.0 + pow(sd, 22.0) * 0.24) * smoothstep(-0.12, 0.02, uSun.y);
         // Surf: lines of foam that run in to the sand.
         float lines = smoothstep(0.62, 0.95, sin(off * 0.55 + uTime * 1.3 + 3.0 * noise(p * 0.07)) * 0.5 + 0.5) * smoothstep(20.0, 2.0, off) * smoothstep(-1.5, 0.5, off);
         float edge = smoothstep(2.6, 0.0, abs(off - 0.4 - 0.5 * sin(uTime * 0.9 + p.x * 0.05))) * (0.6 + 0.4 * noise(p * 0.6));
@@ -319,10 +428,23 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const T = { h: 0, kind: 0, off: 0 };
   const leafAt = (x, z) => { const n = fbm(x / 21, z / 21); return tint(LEAVES[Math.floor(noise(x / 13 + 31, z / 13) * 4.99)], 0.7 + 0.7 * n); };
 
-  const grainMap = grain(renderer, false), barkMap = grain(renderer, true);
+  const grainMap = grain(renderer, false), barkMap = bark(renderer);
   const landMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, map: grainMap, side: THREE.DoubleSide });
-  const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, flatShading: true, vertexColors: true });
-  const barkMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, map: barkMap });
+  const leafMap = foliage(renderer), frondMap = frond(renderer);
+  const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, vertexColors: true, map: leafMap, color: new THREE.Color(2.1, 2.1, 2.1), emissive: new THREE.Color(0.02, 0.045, 0.012) });
+  // The leaves are laid on a crown from three sides at once and mixed by which
+  // way each part of it faces, so that no side of it is smeared.
+  leafMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafP, vLeafN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeafP = position; vLeafN = normal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafP, vLeafN;')
+      .replace('#include <map_fragment>', `
+        vec3 lw = pow(abs(normalize(vLeafN)), vec3(4.0)); lw /= lw.x + lw.y + lw.z;
+        diffuseColor *= texture2D(map, vLeafP.zy * 1.5) * lw.x + texture2D(map, vLeafP.xz * 1.5 + 0.37) * lw.y + texture2D(map, vLeafP.xy * 1.5 + 0.71) * lw.z;`);
+  };
+  const barkMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, map: barkMap, bumpMap: barkMap, bumpScale: 2.6, color: new THREE.Color(2.7, 2.7, 2.7) });
+  const frondMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, vertexColors: true, map: frondMap, alphaTest: 0.35, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) });
+  const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, map: grainMap, bumpMap: grainMap, bumpScale: 1.6 });
   const plantMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const heap = new Heap();
 
@@ -369,7 +491,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
           const pool = smooth((noise(q[0] / 11 + 5, q[2] / 11) - 0.6) / 0.2) * (1 - roofed);
           c = tint(mix3(SOIL, MOSS, noise(q[0] / 6, q[2] / 6)), 0.75 + 1.5 * pool);
         } else { c = landCol(q[0], q[2], T.kind, Math.min(T.h, q[1])); if (T.kind === LEAF) c = tint(c, 0.5); }
-        q[1] = Math.min(q[1], T.h) - (T.kind === LEAF && !trench ? 0.2 + 1.3 * noise(q[0] / 5, q[2] / 5) : 0.04);
+        q[1] = Math.min(q[1], T.h) - (T.kind === LEAF && !trench ? 1.2 + 2.6 * noise(q[0] / 5, q[2] / 5) : 0.04);
         push(q, c);
       };
       for (const x of OUT) outside(-x);
@@ -411,77 +533,215 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   }
 
   // --- Shapes to scatter ------------------------------------------------------------
-  // A crown of leaves: a ball knocked out of round.
-  const blobGeo = new THREE.IcosahedronGeometry(1, 1);
-  {
-    const p = blobGeo.attributes.position;
+  // One swelling of a crown: a ball pushed in and out so it is not round, with
+  // its points shared so the light runs smoothly over it.
+  const lobe = (detail, seed) => {
+    let g = new THREE.IcosahedronGeometry(1, detail);
+    g.deleteAttribute('normal'); g.deleteAttribute('uv');
+    g = mergeVertices(g, 1e-4);
+    const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const k = 0.8 + 0.4 * hash2(Math.round(p.getX(i) * 91 + p.getZ(i) * 37), Math.round(p.getY(i) * 53));
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const k = 1 + 0.13 * Math.sin(3.1 * x + seed) * Math.sin(2.7 * y + 1.3 * seed) + 0.11 * Math.sin(4.3 * z + 2 * seed) * Math.cos(3.7 * x + seed) + 0.06 * Math.sin(7 * y + 5 * x + 3 * seed);
+      p.setXYZ(i, x * k, y * k, z * k);
     }
-    blobGeo.computeVertexNormals();
-    // Darker underneath, where the leaves shade themselves.
-    const c = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = 0.42 + 0.58 * smooth(p.getY(i) * 0.6 + 0.45);
-    blobGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  }
-  // A standing trunk, a unit tall from its foot, spreading where it meets the ground.
-  const postGeo = new THREE.CylinderGeometry(0.82, 1, 1, 9, 4, true).translate(0, 0.5, 0);
+    return g;
+  };
+  // A crown: swellings set round a middle one. Each is lit from above and dark
+  // where it is under or against another, and the leaves are laid on from
+  // above and a little aslant, so no side of it is smeared.
+  const crownGeo = (lobes) => {
+    const parts = lobes.map(([x, y, z, r, detail], i) => lobe(detail, 1.7 * i + lobes.length).scale(r, r * 0.9, r).translate(x, y, z));
+    const g = parts.length > 1 ? mergeGeometries(parts) : parts[0];
+    g.computeVertexNormals();
+    const p = g.attributes.position, c = new Float32Array(p.count * 3), uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      let shade = 0.6 + 0.4 * smooth(y * 0.62 + 0.5);
+      for (const [lx, ly, lz, r] of lobes) {
+        const d = Math.hypot(x - lx, y - ly, z - lz) / r;
+        if (d < 0.86) shade *= 0.35 + 0.65 * smooth((d - 0.5) / 0.36);       // inside another: the dark between them
+      }
+      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = shade;
+      uv[i * 2] = (x + 0.5 * y) * 1.5; uv[i * 2 + 1] = (z + 0.37 * y) * 1.5;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return g;
+  };
+  const ROUND = [[0, 0.3, 0, 0.62, 1]];
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4; ROUND.push([Math.cos(a) * 0.56, 0.02 + 0.16 * Math.sin(i * 2.3), Math.sin(a) * 0.56, 0.46 + 0.08 * Math.sin(i * 1.7 + 1), 1]); }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 1.3; ROUND.push([Math.cos(a) * 0.3, 0.52 + 0.06 * i, Math.sin(a) * 0.3, 0.36, 1]); }
+  const crownBigGeo = crownGeo(ROUND.map(([x, y, z, r]) => [x, y, z, r, 2]));
+  const crownHiGeo = crownGeo(ROUND), crownLoGeo = crownGeo([[0, 0, 0, 1, 1]]);
+  // For the ones far off: the same without its under side, which is not seen.
+  const crownFarGeo = crownLoGeo.clone();
   {
-    const p = postGeo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.55 * Math.pow(1 - y, 6); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    const p = crownFarGeo.attributes.position, old = crownFarGeo.index.array, keep = [];
+    for (let i = 0; i < old.length; i += 3) if (Math.max(p.getY(old[i]), p.getY(old[i + 1]), p.getY(old[i + 2])) > -0.2) keep.push(old[i], old[i + 1], old[i + 2]);
+    crownFarGeo.setIndex(keep);
+  }
+  // A rock: the same ball, knocked about harder.
+  const rockGeo = crownGeo([[0, 0, 0, 1, 1]]);
+  {
+    const p = rockGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.4 * hash2(Math.round(p.getX(i) * 91 + p.getZ(i) * 37), Math.round(p.getY(i) * 53)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k); }
+    rockGeo.computeVertexNormals();
+  }
+
+  // How thick a trunk is, of its width at the foot, at a height from 0 to 1 up
+  // it: it tapers, and spreads into roots where it meets the ground.
+  const flare = (y) => Math.pow(1 - y, 16);
+  const girth = (y) => (1 - 0.18 * y) * (1 + 0.42 * flare(y));
+  const white = (g) => { g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; };
+  // A standing trunk, a unit tall from its foot. Its roots stand out from it
+  // in five buttresses; it is mossy at the foot and in shade at the top.
+  const postGeo = new THREE.CylinderGeometry(1, 1, 1, 15, 12, true).translate(0, 0.5, 0);
+  {
+    const p = postGeo.attributes.position, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const y = Math.pow(p.getY(i), 2.4), a = Math.atan2(p.getZ(i), p.getX(i));       // more rings low down, where the shape is
+      const root = 0.5 + 0.5 * Math.cos(5 * a + 0.7), f = flare(y);
+      const k = (1 - 0.18 * y) * (1 + f * (0.1 + 1.1 * root * root)) * (1 + 0.04 * Math.sin(3 * a + 9 * y) + 0.03 * Math.sin(7 * a - 5 * y));
+      p.setXYZ(i, Math.cos(a) * k, y, Math.sin(a) * k);
+      const moss = 1 - smooth(y * 9), dim = 1 - 0.4 * smooth((y - 0.55) / 0.45), crease = 1 - 0.45 * f * (1 - root);
+      c[i * 3] = lerp(1, 0.62, moss) * dim * crease; c[i * 3 + 1] = lerp(1, 0.95, moss) * dim * crease; c[i * 3 + 2] = lerp(1, 0.5, moss) * dim * crease;
+    }
+    postGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     postGeo.computeVertexNormals();
   }
-  // A fallen one, a unit long about its middle, with its ends closed.
-  const logGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false);
-  const crowns = scatter(scene, blobGeo, leafMat), trunks = scatter(scene, postGeo, barkMat), logs = scatter(scene, logGeo, barkMat);
-  const plants = scatter(scene, blobGeo, plantMat);
+  const postFarGeo = new THREE.CylinderGeometry(1, 1, 1, 7, 3, true).translate(0, 0.5, 0);
+  {
+    const p = postFarGeo.attributes.position, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const y = Math.pow(p.getY(i), 3), a = Math.atan2(p.getZ(i), p.getX(i)), k = girth(y), dim = 1 - 0.4 * smooth((y - 0.55) / 0.45);
+      p.setXYZ(i, Math.cos(a) * k, y, Math.sin(a) * k);
+      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = dim;
+    }
+    postFarGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    postFarGeo.computeVertexNormals();
+  }
+  // A fallen one, a unit long about its middle, with its ends closed; and a
+  // plain stem, a unit long from its foot, for limbs, vines and palms.
+  const logGeo = white(new THREE.CylinderGeometry(1, 1, 1, 14, 1, false));
+  const stemGeo = white(new THREE.CylinderGeometry(0.88, 1, 1, 7, 1, true).translate(0, 0.5, 0));
+  // The head of a palm: fronds that rise from the middle and arch over, each
+  // a strip folded down its rib. The leaflets are cut out of it by frondMap.
+  const palmGeo = new THREE.BufferGeometry();
+  {
+    const pos = [], uv = [], col = [], N = 13, S = 7;
+    for (let f = 0; f < N; f++) {
+      const a = f / N * TAU + rnd() * 0.3, rise = 0.25 + rnd() * 0.95, L = 0.82 + rnd() * 0.3, wide = 0.2 + rnd() * 0.05;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      let h = 0, v = 0, last = null;
+      for (let i = 0; i <= S; i++) {
+        const t = i / S, phi = rise - (rise + 1.15) * Math.pow(t, 1.25);
+        // In the frond's own upright plane: h out from the middle, v up.
+        const mid = [ca * h, v, sa * h], drop = 0.34 * wide;
+        const edge = (k) => [mid[0] - sa * wide * k + ca * Math.sin(phi) * drop, mid[1] - Math.cos(phi) * drop, mid[2] + ca * wide * k + sa * Math.sin(phi) * drop];
+        const row = [edge(-1), mid, edge(1)];
+        if (last) {
+          for (const j of [0, 1]) {
+            const quad = [[last.row[j], last.t, j / 2], [row[j], t, j / 2], [row[j + 1], t, (j + 1) / 2], [last.row[j], last.t, j / 2], [row[j + 1], t, (j + 1) / 2], [last.row[j + 1], last.t, (j + 1) / 2]];
+            for (const [p, u, w] of quad) { pos.push(p[0], p[1], p[2]); uv.push(u, w); const k = 0.55 + 0.45 * smooth(u * 2.5); col.push(k, k, k); }
+          }
+        }
+        last = { row, t };
+        h += Math.cos(phi) * L / S; v += Math.sin(phi) * L / S;
+      }
+    }
+    palmGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    palmGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    palmGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    palmGeo.computeVertexNormals();
+  }
 
-  // A crown at a point in the world.
-  const crown = (s, x, y, z, r, ry, col) => {
-    M.compose(V.set(x, y, z), Q.setFromEuler(E.set((rnd() - 0.5) * 0.5, rnd() * TAU, (rnd() - 0.5) * 0.5)), SC.set(r, ry, r));
-    crowns.add(s, M, col);
+  const crowns = scatter(scene, crownHiGeo, leafMat, 130, crownFarGeo), crownsFar = scatter(scene, crownFarGeo, leafMat), crownsBig = scatter(scene, crownBigGeo, leafMat);
+  const trunks = scatter(scene, postGeo, barkMat, 140, postFarGeo), logs = scatter(scene, logGeo, barkMat), stems = scatter(scene, stemGeo, barkMat);
+  const palms = scatter(scene, palmGeo, frondMat), rocks = scatter(scene, rockGeo, rockMat);
+  const plants = scatter(scene, crownLoGeo, plantMat);
+
+  // A crown at a point in the world. near: one that is looked at closely;
+  // 2 for one that is flown right past.
+  const crown = (s, x, y, z, r, ry, col, near = true) => {
+    M.compose(V.set(x, y, z), Q.setFromEuler(E.set((rnd() - 0.5) * 0.3, rnd() * TAU, (rnd() - 0.5) * 0.3)), SC.set(r, ry, r));
+    (near === 2 ? crownsBig : near ? crowns : crownsFar).add(s, M, col);
   };
   // A trunk standing at (x, z), from y0 up to y1.
   const trunk = (s, x, z, y0, y1, r, col = tint(BARK, 0.7 + 0.6 * rnd()), lean = 0.05) => {
     M.compose(V.set(x, y0, z), Q.setFromEuler(E.set((rnd() - 0.5) * lean, rnd() * TAU, (rnd() - 0.5) * lean)), SC.set(r, y1 - y0, r));
     trunks.add(s, M, col);
   };
+  // A stem from one point in the world to another.
+  const UP = new THREE.Vector3(0, 1, 0), V2 = new THREE.Vector3();
+  const limb = (s, a, b, r, col) => {
+    V2.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = V2.length();
+    M.compose(V.set(a[0], a[1], a[2]), Q.setFromUnitVectors(UP, V2.divideScalar(len)), SC.set(r, len, r));
+    stems.add(s, M, col);
+  };
   // A log lying across the path at s, between x0 and x1, its middle at height y.
   const logAcross = (s, x0, x1, y, r, col = tint(BARK, 0.7 + 0.5 * rnd())) => {
     placeAt(s, (x0 + x1) / 2, y, M).multiply(M2.makeRotationZ(Math.PI / 2)).multiply(M2.makeRotationY(rnd() * TAU)).scale(SC.set(r, x1 - x0, r));
     logs.add(s, M, col);
   };
+  // A tree that stands clear of the rest: its trunk from y0 to `top`, limbs
+  // that spread from under the top, and a crown on the end of each.
+  const tree = (s, x, z, y0, top, r, spread, bark, straight) => {
+    trunk(s, x, z, y0, top, r, bark, straight ? 0 : 0.05);
+    const n = 4 + Math.floor(rnd() * 2), a0 = rnd() * TAU;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + k / n * TAU + (rnd() - 0.5) * 0.7, out = spread * (0.55 + 0.45 * rnd()), from = top - spread * (0.5 + 0.5 * rnd());
+      const end = [x + Math.cos(a) * out, top + spread * (0.1 + 0.3 * rnd()), z + Math.sin(a) * out];
+      limb(s, [x, from, z], end, r * (0.32 + 0.14 * rnd()), bark);
+      const cr = spread * (0.55 + 0.3 * rnd());
+      crown(s, end[0], end[1] + cr * 0.12, end[2], cr, cr * (0.62 + 0.14 * rnd()), tint(pick(LEAVES), 1.05 + 0.4 * rnd()), straight ? 2 : true);
+    }
+    const cr = spread * (0.7 + 0.2 * rnd());
+    crown(s, x, top + spread * 0.42, z, cr, cr * 0.7, tint(pick(LEAVES), 1.2 + 0.3 * rnd()), straight ? 2 : true);
+  };
 
-  // --- The canopy: crowns over all the forest, thick near the path, bigger and
-  // fewer far from it. Over the open tube they sit under its floor.
-  for (let s = S0, row = 0; s < first('sea').from + 200; s += 15, row++) {
+  // --- The canopy: crowns over all the forest, close together near the path,
+  // bigger and fewer far from it. Over the open tube they sit under its floor.
+  for (let s = S0, row = 0; s < first('sea').from + 200; s += 13, row++) {
     const w = wallX(s), fy = floorY(s);
     const spots = [];
-    for (let x = -150; x <= 150; x += 15) spots.push([x + (rnd() - 0.5) * 11, 6.5 + rnd() * 4.5]);
-    if (row % 3 === 0) for (let x = 190; x <= 620; x += 48) for (const k of [-1, 1]) spots.push([k * (x + (rnd() - 0.5) * 34), 17 + rnd() * 13]);
-    for (const [x, r] of spots) {
+    for (let x = -52; x <= 52; x += 13) spots.push([x + (rnd() - 0.5) * 10, 6.5 + rnd() * 4.5, true]);
+    for (let x = 66; x <= 158; x += 15) for (const k of [-1, 1]) spots.push([k * (x + (rnd() - 0.5) * 12), 7.5 + rnd() * 5, false]);
+    if (row % 4 === 0) for (let x = 200; x <= 620; x += 52) for (const k of [-1, 1]) spots.push([k * (x + (rnd() - 0.5) * 36), 19 + rnd() * 14, false]);
+    for (const [x, r, near] of spots) {
       const q = P(s + (rnd() - 0.5) * 11, x, fy);
       topAt(q[0], q[2], smooth((Math.abs(x) - 320) / 900), T);
       if (T.kind !== LEAF) continue;
-      const ry = r * (0.45 + 0.2 * rnd()), col = tint(leafAt(q[0], q[2]), 0.8 + 0.5 * rnd());
+      const ry = r * (0.5 + 0.2 * rnd()), odd = rnd(), col = odd < 0.035 ? tint(BLOOM, 0.8 + 0.5 * rnd()) : odd < 0.07 ? tint(FLUSH, 0.8 + 0.5 * rnd()) : tint(leafAt(q[0], q[2]), 0.9 + 0.7 * rnd());
       if (Math.abs(x) < w + 1.5) {
         if (T.h > q[1] + 3) continue;                       // the trench is open to the sky
-        crown(s, q[0], Math.min(q[1], T.h) - ry - 0.15, q[2], r, ry, col);
-      } else crown(s, q[0], T.h - ry * 0.3, q[2], r, ry, col);
+        crown(s, q[0], Math.min(q[1], T.h) - ry - 0.1, q[2], r, ry, col, near);
+      } else crown(s, q[0], T.h - ry * 0.25, q[2], r, ry, col, near);
     }
   }
 
   // --- The trench: ranks of giant trunks down both sides, wherever the forest
-  // stands over the tube's floor.
+  // stands over the tube's floor; vines hanging between them, and brush at
+  // their feet.
   for (let s = S0; s < first('beach').from + 240; s += 8 + rnd() * 6) {
     for (const side of [-1, 1]) {
-      const r = 1.5 + rnd() * 2, x = side * (wallX(s) + r * 0.3 + rnd() * 0.8), q = P(s, x, floorY(s));
+      const w = wallX(s), r = 1.5 + rnd() * 2, x = side * (w + r * 0.3 + rnd() * 0.8), f = floorY(s), q = P(s, x, f);
       topAt(q[0], q[2], 0, T);
       if (T.h - q[1] < 9) continue;
-      trunk(s, q[0], q[2], q[1] - 1, T.h + 3, r);
+      const top = T.h;
+      trunk(s, q[0], q[2], q[1] - 1, top + 3, r);
       // Now and then a second one close in front of the wall, thinner.
-      if (rnd() < 0.3) { const p = P(s + 3, side * (wallX(s) + 4 + rnd() * 3), floorY(s)); trunk(s, p[0], p[2], p[1] - 1, T.h + 2, 0.7 + rnd() * 0.8); }
+      if (rnd() < 0.3) { const p = P(s + 3, side * (w + 4 + rnd() * 3), f); trunk(s, p[0], p[2], p[1] - 1, top + 2, 0.7 + rnd() * 0.8); }
+      if (sectionValue(s, 'roof') > 0.5) continue;
+      if (rnd() < 0.55) {
+        const a = P(s + 4 + rnd() * 3, side * (w + 0.4 + rnd() * 1.6), f), drop = (top - a[1]) * (0.35 + 0.5 * rnd());
+        limb(s, [a[0] + (rnd() - 0.5) * 1.5, top, a[2] + (rnd() - 0.5) * 1.5], [a[0], top - drop, a[2]], 0.07 + rnd() * 0.09, tint(MOSS, 0.5 + 0.5 * rnd()));
+      }
+      if (rnd() < 0.6) {
+        const b = P(s + 5 + rnd() * 2, side * (w + 0.6 + rnd() * 1.4), f), br = 1.1 + rnd() * 1.3;
+        crown(s, b[0], b[1] + br * 0.25, b[2], br, br * 0.65, tint(pick(LEAVES), 0.5 + 0.4 * rnd()), false);
+      }
     }
   }
   // Giants that stand above the rest, out to the sides over the canopy.
@@ -489,37 +749,75 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     const s = -200 + rnd() * 2400, x = (rnd() < 0.5 ? -1 : 1) * (wallX(s) + 22 + rnd() * rnd() * 420), q = P(s, x, 0);
     topAt(q[0], q[2], 0, T);
     if (T.kind !== LEAF) continue;
-    const up = 16 + rnd() * 26, r = 1.6 + rnd() * 1.6;
-    trunk(s, q[0], q[2], T.h - 6, T.h + up, r, tint(BARK, 0.9 + 0.4 * rnd()));
-    for (let k = 0; k < 3; k++) crown(s, q[0] + (rnd() - 0.5) * 9, T.h + up + (rnd() - 0.3) * 5, q[2] + (rnd() - 0.5) * 9, 7 + rnd() * 5, 3.4 + rnd() * 2, tint(pick(LEAVES), 1.1 + 0.4 * rnd()));
+    tree(s, q[0], q[2], T.h - 6, T.h + 14 + rnd() * 24, 1.6 + rnd() * 1.6, 8 + rnd() * 4, tint(BARK, 0.9 + 0.4 * rnd()));
+  }
+  // The edge of the forest, where it comes down to the beach: crowns low and
+  // close, and the trunks under them seen from the sand.
+  for (let s = first('beach').from - 160; s < first('sea').from + 520; s += 6 + rnd() * 3) {
+    const q = P(s, -(SHORE + TREELINE + 3 + rnd() * 26), 0);
+    topAt(q[0], q[2], 0, T);
+    if (T.kind === WATER || T.kind === SANDY) continue;
+    const inl = -T.off - TREELINE, r = 3.4 + rnd() * 3 + inl * 0.08, up = 3 + inl * 0.75 + rnd() * 4, ground = SEA + 0.85 + 4.15 * smooth(inl / 40);
+    if (inl < 24) trunk(s, q[0], q[2], ground - 1, ground + up, 0.35 + rnd() * 0.5, tint(BARK, 0.9 + 0.4 * rnd()), 0.3);
+    crown(s, q[0], ground + up + r * 0.2, q[2], r, r * (0.55 + 0.2 * rnd()), tint(pick(LEAVES), 1.2 + 0.6 * rnd()), inl < 14);
+    // Brush under them, down the bank to the sand, so the bank is not bare.
+    for (let k = 0; k < 3; k++) {
+      const b = P(s + (rnd() - 0.5) * 6, -(SHORE + TREELINE - 3 + rnd() * 27), 0), br = 1.8 + rnd() * 2.4;
+      topAt(b[0], b[2], 0, T);
+      if (T.kind === SANDY && -T.off < TREELINE - 2) continue;
+      crown(s, b[0], T.h + br * 0.15, b[2], br, br * (0.6 + 0.25 * rnd()), tint(pick(LEAVES), 0.7 + 0.7 * rnd()), false);
+    }
   }
 
-  // --- Light through the trees: shafts of it standing in the trench ---------------
-  const shaftMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // --- Light through the trees: beams of it standing in the trench. Each is a
+  // round column that is bright seen through its middle and nothing at its
+  // edge, so it has no side to see; it stops under the leaves it came through,
+  // and where it lands the ground is lit.
+  const shaftMat = new THREE.ShaderMaterial({
+    uniforms: { uGain: { value: 0 } },
+    vertexShader: `attribute vec3 tone; varying vec3 vTone, vN, vV;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = normal; vV = cameraPosition - w.xyz; vTone = tone; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uGain; varying vec3 vTone, vN, vV;
+      void main() { float f = abs(dot(normalize(vN), normalize(vV))); float d = length(vV); gl_FragColor = vec4(vTone * f * f * f * smoothstep(6.0, 40.0, d) * smoothstep(230.0, 90.0, d) * uGain, 1.0); }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   {
-    const pos = [], col = [];
-    const sun = DAY[0], dir = [Math.sin(sun.az) * Math.cos(sun.el), Math.sin(sun.el), -Math.cos(sun.az) * Math.cos(sun.el)];
-    for (let s = 1180; s < 2900; s += 30 + rnd() * 30) {
-      const x = (rnd() * 2 - 1) * (wallX(s) - 2), foot = P(s, x, floorY(s)), wide = 2 + rnd() * 3.5, tall = 60 / dir[1], gain = 0.06 + rnd() * 0.07;
-      const top = [foot[0] + dir[0] * tall, foot[1] + dir[1] * tall, foot[2] + dir[2] * tall];
-      for (const [ax, az] of [[1, 0], [0, 1]]) {
-        // Bright down the middle and nothing at its edges, so no edge is seen.
-        const at = (end, k) => [end[0] + ax * wide * k, end[1], end[2] + az * wide * k];
-        for (const k of [-1, 0]) {
-          const g0 = k < 0 ? 0 : 1, g1 = 1 - g0;
-          for (const [p, g] of [[at(foot, k), g0 * 0.45], [at(foot, k + 1), g1 * 0.45], [at(top, k + 1), g1], [at(foot, k), g0 * 0.45], [at(top, k + 1), g1], [at(top, k), g0]]) {
-            pos.push(p[0], p[1], p[2]); col.push(1.0 * gain * g, 0.9 * gain * g, 0.6 * gain * g);
-          }
+    const pos = [], nor = [], tone = [], ground = [], groundCol = [], N = 14;
+    for (let s = 1180; s < 2900; s += 34 + rnd() * 40) {
+      const w = wallX(s), r = 1.3 + rnd() * 2.2, x = (rnd() * 2 - 1) * (w - r - 4), foot = P(s, x, floorY(s) + 0.1);
+      topAt(foot[0], foot[2], 0, T);
+      const tall = T.h - foot[1] - 2;
+      if (tall < 12) continue;
+      // It leans a little, the way the path runs, and stays between the walls.
+      const a = P(s + (rnd() - 0.5) * 0.5 * tall, x + (rnd() - 0.5) * 3, 0), top = [a[0], foot[1] + tall, a[2]];
+      const axis = V2.set(top[0] - foot[0], tall, top[2] - foot[2]).normalize().clone(), side = new THREE.Vector3(1, 0, 0).cross(axis).normalize(), fwd = axis.clone().cross(side);
+      const gain = 0.04 + rnd() * 0.04, warm = [1.0 * gain, 0.88 * gain, 0.58 * gain];
+      const ring = (end, k, rad, j) => { const an = j / N * TAU, cx = Math.cos(an), sx = Math.sin(an), n = [side.x * cx + fwd.x * sx, side.y * cx + fwd.y * sx, side.z * cx + fwd.z * sx]; return { p: [end[0] + n[0] * rad, end[1] + n[1] * rad, end[2] + n[2] * rad], n, k }; };
+      const at = (t) => [lerp(foot[0], top[0], t), lerp(foot[1], top[1], t), lerp(foot[2], top[2], t)];
+      // Three lengths of it: full at the ground, fading out into the leaves.
+      const cuts = [[0, 0.9, r], [0.3, 1, r * 0.9], [0.6, 0.4, r * 0.8], [0.85, 0, r * 0.72]];
+      for (let c = 0; c < cuts.length - 1; c++) {
+        for (let j = 0; j < N; j++) {
+          const [t0, k0, r0] = cuts[c], [t1, k1, r1] = cuts[c + 1];
+          const q0 = ring(at(t0), k0, r0, j), q1 = ring(at(t0), k0, r0, j + 1), q2 = ring(at(t1), k1, r1, j + 1), q3 = ring(at(t1), k1, r1, j);
+          for (const q of [q0, q1, q2, q0, q2, q3]) { pos.push(q.p[0], q.p[1], q.p[2]); nor.push(q.n[0], q.n[1], q.n[2]); tone.push(warm[0] * q.k, warm[1] * q.k, warm[2] * q.k); }
         }
+      }
+      for (let j = 0; j < N; j++) {
+        const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, R = r * 1.5;
+        ground.push(foot[0], foot[1], foot[2], foot[0] + Math.sin(a0) * R, foot[1], foot[2] + Math.cos(a0) * R, foot[0] + Math.sin(a1) * R, foot[1], foot[2] + Math.cos(a1) * R);
+        groundCol.push(warm[0] * 2.4, warm[1] * 2.4, warm[2] * 1.6, 0, 0, 0, 0, 0, 0);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const shafts = new THREE.Mesh(g, shaftMat);
-    shafts.frustumCulled = false;
-    shafts.renderOrder = 3;
-    scene.add(shafts);
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
+    const g2 = new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(ground, 3));
+    g2.setAttribute('color', new THREE.Float32BufferAttribute(groundCol, 3));
+    for (const m of [new THREE.Mesh(g, shaftMat), new THREE.Mesh(g2, poolMat)]) { m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
   }
 
   // --- The deep wood: plants that glow, on the floor, the walls and the roof ------
@@ -536,26 +834,39 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     }
   }
 
-  // --- The beach: palms and rocks along the tree line, rocks in the shallows ------
-  for (let s = first('beach').from - 100; s < first('sea').from + 500; s += 9 + rnd() * 12) {
-    const x = -(SHORE + TREELINE - 12 + rnd() * 26), q = P(s, x, 0);
+  // --- The beach: palms along the tree line, and rocks there and in the shallows
+  for (let s = first('beach').from - 100; s < first('sea').from + 500; s += 8 + rnd() * 10) {
+    const x = -(SHORE + TREELINE - 14 + rnd() * 24), q = P(s, x, 0);
     topAt(q[0], q[2], 0, T);
-    if (T.kind === WATER || T.off > -TREELINE + 12 || T.off < -TREELINE - 30) continue;
-    const tall = 8 + rnd() * 7;
-    M.compose(V.set(q[0], T.h - 0.5, q[2]), Q.setFromEuler(E.set((rnd() - 0.5) * 0.5, rnd() * TAU, (rnd() - 0.5) * 0.5)), SC.set(0.45, tall, 0.45));
-    trunks.add(s, M, tint(BARK, 1.2));
-    V.set(0, 1, 0).applyMatrix4(M);
-    for (let k = 0; k < 2; k++) crown(s, V.x + (rnd() - 0.5) * 2, V.y - 0.2 + k * 0.5, V.z + (rnd() - 0.5) * 2, 4.2 + rnd() * 1.8, 0.9 + rnd() * 0.5, tint(LEAVES[2], 0.9 + 0.5 * rnd()));
+    if (T.kind === WATER || T.off > -TREELINE + 14 || T.off < -TREELINE - 12) continue;
+    // A palm: its trunk in a curve, leaning out, thinner as it goes, and its head of fronds.
+    const tall = 8 + rnd() * 8, a = rnd() * TAU, lean = tall * (0.1 + 0.3 * rnd()), bark = tint([0.3, 0.25, 0.19], 0.8 + 0.4 * rnd());
+    let from = [q[0], T.h - 0.6, q[2]];
+    for (let k = 1; k <= 5; k++) {
+      const u = k / 5, to = [q[0] + Math.cos(a) * lean * u * u, T.h + tall * u, q[2] + Math.sin(a) * lean * u * u];
+      limb(s, from, [to[0], to[1] + 0.15, to[2]], 0.46 - 0.2 * u + (k === 1 ? 0.12 : 0), bark);
+      from = to;
+    }
+    const size = 4 + rnd() * 2.2;
+    M.compose(V.set(from[0], from[1], from[2]), Q.setFromEuler(E.set((rnd() - 0.5) * 0.4, rnd() * TAU, (rnd() - 0.5) * 0.4)), SC.set(size, size, size));
+    palms.add(s, M, tint(LEAVES[2], 1.3 + 0.7 * rnd()));
     if (rnd() < 0.4) {
       const p = P(s + rnd() * 8, rnd() < 0.5 ? -(stage.tubeHW(s) + 4 + rnd() * 10) : SHORE + 24 + rnd() * 26, 0);
       topAt(p[0], p[2], 0, T);
       const r = 1.5 + rnd() * 3;
-      crown(s, p[0], T.h + r * 0.1, p[2], r, r * (0.4 + rnd() * 0.3), tint(ROCK, 0.7 + 0.6 * rnd()));
+      M.compose(V.set(p[0], T.h + r * 0.1, p[2]), Q.setFromEuler(E.set(rnd() * 0.5, rnd() * TAU, rnd() * 0.5)), SC.set(r, r * (0.5 + rnd() * 0.3), r));
+      rocks.add(s, M, tint(ROCK, 0.7 + 0.6 * rnd()));
     }
   }
 
   // --- What is in the way, as the stage's layout has it ------------------------------
-  const strap = (s0, s1, x0, x1, y) => lamp(s0 - 0.12, s1 + 0.12, x0 - 0.12, x1 + 0.12, y, y + 0.22, MARK);
+  // A band of the enemy's marker round a trunk: what is in the way is known by it.
+  const band = (x, y, z, rad) => {
+    for (let j = 0, n = 18; j < n; j++) {
+      const a0 = j / n * TAU, a1 = (j + 1) / n * TAU, p0 = [x + Math.cos(a0) * rad, y, z + Math.sin(a0) * rad], p1 = [x + Math.cos(a1) * rad, y, z + Math.sin(a1) * rad];
+      glow.quad(p0, p1, [p1[0], y + 0.2, p1[2]], [p0[0], y + 0.2, p0[2]], MARK);
+    }
+  };
   stage.obstacles.forEach((o, index) => {
     const mid = (o.s0 + o.s1) / 2;
     if (o.kind === 'box' && (o.look === 'tree' || o.look === 'trunk')) {
@@ -564,9 +875,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       const q = P(mid, (o.x0 + o.x1) / 2, o.y0), r = (o.x1 - o.x0) / 2;
       topAt(q[0], q[2], 0, T);
       const up = o.look === 'tree' ? q[1] + (o.y1 - o.y0) + 20 : Math.max(T.h + 4, q[1] + (o.y1 - o.y0) + 6);
-      trunk(mid, q[0], q[2], q[1] - 3, up, r, tint(BARK, 1.05), 0);
-      if (o.look === 'tree') for (let k = 0; k < 4; k++) crown(mid, q[0] + (rnd() - 0.5) * 12, up + (rnd() - 0.2) * 6, q[2] + (rnd() - 0.5) * 12, 9 + rnd() * 5, 4.5 + rnd() * 2, tint(pick(LEAVES), 1.2));
-      for (const y of [o.y0 + 5, -0.1, o.y1 - 5]) strap(o.s0, o.s1, o.x0, o.x1, y);
+      const foot = q[1] - 3, bark = tint(BARK, 1.05);
+      if (o.look === 'tree') tree(mid, q[0], q[2], foot, up, r, 11 + rnd() * 3, bark, true);
+      else trunk(mid, q[0], q[2], foot, up, r, bark, 0);
+      for (const y of [o.y0 + 5, -0.1, o.y1 - 5]) { const wy = q[1] + y - o.y0; band(q[0], wy, q[2], r * girth((wy - foot) / (up - foot)) * 1.1 + 0.06); }
     } else if (o.kind === 'box' && o.look === 'log') {
       // Fallen trunks, piled across the way from wall to wall.
       const n = 2, r = (o.y1 - o.y0) / (2 * n);
@@ -602,8 +914,8 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       fall.add(log);
       // Its branches and leaves stand over it: nothing gets by above.
       for (let k = 0; k < 9; k++) {
-        const leaves = new THREE.Mesh(blobGeo, leafMat.clone());
-        const c = tint(pick(LEAVES), 1.1);
+        const leaves = new THREE.Mesh(crownHiGeo, leafMat.clone());
+        const c = tint(pick(LEAVES), 1.9);
         leaves.material.color.setRGB(c[0], c[1], c[2]);
         const big = 4.5 + rnd() * 3;
         leaves.position.set((k / 8 * 2 - 1) * (w - 3), r + big * 0.5 + rnd() * 5, (rnd() - 0.5) * 2);
@@ -711,7 +1023,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     for (const x of [-34, 34]) { fore(250, 280, x - 9, x + 9, top, Y + 6, CHAR); fore(228, 252, x - 1.6, x + 1.6, Y + 3, Y + 5.4, HULL); }
   }
 
-  crowns.build(); trunks.build(); logs.build(); plants.build();
+  for (const lot of [crowns, crownsFar, crownsBig, trunks, logs, stems, palms, rocks, plants]) lot.build();
   scene.add(heap.mesh(landMat));
 
   // --- The sky and the sea ----------------------------------------------------------
@@ -752,6 +1064,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const SPRAY = new THREE.Color(0.55, 0.7, 0.8), SPRAY_UP = new THREE.Vector3(), SPRAY_V = new THREE.Vector3(), landed = new Set();
 
   // --- Each picture: the light for where the mech is, and what moves ----------------
+  const foe = { tint: 1, lamp: 1 };
   const now = {}, sunDir = new THREE.Vector3(), keyDir = new THREE.Vector3(), C = new THREE.Color();
   const aim = (az, el, out) => out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
   const base = { rim: lights.rim.intensity, fill: lights.fill.intensity };
@@ -760,6 +1073,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     const p = sim.player;
     clock += dt;
     dayAt(p.s, now);
+    foe.tint = now.foe; foe.lamp = now.lamp;
     aim(now.az, now.el, sunDir); aim(now.laz, now.lel, keyDir);
     scene.fog.color.setRGB(now.fog[0], now.fog[1], now.fog[2]);
     scene.fog.near = now.near; scene.fog.far = now.far;
@@ -773,7 +1087,9 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     lights.key.intensity = now.key;
     lights.key.position.copy(keyDir);
     lights.rim.intensity = base.rim * now.rim; lights.fill.intensity = base.fill * now.rim;
-    shaftMat.color.setScalar(now.shaft);
+    crowns.near(p.s, 260); trunks.near(p.s, 320);
+    leafMat.emissiveIntensity = Math.max(0, sunDir.y) * 1.3;          // the sun through the leaves
+    shaftMat.uniforms.uGain.value = now.shaft; poolMat.color.setScalar(now.shaft);
 
     skyU.uTop.value.setRGB(now.top[0], now.top[1], now.top[2]);
     skyU.uHor.value.setRGB(now.hor[0], now.hor[1], now.hor[2]);
@@ -853,5 +1169,5 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     }
   }
 
-  return { sky, frame };
+  return { sky, frame, foe };
 }

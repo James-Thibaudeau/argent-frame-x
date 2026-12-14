@@ -701,5 +701,6 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame: place ? place.frame : () => {} };
+  // foe: how much of its paint and of its lamps an enemy shows in this light.
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame: place ? place.frame : () => {}, foe: place ? place.foe : { tint: 1, lamp: 1 } };
 }

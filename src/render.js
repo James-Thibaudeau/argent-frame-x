@@ -135,7 +135,7 @@ export async function createView(canvas, stage, rail) {
   const wedge = new THREE.CircleGeometry(0.34, 3).scale(1, 0.8, 1).rotateZ(Math.PI);
   const lockMarks = instanced(wedge, glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), MARKS);
   lockMarks.renderOrder = 6;
-  const TMP = new THREE.Color();
+  const TMP = new THREE.Color(), FOE_TINT = new THREE.Color();
   const done = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
 
   // The boss's beam: a unit cylinder along local -Z, stretched to fit, with a white core.
@@ -510,8 +510,9 @@ export async function createView(canvas, stage, rail) {
     foes.begin();
     spot(p.s, p.x, p.y, V2);
     for (const e of sim.enemies) {
-      const kind = VARIANT[e.variant], big = kind ? kind.size : 1, lamp = kind ? kind.lamp : 1;
-      const hot = e.flash > 0, tint = hot ? COL.hot : kind ? kind.tint : COL.white;
+      // Against a bright sky the place asks for them dark, with their lamps up.
+      const kind = VARIANT[e.variant], big = kind ? kind.size : 1, lamp = (kind ? kind.lamp : 1) * world.foe.lamp;
+      const hot = e.flash > 0, tint = hot ? COL.hot : FOE_TINT.copy(kind ? kind.tint : COL.white).multiplyScalar(world.foe.tint);
       spot(e.s, e.x, e.y, V1);
       if (hot) fx.glow(V1, e.radius * 1.6, COL.white, 0.5);
       if (e.type === 'flyer' || e.type === 'gunship') {
