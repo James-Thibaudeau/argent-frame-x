@@ -8,8 +8,8 @@
 //
 // To add a stage: write a definition like STAGE_1 and put it at the end of
 // STAGES. Its place in the list is its number. Its layout is handed the same
-// tools as stage 1's (box, gate, flyerWave, gunship, mines, turret) and its
-// own seeded rand, so add a tool there when a stage needs a new kind of
+// tools as stage 1's (box, gate, flyerWave, gunship, mines, turret, barrage)
+// and its own seeded rand, so add a tool there when a stage needs a new kind of
 // thing. Then run node tools/check.mjs, which builds every stage in the list.
 
 // How far the floor, walls and roof sit outside the flyable tube.
@@ -21,6 +21,8 @@ const BLEND = 160;            // distance over which one section's size eases in
 // --- Stage 1: Station Meridian -------------------------------------------------
 const STAGE_1 = {
   name: 'Station Meridian',
+  brief: 'Reach the reactor. Destroy its warden.',
+  look: 'station',            // what the scenery builds it as (src/art)
   seed: 7,                    // for the layout's random numbers
   length: 7600,               // where the scrolling stage's content ends
 
@@ -133,8 +135,177 @@ const STAGE_1 = {
   },
 };
 
+// --- Stage 2: Ilmara Coast -------------------------------------------------------
+// From the treetops, down among the trunks, out onto a beach, across open sea
+// and up the wake of the enemy's carrier, to a duel on its flight deck. The
+// day runs out as the stage does: the scenery sets the light by distance.
+const STAGE_2 = {
+  name: 'Ilmara Coast',
+  brief: 'Cross the coast to their carrier. Face its ace on the deck.',
+  look: 'coast',
+  seed: 11,
+  length: 9400,
+
+  // look: what the scenery makes of each section.
+  sections: [
+    { from: 0,    kind: 'open',   hw: 24, hh: 13, name: 'Canopy',        look: 'canopy' },
+    { from: 1100, kind: 'canyon', hw: 15, hh: 11, name: 'Trunk run',     look: 'trunks' },
+    { from: 2900, kind: 'tunnel', hw: 11, hh: 8,  name: 'Deep wood',     look: 'deepwood' },
+    { from: 4300, kind: 'open',   hw: 28, hh: 10, name: 'Beach',         look: 'beach' },
+    { from: 6000, kind: 'open',   hw: 30, hh: 15, name: 'Open water',    look: 'sea' },
+    { from: 8600, kind: 'open',   hw: 22, hh: 12, name: 'The wake',      look: 'sea' },
+    { from: 9400, kind: 'open',   hw: 22, hh: 12, name: 'Carrier stern', look: 'sea' },
+  ],
+
+  // The carrier's flight deck (DECK, below). Its plating is 8 under the gate
+  // and the sea 16 under that, which is where the path's climb leaves it.
+  get arena() { return DECK; },
+
+  // How high the tube's floor is over the sea, by distance: the treetops, the
+  // forest floor, the sand, the water, and the climb over the carrier's stern.
+  // The scenery's sea is flat, so the path is laid to keep its floor on this.
+  sea: 0,
+  floor(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    return 58 - 52 * ease(700, 1350) - 5.4 * ease(4150, 4500) - 0.6 * ease(5850, 6100) + 10.5 * ease(9280, 9500);
+  },
+  // Which way the path heads, in radians to the right of where it ends up. It
+  // weaves through the forest, swings left to run along the shore with the
+  // sea on its right, then turns right, out to sea and into the setting sun.
+  heading(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    const weave = 0.24 * Math.sin(s / 170) * (1 - ease(3900, 4300)) + 0.1 * Math.sin(s / 330) * ease(6500, 6900) * (1 - ease(8300, 8900));
+    return weave - 0.9 * ease(4000, 4650) + 0.9 * ease(5600, 6500);
+  },
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 60;
+    const y = (s) => this.sea + this.floor(s) + hh(s) + FLOOR_MARGIN;
+    const points = [];
+    let x = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([x, y(s), z]);
+      const dy = y(s + STEP) - y(s), flat = Math.sqrt(STEP * STEP - dy * dy), a = this.heading(s + STEP / 2);
+      x += Math.sin(a) * flat; z -= Math.cos(a) * flat;
+    }
+    return points;
+  },
+
+  layout({ box, gate, flyerWave, gunship, mines, turret, barrage }) {
+    // --- Canopy: flyers up out of the leaves, giant trees standing in the way ---
+    {
+      const lo = -(13 + FLOOR_MARGIN), hi = 13 + 3;
+      flyerWave(150, 3);
+      flyerWave(400, 3, 3);
+      for (const [s, cx] of [[470, -10], [590, 8], [730, -3], [820, 13], [930, -13], [1010, 4]]) box(s, 6, cx - 3, cx + 3, lo, hi, 'tree');
+      flyerWave(640, 4, -2);
+      turret(700, 'floor', 0.6);
+      turret(880, 'floor', -0.5);
+      flyerWave(900, 3, 3);
+      gunship(940, 0, 1, 'power');
+    }
+
+    // --- Trunk run: trunks to weave between, fallen ones to go over or under ----
+    {
+      const hh = 11, lo = -(hh + FLOOR_MARGIN), hi = hh + 3, hw = 15 + WALL_MARGIN;
+      const pattern = [['trunk', 6], ['trunk', -5], ['over'], ['trunk', 1], ['trunk', -9], ['under'], ['trunk', 8], ['trunk', -3], ['over'], ['trunk', 5]];
+      pattern.forEach(([kind, cx], i) => {
+        const s = 1300 + i * 105;
+        if (kind === 'trunk') box(s, 6, cx - 3, cx + 3, lo, hi, 'trunk');
+        else if (kind === 'over') box(s, 6, -hw, hw, lo, -1.5, 'log');
+        else box(s, 6, -hw, hw, 1.5, hi, 'log');
+      });
+      turret(1350, 'left', 0.3);
+      turret(1560, 'floor', 0.5);
+      turret(1770, 'right', -0.2);
+      turret(1980, 'floor', -0.6, 'repair');
+      turret(2190, 'left', 0);
+      // Mines hung on vines, between the trunks.
+      mines(1457, [[-7, 3], [6, -3]]);
+      mines(1667, [[-8, -4], [0, 5], [8, 2]]);
+      mines(1877, [[9, 4], [-2, -5]]);
+      mines(2087, [[-9, 0], [2, 5], [8, -5]]);
+
+      // The enemy fells a tree across the way: race under it. It is a closing
+      // gate whose roof comes down, not one whose sides come in.
+      flyerWave(2300, 3, 1);
+      turret(2450, 'floor', -0.5);
+      turret(2600, 'right', 0.2);
+      turret(2700, 'floor', 0.5);
+      gate(2790, 0, 0, hw + 1, hh + FLOOR_MARGIN, { trigger: 2250, time: 9, drop: true }, 'tree');
+    }
+
+    // --- Deep wood: root arches with a gap to thread, turrets on every surface --
+    {
+      const gaps = [[-4, 2], [4, -2.5], [0, 3], [-5, -3], [5, 2], [0, -3.5]];
+      const where = ['floor', 'left', 'roof', 'right'];
+      gaps.forEach(([gx, gy], i) => {
+        const s = 3090 + i * 190;
+        gate(s, gx, gy, 4, 3.1, null, 'roots');
+        turret(s + 100, where[i % 4], (i % 3 - 1) * 0.5);
+        if (i % 2 === 0) mines(s + 55, [[gx ? -gx * 0.8 : 5, -gy]]);
+      });
+    }
+
+    // --- Beach: the beachhead. Turrets in the sand, landed dropships to fly
+    // round or over, gunships lifting off, and a repair before the crossing.
+    {
+      const lo = -(10 + FLOOR_MARGIN);
+      const ship = (s, cx) => box(s, 16, cx - 6, cx + 6, lo, lo + 7.5, 'dropship');
+      flyerWave(4420, 4, 1);
+      turret(4600, 'floor', -0.5);
+      turret(4680, 'floor', 0.1);
+      ship(4760, -12);
+      flyerWave(4850, 3, 3);
+      gunship(4960, 4, 2, 'power');
+      ship(5080, -1);
+      turret(5150, 'floor', -0.75);
+      ship(5290, -18);
+      flyerWave(5380, 4, -1);
+      turret(5500, 'floor', 0.15);
+      turret(5560, 'floor', -0.4);
+      gunship(5640, -6, 1, 'repair');
+      ship(5720, -7);
+      flyerWave(5830, 3, 2);
+    }
+
+    // --- Open water: big waves off the carrier, picket boats, floating mines,
+    // and the barrage. The first lines leave a gap at one side; then they span
+    // the tube; the last come as a pair that brackets the mech.
+    flyerWave(6120, 5, 0);
+    gunship(6260, 0, 2, 'power');
+    turret(6420, 'floor', -0.4);
+    mines(6480, [[-14, -11], [-3, -13], [8, -10], [18, -13]], 12);
+    flyerWave(6560, 5, 3);
+    barrage(6700, { gap: 1 });
+    turret(6900, 'floor', 0.5);
+    barrage(7000, { gap: -1 });
+    flyerWave(7100, 6, -2);
+    mines(7240, [[16, -12], [4, -10], [-9, -13]], 10);
+    barrage(7350);
+    turret(7520, 'floor', -0.2);
+    turret(7580, 'floor', 0.6);
+    flyerWave(7640, 5, 2);
+    barrage(7700);
+    gunship(7850, 6, 0, 'repair');
+    barrage(7960, { gap: 1 });
+    flyerWave(8080, 6, 0);
+    barrage(8180, { pair: true });
+    turret(8290, 'floor', 0.3);
+    barrage(8400, { pair: true });
+
+    // --- The wake: the last escorts, under the carrier's running lights ---------
+    flyerWave(8700, 4, 1);
+    turret(8840, 'floor', -0.5);
+    turret(8900, 'floor', 0.5);
+    flyerWave(8980, 5, -1);
+    gunship(9060, 0, 2, 'repair');
+    turret(9180, 'floor', 0);
+    flyerWave(9200, 3, 2);
+  },
+};
+
 // Every stage, in order. A stage's number is its place here, counted from 1.
-const STAGES = [STAGE_1];
+const STAGES = [STAGE_1, STAGE_2];
 export const STAGE_COUNT = STAGES.length;
 
 const smooth = (k) => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
@@ -259,9 +430,13 @@ export function makeStage(number = 1, opts = {}) {
   const obstacles = [];
   const spawns = [];
 
-  // The tools a stage's layout is written with.
-  const box = (s, len, x0, x1, y0, y1) => obstacles.push({ kind: 'box', s0: s, s1: s + len, x0, x1, y0, y1 });
-  const gate = (s, gx, gy, gw, gh, closing) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null });
+  // The tools a stage's layout is written with. look, on a box or a gate, is
+  // what the scenery draws it as; the rules take no notice of it.
+  const box = (s, len, x0, x1, y0, y1, look) => obstacles.push({ kind: 'box', s0: s, s1: s + len, x0, x1, y0, y1, ...(look ? { look } : {}) });
+  // closing: { trigger, time } is a door whose sides come in once the mech
+  // passes `trigger`, shut `time` seconds later. With drop: true it is the
+  // roof of the gap that comes down to its floor instead.
+  const gate = (s, gx, gy, gw, gh, closing, look) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}) });
 
   const flyerWave = (at, n, alt = 0) => {
     for (let k = 0; k < n; k++) {
@@ -299,18 +474,26 @@ export function makeStage(number = 1, opts = {}) {
     spawns.push({ at: s - 420, type: 'turret', s, x, y, where, drop });
   };
 
-  def.layout({ box, gate, flyerWave, gunship, mines, turret, rand });
+  // A line of shells laid across the tube once the mech passes `at` (sim.js
+  // has the rules). gap: 1 or -1 leaves that side of the tube clear; pair:
+  // two lines, one short of where the mech will be and one beyond it.
+  const barrages = [];
+  const barrage = (at, o = {}) => barrages.push({ at, gap: o.gap || 0, pair: !!o.pair });
+
+  def.layout({ box, gate, flyerWave, gunship, mines, turret, barrage, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
+  barrages.sort((a, b) => a.at - b.at);
 
   return {
-    number, name: def.name,
+    number, name: def.name, brief: def.brief, look: def.look,
     length: def.length,
+    ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     arena: makeArena(def.length, arenaDef),
     trial: opts.arena !== undefined,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns,
+    obstacles, spawns, barrages,
   };
 }
