@@ -1,21 +1,23 @@
 // main.js — boots the game and runs the loop: read input, step the
 // simulation at a fixed rate, hand its events to the view, sound and HUD.
 // The view loads its models first; until then the start screen says so. A
-// key on the start screen brings up the launch briefing; a key there launches.
+// key on the start screen brings up the stage menu; taking a stage there brings
+// up its launch briefing; and a key there launches.
 // Whichever of keyboard, gamepad and touch screen was used last is the one
 // the cards and notes name the buttons of.
 //
 // It also keeps the save (src/save.js): a run pays salvage, the hangar spends
 // it on parts, and the parts fitted decide the mech's loadout and the threat
-// rating of the next run. The hangar is reached from the briefing and from a
-// result card, and left by launching.
+// rating of the next run. The hangar is reached from the briefing, the stage
+// menu and a result card, and left by launching. Clearing a stage opens the
+// next one in the stage menu, which can be reached from any card.
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
-import { makeStage, ARENAS, STAGE_COUNT } from './stage.js';
+import { makeStage, ARENAS, STAGE_COUNT, STAGE_NAMES } from './stage.js';
 import { createSim, step } from './sim.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
-import { loadSave, storeSave } from './save.js';
+import { loadSave, storeSave, record, stageOpen, furthest, stageMenu } from './save.js';
 import { pilot } from './pilot.js';
 import { createView } from './render.js';
 import { createInput } from './input.js';
@@ -27,12 +29,19 @@ import { createAudio } from './audio.js';
 // no stage of its own yet, and a run begins inside it. Key 7 goes there and
 // comes back. Such a run is practice.
 //
-// Which stage is flown is in the address too, for now: ?stage=2. Key 9 goes
-// to the next one, round to the first. (Choosing a stage from the game, and
-// earning the next by clearing one, is still to come.)
+// The page builds one stage, and loads again to change it. Which one: the
+// furthest that is open (save.js), unless the address says otherwise. The
+// stage menu (and key 9, the next open one) loads the page with ?stage=2&brief,
+// which comes up at that stage's briefing. ?stage=2 by itself is also for
+// development: it asks nothing about what is open.
 const query = new URLSearchParams(window.location.search);
 const trialArena = query.get('arena'), asked = Number(query.get('stage'));
-const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : 1;
+// The browser may refuse storage altogether (some private windows do); then
+// the save lasts as long as the page.
+let storage = null;
+try { storage = window.localStorage; } catch { /* not allowed */ }
+const save = loadSave(storage);
+const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : trialArena ? 1 : furthest(save, STAGE_COUNT);
 const stage = makeStage(STAGE_NUMBER, Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
 const hud = createHud(stage);
@@ -46,21 +55,17 @@ try {
   throw err;
 }
 
-// The browser may refuse storage altogether (some private windows do); then
-// the save lasts as long as the page.
-let storage = null;
-try { storage = window.localStorage; } catch { /* not allowed */ }
-const save = loadSave(storage);
 // What the parts fitted make of the next run.
 const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
 
 let sim = createSim(stage, kit());
-let mode = 'splash';         // 'splash' | 'title' | 'play' | 'pause' | 'over' | 'hangar'
+let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'pause' | 'over' | 'hangar'
 let quietUntil = 0;          // until then a card takes no press: the one that brought it up was for something else
 let sideOn = false;
 let autopilot = false;
 let arenaSwap = false;       // arena controls: false = W/S forward and back, throttle keys climb; true = the other way
 let practice = false;        // a run begun part-way, or flown by the autopilot, pays no salvage
+let stageAt = STAGE_NUMBER;  // the stage chosen in the stage menu
 let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
 
 function begin(startS = 0) {
@@ -85,13 +90,15 @@ function settle() {
   if (practice) pay.total = pay.kept = pay.bonus = 0;
   pay.practice = practice;
   save.salvage += pay.total;
-  save.runs++;
-  if (pay.clear) save.clears++;
-  save.best = Math.max(save.best, Math.round(sim.score));
+  // Practice opens nothing, and sets no best.
+  const first = !practice && record(save, STAGE_NUMBER, { clear: pay.clear, score: sim.score });
   storeSave(storage, save);
+  // The stage menu comes up on the one this has opened, if it is in the game.
+  const opened = first && STAGE_NUMBER < STAGE_COUNT ? STAGE_NAMES[STAGE_NUMBER] : null;
+  stageAt = opened ? STAGE_NUMBER + 1 : STAGE_NUMBER;
   mode = 'over';
   quietUntil = performance.now() + 700;   // a last press for the lasers must not open the hangar
-  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage });
+  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage, opened });
 }
 
 // --- The hangar ---------------------------------------------------------------
@@ -104,9 +111,9 @@ function dress() {
   sim = createSim(stage, kit());
   sim.player.s = sim.player.ps = Math.min(s, 1100);
 }
-// The hangar opens from the briefing and from a result. True if it did.
+// The hangar opens from the briefing, the stage menu and a result. True if it did.
 function openHangar() {
-  if ((mode !== 'title' && mode !== 'over') || performance.now() < quietUntil) return false;
+  if ((mode !== 'title' && mode !== 'over' && mode !== 'stages') || performance.now() < quietUntil) return false;
   audio.start();
   mode = 'hangar';
   cursor = SLOTS.length;
@@ -115,6 +122,7 @@ function openHangar() {
   return true;
 }
 function menu(step) {
+  if (mode === 'stages') { moveStage(step * hud.stageColumns()); return; }
   if (mode !== 'hangar') return;
   cursor = (cursor + step + SLOTS.length + 1) % (SLOTS.length + 1);
   audio.consume([{ type: 'tick' }]);
@@ -135,19 +143,62 @@ function pick(i) {
   showHangar();
 }
 
+// --- The stage menu -------------------------------------------------------------
+function showStages() { hud.card('stages', null, { menu: stageMenu(save, STAGE_NAMES), cursor: stageAt }); }
+function briefing() {
+  mode = 'title';
+  hud.card('title', null, { threat: sim.threat });
+  quietUntil = performance.now() + 450;
+}
+// It comes up after the start screen, and opens from any card. Opened from the
+// pause card it leaves the run. True if it did.
+function openStages() {
+  if (mode === 'splash' || mode === 'play' || mode === 'stages' || performance.now() < quietUntil) return false;
+  audio.start();
+  // The trial of the duel is not a stage: leave it.
+  if (stage.trial) { window.location.replace(window.location.pathname); return true; }
+  if (mode === 'title') stageAt = STAGE_NUMBER;
+  mode = 'stages';
+  dress();
+  showStages();
+  return true;
+}
+// Along the tiles; a step that would leave them is not taken.
+function moveStage(step) {
+  if (mode !== 'stages' || performance.now() < quietUntil) return;
+  const to = stageAt + step;
+  if (to < 1 || to > save.stages.length) return;
+  stageAt = to;
+  audio.consume([{ type: 'tick' }]);
+  showStages();
+}
+function loadStage(n) { window.location.replace(`${window.location.pathname}?stage=${n}&brief`); }
+// Take a stage: its briefing, if it is open.
+function choose(n) {
+  if (mode !== 'stages' || performance.now() < quietUntil) return;
+  stageAt = n;
+  showStages();
+  if (n > STAGE_COUNT || !stageOpen(save, n)) { audio.consume([{ type: 'refused' }]); hud.refuse(n); }
+  else if (n === STAGE_NUMBER) briefing();
+  else loadStage(n);
+}
+
 let text;                    // what the controls are called on the device in use
 const input = createInput({
   any() {
     audio.start();
     if (mode === 'splash') {
-      mode = 'title';
-      hud.card('title', null, { threat: sim.threat });
+      if (stage.trial) { briefing(); return; }
+      mode = 'stages';
+      showStages();
       quietUntil = performance.now() + 450;
     } else if (mode === 'title' && performance.now() >= quietUntil) begin();
   },
   hangar: openHangar,
+  stages: openStages,
   menu,
-  confirm() { pick(cursor); },
+  side: moveStage,
+  confirm() { if (mode === 'stages') choose(stageAt); else pick(cursor); },
   gesture() { audio.start(); },
   camera() { sideOn = !sideOn; },
   restart,
@@ -164,9 +215,14 @@ const input = createInput({
   arenaSwap() { arenaSwap = !arenaSwap; },
   // Number keys start at the beginning of a section (a little before it).
   // On stage 1 the one after the last section loads the duel on the carrier's
-  // deck by itself, or leaves it. 9 is the next stage.
+  // deck by itself, or leaves it. 9 is the next stage that is open, round to
+  // the first.
   jump(i) {
-    if (i === 8) window.location.search = `?stage=${STAGE_NUMBER % STAGE_COUNT + 1}`;
+    if (i === 8) {
+      let n = STAGE_NUMBER;
+      do n = n % STAGE_COUNT + 1; while (!stageOpen(save, n));
+      if (n !== STAGE_NUMBER) loadStage(n);
+    } else if (mode === 'stages' || mode === 'hangar') return;      // a list is up: nothing to jump about in
     else if (stage.trial) { if (i === 6) window.location.search = ''; }
     else if (i === stage.sections.length && STAGE_NUMBER === 1) window.location.search = '?arena=deck';
     else if (stage.sections[i] && !stage.trial) begin(Math.max(0, stage.sections[i].from - 120));
@@ -175,8 +231,10 @@ const input = createInput({
 
 text = controlText(input.device);
 hud.controls(input.device, text);
-hud.actions({ resume: pause, restart, hangar: openHangar, pick });
-hud.card('splash');
+hud.actions({ resume: pause, restart, hangar: openHangar, stages: openStages, pick, choose });
+// Chosen in the stage menu, it goes straight to its briefing; and the address
+// is put back, so that loading the page again starts as usual.
+if (query.has('brief')) { window.history.replaceState(null, '', window.location.pathname); briefing(); } else hud.card('splash');
 
 // Side-on, the keys follow the screen: left/right is along the level (the
 // throttle), and the throttle keys move the mech away from and towards the
@@ -240,7 +298,7 @@ function frame(now) {
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss);
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
-  const front = mode === 'splash' || mode === 'title';
+  const front = mode === 'splash' || mode === 'title' || mode === 'stages';
   if (front) { sim.player.s = (sim.player.s + 25 * dt) % 1100; }
   view.render(sim, mode === 'pause' ? 0 : dt, sideOn, mode === 'hangar' ? 'hangar' : front ? 'title' : false, mode === 'hangar' ? hud.clear() : 0);
 }
@@ -250,7 +308,7 @@ requestAnimationFrame(frame);
 window.argent = {
   get sim() { return sim; },
   stage, rail, view, CFG, input, save,
-  begin, openHangar, pick,
+  begin, openHangar, openStages, pick, choose,
   get mode() { return mode; },
   set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },

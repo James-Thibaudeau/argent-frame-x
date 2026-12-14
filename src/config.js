@@ -3,6 +3,7 @@
 
 export const CFG = {
   STEP: 1 / 120,            // fixed simulation step
+  STAGE_SLOTS: 6,           // stages the whole game will have: the stage menu has a place for each, built or not
 
   // Scrolling
   BASE_SPEED: 60,           // units/s along the path at throttle 1.0

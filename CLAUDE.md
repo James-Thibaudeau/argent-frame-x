@@ -39,7 +39,8 @@ changing anything drawn, look at it in the browser too.
   `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
   and has a `leave` step as well; it is `sim.leaving` while it goes.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
-  `?stage=<n>` (key 9 for the next). Its `look` says what draws it: the
+  `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
+  the next: `src/save.js`). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2).
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and

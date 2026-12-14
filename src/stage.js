@@ -308,6 +308,7 @@ const STAGE_2 = {
 // Every stage, in order. A stage's number is its place here, counted from 1.
 const STAGES = [STAGE_1, STAGE_2];
 export const STAGE_COUNT = STAGES.length;
+export const STAGE_NAMES = STAGES.map((def) => def.name);
 
 const smooth = (k) => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
 

@@ -9,13 +9,13 @@ import { CFG } from './config.js';
 // Gamepad buttons by their place in the browser's standard layout. The left
 // face button swings the blade. The top face button launches the homing lasers
 // in play; on the cards it restarts from the pause card, and opens the hangar
-// from the briefing and the result cards. In the hangar the fire button fits a
-// part.
+// from the others. The camera button opens the stage menu from a card. In the
+// hangar the fire button fits a part, and in the stage menu it takes a stage.
 export const PAD = {
   FIRE: 0, DASH: 1, BLADE: 2, LASERS: 3, RESTART: 3,    // face buttons: bottom, right, left, top
   DASH_B: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
   CAMERA: 8, PAUSE: 9,
-  UP: 12, DOWN: 13,                                 // the d-pad, for the hangar's list
+  UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,            // the d-pad, for the hangar's list and the stage menu
 };
 
 // The label printed on each of those buttons, by maker.
@@ -88,6 +88,8 @@ export function controlText(device) {
       again: `Press ${b(PAD.PAUSE)} to fly it again`,
       hangar: `${b(PAD.RESTART)} opens the hangar`,
       hangarKeys: `Left stick chooses · ${b(PAD.FIRE)} fits it · ${b(PAD.PAUSE)} launches`,
+      stages: `${b(PAD.CAMERA)} opens the stages`,
+      stagesKeys: `Left stick chooses · ${b(PAD.FIRE)} takes it`,
       sideOn: `Side-on camera (${b(PAD.CAMERA)})`,
       autopilot: 'Autopilot (B key)',
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
@@ -110,6 +112,8 @@ export function controlText(device) {
       resume: '', retry: '', again: '',          // the card has buttons instead
       hangar: '',
       hangarKeys: 'Tap a part to fit it',
+      stages: '',
+      stagesKeys: 'Tap a stage',
       sideOn: 'Side-on camera',
       autopilot: 'Autopilot',
       arena: () => '',                           // the buttons say what they do
@@ -127,7 +131,7 @@ export function controlText(device) {
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },
       { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
-      { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next stage' },
+      { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next open stage' },
       { keys: ['V', '·', 'B'], text: "Swap the arena's climb and move keys · autopilot" },
     ],
     start: 'Press any key',
@@ -137,6 +141,8 @@ export function controlText(device) {
     again: 'Press R to fly it again',
     hangar: 'H opens the hangar',
     hangarKeys: 'W S choose · Space fits it · R launches',
+    stages: 'T opens the stages',
+    stagesKeys: 'W A S D choose · Space takes it',
     sideOn: 'Side-on camera (C)',
     autopilot: 'Autopilot (B)',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),

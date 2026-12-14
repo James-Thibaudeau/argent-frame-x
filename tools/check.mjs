@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, ARENAS, STAGE_COUNT } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, STAGE_COUNT, STAGE_NAMES } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES } from '../src/arena.js';
 import { underGun } from '../src/rival.js';
@@ -21,7 +21,7 @@ import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
 import { PAD, PAD_FAMILIES, padFamily, controlText, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
-import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave } from '../src/save.js';
+import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
 import { createMusic } from '../src/music.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1639,13 +1639,14 @@ for (const throttle of [-1, 0, 1]) {
   const devices = [{ kind: 'keyboard', pad: 'generic' }, { kind: 'touch', pad: 'generic' }, ...PAD_FAMILIES.map((pad) => ({ kind: 'gamepad', pad }))];
   for (const d of devices) {
     const t = controlText(d), who = d.kind === 'gamepad' ? d.pad : d.kind;
-    const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.hangar, t.hangarKeys, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
+    const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.hangar, t.hangarKeys, t.stages, t.stagesKeys, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
       ...t.rows.flatMap((r) => [r.text, r.label || '', ...(r.keys || [])])];
     ok(`${who}: nothing it says about the controls is missing`, said.every((v) => typeof v === 'string' && !/undefined|null/.test(v)));
     ok(`${who}: every row has keys or a heading, and says what they do`, t.rows.length >= 5 && t.rows.every((r) => (r.label || r.keys.length) && r.text));
     // A touch screen's cards have buttons, so they need no "press this" line.
     ok(`${who}: it says how to start, carry on and go again`, !!t.start && !!t.launch && (d.kind === 'touch' ? !t.resume && !t.retry : !!t.resume && !!t.retry && !!t.again));
     ok(`${who}: it says how to reach the hangar and how to use it`, !!t.hangarKeys && (d.kind === 'touch' ? !t.hangar : !!t.hangar));
+    ok(`${who}: ...and the stage menu`, !!t.stagesKeys && (d.kind === 'touch' ? !t.stages : !!t.stages) && t.stages !== t.hangar || d.kind === 'touch');
   }
   // The same button, by the name printed on it.
   const fire = (pad) => controlText({ kind: 'gamepad', pad }).rows[2].keys[0];
@@ -1850,7 +1851,7 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   const box = store();
   ok('with nothing stored, the game starts fresh', JSON.stringify(loadSave(box)) === JSON.stringify(fresh));
   const mine = freshSave();
-  mine.salvage = 345; mine.parts.primary = 2; mine.parts.frame = 3; mine.runs = 4; mine.clears = 2; mine.best = 15999;
+  mine.salvage = 345; mine.parts.primary = 2; mine.parts.frame = 3; mine.runs = 4; mine.clears = 2; mine.stages[0].best = 15999;
   ok('a save is written', storeSave(box, mine) && box.m.has(SAVE_KEY));
   ok('...and read back as it was', JSON.stringify(loadSave(box)) === JSON.stringify(mine));
   for (const junk of ['', 'not json', '[]', 'null', '42', '{"v":"x"}']) {
@@ -1866,12 +1867,35 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   const old = migrate({ v: 1, scrap: 12, parts: { primary: 2 } }, steps, 3);
   ok('an older save is migrated a version at a time', old.salvage === 120 && old.parts.primary === 2);
   const v1 = migrate({ v: 1, salvage: 345, parts: { frame: 3, primary: 2, back: 1, armour: 2 }, runs: 4, clears: 2, best: 15999 });
-  ok('a save from before the shoulders slot keeps everything, and gains it', v1.v === SAVE_VERSION && v1.salvage === 345 && v1.parts.frame === 3 && v1.parts.armour === 2 && v1.parts.shoulders === 1 && v1.parts.blade === 1 && v1.best === 15999);
+  ok('a save from before the shoulders slot keeps everything, and gains it', v1.v === SAVE_VERSION && v1.salvage === 345 && v1.parts.frame === 3 && v1.parts.armour === 2 && v1.parts.shoulders === 1 && v1.parts.blade === 1 && v1.stages[0].best === 15999);
   const v2 = migrate({ v: 2, salvage: 90, parts: { frame: 2, primary: 3, back: 1, armour: 1, shoulders: 2 }, runs: 7, clears: 3, best: 16500 });
-  ok('a save from before the blade slot keeps everything, and gains it', v2.v === SAVE_VERSION && v2.salvage === 90 && v2.parts.frame === 2 && v2.parts.primary === 3 && v2.parts.shoulders === 2 && v2.parts.blade === 1 && v2.clears === 3 && v2.best === 16500);
+  ok('a save from before the blade slot keeps everything, and gains it', v2.v === SAVE_VERSION && v2.salvage === 90 && v2.parts.frame === 2 && v2.parts.primary === 3 && v2.parts.shoulders === 2 && v2.parts.blade === 1 && v2.clears === 3 && v2.stages[0].best === 16500);
   ok('there is a migration from every version to the next', Array.from({ length: SAVE_VERSION - 1 }, (_, i) => i + 1).every((v) => typeof MIGRATIONS[v] === 'function'));
   ok('a save too old to read gives a fresh one', migrate({ v: 0, salvage: 500 }, steps, 3).salvage === 0);
   ok('storage that refuses is survived', storeSave({ setItem() { throw new Error('full'); } }, mine) === false && storeSave(null, mine) === false && loadSave({ getItem() { throw new Error('no'); } }).salvage === 0 && loadSave(null).salvage === 0);
+}
+
+// --- Which stages are open ------------------------------------------------------
+{
+  const N = CFG.STAGE_SLOTS, states = (s, names = STAGE_NAMES) => stageMenu(s, names).map((t) => t.state).join(' ');
+  ok('every stage in the game has a name and a place in the menu', STAGE_NAMES.length === STAGE_COUNT && STAGE_COUNT <= N && STAGE_NAMES.every((n, i) => n === makeStage(i + 1).name));
+  const s = freshSave();
+  ok('at first only stage 1 is open', stageOpen(s, 1) && Array.from({ length: N - 1 }, (_, i) => i + 2).every((n) => !stageOpen(s, n)) && furthest(s, STAGE_COUNT) === 1);
+  ok('...the next is locked, and those not in the game yet are still to come', states(s) === ['open', ...Array(STAGE_COUNT - 1).fill('locked'), ...Array(N - STAGE_COUNT).fill('coming')].join(' '), states(s));
+  ok('a stage that is not open does not give its name away', stageMenu(s, STAGE_NAMES).every((t) => (t.state === 'open') === (t.name !== null)));
+  ok('losing a run opens nothing, but its score counts', record(s, 1, { clear: false, score: 4000.4 }) === false && !stageOpen(s, 2) && s.stages[0].best === 4000 && s.runs === 1 && s.clears === 0);
+  ok('clearing stage 1 opens stage 2, and only that', record(s, 1, { clear: true, score: 3000 }) === true && stageOpen(s, 2) && !stageOpen(s, 3) && furthest(s, STAGE_COUNT) === 2 && s.clears === 1);
+  ok('...and a lower score does not lower the best', s.stages[0].best === 4000);
+  ok('clearing it again opens nothing new', record(s, 1, { clear: true, score: 9000 }) === false && s.stages[0].best === 9000 && s.stages[0].clears === 2 && !stageOpen(s, 3));
+  record(s, 2, { clear: true, score: 100 });
+  ok('each stage keeps its own best', s.stages[1].best === 100 && s.stages[0].best === 9000);
+  ok('a stage that is not in the game stays shut however much is cleared', states(s, ['a', 'b']) === 'open open coming coming coming coming' && furthest(s, 2) === 2);
+  ok('...and is open as soon as it is added, if the one before it was cleared', states(s, ['a', 'b', 'c', 'd']) === 'open open open locked coming coming' && furthest(s, 4) === 3);
+  const had = (clears) => migrate({ v: 3, salvage: 10, parts: baseParts(), runs: 6, clears, best: 15000 });
+  ok('an older save that has cleared the game finds stage 2 open', stageOpen(had(2), 2) && !stageOpen(had(2), 3) && had(2).stages[0].best === 15000 && had(2).runs === 6);
+  ok('...and one that has not, does not', !stageOpen(had(0), 2) && had(0).stages[0].best === 15000);
+  const odd = migrate({ v: SAVE_VERSION, stages: [{ clears: -3, best: 'x' }, null, 7] });
+  ok('a save with nonsense for its stages is put right', odd.stages.length === N && odd.stages.every((t) => t.clears === 0 && t.best === 0) && migrate({ v: SAVE_VERSION, stages: 'x' }).stages.length === N);
 }
 
 // --- Threat: better parts bring worse company -----------------------------------

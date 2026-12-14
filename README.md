@@ -52,11 +52,13 @@ pause and result cards and in the HUD's notes.
 | C | Chase or side-on camera. Side-on, A / D is the throttle and ↑ / ↓ moves away from and towards the camera |
 | P | Pause |
 | R | Restart, from the pause card or a result card; launch, from the hangar |
-| H | Open the hangar, from the briefing or a result card |
+| H | Open the hangar, from the stage menu, the briefing or a result card |
+| T | Open the stage menu, from any card |
 | W / S, Space | In the hangar: choose a part, fit it |
+| W A S D, Space | In the stage menu: choose a stage, take it |
 | 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stage 2) |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
-| 9 | The next stage (`?stage=2`), and round to the first |
+| 9 | The next stage that is open, and round to the first |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
 | M | Mute |
@@ -75,7 +77,9 @@ an Xbox pad) and uses the names printed on its buttons.
 | Dash or boost | B or LB | ○ or L1 | A or L |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
-| Restart, while paused; the hangar, from the briefing or a result | Y | △ | X |
+| Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
+| The stage menu, from any card | View | Create (Share) | − |
+| In the stage menu: choose a stage, take it | Left stick or d-pad, A | Left stick or d-pad, ✕ | Left stick or d-pad, B |
 | In the hangar: choose a part, fit it | Left stick or d-pad, A | Left stick or d-pad, ✕ | Left stick or d-pad, B |
 
 **Touch screen.** On a phone or tablet the controls are on the screen during
@@ -96,21 +100,26 @@ play, and come up on any device the moment its screen is touched:
   it on its side where the browser allows. Only where the browser can: not on
   an iPhone.
 - **Cam** and **II** (pause) are at the top right. The pause and result cards
-  have buttons to press, the briefing and result cards have one for the
-  hangar, and in the hangar a tap on a part fits it.
+  have buttons to press, the cards have one for the hangar and one for the
+  stage menu, in the hangar a tap on a part fits it, and in the stage menu a
+  tap on a stage takes it.
 
 It plays with the phone either way up, but is laid out for it on its side.
 
 ## What is in the slice
 
 - **A start screen:** the title picture, which also covers the loading. Any
-  key, button or tap brings up the launch briefing, with the controls of the
-  device in hand, over the level drifting by; another launches.
+  key, button or tap brings up the stage menu. Taking a stage there brings up
+  its launch briefing, with the controls of the device in hand, over the level
+  drifting by; another press launches.
+- **A stage menu** with a place for each of the six stages. Clearing one opens
+  the next. Those not open yet, and those not in the game yet, are greyed-out
+  question marks. Practice runs open nothing. For development, `?stage=2` in
+  the address flies a stage whether it is open or not.
 - **Stage 1, Station Meridian:** a curving path over a station's hull, down a
   service trench, through a blast-door race and a roofed conduit, out across
   the inner ring and through a gate into the reactor.
-- **Stage 2, Ilmara Coast** (`?stage=2`, or key 9; choosing a stage from the
-  game is still to come): over a jungle's canopy, down a trench between
+- **Stage 2, Ilmara Coast** (opened by clearing stage 1): over a jungle's canopy, down a trench between
   giant trunks and under a tree as it is felled, through the dark of the deep
   wood, along a beach at sundown, across open water under the carrier's
   barrage, and up its wake at night onto the flight deck. A barrage is a
@@ -167,7 +176,7 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **Salvage:** everything shot down is worth some. Clearing the stage banks
   all of it and a bonus for the rank; losing the mech banks half. A run begun
   with a section key or flown by the autopilot is practice and pays nothing.
-- **The hangar** (H, from the briefing or a result card) shows the mech with
+- **The hangar** (H, from the stage menu, the briefing or a result card) shows the mech with
   what is fitted, and sells the next mark of each of six slots:
 
   | Slot | Marks | Gives |
@@ -201,7 +210,7 @@ the arena's controls, that every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
 clear the stage and beat the boss. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
-rubbish and old versions, what threat brings, and that the stage can still be
+rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
 hear the sound: look at those in the browser.
 
@@ -220,7 +229,7 @@ hear the sound: look at those in the browser.
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
-| `src/save.js` | What is kept between visits, its version and migrations; no DOM (the storage is passed in) |
+| `src/save.js` | What is kept between visits, its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
@@ -237,7 +246,7 @@ hear the sound: look at those in the browser.
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
-| `src/hud.js` | The HUD, its pop-ups, the start screen, and the briefing / pause / result / hangar cards |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, and the stage menu / briefing / pause / result / hangar cards |
 | `src/audio.js` | Synthesised sound: the one-shot sounds |
 | `src/music.js` | The music: the path's track, the arena's, and the drone under both. Tempo, levels and layers are `MUSIC` in `config.js` |
 | `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |
