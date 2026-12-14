@@ -178,7 +178,9 @@ parts.
   gunship several times a drone, the boss most of all, and variants more than
   the plain kind. Clearing the stage banks all of it plus a bonus for the
   rank; losing the mech banks half. A run begun part-way with a section key,
-  or flown by the autopilot, is practice and pays nothing.
+  or flown by the autopilot, is practice and pays nothing. (Planned: a mech
+  lost on stage 4's way out can take the way out again, and bank the rest by
+  clearing it. See Stage 4: Dawn Line.)
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
   and what it costs. Marks are bought in order and kept for good.
@@ -215,7 +217,7 @@ where the mech moves freely in every direction.
 
 - **Getting there:** at the end of a stage the path flies into an arena and the
   scrolling stops. After the boss falls, the path picks up again; an escape run
-  at speed is a natural way out.
+  at speed is a natural way out. (Not built. Stage 4's way out is the first.)
 - **Movement:** free on all three axes, relative to the camera, which faces
   the boss. There is no throttle here. It is fast: top speed is close to the
   speed the level scrolls at, boost adds most of that again, and a dash is
@@ -298,7 +300,8 @@ models.
 - A rival ace in a rival frame is the boss of stages 2, 4 and 6 (see The
   six stages), each time with upgrades mirroring the player's. Those fights
   are in arenas. It does not appear in the other stages. Its first is stage
-  2's, on the carrier's deck. The frame is modelled and jointed
+  2's, on the carrier's deck; its second is stage 4's, inside the enemy's
+  flagship (see Stage 4: Dawn Line). The frame is modelled and jointed
   (`src/art/rival.js`, seen in the gallery), and is in the game with both
   its phases (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
@@ -316,17 +319,22 @@ the rival is not seen in them.
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
 | 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
 | 3 | Veyra by night | The four-legged walker | Planned |
-| 4 | Not planned yet | The rival, a second time | |
+| 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Planned |
 | 5 | Not planned yet | A machine of its own kind | |
 | 6 | Not planned yet | The rival, for the last time | |
 
 - The rival breaks off and leaves at the end of the fights in stages 2 and
   4, and is destroyed only in stage 6.
 - Each time it comes back with more, as the player's mech has: a frame part
-  or a weapon that shows on it, and an attack that goes with it.
+  or a weapon that shows on it, and an attack that goes with it. For stage 4
+  (proposed): its four vanes fly by themselves as fin units, which guard the
+  hall's relays and fire beside it.
+- In stage 4 it is not fought to be beaten. The fight is won by breaking the
+  ship's relays, and the rival and the mech both get out before the ship
+  goes up.
 
-Open: what stages 4, 5 and 6 are; what the rival gains for each return;
-whether stage 6's duel is the end of the game or something follows it.
+Open: what stages 5 and 6 are; what the rival gains for stage 6; whether
+stage 6's duel is the end of the game or something follows it.
 
 ## Stage 2: Ilmara Coast (built, to be tuned by hand)
 
@@ -832,6 +840,418 @@ the walker should fire its sweep beam down the boulevard on the way in;
 whether it should crush cover it walks over (so far it meets none); whether
 the city and its tower are the title picture's; all the numbers; the names.
 
+## Stage 4: Dawn Line (planned, not built)
+
+The battle over the planet, at the end of the night that stages 2 and 3 were
+fought in. Two fleets are at it in orbit, and the mech goes up through the
+middle of them to the enemy's flagship: across the line, through a cruiser
+broken in two, between two ships trading broadsides, down the flagship's
+flank, and in through a hole it blows in the side. Inside is the hall that
+powers the ship, and the rival, who is there to keep it. The fight is not to
+beat the rival but to break the hall's three relays, and the rival has to be
+put down for a moment before any of them can be touched. With the last one
+gone the ship begins to die. The rival and the mech leave the same way, down
+the ship's spine with the fire behind them, and come out into the sunrise as
+it goes up. The names are working names.
+
+Settled, from the owner's outline:
+
+- A space level, with a battle going on all round the mech.
+- The arena is inside a giant ship, and the mech gets in through a hole it
+  blows in the ship's side.
+- The fight is won by destroying the ship's machinery, not by beating the
+  rival.
+- It ends with the mech and the rival both getting out, and the ship
+  exploding.
+- On the way out the rival turns on the mech at least once.
+- A mech lost on the way out is given a choice: the whole stage again, or
+  only the way out.
+
+The outline's "maybe" is taken up as the heart of the fight: the rival has to
+be hit until it is disabled, and that is what gives the time to destroy a
+relay. Everything else here is proposed.
+
+About 7600 to the hall and 1900 out of it again: 9500 in all, with the fight
+in the middle of the path and not at its end. A little over two minutes in at
+1.0x. The way out is half a minute at 1.0x, and is not flown at 1.0x.
+
+**The night ends as the stage does.** The way in is over the planet's dark
+side, lit by the battle and by nothing else; the sun is behind the planet's
+edge the whole way, a thin bright arc. Stage 3's city is a patch of light far
+below (proposed). The way out comes up into the sunrise. Like stage 2's
+sunset the light is set by distance.
+
+**The battle is not about the mech.** In stages 1 to 3 everything on the path
+is aimed at the mech. Here most of what is in the sky is aimed at something
+else: ships at ships, fighters at fighters. The mech crosses a battlefield,
+and the biggest dangers on the way in are other people's fire.
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | The line | open, 28 x 15 | Dark, flashes ahead | Out from among our own ships, which fall behind. Their fighters and the enemy's are at each other all round, as scenery. Flyer waves from ahead, and the first interceptors from behind (below). The first gunship. |
+| 1300 | The wreck | canyon, 15 x 11 | Fires inside the hull, sparks | A cruiser broken in two lies across the way. Between its halves, then in through its open ribs: frames to go over or under, drifting plates to go round, mines sown through it, turrets that still work. A repair near the end. |
+| 2700 | Crossfire | open, 30 x 15 | Every salvo lights it | Out between two ships of the line, one of ours and one of theirs, trading fire across the tube. The broadside (below). Gunships, flyer waves, interceptors. |
+| 4700 | The flank | open, 26 x 12 | The flagship's own lamps, red | Along the flagship's side. Its hull is a wall down one side of the tube, as the tree line is on stage 2's beach, and the planet is beyond the other. Point-defence turrets all over the hull, gunships dropping out of its bays, mines. A power pickup. |
+| 6300 | The breach | open, 20 x 11 | The cracked plate, glowing ahead | The path turns in at the hull. The breach (below). |
+| 6900 | Through the decks | tunnel, 11 x 8 | Red emergency lamps, air streaming out past the mech | In through the hole. The ship is sealing itself: two bulkheads to race, turrets on every surface. Short. A repair before the hall. |
+
+- **Interceptors** are the first enemies that come from behind, which a
+  battle all round the mech needs. They are the flyer, flown another way.
+  One comes up from behind at 1.3x of the level's base speed, whatever the
+  throttle, and the edge warnings the plan has always meant for this show
+  where (see Making 3D readable). It does not fire until it has drawn level
+  beside the mech: what cannot be seen does not shoot. Then it fires across
+  the tube, and after a few seconds pulls ahead and is a flyer like any
+  other. Fly faster than it and it never arrives. Brake as it comes level
+  and it overshoots, into the rifle's reach before it has lined up. Beside
+  the mech it is in reach of the blade. They come in ones and twos, never
+  as a wave.
+- **The broadside** is the crossfire's set piece. The two ships are firing
+  at each other, and the tube is in between. Each battery has a place on the
+  path and a rhythm of its own. A thin line across the tube shows where one
+  fires, and brightens through its count; then for a moment the fire is
+  there. First single beams: a bar of light across the tube at one height,
+  to go over or under. Then curtains: a whole battery at once, a sheet from
+  the tube's floor to its roof. Nothing steers round a curtain. It is
+  crossed by arriving while it is dark, which is the throttle's job, and its
+  rhythm can be read from well short of it. Last, two curtains close
+  together and out of step, where only one stretch of speeds gets through
+  both. It is not the barrage again: the barrage is aimed at the mech, so
+  any change of speed gets clear of it; a curtain keeps its own time, so the
+  right speed has to be found.
+- **The breach** is how the mech gets in, and the player makes it. Our ships
+  have been firing on one stretch of the flagship's flank all through the
+  battle, and one plate there is cracked and glowing. From 6300 the path
+  runs straight at it, 600 away. The plate is a target fixed to the world,
+  with hit points, so the level brings the mech to it: at 1.0x there are ten
+  seconds to break it, at 0.6x nearly seventeen, flat out six. It is what
+  the charged shot is for, the lasers lock on it, and the blade can have the
+  last of it. When it goes the air inside blows it outward, and the mech
+  flies in through the hole. A plate still standing when the mech arrives is
+  flown through all the same, as a crash: two hull and the throttle knocked
+  down, as for a closing door. The level never stops. Turrets round the
+  plate cover it.
+- **What stands in for a floor.** Space has none, and the game reads height
+  from one: the drop-line, the shadow, the lines that make speed visible.
+  Only the wreck and the decks have a floor of their own. Proposed for the
+  rest: the mech's own navigation plane, a faint grid of vector lines at the
+  tube's floor, drawn as the HUD is. The drop-line lands on it and its lines
+  go by at the level's speed. Dust and debris streaking past do the rest.
+- **Nothing new to model for the path.** Interceptors are the flyer; turrets
+  on the wreck and the flagship are the turret; mines are the mine. The
+  ships of both fleets, their beams and flak, the fighters that are only
+  scenery, the wreck and the planet are made in code.
+
+### The arena: the relay hall
+
+The room that feeds the flagship its power. A drum, about 120 in radius and
+70 high: larger than the carrier's deck (90), because this fight is over
+ground as well as with the rival, and smaller than stage 1's (150). Charcoal
+and red, lit from below: the middle of the floor is a well of grating with
+the reactor's light coming up through it. The floor is plating and matters,
+since the rival lands and runs here as it does on the deck.
+
+- **Three relays:** pylons about 28 tall, a third of the way round from each
+  other, 70 out from the middle. They are solid, so they are cover, and they
+  are what the fight is for. A relay destroyed is cover gone: the hall gets
+  barer as the fight goes on and the rival gets worse.
+- **What stays:** two long low conduit runs, and a gantry with a top to land
+  on.
+- **Two doors:** the one the mech came in by, and one across the hall from
+  it, shut until the end.
+
+The boss (settled): **the rival ace, a second time, and not there to be
+beaten.** It is standing over the well when the mech comes in, with its fins
+already out over the relays.
+
+**What it comes back with (proposed): its four vanes are fin units now.** The
+player's back unit ends in floating fins, and the rival's vanes do the same:
+they leave its back and fly by themselves. That is the part that shows on it,
+and it has two uses.
+
+- **The ward:** a fin hangs over each relay and holds a barrier round it.
+  Under its barrier a relay cannot be hurt by anything. The barriers are the
+  rival's doing and last only while it is up.
+- **Fin fire:** the fins not holding a ward fight beside it. With three
+  relays standing that is one fin; each relay lost frees another.
+
+**Putting it down.** It fights as it did on the deck, and is hurt the same
+way: slowly by the rifle, properly in the openings after a rush, best after a
+parry. But its hit points here are a guard, about two fifths of what it had
+on the deck, and when they are gone it is not beaten. It is down. It drops
+where it is, onto the floor or the cover under it, and kneels there dark. Its
+fins fall and the barriers go out, for 7 seconds.
+
+**The window.** While it is down:
+
+- The lock goes by itself to the nearest relay still standing. The control
+  that moves the lock, built for stage 3's walker (see Controls on every
+  device), moves it to another.
+- A boost with no direction held is a burst straight at what is locked, as
+  it always is in an arena. So the dash button takes the mech to the relay.
+- A relay takes everything: the rifle, the charge, several of the lasers'
+  locks, and the blade most of all. It is sized so that the rifle alone,
+  held on it for the whole window, just breaks it, and a mech that spends
+  its charge, lasers and blade has time over.
+- A relay keeps the damage it has taken, so a window that falls short is not
+  wasted.
+- The window ends when its time runs out or when a relay goes, whichever is
+  first: one relay to a window, whatever the loadout. A relay goes up with a
+  blast that throws the mech back and does it no harm, and the surge is what
+  wakes the rival.
+- The rival cannot be hurt while it is down. There is nothing left to take.
+
+**Up again.** It stands for a second, as it did on the deck while its vanes
+opened. Its guard is whole, the barriers are back over the relays that are
+left, and the fin from the relay that fell joins it. The lock returns to it.
+
+**Three rounds,** one to a relay. Each begins where stage 2's fight left off
+and adds to it:
+
+| Relays standing | Fins with it | What it does |
+|---|---|---|
+| 3 | 1 | The lance volley and the blade rush, as in the deck's first phase, and fin fire from one fin. |
+| 2 | 2 | Everything quicker, the rush twice and the laser swarm, as in the deck's second phase. Fin fire from two. One broken relay arcing. |
+| 1 | 3 | Nothing new of its own. Fin fire from three, and two relays arcing, in a hall with one relay left to hide behind. |
+
+- **Fin fire:** the fins leave its side and take station round the mech,
+  about 30 off and spread so that they do not all face one way. Each shows a
+  thin line to the mech. The lines follow it, lock and blink as the rush's
+  line does, and the fins fire along them one after another, a quarter of a
+  second apart. One fin is a shot from the flank; three are a cage. A dash
+  goes through, and cover stops a line as it stops a beam. The rival keeps
+  moving while they fire but begins nothing of its own until they are back.
+- **The parry** is as it was, and pays more here: a parried rival is open
+  for two seconds, and its guard is short.
+- **The arcs:** a broken relay's stump arcs to the plating. Every few
+  seconds circles are marked within 45 of it, one of them on the mech if it
+  is that near. They are the deck guns' circles with a new look and the same
+  rule: the strike lands 1.6 seconds after its circle shows and costs one
+  hull to what is inside, at any height, behind cover or dashing. They do
+  not hurt the rival. The ground round a broken relay is no longer a place
+  to stand.
+
+**The last relay.** The rival is down when it goes, as it always is. The
+reactor's light comes up white through the floor and the hall starts to break
+up. Nothing in it is a target any more, and the fire has begun its count (see
+The way out). The rival gets up. It looks across the hall at the mech, then
+at the far door, which it opens with its lance and its blades, and goes
+through. The mech follows, and through that door the level takes hold again.
+
+- **What it pays:** the rival's score and salvage are earned at the last
+  relay, as a boss's are when it falls. Each relay pays as well, and so does
+  each time the rival is put down.
+- **A relay leaves a repair** when it breaks, so some of what the fight cost
+  is paid back before the way out.
+- **Threat** gives its guard and the relays more hit points, shortens its
+  rests and lengthens its volleys, as on the deck. Its wind-ups do not
+  shorten, and nor does the window. It is three relays at every threat.
+- **The HUD:** the boss's bar is the rival's guard. Beside it are three
+  marks for the relays, each with its hit points, and the window is a bar
+  that runs down. The first time the rival goes down a note says what to do;
+  the button it names comes from `controlText()`.
+- **The camera** follows the lock: the rival while it is up, a relay in the
+  window. The limit on its turning that the deck needed applies here too.
+  While the lock is on a relay the rival is down, so nothing that can hurt
+  the mech is out of view but the arcs, and the HUD warns of those.
+- **On a touch screen** the lock moves by itself, and the blade swings by
+  itself at a relay in reach as at anything. The Lock button that stage 3's
+  fight has is here too, for choosing another relay in the window.
+- **The autopilot** fights the rival as on the deck, with the rifle alone
+  and no parry. When the lock goes to a relay it boosts to it and holds the
+  rifle on it.
+
+### The way out
+
+The first time the path picks up again after a boss, which the plan has
+meant to have from the start (see Boss fights). It is this stage's set piece,
+as the blast door, the barrage and the blackout are the others': the one
+about being chased.
+
+| From the far door | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | The spine | tunnel, 11 x 8 | The fire behind, lamps failing ahead | The passage down the middle of the ship, breaking up. Frames coming down, bulkheads closing, wreckage. The rival ahead. |
+| 1000 | Launch bay | canyon, 18 x 11 | Burning craft | Wider. Parked craft on fire, gantries falling, and the bay's outer door closing: the last race. |
+| 1600 | Out | open, 30 x 15 | Sunrise | 300 of open space. Nothing to do but fly. |
+
+- **The level takes hold again** at the far door: the mech's own speed
+  becomes the throttle, at 1.0x at least. The side-on camera is allowed
+  again, and a wall of fire coming up a passage is a good thing to see from
+  the side.
+- **The fire** comes up the spine behind the mech at a steady 1.25x of the
+  level's base speed. It starts when the last relay goes and reaches the far
+  door 8 seconds later, so time spent in the hall is lead thrown away. A
+  mech that follows the rival straight out has about 4 seconds in hand,
+  which is 300 along the path. A mech still in the hall when the fire gets
+  there loses a hull every two seconds until it is through the door.
+- **Caught,** the mech loses one hull and is thrown forward: the throttle is
+  put to full, where a crash knocks it down. So the fire is never a wall to
+  die against. It is a hand in the back. Each time it catches up it costs a
+  hull, the shield's charge first, and the mech is flat out again whether it
+  wants to be or not.
+- **Braking is paid for in lead.** The spine is tight gaps met fast: falling
+  frames (the felled tree's dropping roof), closing bulkheads (the blast
+  door), wreckage. Brake for a gap and the fire gains; crash, and the
+  throttle is knocked down with the fire a moment behind. A clean run that
+  averages about 1.1x gets out untouched.
+- **Nothing of the ship's is aimed at the mech** on the way out. Its crew
+  have other things to do. Only the rival is, once.
+- **The rival flies it too,** ahead of the mech and in view, a little to one
+  side. Where it is and what it does are set by distance, so they are the
+  same every run. Except while it is turned on the mech, the reticle, the
+  lock and the mech's shots take no notice of it. It does four things, and
+  their order is the story: it gets itself out, it tries once more, the ship
+  stops it, and the two leave together.
+  - At the first bulkhead, which has jammed half shut, it cuts a slot with
+    its blades and goes through. The slot is the gap the mech has to fly,
+    and its slanting shape is the rival's. It was not cut for the mech.
+  - **It turns on the mech** (settled that it does; the rest proposed), in
+    the stretch between the two bulkheads. It rolls over to fly backwards,
+    facing the mech, and does what it did on the deck: three shots from its
+    lance, the second led, and then a rush. The rush's line runs down the
+    passage from it to the mech, follows for 0.6 of a second, locks and
+    blinks for 0.4, and it comes. What it passes within reach of loses two
+    hull, as on the deck. A dash across the passage gets off the line. A
+    swing begun as it sets off parries it, and here the parry is the best
+    answer by more than it was: neither is hurt, the rival is thrown on up
+    the passage ahead, and the mech has lost no speed and no lead. It is the
+    one thing on the path that comes to the blade on purpose. A rush that
+    misses carries it past the mech and into the edge of the fire; it comes
+    up past the mech again flat out, as an interceptor does. Either way it
+    does not try twice: the shut door is ahead of both of them. While it is
+    turned it is a target, and hits on it pay score and do nothing else: it
+    has no guard left to lose. Threat does not shorten the rush's wind-up,
+    as nowhere else. The autopilot dashes off the line, as on the deck, and
+    never parries.
+  - At the second bulkhead, shut right across, it fires its lance, and so
+    can the mech: the door is the breach's plate again, with two guns on it.
+    If the mech does nothing the lance breaks it alone, late, and the mech
+    goes through the pieces as a crash.
+  - In the launch bay it goes for the closing door flat out and is under it
+    just ahead of the mech.
+- **Out.** The bay's mouth is the end of the ship, and the fire stops at it.
+  Beyond is open space and the sun coming over the planet's edge, the first
+  daylight since stage 2's beach. The flagship goes up behind: in the chase
+  camera that is light thrown forward over everything and a shock that
+  shakes the view and does no harm; the side-on camera sees the whole of it.
+  The rival comes out beside the mech, holds there a moment, and breaks
+  away. The stage is called clear when it has gone, as on the deck.
+- **Seeing the fire.** It is behind the mech, where the chase camera does
+  not look. A thin bar in the HUD shows how far back it is, the edge warning
+  for things behind shows it too, the passage ahead turns orange as it
+  nears, and its roar rises.
+- **Music:** the arena's tune does not stop for the way out. It goes to its
+  busiest, with the path's ride cymbal as in a boost, and cuts to the drone
+  as the mech comes out into the light.
+- **A mech lost on the way out is given a choice** (settled): the whole
+  stage again, or only the way out. The fight is long, and it is not to be
+  thrown away at the last door. How it works is proposed:
+  - The result card has both. The way out again is first, and is what the
+    restart control takes; the whole stage is the second. The names of the
+    controls come from `controlText()`. The hangar and the stage menu are on
+    the card as always, and taking either gives the run up.
+  - The way out again begins at the far door, with the fire as far behind as
+    it is for a mech that followed the rival straight out. So it is the same
+    every time, whatever time was lost in the hall before.
+  - The mech is as it was when it first went through that door: its hull,
+    its shield, its weapon level, its score and its salvage. If it had less
+    than half its hull then, it is given half. The loadout cannot be changed
+    in between, since the hangar ends the run.
+  - It can be tried as often as wanted, and the choice is there each time.
+  - Half the salvage is banked when the mech is lost, as for any lost run,
+    and only the first time. Clearing the stage on a later try banks the
+    rest and the bonus. So a try costs nothing and pays nothing twice.
+  - A clear won this way is a clear: it opens the next stage and can set the
+    best score. The rank counts each mech lost (it cannot be the top one).
+  - The run is kept by the page, not in the save. Leaving or reloading the
+    page gives it up, with its half already banked.
+  - It is for the way out only. A mech lost in the hall or on the way in
+    starts the stage again, as in every other stage.
+
+### What it needs built
+
+Stage 3 comes first, and has already brought what this fight stands on: a
+boss made of parts (built), which is several targets in one fight, a lock
+that moves between them and their hit points in the HUD. The rival and the
+three relays are parts in that sense (`boss.parts`, with `sim.target` the one
+locked). The marked circle is the deck's. On top of that:
+
+- **An arena in the middle of a path.** The stage's definition says where
+  the arena stands, in place of it always being at the end. The path is
+  straight from the first gate through the hall to the far door, as it is
+  beyond a gate now, and free to bend again after. Leaving by the far door
+  is entering in reverse: the mech's speed becomes the level's. The stage is
+  clear at the end of the path, not when the fight ends. The check flies the
+  way in, the fight and the way out.
+- **A fight with an aim:** an arena fight that ends on something other than
+  the boss's hit points. The hall's fight is a boss file of its own. It runs
+  the rival's frame, movement and attacks, which are shared with the deck's
+  duel (`src/rival.js`), and owns the guard, the down, the ward, the window
+  and the relays.
+- **Relays:** targets that are also cover, and cover taken away during a
+  fight.
+- **The fins:** the rival's vanes flown off its back. A vane is already a
+  part of its own, hung at a root, so nothing new is modelled. The ward, and
+  fin fire, which needs several warning lines at once (`sim.beam` is one).
+- **The arcs:** the deck guns' circles, placed by another rule.
+- **The fire:** a front that follows the mech along the path, the throw
+  forward, its bar in the HUD, its light and its sound.
+- **A companion on the path:** the rival placed by distance, and its four
+  acts. Its turn on the mech needs the volley, the rush, its line and the
+  parry working in path coordinates, where they have only been in an arena.
+- **A run picked up at the far door:** the simulation begun there, handed
+  what the mech had (as it is handed a loadout), and not counted as
+  practice, which a run begun part-way is now. The page keeps what the mech
+  had at the door, puts the choice on the card, and banks the rest of the
+  salvage on a later clear. Nothing new is kept in the save.
+- **The plate:** a target with hit points that stands across the tube, and
+  the crash through it. Used twice.
+- **The broadside:** a `broadside` tool for layouts, beams and curtains each
+  on a clock that starts when the mech passes a mark, as a closing door's
+  does, so that a run is the same every time. What is in one when it fires
+  loses 2 hull, dashing or not, as under the barrage's shells. The autopilot
+  is taught to fly it.
+- **Interceptors and the edge warning:** enemies from behind. The first
+  thing to leave out if the stage is too much.
+- **Space,** in code, in a file of its own in `src/art/`: the ships of both
+  fleets, their beams and flak, fighters as scenery, the wreck, the
+  flagship's flank and its inside, the planet's dark side and the sunrise,
+  and the navigation plane.
+- **Sound:** the broadside, the plate going, the rival going down and
+  getting up, a relay, the fire.
+- **The check's new rules:** a relay under a ward loses nothing; the rival
+  loses nothing while it is down; a relay keeps its damage; one relay to a
+  window; the fight ends only with the third relay; the stage is not clear
+  until the end of the way out; a mech that is caught is thrown forward and
+  loses one hull; doing nothing does not clear it; the rival's rush on the
+  way out costs a mech on its line two hull and a mech off it nothing; a run
+  picked up at the far door is the same every time, can be cleared, and
+  with the lost run before it never pays more than one clear.
+
+The fight is built first, before the paths, as the duel and the walker are.
+In this order: the hall, reached with a development key as practice that pays
+nothing, with relays that can be broken and no ward; the guard, the down, the
+ward and the window; the fins and the arcs. Then the arena in the middle of a
+path, tried on the hall with a short straight way out: the fire and the throw
+forward, the choice on the card, then the rival flying it and turning on the
+mech. Then the way in: the plate, the broadside,
+the interceptors, and space last.
+
+Open: whether a relay should be hurt at all through its ward; whether the
+fins can be shot down; where on the way out the rival turns on the mech, and
+whether once is enough; whether enough hits on it while it is turned should
+make it break off before the rush; whether a parry there should pay; whether
+anything of the ship's should shoot on the way out; whether a mech picked up
+at the far door should be given back hull, and how much; what a lost mech
+should cost the rank; whether a mech lost in the hall should get the same
+choice, from the first gate; whether a second relay should be allowed in one window for a loadout
+that can do it; whether three rounds is one too many; whether a relay should
+leave a repair; whether the flagship's hull should be the floor of the flank,
+not a wall; the navigation plane, which has to be seen before it is believed;
+whether the interceptors earn their place; whether the fleet on the mech's
+side is anything more than scenery; what the dawn means for stage 5; all the
+numbers; the names.
+
 ## Art direction
 
 Original designs in the spirit of early-2000s high-speed mech action games.
@@ -964,10 +1384,12 @@ hear shots, hits and alarms first.
    speed set pieces. See The six stages. Stage 2's
    path, scenery and duel are built, to be tuned by hand, and it is earned by
    clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is
-   begun, with its boss: see Stage 3: Veyra by night.
+   begun, with its boss: see Stage 3: Veyra by night. Stage 4 is planned: see
+   Stage 4: Dawn Line.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
 Overdrive, armour that breaks off, enemies from behind
-and their edge warnings, the path picking up again after a boss.
+and their edge warnings, the path picking up again after a boss. The last
+two are planned for stage 4.
