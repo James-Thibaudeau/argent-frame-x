@@ -45,6 +45,33 @@ export function padFamily(id = '') {
   return 'generic';
 }
 
+// A gamepad's two triggers. Flying they are the throttle, and in the arena they
+// climb and dive. Running the street they are the jump and the slide, the same
+// way up: the right one jumps in both places. Pulling one there lets go of the
+// other, so a jump straight out of a slide does not wait for the left one to
+// come up. One that is still held as the street begins or ends does nothing
+// until it is let go: a throttle is not a jump, nor a jump a throttle.
+// running: is the mech running the street; faster, slower: how far the right and
+// left are pulled, 0..1. Into out go y and throttle, each -1..1.
+export function createTriggers() {
+  const held = [false, false], spent = [false, false], out = { y: 0, throttle: 0 };
+  let street = false, y = 0;
+  return function read(running, faster, slower) {
+    const turned = running !== street;
+    if (turned) { street = running; y = 0; }
+    [faster, slower].forEach((v, i) => {
+      const was = held[i], way = i ? -1 : 1;
+      held[i] = v > (was ? 0.35 : 0.5);
+      if (held[i] && !was) y = way;
+      else if (was && !held[i] && y === way) y = 0;
+      spent[i] = v > 0.1 && (spent[i] || (turned && !running));
+    });
+    out.y = running ? y : 0;
+    out.throttle = running ? 0 : (spent[0] ? 0 : faster) - (spent[1] ? 0 : slower);
+    return out;
+  };
+}
+
 // The touch stick: how far the thumb is from where it came down, as -1..1 on
 // each axis with up positive. A small dead zone in the middle; full at `reach`.
 export function stickVector(dx, dy, reach, out = { x: 0, y: 0 }, dead = 0.14) {
@@ -90,7 +117,7 @@ export function controlText(device) {
         { keys: [b(PAD.LOCK)], text: `${LOCK}. It is the right stick, pressed in`, only: 'parts' },
         { label: 'In the arena', text: `Left stick forward, back, left and right. ${b(PAD.FASTER)} and ${b(PAD.SLOWER)} climb and dive. Dive onto the floor to land and run` },
         { keys: [b(PAD.FASTER)], text: JUMP, only: 'power' },
-        { keys: ['Left stick up', '·', 'down'], text: RUN, only: 'foot' },
+        { keys: [b(PAD.FASTER), '·', b(PAD.SLOWER)], text: `${RUN}. The right stick is the throttle there`, only: 'foot' },
         { keys: [b(PAD.CAMERA)], text: 'Chase or side-on camera' },
         { keys: [b(PAD.PAUSE), '·', b(PAD.RESTART)], text: 'Pause · restart, while paused' },
       ],
@@ -109,7 +136,7 @@ export function controlText(device) {
       lockNote: `${b(PAD.LOCK)} moves the lock`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
       jump: () => `${b(PAD.FASTER)} jumps`,
-      run: 'Left stick: up jumps, down slides',
+      run: `${b(PAD.FASTER)} jumps  ·  ${b(PAD.SLOWER)} slides`,
     };
   }
   if (device.kind === 'touch') {

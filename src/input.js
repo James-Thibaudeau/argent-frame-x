@@ -11,7 +11,7 @@
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: whose gamepad }, and
 // handlers.device is called when it changes.
 
-import { PAD, padFamily } from './controls.js';
+import { PAD, padFamily, createTriggers } from './controls.js';
 import { createTouch } from './touch.js';
 
 const DEAD = 0.16;
@@ -73,6 +73,8 @@ export function createInput(handlers = {}) {
   window.addEventListener('pointerup', () => handlers.gesture?.());
 
   const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false, lock: false };
+  const triggers = createTriggers();
+  let running = false;         // the mech is running the street, where a gamepad's triggers jump and slide
   let padIndex = -1, padButtons = [], padBusy = false, padMenu = 0, padSide = 0;
 
   // A gamepad is in use while a button is down or a stick is well over.
@@ -94,7 +96,8 @@ export function createInput(handlers = {}) {
     let dash = !!(k('ShiftLeft') || k('ShiftRight') || k('KeyK'));
     let lock = !!(k('Tab') || k('KeyU'));
 
-    // Gamepad: left stick moves, triggers (or right stick) throttle, bottom
+    // Gamepad: left stick moves, triggers (or right stick) throttle (running the
+    // street the triggers jump and slide, and the left stick only steers), bottom
     // face button / right bumper fires, top face button launches the lasers,
     // left face button swings the blade, right face button / left bumper
     // dashes, and the right stick pressed in moves the lock on. With more than
@@ -110,8 +113,9 @@ export function createInput(handlers = {}) {
     else {
       const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
       x += dz(pad.axes[0] || 0);
-      y -= dz(pad.axes[1] || 0);
-      throttle += b(PAD.FASTER) - b(PAD.SLOWER) - dz(pad.axes[3] || 0);
+      const pull = triggers(running, b(PAD.FASTER), b(PAD.SLOWER));
+      y += running ? pull.y : -dz(pad.axes[1] || 0);
+      throttle += pull.throttle - dz(pad.axes[3] || 0);
       fire = fire || b(PAD.FIRE) > 0.5 || b(PAD.FIRE_B) > 0.5;
       lasers = lasers || b(PAD.LASERS) > 0.5;
       blade = blade || b(PAD.BLADE) > 0.5;
@@ -155,5 +159,5 @@ export function createInput(handlers = {}) {
     return state;
   }
 
-  return { read, device, use, setPlaying(on) { playing = on; touch.setPlaying(on); }, setView: touch.setView, setParts: touch.setParts, showPlayer: touch.update };
+  return { read, device, use, setPlaying(on) { playing = on; touch.setPlaying(on); }, setRunning(on) { running = on; }, setView: touch.setView, setParts: touch.setParts, showPlayer: touch.update };
 }
