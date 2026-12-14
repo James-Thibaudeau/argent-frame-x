@@ -272,6 +272,7 @@ hear the sound: look at those in the browser.
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
 | `src/run.js` | Running on the path with the power out: where the power goes and comes back, the jump, the slide and the sidestep, what can be landed on, and what the mech's body is on its feet; no three.js |
+| `src/lancer.js` | What stands in the street while the power is out: the lancers (the wind-up, the strip, the thrust, what a cut or a crash does to one), the roadblocks, and what the HUD says of them; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm and the walker's missiles are steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
@@ -289,7 +290,10 @@ hear the sound: look at those in the browser.
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |
-| `src/art/guns.js` | The circles the carrier's guns are about to hit in the duel, and the shells coming down |
+| `src/art/lancer.js` | The lancers and their shields put together from their models, how they stand, aim, thrust and reel, the strip each marks, and the pieces of one that is down |
+| `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
+| `src/art/circles.js` | A circle on the ground where something is about to come down |
+| `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |
@@ -309,6 +313,7 @@ hear the sound: look at those in the browser.
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
 | `tools/walker_model.mjs` | The walker as numbers; writes `walker.forma` and exports its GLBs |
+| `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
@@ -354,6 +359,10 @@ So is the walker: `node tools/walker_model.mjs --export` rewrites
 size it has in the game. Its hull is cut from the same block as the rules use
 (`WALKER_HULL` and `WALKER_CUTS` in `src/config.js`), so what is seen is what
 stops a shot: change it there, and export again.
+
+And the lancer: `node tools/lancer_model.mjs --export` rewrites
+`assets/models/src/lancer.forma` and exports `lancer_*.glb`. Its waist and its
+grip on the pike are in `src/art/lancer.js` too, and the two must agree.
 
 The models have no texture coordinates. The mech's panel seams, studs and
 wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on

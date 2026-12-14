@@ -9,7 +9,8 @@ import { enterArena, stepArena } from './arena.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
-import { onFoot, stepBlackout, stepRun, strikes } from './run.js';
+import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
+import { makeLancer, stepLancer } from './lancer.js';
 import { bite, hullOf, meetsHull, meetsLimb } from './body.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -95,8 +96,8 @@ export function createSim(stage, opts = {}) {
     pShots: [],
     eShots: [],
     pickups: [],              // { kind: 'power' | 'repair', s, x, y, vs, t }
-    obstacles: stage.obstacles.map((o) => ({
-      ...o,
+    obstacles: stage.obstacles.map((o, index) => ({
+      ...o, index,                                // its place in the stage's own list: more may land among these
       closing: o.closing ? { ...o.closing, t0: -1, k: 0 } : null,
     })),
     spawnIdx: 0,
@@ -104,6 +105,8 @@ export function createSim(stage, opts = {}) {
     door: null,               // the closing door ahead, once it has started
     barrages: [],             // lines of shells on their way, or standing as water (see stepBarrage)
     barrageIdx: 0,
+    falls: [],                // wreckage coming down on the street, and lying where it fell: { id, kind, s, x, r, t: seconds left, down } (see run.js)
+    fallIdx: 0,
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
@@ -118,6 +121,7 @@ export function createSim(stage, opts = {}) {
   };
   while (sim.spawnIdx < stage.spawns.length && stage.spawns[sim.spawnIdx].at < startS) sim.spawnIdx++;
   while (sim.barrageIdx < stage.barrages.length && stage.barrages[sim.barrageIdx].at < startS) sim.barrageIdx++;
+  while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
   if (opts.startArena) {
     sim.player.s = sim.player.ps = stage.arena.entryS;
     sim.spawnIdx = stage.spawns.length;
@@ -197,7 +201,7 @@ function stepBarrage(sim, dt) {
 }
 
 // What a crash slows the level to.
-const slowest = (p) => CFG.THROTTLE_MIN * (p.power ? 1 : CFG.POWER_RUN);
+export const slowest = (p) => CFG.THROTTLE_MIN * (p.power ? 1 : CFG.POWER_RUN);
 
 // Did a moving point pass within `radius` of a moving target this step?
 // Both carry their previous position (ps, px, py).
@@ -236,7 +240,8 @@ function spawn(sim, sp) {
       vs: 0, vx: 0, vy: 0, fireCd: 0, flash: 0,
       fuse: -1,               // counts down once armed
     });
-  } else {
+  } else if (sp.type === 'lancer') sim.enemies.push(makeLancer(sim, sp));
+  else {
     sim.enemies.push({
       id: sim.nextId++, type: 'turret', hp: CFG.TURRET_HP, radius: CFG.TURRET_RADIUS,
       where: sp.where,
@@ -247,11 +252,12 @@ function spawn(sim, sp) {
   }
   const e = sim.enemies[sim.enemies.length - 1];
   if (sp.drop) e.drop = sp.drop;
-  e.salvage = CFG.SALVAGE[e.type];
+  e.salvage = CFG.SALVAGE[e.wall ? 'shield' : e.type];
   e.pace = sim.pace;
   // With threat, some grunts arrive as variants: armoured ones take more to
-  // bring down; elites also fire sooner and lead the mech fully.
-  if (e.type !== 'mine' && sim.threat > 0) {
+  // bring down; elites also fire sooner and lead the mech fully. (Not a
+  // roadblock's: any of those falls to any blade.)
+  if (e.type !== 'mine' && !e.wall && sim.threat > 0) {
     const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
     const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
     const r = roll(sim.seed, e.id);
@@ -260,6 +266,7 @@ function spawn(sim, sp) {
       const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
       e.variant = v;
       e.hp = Math.ceil(e.hp * K.hp);
+      if (e.was) e.was = e.hp;
       e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
       e.salvage = Math.round(e.salvage * K.salvage);
       if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
@@ -524,6 +531,7 @@ export function step(sim, input, dt) {
     }
   }
   stepBarrage(sim, dt);
+  stepFalls(sim, dt);
   if (sim.state !== 'play') return;
 
   // --- Spawns and enemies --------------------------------------------------
@@ -588,7 +596,8 @@ export function step(sim, input, dt) {
         gone = true;
       }
       gone = gone || ds < -12;
-    } else {
+    } else if (e.type === 'lancer') gone = stepLancer(sim, e, dt) || e.s < p.s - 12;
+    else {
       // Turrets are bolted to the world: go faster and they arrive sooner.
       const ds = e.s - p.s;
       if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0 && !e.dead && !sim.blackout) {
@@ -716,7 +725,7 @@ export function reapEnemies(sim) {
     // What the blade brought down scores more.
     sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult * (e.bladed ? CFG.BLADE_SCORE : 1));
     // `beaten`: it was not destroyed (a boss that breaks off and leaves).
-    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves });
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
     if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;

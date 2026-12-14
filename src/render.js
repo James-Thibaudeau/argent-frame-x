@@ -26,6 +26,8 @@ import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
 import { createGuns } from './art/guns.js';
+import { createLancers, LANCER_MODELS } from './art/lancer.js';
+import { createFalls } from './art/falls.js';
 import { createShock } from './art/shock.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -89,8 +91,8 @@ export async function createView(canvas, stage, rail) {
   const post = createPost(renderer, scene, camera);
 
   // The rival's frame and the walker are loaded only where they are fought.
-  const duel = stage.arena.boss === 'rival', stalked = stage.arena.boss === 'walker';
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : [])], PAINT);
+  const duel = stage.arena.boss === 'rival', stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -113,6 +115,8 @@ export async function createView(canvas, stage, rail) {
   if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
   const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
+  // What is in the way of a run: the lancers, and what comes down on the street.
+  const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
   const shock = stalked ? createShock(scene, A, { placeAt, spot }) : null;
 
@@ -190,7 +194,7 @@ export async function createView(canvas, stage, rail) {
   const trails = new Map();                          // shot -> { pts: [{ s, x, y, age }], live }
   const lockedAt = new Map();                        // enemy -> when its last lock was taken, for the wedges to close in
   const later = [];                                  // effects still to come: { t, run }
-  const went = new Map();                            // on foot, which side of each wreck the mech has gone by: index -> 1 or -1
+  const went = new Map();                            // on foot, which side of each wreck the mech has gone by: 1 or -1
   const slashes = [];                                // the blade's cuts still in the air: { age, side }
   const bladeNow = {};                               // how the blade stands this frame
   // Where the boss is on screen, for the HUD's off-screen arrow. x, y in -1..1.
@@ -240,6 +244,7 @@ export async function createView(canvas, stage, rail) {
     const p = sim.player, arena = sim.mode === 'arena';
     // Something lands or goes off over there: the nearer, the harder the jolt.
     const jolt = (e, most, reach) => { cam.shake = Math.max(cam.shake, most / (1 + Math.hypot(e.s - p.s, e.x - p.x) / reach)); };
+    const aside = (e) => (e.x === p.x ? (e.s % 2 < 1 ? 1 : -1) : Math.sign(e.x - p.x));      // which way is out of the mech's way
     placeAt(p.s, p.x, p.y, mech.root.matrix);      // it has moved since the last picture, and its muzzles with it
     for (const e of events) {
       if (e.type === 'fire') mech.kick();
@@ -318,6 +323,13 @@ export async function createView(canvas, stage, rail) {
       } else if (e.type === 'kill') {
         spot(e.s, e.x, e.y, V1);
         const vel = e.enemy === 'flyer' || e.enemy === 'gunship' ? along(e.s, e.x, e.y, p.speed * 0.85) : null;
+        if (e.enemy === 'lancer') {
+          // Right in front of the mech, with more to come behind it: it flies
+          // apart, and what it does not do is fill the picture with light.
+          lancers.fell(e, aside(e), p.speed, e.variant ? VARIANT[e.variant].tint : COL.white); cam.shake = Math.max(cam.shake, 0.3);
+          fx.flash(V1, null, e.wall ? 1.6 : 2.6, PAL.ember, 0.3, 1.1); fx.sparks(V1, along(e.s, e.x, e.y, p.speed * 0.6), e.wall ? 14 : 26, PAL.ember, 24, 0.14, 0.6); fx.dust(V1, pathUp, 6, COL.wet, 12, 0.7);
+          continue;
+        }
         fx.explosion(V1, vel, (KILL_SIZE[e.enemy] || 2.4) * (e.variant ? 1.3 : 1), KILL_COLOR[e.enemy] || PAL.ember);
         if (e.variant) fx.ring(V1, vel, 7, e.variant === 'elite' ? PAL.amber : PAL.white, 0.4, 1.1);
         if (e.blade) fx.ring(V1, vel, 11, COL.blade, 0.45, 1.3);
@@ -334,8 +346,9 @@ export async function createView(canvas, stage, rail) {
         spot(e.s, e.x, e.y, V1);
         if (e.blade) {
           // The blade bites: brighter and bigger than any shot landing.
-          fx.flash(V1, null, 4, COL.bladeHot, 0.2, 1.7);
-          fx.ring(V1, null, 6, COL.blade, 0.3, 1.2);
+          // (In the dark it would be all there was to see, right before the mech.)
+          if (p.power) { fx.flash(V1, null, 4, COL.bladeHot, 0.2, 1.7); fx.ring(V1, null, 6, COL.blade, 0.3, 1.2); }
+          else { fx.flash(V1, null, 1.8, COL.blade, 0.16, 0.9); fx.ring(V1, null, 4, COL.blade, 0.22, 0.7); }
           fx.sparks(V1, null, 18, COL.blade, 30, 0.13, 0.4);
           cam.shake = Math.max(cam.shake, 0.28);
         } else if (e.laser) {
@@ -527,6 +540,20 @@ export async function createView(canvas, stage, rail) {
           fx.spawn({ p: V1, size: 1.1, grow: 0.8, color: PAL.ember, gain: 0.5, life: 0.5, fade: 1.4 });
         } });
         later.push({ t: T, run: () => { at(T, V1); fx.explosion(V1, null, (KILL_SIZE[e.enemy] || 2.4) * 1.1, PAL.ember); cam.shake = Math.max(cam.shake, 0.25); } });
+      } else if (e.type === 'barge') {
+        // Run down, and thrown aside.
+        spot(e.s, e.x, e.y, V1);
+        fx.sparks(V1, along(e.s, e.x, e.y, p.speed * 0.5), 16, PAL.amber, 20, 0.14, 0.5); fx.dust(V1, pathUp, 8, COL.wet, 12, 0.6);
+        lancers.fell(e, aside(e), p.speed, COL.white); cam.shake = Math.max(cam.shake, 0.5);
+      } else if (e.type === 'reel') {
+        spot(e.s, e.x, e.y, V1); fx.sparks(V1, null, 18, PAL.amber, 22, 0.12, 0.5); fx.ring(V1, null, 5, PAL.white, 0.3, 1.1);
+      } else if (e.type === 'lancelock') { spot(e.s, e.x, e.y + 2, V1); fx.ring(V1, null, 4.5, PAL.amber, 0.3, 1.2); fx.flash(V1, null, 1.8, PAL.amber, 0.2, 1.1); }
+      else if (e.type === 'lancethrust') fx.ring(spot(e.s - 2, e.x, e.y, V1), null, 4, PAL.emberHot, 0.22, 1.1);
+      else if (e.type === 'falldown') {
+        // Down on the street: fire, dust all round it, and what breaks off.
+        spot(e.s, e.x, e.y + 1, V1);
+        fx.explosion(V1, null, e.r * 0.34, PAL.ember); fx.dust(V1, pathUp, 26, COL.wet, e.r * 5, 1.8); fx.sparks(V1, null, 30, PAL.amber, 34, 0.15, 0.9);
+        jolt(e, e.r / 8, 30);
       } else if (e.type === 'shellpass') {
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 16, PAL.cyan, 0.4, 1.6);
@@ -677,6 +704,7 @@ export async function createView(canvas, stage, rail) {
       const hot = e.flash > 0, tint = hot ? COL.hot : FOE_TINT.copy(kind ? kind.tint : COL.white).multiplyScalar(world.foe.tint);
       spot(e.s, e.x, e.y, V1);
       if (hot) fx.glow(V1, e.radius * 1.6, COL.white, 0.5);
+      if (e.type === 'lancer') { lancers.put(e, floorY(e.s), clock, tint, lamp, big, fx, camera.position); continue; }
       if (e.type === 'flyer' || e.type === 'gunship') {
         // They face the mech, and bank as they weave.
         const k = (e.type === 'gunship' ? 1.6 : 1.9) * big, ready = e.fireCd < 0.3 && e.rel < 150;
@@ -711,6 +739,7 @@ export async function createView(canvas, stage, rail) {
         fx.glow(V1, ready ? 4.5 : 3.2, PAL.violet, ready ? 0.6 : 0.14);
       }
     }
+    if (running) { lancers.pieces(sim, dt); lancers.marks(sim, clock, fx, camera.position); falls.frame(sim, dt, clock, fx, camera.position); }
     foes.end();
 
     // --- The rival's frame: where it is, turned the way it faces, posed by
@@ -1018,7 +1047,7 @@ export async function createView(canvas, stage, rail) {
     nearRing.matrixWorldNeedsUpdate = farRing.matrixWorldNeedsUpdate = lockMark.matrixWorldNeedsUpdate = true;
 
     // Doors slide shut.
-    for (const d of world.doors) d.update(sim.obstacles[d.index]);
+    for (const d of world.doors) d.update(sim.obstacles.find((o) => o.index === d.index));
 
     // Dust. On the path it is recycled ahead as it falls behind, and streaks
     // with speed. In the arena it hangs in the air around the mech, so there
@@ -1070,13 +1099,13 @@ export async function createView(canvas, stage, rail) {
     // On foot it goes past the wreckage the way the mech did: under what hangs,
     // and round what is tall. It comes to each a moment after the mech.
     if (sim.blackout) {
-      for (const [i, o] of sim.obstacles.entries()) {
+      for (const o of sim.obstacles) {
         if (o.s0 > p.s + 1) break;
         if (o.s1 < camS - 8 || o.kind !== 'box') continue;
-        if (p.s > o.s0 && p.s < o.s1) went.set(i, p.x > (o.x0 + o.x1) / 2 ? 1 : -1);
+        if (p.s > o.s0 && p.s < o.s1) went.set(o, p.x > (o.x0 + o.x1) / 2 ? 1 : -1);
         const near = clamp((camS - o.s0 + 9) / 7, 0, 1) * clamp((o.s1 + 7 - camS) / 6, 0, 1), k = near * near * (3 - 2 * near), base = floorY(o.s0);
         if (o.y0 > base + 1) { if (camX > o.x0 - 1 && camX < o.x1 + 1) camY = lerp(camY, Math.min(camY, o.y0 - 0.7), k); }
-        else if (camY < o.y1 + 0.8 && went.has(i)) camX = lerp(camX, went.get(i) > 0 ? Math.max(camX, o.x1 + 1) : Math.min(camX, o.x0 - 1), k);
+        else if (camY < o.y1 + 0.8 && went.has(o)) camX = lerp(camX, went.get(o) > 0 ? Math.max(camX, o.x1 + 1) : Math.min(camX, o.x0 - 1), k);
       }
     } else if (went.size) went.clear();
     spot(camS, camX, camY, cPos);

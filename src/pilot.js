@@ -11,7 +11,8 @@
 // is caught, jumps the rings and keeps out from under the feet; and when that
 // is down it lands on its back, cuts at the core and gets over the legs that
 // come across. On the path with the power out it runs: round, over and under
-// what lies in the way, with its blade swinging by itself. It leaves the rifle firing by itself (`auto`), and never
+// what lies in the way, and out from under what is coming down, with its blade
+// swinging by itself at the lancers. It leaves the rifle firing by itself (`auto`), and never
 // charges a shot or launches the lasers, nor swings the blade but there (so it
 // never parries), so what it can clear can be cleared without them. The headless
 // check uses it to prove the stages and the bosses can be beaten; in the game
@@ -260,7 +261,10 @@ function runPilot(sim) {
   // The nearest way there is time to get to without running across the front of something.
   const inTime = (x) => walls.every((o) => Math.max(x, p.x) < o.x0 - M || Math.min(x, p.x) > o.x1 + M || (o.s0 - 1 - p.s) / p.speed > Math.abs(x - p.x) / CFG.RUN_ACROSS + 0.15);
   const nearest = (list) => list.map(([a, b]) => clamp(p.x, a, b)).filter((x) => x === p.x || walls.length < 2 || inTime(x)).sort((a, b) => Math.abs(a - p.x) - Math.abs(b - p.x))[0];
-  for (const o of sim.obstacles) {
+  // A circle that it would be in as the wreckage lands is as good as a wall.
+  const marked = sim.falls.filter((f) => !f.down && Math.abs(p.s + p.speed * f.t - f.s) < f.r + 2)
+    .map((f) => ({ kind: 'box', s0: f.s - f.r, s1: f.s + f.r, x0: f.x - f.r, x1: f.x + f.r, y0: street, y1: street + 99 }));
+  for (const o of marked.length ? [...sim.obstacles, ...marked].sort((a, b) => a.s0 - b.s0) : sim.obstacles) {
     if (o.s1 < p.s - 1) continue;
     if (o.s0 > p.s + look) break;
     if (o.kind !== 'box') continue;

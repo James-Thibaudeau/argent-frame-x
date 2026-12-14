@@ -9,6 +9,7 @@ import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
+import { streetWarning } from './lancer.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
 import { SLOTS, nextMark, rank } from './parts.js';
@@ -36,10 +37,19 @@ const DANGERS = {
   flail: ['Leg coming across', 'jump it', 'clear of it'],
 };
 
+// And of what is in the way in a section on foot (lancer.js, streetWarning()).
+// names: controlText(). Of a lancer it speaks until this many have been cut down.
+const STREET = {
+  fall: ['Wreckage coming down', () => 'get out of the circle'],
+  shields: ['Roadblock', (names) => `${names.cuts} a way through`],
+  pike: ['Lancer', (names) => `${names.cuts} it, or sidestep`],
+};
+const LANCERS_TOLD = 2;
+
 // The briefing for what is being tried by itself, an arena by the boss in it or
 // a path: where it is, and what there is to know. names: controlText().
 const TRIALS = {
-  path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. Only the blade works. The walker is at the end. It pays nothing.`],
+  path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. ${names.cuts} down lancers, and a way through roadblocks. Get out of the circles: wreckage is coming down. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
@@ -158,10 +168,12 @@ export function createHud(stage) {
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
     if (again) { tell = sim.t + again; again = 0; }
-    const dark = !p.power && (arena || sim.t < tell) && !door && !shells && !circle && !homing && !danger;
+    let street = !arena && names && streetWarning(sim);
+    if (street && street.what === 'pike' && (felled >= LANCERS_TOLD || !street.on)) street = null;
+    const dark = !p.power && (arena || sim.t < tell) && !door && !shells && !circle && !homing && !danger && !street;
     // With nothing worse to tell: what it is locked on is too far off to be hurt much.
     const far = arena && !circle && !homing && !danger && !dark && boss && boss.ai !== 'intro' && sim.target && tooFar(p, sim.target);
-    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || dark || !!far, (v) => { el.door.hidden = !v; });
+    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || !!street || dark || !!far, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
@@ -185,7 +197,12 @@ export function createHud(stage) {
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : ''}${danger.safe ? clear : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
     }
-    set('doorFoe', !!danger || (arena && dark), (v) => { el.door.classList.toggle('foe', v); });
+    if (street) {
+      const [title, act] = STREET[street.what];
+      set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', `${street.t.toFixed(1)} s  ·  ${act(names)}`, (v) => { el.doorInfo.textContent = v; });
+    }
+    set('doorFoe', !!danger || !!street || (arena && dark), (v) => { el.door.classList.toggle('foe', v); });
     set('doorFar', !!far, (v) => { el.door.classList.toggle('far', v); });
     set('doorSafe', !!danger && danger.safe, (v) => { el.door.classList.toggle('safe', v); });
     if (dark) {
@@ -209,13 +226,14 @@ export function createHud(stage) {
 
   // On the path with the power out, until when the box says what to do, and how
   // much longer it is to from now.
-  let tell = 0, again = 0;
+  let tell = 0, again = 0, felled = 0;       // felled: lancers cut down in this run
 
   // Events from the simulation that have something to say.
   function consume(events) {
     for (const e of events) {
       if (e.type === 'hurt') { flash(); again = Math.max(again, 4); }
       else if (e.type === 'blackout') again = 9;
+      else if (e.type === 'kill' && e.enemy === 'lancer') { if (!e.wall) felled++; }
       else if (e.type === 'shield') toast(e.left ? 'Shield hit' : 'Shield down', 'shield');
       else if (e.type === 'shieldup') toast('Shield up', 'shield');
       else if (e.type === 'arena') { el.banner.hidden = true; replay(el.warning); }
@@ -238,7 +256,7 @@ export function createHud(stage) {
     el.banner.hidden = el.warning.hidden = true;
     el.toasts.textContent = '';
     delete last.sectionIndex;
-    tell = again = 0;
+    tell = again = felled = 0;
     forgetParts();
     delete last.parts;
   }

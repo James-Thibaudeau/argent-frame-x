@@ -16,9 +16,11 @@ import './sim.js';                       // before any boss: they import each ot
 import { walker } from './walker.js';
 import { createFx } from './art/fx.js';
 import { makeStage } from './stage.js';
+import { streetY } from './run.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
 import { PAINT, FOE_MATS } from './art/materials.js';
 import { createFoes } from './art/foes.js';
+import { createLancers, LANCER_MODELS } from './art/lancer.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -42,7 +44,7 @@ scene.add(floor);
 scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2)), new THREE.LineBasicMaterial({ color: 0x1a8fa6 })));
 
 // What can be shown: name -> () => { object, radius, floorY, update(dt, t, opts) }
-const models = await loadModels([...MECH_MODELS, ...FOE_MODELS], PAINT);
+const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...LANCER_MODELS], PAINT);
 const SHOWS = {
   mech() {
     const mech = buildMech(models);
@@ -128,6 +130,33 @@ SHOWS.drone = still(['drone'], 2.6, -1.2);
 SHOWS.gunship = still(['gunship'], 4.2, -2);
 SHOWS.mine = still(['mine'], 1.6, -1.8);
 SHOWS.turret = still(['turret_base', 'turret_head'], 2.4, -0.6);
+// A lancer, going through a wind-up, a thrust and what comes after, over and
+// over, with its strip on the floor; pose=stand, or wind, thrust, spent or
+// reel, holds it at that, and pose=wall is three of a roadblock.
+SHOWS.lancer = () => {
+  const stage = makeStage(1, { path: 'street' }), S = 800, street = streetY(stage, S), white = new THREE.Color(1, 1, 1);
+  const placeAt = (s, x, y, m) => m.makeTranslation(x, y - street, S - s);
+  const set = createLancers(scene, foes, { placeAt, spot: (s, x, y, out) => out.set(x, y - street, S - s) });
+  const fx = createFx(scene), one = (x, wall) => ({ type: 'lancer', id: 1 + Math.abs(x), s: S, x, wall, act: 'stand', t: 0, dir: { s: -1, x: 0 }, locked: false, pace: 1 });
+  const lone = [one(0, false)], wall = [-1, 0, 1].map((i) => one(i * CFG.ROADBLOCK_STEP, true));
+  const HOLD = { stand: 0, wind: 0.8 + CFG.LANCER_WIND * 0.8, thrust: 0.8 + CFG.LANCER_WIND + CFG.LANCER_THRUST * 0.6, spent: 2, reel: 2.8 };
+  const object = new THREE.Group();
+  return {
+    object, radius: 3.6, floorY: 0, lookY: 2.2,
+    update(dt, t, o) {
+      const k = o.pose in HOLD && (o.pose !== 'stand' || q.has('pose')) ? HOLD[o.pose] : t % 3.2, e = lone[0], list = o.pose === 'wall' ? wall : lone, w = k - 0.8, out = w - CFG.LANCER_WIND;
+      e.act = w < 0 ? 'stand' : out < 0 ? 'wind' : out < CFG.LANCER_THRUST ? 'thrust' : k < 2.4 ? 'spent' : 'reel';
+      e.t = e.act === 'wind' ? -out : e.act === 'thrust' ? CFG.LANCER_THRUST - out : 0;
+      e.locked = out > -CFG.LANCER_LOCK;
+      if (!e.locked) { const a = 0.4 * Math.sin(t * 2); e.dir.s = -Math.cos(a); e.dir.x = Math.sin(a); }
+      foes.begin();
+      for (const q of list) set.put(q, street, t, white, 1, 1, fx, camera.position);
+      foes.end();
+      set.marks({ stage, enemies: list }, t, fx, camera.position);
+      fx.update(dt);
+    },
+  };
+};
 SHOWS.boss = () => {
   const b = foes.boss, fake = { ai: 'idle', attack: 'volley', charge: 0, phase: 1, flash: 0 };
   b.root.visible = true;

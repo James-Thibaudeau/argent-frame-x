@@ -163,6 +163,16 @@ export function createAudio() {
       else if (e.type === 'online') { const hz = { rifle: 440, lasers: 587, shield: 740 }[e.what]; tone('triangle', hz, hz, 0.09, 0.15); after(80, () => tone('triangle', hz * 1.5, hz * 1.5, 0.16, 0.14)); }
       // What was in the air, coming down.
       else if (e.type === 'fall') { tone('sawtooth', 700, 70, 0.8, 0.05); after(700, () => { noise(0.4, 0.24, 1100, 90); tone('sine', 120, 38, 0.35, 0.22); }); }
+      // A lancer: the pike drawn back, the strip locked (two quick pips), the
+      // thrust, one knocked aside by a cut, and one run down, or a shield.
+      else if (e.type === 'lancewind') { tone('sawtooth', 170, 470, CFG.LANCER_WIND - CFG.LANCER_LOCK, 0.07); noise(0.12, 0.1, 3400, 900); }
+      else if (e.type === 'lancelock') [0, 75].forEach((ms) => after(ms, () => tone('square', 1480, 1480, 0.05, 0.12)));
+      else if (e.type === 'lancethrust') { noise(0.2, 0.34, 900, 6200); tone('sawtooth', 620, 140, 0.18, 0.1); }
+      else if (e.type === 'reel') { tone('square', 620, 240, 0.16, 0.08); tone('triangle', 1760, 1500, 0.22, 0.07); }
+      else if (e.type === 'barge') { noise(0.35, 0.42, 1500, 120); tone('sine', 130, 40, 0.3, 0.36); after(70, () => tone('square', 340, 120, 0.2, 0.07)); }
+      // Wreckage: a whistle for as long as its circle is there, and the crash.
+      else if (e.type === 'fallmark') { tone('sine', 2300, 420, CFG.RUN_FALL_FUSE, 0.06); tone('square', 880, 880, 0.09, 0.09); }
+      else if (e.type === 'falldown') { const k = e.r / 8; noise(0.6, 0.3 + 0.25 * k, 1100, 60); tone('sine', 120, 28, 0.6, 0.3 + 0.2 * k); after(140, () => noise(0.3, 0.16, 3200, 500)); }
       else if (e.type === 'jump') { noise(0.1, 0.2, 900, 260); tone('sine', 110, 210, 0.12, 0.16); }
       else if (e.type === 'takeoff') noise(0.3, 0.2, 400, 2600);
       else if (e.type === 'boost') { noise(0.5, 0.3, 300, 4500); tone('sawtooth', 90, 260, 0.4, 0.15); }
