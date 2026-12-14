@@ -302,7 +302,7 @@ the rival is not seen in them.
 | Stage | Name | Boss | State |
 |---|---|---|---|
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
-| 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Planned; the duel is being built |
+| 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Path and scenery built; the duel is being built |
 | 3 | Veyra by night | The four-legged walker | Planned |
 | 4 | Not planned yet | The rival, a second time | |
 | 5 | Not planned yet | A machine of its own kind | |
@@ -316,7 +316,7 @@ the rival is not seen in them.
 Open: what stages 4, 5 and 6 are; what the rival gains for each return;
 whether stage 6's duel is the end of the game or something follows it.
 
-## Stage 2: Ilmara Coast (planned, not built)
+## Stage 2: Ilmara Coast (path and scenery built)
 
 A jungle planet the enemy has landed on. The stage runs from the treetops,
 down among the trunks, out onto a long beach, across open sea, and ends on
@@ -354,6 +354,46 @@ everything else, so a fast run sees the same sunset as a slow one.
   beach, sea, dropships and carrier are scenery, made in code.
 - **Night suits the end.** Shots, lasers and the barrage lines read best
   against dark water, and the carrier arrives as lamps before it is a shape.
+
+### What is built of the path
+
+Flown with `?stage=2` in the address (key 9 goes to the next stage). The
+test pilot clears it, and doing nothing does not.
+
+- **The path is made from two functions of distance**, a heading and a
+  height over the sea, not from points placed by hand: the tube's floor has
+  to lie on the treetops, then the forest floor, then the sand, then the
+  water, and the path has to end heading the way the sun sets. The floor is
+  58 over the sea on the canopy, 6 in the trench and the deep wood, on the
+  sand along the beach and on the water from there. It turns to run along
+  the shore at 4000 to 4650 and out to sea at 5600 to 6500.
+- **The tube closes onto the deck.** The deck's plating is 16 over the sea.
+  Over the last 220 the floor climbs to it and the tube's height comes down
+  to 6.5, so the path meets the arena's gate level and straight.
+- **The felled tree** is a closing gate whose roof comes down, not its
+  sides (`closing.drop`). It starts 540 short of the tree and takes 9 s.
+  Flat out there is 9.4 of room under it, at 1.3x there is 5.8, and a run
+  at 1.2x gets under only with the boost.
+- **The barrage's numbers** (`BARRAGE_*` in `src/config.js`): a line is laid
+  where the mech will be in 2.0 s at the speed it has, and is 22 deep either
+  side of that. What is in it when it lands takes 2 damage, dashing or not.
+  The water stands for 0.6 s, and flying into it is a crash that knocks the
+  throttle down. A gap line leaves 15 clear at one side. A pair lands 40
+  short and 64 beyond, so holding any speed is safe. Seven are laid: three
+  with a gap, two across the tube, two pairs. They are not scaled by
+  threat yet.
+- **The land is one function of where a point is** (`src/art/coast.js`):
+  how far it is from a straight shoreline decides sea, sand, scrub or
+  forest, so the sea is one flat sheet. The tube is cut into that, which is
+  what makes the trench. Trees are crowns and trunks drawn many at a time.
+- **The light is a list of moments by distance** (`DAY` in the same file):
+  afternoon, shade with shafts of sun, gloom, sundown, dusk, night, and at
+  the gate the lamps every arena is lit by, so the deck looks the same
+  reached by the path as loaded on its own.
+
+Still open on the path: scaling the barrage with threat; whether dashing
+should save the mech from shells; music for the stage; a look at it on a
+phone.
 
 ### The arena: the carrier's flight deck
 
@@ -412,14 +452,14 @@ the mech's shoulder, because straight behind, the mech hides the boss.
 
 ### What it needs built
 
-- More than one stage in the game: choosing the stage, its name on the
-  cards, and the check flying every stage (see Architecture).
-- A look for each stage and section. The scenery is the station's hull now;
-  it has to be built from what the stage says it is. Trees, sand, water with
-  spray and a wake, a daylight sky, and the light changing along the path.
-  This is the largest part.
+- More than one stage in the game: its name on the cards and the check
+  flying every stage (built); choosing the stage from the game, and earning
+  the next by clearing one (not built: see Architecture).
+- A look for each stage and section. (Built: a stage's definition says what
+  it looks like, and a look that is not the station's has a file of its own
+  in `src/art/`.)
 - A `barrage` tool for layouts, with the autopilot taught to fly it so the
-  check can still clear the stage.
+  check can still clear the stage. (Built.)
 - Arena cover given as a list of boxes of any size, with tops the mech can
   land on, and a boss chosen by the stage. (Built: see Architecture.)
 - The rival's fight: its movement and three attacks, the parry, and the frame
@@ -431,8 +471,9 @@ The duel is built first, before the path that leads to it, in this order:
 the boss chosen by the arena and cover as boxes, with nothing changed in
 play (built); the deck, and the rival as a body that flies, lands, runs and
 can be shot and cut (built); the volley, the rush, the parry and the
-breaking off (built); then the second phase. Until stage 2's path exists the duel is
-reached with a development key, 7, as practice that pays nothing.
+breaking off (built); then the second phase. Stage 2's path now ends at the
+deck; the duel can still be loaded by itself with a development key, 7 on
+stage 1, as practice that pays nothing.
 
 What is built of the duel:
 
@@ -440,8 +481,8 @@ What is built of the duel:
   island tower, two deflectors and a stack of two parked craft as cover, all
   of which can be flown over and landed on. It is drawn at night: painted
   runway lines, floodlights on masts, the shield as faint lines, the sea
-  below the deck's edge. It stands at the end of stage 1's path for now, so
-  the station is still there beyond it.
+  below the deck's edge. Loaded by itself with key 7 it stands at the end of
+  stage 1's path, so the station is there beyond it.
 - **The rival waits** on the deck, past the middle, facing the gate, and
   moves once the mech has been in for a moment.
 - **It moves by the mech's rules:** it keeps about 34 from the mech and
@@ -770,10 +811,15 @@ hear shots, hits and alarms first.
   `makeStage(n)` builds it, and what it returns carries that stage's own tube
   and section functions, so nothing else may assume which stage it was given.
   To add a stage, add a definition to the end of the list; the check builds
-  every stage in it. Still written for stage 1 alone, to be opened up when
-  stage 2 is built: the game always starts stage 1 (`src/main.js`), the
-  names on the cards are stage 1's, the boss is drawn as stage 1's, and the
-  check flies only stage 1.
+  every stage in it, checks its path and data, and flies it. The definition
+  also says what the stage looks like (`look`, and a `look` for each section
+  and obstacle): the station is drawn by `src/art/world.js`, and any other
+  look by a file of its own that `world.js` hands over to (the coast is
+  `src/art/coast.js`). A place that changes as it goes, as the coast's light
+  does, is given a `frame` step that the renderer calls once a picture.
+  Still to come: the stage is chosen in the address (`?stage=2`), not from
+  the game; nothing is earned by clearing one; and the save keeps one best
+  score for all stages. Those go together, with a save migration.
 - The arena's definition names its boss and lists its cover. A boss is a
   file of its own (`src/warden.js` is stage 1's, `src/rival.js` the rival's
   frame) with two functions, one that makes it as it enters and one that
@@ -807,8 +853,9 @@ hear shots, hits and alarms first.
    lasers, the blade, saves with migrations, and threat scaling with armoured
    and elite variants. Still to come in it: the looks that need models.
 5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
-   speed set pieces. See The six stages. Stage 2
-   is planned: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
+   speed set pieces. See The six stages. Stage 2's
+   path and scenery are built and its duel is being built: see Stage 2:
+   Ilmara Coast. Stage 3 is planned: see Stage 3:
    Veyra by night.
 6. **Polish:** options, performance (phones included), deploy.
 

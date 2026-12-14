@@ -6,6 +6,7 @@
 // The cards name the controls of whichever device is in use (controls()).
 
 import { CFG } from './config.js';
+import { underBarrage } from './sim.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,12 +20,14 @@ const FOES = {
 export function createHud(stage) {
   const foe = FOES[stage.arena.boss] || FOES.warden;
   $('warningName').textContent = foe.name;
+  const stageNo = String(stage.number).padStart(2, '0');
+  $('splashRight').textContent = `Stage ${stageNo} · ${stage.name}`;
   const el = {
     hull: $('hull'), score: $('score'), mult: $('mult'), progress: $('progressFill'), section: $('section'),
     throttle: $('throttleFill'), setting: $('throttleSet'), speed: $('speed'), dash: $('dashFill'),
     boost: $('boostFill'), boostBar: $('boost'), throttleBox: $('throttleBox'),
     progressBox: $('progressBox'), arrow: $('bossArrow'),
-    door: $('door'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
+    door: $('door'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
     keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
@@ -100,15 +103,23 @@ export function createHud(stage) {
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
+    // The same box warns of a closing door, a falling tree and a barrage.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
-    set('doorOn', !!door, (v) => { el.door.hidden = !v; });
+    const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
+    set('doorOn', !!door || !!shells, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
-      const left = obstacle.closing.time * (1 - door.k) * (1 - (CFG.PLAYER_RADIUS + 0.5) / obstacle.gw);
+      const left = obstacle.closing.time * (1 - door.k) * (1 - (CFG.PLAYER_RADIUS + 0.5) / (door.drop ? obstacle.gh : obstacle.gw));
       const eta = door.distance / p.speed;
       const text = `${Math.round(door.distance)} m  ·  ${eta < left ? 'on course' : 'too slow: throttle up'}`;
+      set('doorTitle', door.drop ? 'Tree coming down' : 'Blast door closing', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', text, (v) => { el.doorInfo.textContent = v; });
+    } else if (shells) {
+      // Is the mech flying into them, at this speed and where it is across the tube?
+      const caught = sim.barrages.some((b) => b.t > 0 && underBarrage(b, p.s + p.speed * b.t, p.x));
+      set('doorTitle', 'Barrage incoming', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', `${shells.t.toFixed(1)} s  ·  ${caught ? 'in the line: change speed' : 'clear'}`, (v) => { el.doorInfo.textContent = v; });
     }
     // An arrow at the edge of the screen when the boss is out of view.
     const show = !!(bossScreen && bossScreen.show);
@@ -234,14 +245,14 @@ export function createHud(stage) {
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       title: stage.trial ? ['Carrier deck', `A trial of the fight with the ${foe.name.toLowerCase()}. A swing of the blade as its rush arrives turns it aside. It pays nothing.`, names.launch]
-        : ['Station Meridian', 'Reach the reactor. Destroy its warden.', names.launch],
+        : [stage.name, stage.brief, names.launch],
       pause: ['Paused', '', names.resume],
       dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
       clear: ['Stage clear', `${foe.name} ${foe.end}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
     el.overlay.classList.toggle('hangar', hangar);
-    el.kicker.textContent = `Stage 01${threat}`;
+    el.kicker.textContent = `Stage ${stageNo}${threat}`;
     el.parts.hidden = !hangar;
     if (hangar && more) partsList(more);
     // From the briefing and a result, the hangar is one press away.

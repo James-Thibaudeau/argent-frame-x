@@ -38,6 +38,10 @@ changing anything drawn, look at it in the browser too.
   `BOSSES` in `src/arena.js` and named by the arena's definition in
   `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
   and has a `leave` step as well; it is `sim.leaving` while it goes.
+- A stage is a definition in `STAGES` in `src/stage.js`, tried with
+  `?stage=<n>` (key 9 for the next). Its `look` says what draws it: the
+  station is `src/art/world.js`, and any other place is a file of its own in
+  `src/art/` that `world.js` hands over to (`coast.js` for stage 2).
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck).
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and

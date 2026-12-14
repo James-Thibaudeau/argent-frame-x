@@ -127,7 +127,7 @@ export function controlText(device) {
       { label: 'In the arena', text: 'W S forward and back, A D left and right, ↑ ↓ or E Q climb and dive. Dive onto the floor to land and run' },
       { keys: ['C'], text: 'Chase or side-on camera' },
       { keys: ['P', '·', 'R', '·', 'M'], text: 'Pause · restart, while paused · mute' },
-      { keys: ['1', '–', '6'], text: 'Jump to a section (6 is the boss)' },
+      { keys: ['1', '–', '7', '·', '9'], text: 'Jump to a section (the last is the boss) · the next stage' },
       { keys: ['V', '·', 'B'], text: "Swap the arena's climb and move keys · autopilot" },
     ],
     start: 'Press any key',

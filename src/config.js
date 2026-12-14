@@ -95,6 +95,16 @@ export const CFG = {
   ENEMY_SHOT_LAT_MAX: 26,
   ENEMY_SHOT_RADIUS: 0.6,
 
+  // The barrage (stage 2): a line of shells laid across the tube, aimed at
+  // where the mech will be when they land
+  BARRAGE_FUSE: 2.0,        // seconds from the line appearing to the shells landing
+  BARRAGE_DEPTH: 22,        // they catch the mech this far either side of the line: a touch on the throttle is not enough
+  BARRAGE_DAMAGE: 2,
+  BARRAGE_WALL: 0.6,        // seconds the water they throw up stands, solid
+  BARRAGE_GAP: 15,          // how much of the tube's width a line with a gap leaves clear
+  BARRAGE_BRACKET: [40, 64],   // a pair lands this far short of where the mech will be, and this far beyond:
+                            // further beyond, so that its water is down before a mech at full throttle reaches it
+
   // Pickups: 'power' raises the weapon level, 'repair' mends hull
   PICKUP_RADIUS: 3.2,       // how near the mech must pass
   PICKUP_PULL_RANGE: 13,    // within this it is drawn in

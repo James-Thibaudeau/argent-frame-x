@@ -1,16 +1,17 @@
 // pilot.js — a simple autopilot: aims at the nearest enemy, threads gates, goes
-// round boxes, sidesteps shots about to hit, and opens the throttle for the
-// blast door. In the arena it circles the boss at a distance, firing, and
-// dashes when a shot is about to arrive or the beam has locked. Against the
-// rival it also gets off the line of a rush, and turns back when a shot is
-// coming that it cannot dash. It leaves the rifle firing by itself (`auto`),
-// and never charges a shot, launches the lasers or swings the blade (so it
-// never parries), so what it can clear can be cleared without them. The
-// headless check uses it to prove the stage and the bosses can be beaten; in
-// the game the B key hands it the controls.
+// round boxes, sidesteps shots about to hit, opens the throttle for a
+// closing door, and picks a speed or a side that takes it clear of a barrage.
+// In the arena it circles the boss at a distance, firing, and dashes when a
+// shot is about to arrive or the beam has locked. Against the rival it also
+// gets off the line of a rush, and turns back when a shot is coming that it
+// cannot dash. It leaves the rifle firing by itself (`auto`), and never
+// charges a shot, launches the lasers or swings the blade (so it never
+// parries), so what it can clear can be cleared without them. The headless
+// check uses it to prove the stages and the bosses can be beaten; in the game
+// the B key hands it the controls.
 
 import { CFG } from './config.js';
-import { crossing, gapHalfWidth } from './sim.js';
+import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
 import { approach } from './arena.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -73,11 +74,59 @@ export function slowPilot(reaction) {
   return (sim) => (sim.mode === 'arena' ? arenaPilot(sim, slow) : pilot(sim));
 }
 
+// How far on the mech will be `t` seconds from now, if the throttle is taken
+// to `setting` and left there: the throttle's own rules, played forward.
+function ahead(p, setting, t) {
+  const dt = 1 / 30;
+  let th = p.throttle, m = p.mult, far = 0;
+  for (let left = t; left > 0; left -= dt) {
+    const h = Math.min(dt, left);
+    th = clamp(th + clamp((setting - th) * 8, -1, 1) * CFG.THROTTLE_LEVER_RATE * h, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
+    m += clamp(th - m, -CFG.THROTTLE_RATE * h, CFG.THROTTLE_RATE * h);
+    far += CFG.BASE_SPEED * m * h;
+  }
+  return far;
+}
+
+// The barrage: which throttle setting, and which side of the tube if any,
+// takes the mech clear of every line on its way and of the water left
+// standing. Returns { setting, x } (x undefined where no side is needed), or
+// null if there is no barrage to mind.
+function clearOfBarrage(sim) {
+  const p = sim.player, lines = sim.barrages;
+  if (!lines.length) return null;
+  const MARGIN = 4;
+  // The clear side of a line, if it has one the mech can reach in time.
+  const side = (b) => {
+    const hw = sim.stage.tubeHW(b.s) - CFG.PLAYER_RADIUS;
+    const x = b.x1 < hw ? (b.x1 + hw) / 2 + 1 : b.x0 > -hw ? (b.x0 - hw) / 2 - 1 : null;
+    if (x === null) return null;
+    const edge = x > 0 ? b.x1 + 2 - p.x : p.x - (b.x0 - 2);      // how far it has still to go to be clear
+    return edge <= 0 || edge / CFG.MOVE_SPEED < b.t - 0.4 ? x : null;
+  };
+  let best = null;
+  for (const setting of [1, CFG.THROTTLE_MAX, CFG.THROTTLE_MIN]) {
+    let safe = true, x;
+    for (const b of lines) {
+      const land = p.s + ahead(p, setting, b.t), after = p.s + ahead(p, setting, b.t + b.wall + (b.t > 0 ? CFG.BARRAGE_WALL : 0));
+      const hit = (b.t > 0 && Math.abs(land - b.s) < CFG.BARRAGE_DEPTH + MARGIN) || (land < b.s && after > b.s - MARGIN);
+      if (!hit) continue;
+      const gap = side(b);
+      if (gap === null || (x !== undefined && Math.abs(gap - x) > 3)) { safe = false; break; }
+      x = gap;
+    }
+    if (safe) return { setting, x };
+    if (!best) best = { setting: CFG.THROTTLE_MAX, x };
+  }
+  return best;
+}
+
 export function pilot(sim) {
   if (sim.mode === 'arena') return arenaPilot(sim);
   const p = sim.player, st = sim.stage;
   // Flat out for the door, back to base speed afterwards.
-  const setting = sim.door ? CFG.THROTTLE_MAX : 1;
+  const shells = clearOfBarrage(sim);
+  const setting = sim.door ? CFG.THROTTLE_MAX : shells ? shells.setting : 1;
   const input = { x: 0, y: 0, throttle: clamp((setting - p.throttle) * 8, -1, 1), fire: false, auto: true, dash: false };
   let tx = p.x * 0.5, ty = p.y * 0.5;
 
@@ -97,8 +146,8 @@ export function pilot(sim) {
     if (o.s1 < p.s - 2) continue;
     if (o.s0 > p.s + look) break;
     if (o.kind === 'gate') {
-      const gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, o.gh - 1.6);
-      tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, o.gy - gh, o.gy + gh);
+      const gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, gapHalfHeight(o) - 1.6), gy = gapMidY(o);
+      tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh);
     } else {
       const m = 2.4;
       if (tx > o.x0 - m && tx < o.x1 + m && ty > o.y0 - m && ty < o.y1 + m) {
@@ -111,6 +160,9 @@ export function pilot(sim) {
     }
     break;                                    // only the next obstacle matters
   }
+
+  // The clear side of a line of shells comes before anything to shoot at.
+  if (shells && shells.x !== undefined) tx = shells.x;
 
   const c = { t: 0, x: 0, y: 0 };
   let dodging = false;

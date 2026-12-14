@@ -91,6 +91,8 @@ export function createSim(stage, opts = {}) {
     spawnIdx: 0,
     target: null,             // the enemy the reticle is on, if any
     door: null,               // the closing door ahead, once it has started
+    barrages: [],             // lines of shells on their way, or standing as water (see stepBarrage)
+    barrageIdx: 0,
     arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
@@ -100,6 +102,7 @@ export function createSim(stage, opts = {}) {
     nextId: 1,
   };
   while (sim.spawnIdx < stage.spawns.length && stage.spawns[sim.spawnIdx].at < startS) sim.spawnIdx++;
+  while (sim.barrageIdx < stage.barrages.length && stage.barrages[sim.barrageIdx].at < startS) sim.barrageIdx++;
   if (opts.startArena) {
     sim.player.s = sim.player.ps = stage.arena.entryS;
     sim.spawnIdx = stage.spawns.length;
@@ -110,14 +113,72 @@ export function createSim(stage, opts = {}) {
 
 // Half-width of a gate's gap right now (a closing door's shrinks).
 export function gapHalfWidth(o) {
-  return o.closing ? o.gw * (1 - o.closing.k) : o.gw;
+  return o.closing && !o.closing.drop ? o.gw * (1 - o.closing.k) : o.gw;
+}
+// Its half-height, and the height of its middle. Where the roof of the gap
+// comes down (closing.drop: stage 2's felled tree) the gap shrinks towards
+// its own floor, which stays where it is.
+export function gapHalfHeight(o) {
+  return o.closing && o.closing.drop ? o.gh * (1 - o.closing.k) : o.gh;
+}
+export function gapMidY(o) {
+  return o.closing && o.closing.drop ? o.gy - o.gh * o.closing.k : o.gy;
 }
 
 // Is a ball of radius r at (s, x, y) touching obstacle o?
 export function inObstacle(o, s, x, y, r) {
   if (s < o.s0 - r || s > o.s1 + r) return false;
   if (o.kind === 'box') return x > o.x0 - r && x < o.x1 + r && y > o.y0 - r && y < o.y1 + r;
-  return !(Math.abs(x - o.gx) < gapHalfWidth(o) - r && Math.abs(y - o.gy) < o.gh - r);
+  return !(Math.abs(x - o.gx) < gapHalfWidth(o) - r && Math.abs(y - gapMidY(o)) < gapHalfHeight(o) - r);
+}
+
+// --- The barrage: the carrier's main guns lay a line of shells across the tube.
+// A line is aimed at where the mech will be when the shells land, at the speed
+// it is flying as the guns fire: hold the throttle and it flies into them.
+// Speed up to be past, brake so they land ahead, or, where a line leaves one
+// side of the tube clear, steer for that. Where they land a wall of water
+// stands for a moment, and flying into that is a crash. A pair is two lines,
+// one short of the mech and one beyond: there, holding speed is what is safe.
+// Each line is { s, x0, x1: the span it covers, t: seconds until it lands,
+// wall: seconds the water has left to stand, 0 until then }.
+function layBarrage(sim, b) {
+  const p = sim.player, hw = sim.stage.tubeHW(p.s) + 3;
+  const mid = p.s + p.speed * CFG.BARRAGE_FUSE;
+  const span = b.gap > 0 ? [-hw, hw - CFG.BARRAGE_GAP] : b.gap < 0 ? [-hw + CFG.BARRAGE_GAP, hw] : [-hw, hw];
+  for (const off of b.pair ? [-CFG.BARRAGE_BRACKET[0], CFG.BARRAGE_BRACKET[1]] : [0]) {
+    sim.barrages.push({ id: sim.nextId++, s: mid + off, x0: span[0], x1: span[1], t: CFG.BARRAGE_FUSE, wall: 0 });
+  }
+  sim.events.push({ type: 'barrage', s: mid, pair: b.pair, gap: b.gap });
+}
+
+// Would the shells of line b catch something at (s, x)?
+export function underBarrage(b, s, x) {
+  return Math.abs(s - b.s) < CFG.BARRAGE_DEPTH && x > b.x0 && x < b.x1;
+}
+
+function stepBarrage(sim, dt) {
+  const p = sim.player, list = sim.stage.barrages;
+  while (sim.barrageIdx < list.length && list[sim.barrageIdx].at <= p.s) layBarrage(sim, list[sim.barrageIdx++]);
+  for (let i = sim.barrages.length - 1; i >= 0; i--) {
+    const b = sim.barrages[i];
+    if (b.t > 0) {
+      b.t -= dt;
+      if (b.t > 0) continue;
+      // They land.
+      b.t = 0; b.wall = CFG.BARRAGE_WALL;
+      sim.events.push({ type: 'shells', s: b.s, x0: b.x0, x1: b.x1 });
+      if (underBarrage(b, p.s, p.x) && p.inv <= 0 && sim.state === 'play') hurt(sim, CFG.BARRAGE_DAMAGE, 'shell');
+      continue;
+    }
+    // The water stands: flying into it is flying into a wall.
+    if (p.ps < b.s && p.s >= b.s && p.x > b.x0 && p.x < b.x1 && p.inv <= 0 && sim.state === 'play') {
+      hurt(sim, 1, 'crash');
+      p.mult = CFG.THROTTLE_MIN;
+      p.boosting = false;
+    }
+    b.wall -= dt;
+    if (b.wall <= 0) sim.barrages.splice(i, 1);
+  }
 }
 
 // Did a moving point pass within `radius` of a moving target this step?
@@ -418,9 +479,11 @@ export function step(sim, input, dt) {
     if (c.t0 < 0 && p.s >= c.trigger) { c.t0 = sim.t; sim.events.push({ type: 'door' }); }
     if (c.t0 >= 0) {
       c.k = clamp((sim.t - c.t0) / c.time, 0, 1);
-      if (p.s < o.s1) sim.door = { distance: o.s0 - p.s, gap: gapHalfWidth(o), k: c.k };
+      if (p.s < o.s1) sim.door = { distance: o.s0 - p.s, gap: c.drop ? gapHalfHeight(o) : gapHalfWidth(o), k: c.k, drop: !!c.drop };
     }
   }
+  stepBarrage(sim, dt);
+  if (sim.state !== 'play') return;
 
   // --- Spawns and enemies --------------------------------------------------
   if (!sim.noEnemies) {

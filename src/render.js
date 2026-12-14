@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 import { CFG } from './config.js';
 import { FLOOR_MARGIN } from './stage.js';
-import { gapHalfWidth, crossing } from './sim.js';
+import { crossing } from './sim.js';
 import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
@@ -73,7 +73,7 @@ export async function createView(canvas, stage, rail) {
   scene.fog = new THREE.Fog(COL.sky, 180, 1300);
   scene.environment = makeEnvironment(renderer);
   scene.environmentIntensity = 0.75;
-  addLights(scene);
+  const lights = addLights(scene);
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 6000);
   const post = createPost(renderer, scene, camera);
@@ -81,7 +81,7 @@ export async function createView(canvas, stage, rail) {
   // The rival's frame is loaded only where it is fought.
   const duel = stage.arena.boss === 'rival';
   const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : [])], PAINT);
-  const world = createWorld(scene, stage, rail, renderer);
+  const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
   const fx = createFx(scene);
@@ -341,6 +341,8 @@ export async function createView(canvas, stage, rail) {
         fx.ring(V1, null, 46, PAL.red, 0.9, 1.4);
         cam.shake = 0.7; flash = Math.max(flash, 0.35);
       } else if (e.type === 'beam') cam.shake = Math.max(cam.shake, 0.4);
+      // Shells land: the nearer, the harder the jolt. The water is the scenery's to draw.
+      else if (e.type === 'shells') cam.shake = Math.max(cam.shake, 0.9 - Math.abs(e.s - p.s) / 120);
       else if (e.type === 'drop') {
         spot(e.s, e.x, e.y, V1);
         fx.ring(V1, null, 5, e.kind === 'power' ? PAL.power : PAL.repair, 0.5, 1);
@@ -791,11 +793,7 @@ export async function createView(canvas, stage, rail) {
     nearRing.matrixWorldNeedsUpdate = farRing.matrixWorldNeedsUpdate = lockMark.matrixWorldNeedsUpdate = true;
 
     // Doors slide shut.
-    for (const d of world.doors) {
-      const g = gapHalfWidth(sim.obstacles[d.index]);
-      d.left.position.x = d.gx - g - d.half / 2;
-      d.right.position.x = d.gx + g + d.half / 2;
-    }
+    for (const d of world.doors) d.update(sim.obstacles[d.index]);
 
     // Dust. On the path it is recycled ahead as it falls behind, and streaks
     // with speed. In the arena it hangs in the air around the mech, so there
@@ -928,6 +926,8 @@ export async function createView(canvas, stage, rail) {
     }
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     world.sky.position.copy(camera.position);
+    // The place's own light and weather, and whatever in it moves.
+    world.frame(sim, dt, camera, fx);
 
     // Where the boss is on screen. If it is out of view the HUD points at it.
     bossScreen.show = false;

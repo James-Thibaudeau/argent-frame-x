@@ -53,8 +53,9 @@ pause and result cards and in the HUD's notes.
 | R | Restart, from the pause card or a result card; launch, from the hangar |
 | H | Open the hangar, from the briefing or a result card |
 | W / S, Space | In the hangar: choose a part, fit it |
-| 1 – 6 | Jump to a section (6 is the boss arena) |
-| 7 | Load the duel with the rival on the carrier's deck, or leave it (`?arena=deck`). Practice: it pays nothing |
+| 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stage 2) |
+| 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
+| 9 | The next stage (`?stage=2`), and round to the first |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
 | M | Mute |
@@ -107,6 +108,13 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **Stage 1, Station Meridian:** a curving path over a station's hull, down a
   service trench, through a blast-door race and a roofed conduit, out across
   the inner ring and through a gate into the reactor.
+- **Stage 2, Ilmara Coast** (`?stage=2`, or key 9; choosing a stage from the
+  game is still to come): over a jungle's canopy, down a trench between
+  giant trunks and under a tree as it is felled, through the dark of the deep
+  wood, along a beach at sundown, across open water under the carrier's
+  barrage, and up its wake at night onto the flight deck. A barrage is a
+  line of shells laid where the mech will be at the speed it is flying:
+  change speed, or use the gap.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
   are fixed to the world and arrive sooner at speed.
@@ -218,7 +226,8 @@ hear the sound: look at those in the browser.
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
-| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck) |
+| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck). Hands over to a file of its own for a stage that is not the station |
+| `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night, the felled tree and the barrage |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |
