@@ -4,10 +4,12 @@
 // step to this file. No three.js.
 //
 // The hull's armour turns everything aside, and is solid (body.js). The legs
-// are the targets: each is an enemy in sim.enemies like any other, with hit
-// points of its own and the `limbs` it is hit on, and `boss.parts` is the list
-// of them all, standing or not. When WALKER_FALLS_AT of them have been
-// destroyed it comes down where it stands, on whatever is under it.
+// (`w.legs`, all four, standing or not) are the targets: each is an enemy in
+// sim.enemies like any other, with hit points of its own and the `limbs` it is
+// hit on. `w.parts` is the list of what can be locked on: the legs, while it
+// walks. When WALKER_FALLS_AT of them have been destroyed it comes down where
+// it stands, on whatever is under it. The fight is not over then: what it is
+// once it lies there, with its core showing, is fallen.js.
 //
 // It walks a foot at a time. This file places the feet, and works out where
 // the knees are from them; the scenery (art/walker.js) only draws the pieces
@@ -19,6 +21,12 @@
 //            land (`e.to`, from the moment it is lifted); it crushes what is on
 //            the mark, and a low ring runs out from it (sim.waves) that has to
 //            be flown over or jumped, or kept out of behind cover.
+//   salvo:   missiles off its back (`w.salvo`), for a mech that has been out of
+//            range of what it is locked on for a while (`w.farT`), and again for
+//            as long as it stays there. They come whatever else it is doing, and
+//            home until the mech dashes or has cover between (lasers.js). Out of
+//            range is where the mech's shots lose force too: every part of it is
+//            armoured against them from there (bite() in body.js).
 //   volley:  the guns on the side that faces the mech, alternately led and not.
 //            They cannot fire steeply down, so under the hull and close in
 //            beside it there is nothing to hit; it sweeps there instead.
@@ -33,19 +41,18 @@
 //            the mech's power out. Nothing gets through it but cover: whatever
 //            is in the shadow of something solid, as seen from low down where
 //            it stands, is safe. It does no harm of its own.
-// The last three come in turn (WALKER_ATTACKS) with a rest between, and go on
+// The volley, the sweep and the pulse come in turn (WALKER_ATTACKS) with a rest between, and go on
 // while it walks, but for what it has to stand still for. One that is being
-// prepared is lost when a leg goes.
-//
-// The fight once it is down is still to come (docs/PLAN.md). Until then the
-// fight is over when it is down, and it is left lying there (`leaves`, as
-// arena.js has it).
+// prepared is lost when a leg goes. Down, it has the same three and two more
+// (fallen.js), and this file runs them all.
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
 import { beamDistance, beamLength, between, turn } from './arena.js';
-import { inFootprint, makeHull } from './body.js';
+import { bite, inFootprint, makeHull } from './body.js';
+import { steerFoes } from './lasers.js';
 import { cutPower } from './power.js';
+import { armSay, bears, beginArm, breakArm, choose, land, looseArm, moveDown, onBack, rests, seesMech, settle, strikeArm, windArm } from './fallen.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
@@ -99,12 +106,13 @@ function spawn(sim, a) {
   const w = {
     id: sim.nextId++, type: 'boss', kind: 'walker', hp: 1, maxHp: 1, radius: CFG.WALKER_HULL[1], flash: 0,
     s: a.cs, x: a.cx, y, ps: a.cs, px: a.cx, py: y, vs: 0, vx: 0, vy: 0,
-    leaves: true,             // it lies where it fell
+    wreck: true,              // destroyed, it is left lying there (arena.js)
     seed: (Math.imul(sim.seed, 2654435761) ^ 0x3C6EF35F) >>> 0,
     hull: makeHull(CFG.WALKER_HULL, CFG.WALKER_CUTS),
-    parts: [],
-    t: 0, round: 0, pace: 0,
-    ai: 'intro',              // 'intro' | 'walk' | 'stagger' | 'totter' | 'fall' | 'down'
+    legs: [], parts: null,
+    t: 0, round: 0, pace: 0,  // round: how far round the plaza it has got, and so which way it faces...
+    turned: 0, spin: 0,       // ...and how far from that it has turned itself since it fell, and how fast it is turning
+    ai: 'intro',              // 'intro' | 'walk' | 'stagger' | 'totter' | 'fall' | 'down' | 'dead'
     aiT: CFG.WALKER_INTRO,
     stepT: 0, next: 0,        // until the next foot is lifted, and which is after that
     dip: 0, dipV: 0,          // how far the hull has sunk on its legs: each footfall jolts it
@@ -114,12 +122,18 @@ function spawn(sim, a) {
     act: 'rest', actT: 0, attack: null, turn: 0, charge: 0, windup: 1,
     look: { s: 0, x: 1 },     // which way the turret under its chin is turned, flat: it follows the mech about
     side: 1, shotsLeft: 0, shotCd: 0, fired: 0,      // the battery firing, 1 its right, and what it has left
+    farT: 0, salvo: null,     // how long the mech has been out of range, and the missiles for it: { t: seconds to the next wave, k: how far the warning has got, 0..1, waves: still to come }
+    mechDash: 0,              // how much was left of the mech's dash a step ago, to see one begin
+    again: false,             // the sweep being made is the second of two
+    core: null, arm: null, mark: null, pulseT: 0,    // once it is down: fallen.js
   };
+  w.parts = w.legs;
   for (const L of LEGS) {
     const e = {
       id: sim.nextId++, type: 'leg', ...L, hp, maxHp: hp, radius: CFG.WALKER_LIMB[1], score: CFG.WALKER_LEG_SCORE, salvage: CFG.SALVAGE.leg,
       s: 0, x: 0, y: 0, ps: 0, px: 0, py: 0, vs: 0, vx: 0, vy: 0, flash: 0, fireCd: 0,
       hip: pt(), knee: pt(), ankle: pt(), foot: pt(), from: pt(), to: pt(),
+      range: CFG.WALKER_RANGE,
       swing: -1,              // 0..1 while the foot is in the air
       gone: false, goneT: 0,  // destroyed, and for how long
     };
@@ -131,11 +145,11 @@ function spawn(sim, a) {
     ];
     spot(w, a, 0, L.end * CFG.WALKER_FOOT[0], L.side * CFG.WALKER_FOOT[1], e.foot);
     e.foot.y = FLOOR(a);
-    w.parts.push(e);
+    w.legs.push(e);
   }
   w.actT = between(w, CFG.WALKER_REST) * sim.pace;
   place(sim, w, 0);
-  for (const e of w.parts) { e.ps = e.s; e.px = e.x; e.py = e.y; }
+  for (const e of w.legs) { e.ps = e.s; e.px = e.x; e.py = e.y; }
   return w;
 }
 
@@ -145,17 +159,25 @@ function place(sim, w, dt) {
   spot(w, a, w.round, 0, 0, at);
   w.s = at.s; w.x = at.x;
   h.s = w.s; h.x = w.x; h.y = w.y;
-  h.hs = -Math.sin(w.round); h.hx = Math.cos(w.round);
+  h.hs = -Math.sin(w.round + w.turned); h.hx = Math.cos(w.round + w.turned);
   if (dt > 0) { w.vs = (w.s - w.ps) / dt; w.vx = (w.x - w.px) / dt; w.vy = (w.y - w.py) / dt; }
-  h.vs = w.vs; h.vx = w.vx; h.vy = w.vy;
-  for (const e of w.parts) {
+  h.vs = w.vs; h.vx = w.vx; h.vy = w.vy; h.spin = w.spin;
+  for (const e of w.legs) {
     if (e.gone) continue;
     const wasA = { ...e.ankle }, wasK = { ...e.knee };
     const [hf, hr, hu] = CFG.WALKER_HIP;
-    spot(w, a, w.round, e.end * hf, e.side * hr, e.hip);
-    e.hip.y = w.y + hu;
-    e.ankle.s = e.foot.s; e.ankle.x = e.foot.x; e.ankle.y = e.foot.y + CFG.WALKER_ANKLE;
+    onHull(h, [e.end * hf, e.side * hr, hu], e.hip);
+    // Down, a leg is an arm, and fallen.js says where its foot is wanted.
+    const sole = e.at || e.foot;
+    e.ankle.s = sole.s; e.ankle.x = sole.x; e.ankle.y = sole.y + CFG.WALKER_ANKLE;
     kneeOf(e.hip, e.ankle, e.knee);
+    if (e.at) {
+      // Its foot hangs straight down from the ankle, or is stretched out in
+      // line with the shin (`bend` 1) to be laid flat.
+      let ds = (e.ankle.s - e.knee.s) / CFG.WALKER_SHIN * e.bend, dx = (e.ankle.x - e.knee.x) / CFG.WALKER_SHIN * e.bend, dy = (e.ankle.y - e.knee.y) / CFG.WALKER_SHIN * e.bend - (1 - e.bend);
+      const l = CFG.WALKER_ANKLE / (Math.hypot(ds, dx, dy) || 1);
+      e.foot.s = e.ankle.s + ds * l; e.foot.x = e.ankle.x + dx * l; e.foot.y = e.ankle.y + dy * l;
+    }
     // Aimed at on the shin, as near level with the mech as it can be. Its
     // speed is the shin's own there, not that of the aim sliding up and down.
     const up = FLOOR(a) + clamp(sim.player.y - FLOOR(a), CFG.WALKER_AIM[0], CFG.WALKER_AIM[1]);
@@ -171,10 +193,10 @@ function place(sim, w, dt) {
 // hull is half-way over it: so far ahead of the hull that it trails behind as
 // much as it leads.
 function lift(sim, w) {
-  const a = sim.stage.arena, up = w.parts.filter(sound);
+  const a = sim.stage.arena, up = w.legs.filter(sound);
   let e = null;
-  for (let i = 0; i < w.parts.length && !e; i++) {
-    const q = w.parts[w.next++ % w.parts.length];
+  for (let i = 0; i < w.legs.length && !e; i++) {
+    const q = w.legs[w.next++ % w.legs.length];
     if (sound(q)) e = q;
   }
   if (!e) return;
@@ -190,7 +212,7 @@ function lift(sim, w) {
 // Those in the air go on to where they are going, whatever else happens.
 function swing(sim, w, dt) {
   const p = sim.player;
-  for (const e of w.parts) {
+  for (const e of w.legs) {
     if (e.swing < 0 || e.gone) continue;
     e.swing = Math.min(1, e.swing + dt / CFG.WALKER_SWING);
     const k = smooth(e.swing / 0.88);         // it is over its mark a moment before it lands
@@ -209,7 +231,7 @@ function swing(sim, w, dt) {
 // --- Its attacks -------------------------------------------------------------------
 
 // Nothing hurts it: it has just been hit, or it is dashing.
-const safe = (p) => p.inv <= 0 && p.dashInv <= 0;
+export const safe = (p) => p.inv <= 0 && p.dashInv <= 0;
 
 // Is there cover on the straight line between a place and the mech?
 const LINE = { s: 0, x: 0, y: 0, ds: 0, dx: 0, dy: 0 };
@@ -271,7 +293,7 @@ export function onHull(h, [f, r, u], out = pt()) {
 }
 
 // The side the mech is on, and whether the guns there could be brought to bear.
-const sideOf = (h, p) => ((p.x - h.x) * h.hs - (p.s - h.s) * h.hx >= 0 ? 1 : -1);
+export const sideOf = (h, p) => ((p.x - h.x) * h.hs - (p.s - h.s) * h.hx >= 0 ? 1 : -1);
 const GUN = pt();
 function tooLow(w, p) {
   const [f, r, u] = CFG.WALKER_GUNS[1];
@@ -294,22 +316,76 @@ function fireGun(sim, w) {
   sim.events.push({ type: 'efire', s, x, y });
 }
 
-// The turret comes round after the mech, whatever else it is doing.
+// One wave of missiles. They leave the racks on its back to both sides, over the
+// way the mech is, climbing, and arrive one after another.
+function launch(sim, w) {
+  const p = sim.player, n = CFG.WALKER_SALVO + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY);
+  const far = Math.hypot(p.s - w.s, p.x - w.x, p.y - w.y), flat = Math.hypot(p.s - w.s, p.x - w.x) || 1, ds = (p.s - w.s) / flat, dx = (p.x - w.x) / flat;
+  for (let i = 0; i < n; i++) {
+    const [f, r, u] = CFG.WALKER_RACKS[(i >> 1) % CFG.WALKER_RACKS.length], side = i % 2 ? -1 : 1, { s, x, y } = onHull(w.hull, [f, r * side, u], GUN);
+    // To the mech's own left or right of the line to it, whichever side of the hull that is.
+    const a = ((i + 0.5) / n * 2 - 1) * 1.4, out = Math.sin(a) * CFG.WALKER_SALVO_FAN, up = CFG.WALKER_SALVO_RISE * (0.6 + 0.4 * Math.cos(a));
+    const flight = CFG.WALKER_SALVO_FLIGHT + far / CFG.WALKER_SALVO_SPEED + i * CFG.WALKER_SALVO_STAGGER;
+    sim.eShots.push({
+      s, x, y, ps: s, px: x, py: y, vs: w.vs - dx * out, vx: w.vx + ds * out, vy: up,
+      kind: 'missile', home: true, flight, life: flight + CFG.WALKER_SALVO_COAST, coast: CFG.WALKER_SALVO_COAST,
+    });
+  }
+  sim.events.push({ type: 'salvo', n, s: w.s, x: w.x, y: w.y + CFG.WALKER_HULL[2] });
+}
+
+// The missiles, on a clock of their own: for a mech that stays out of range, on
+// foot too, as it has its sidestep to shake them off. Once announced they come.
+function stepSalvo(sim, w, dt) {
+  steerFoes(sim, w, dt);
+  if (w.ai !== 'walk' && (w.ai !== 'down' || w.aiT > 0)) { w.farT = 0; return; }
+  if (sim.target) w.farT = bite(sim.player, sim.target) < 1 ? w.farT + dt : 0;
+  const m = w.salvo, warn = CFG.WALKER_WINDUP.salvo;
+  if (!m) {
+    if (w.farT < CFG.WALKER_FAR) return;
+    w.salvo = { t: warn, k: 0, waves: CFG.WALKER_SALVO_WAVES };
+    sim.events.push({ type: 'windup', attack: 'salvo', time: warn, s: w.s, x: w.x, y: w.y });
+    return;
+  }
+  m.t -= dt;
+  m.k = Math.max(m.k, 1 - Math.max(0, m.t) / warn);
+  if (m.t > 0) return;
+  launch(sim, w);
+  m.t = CFG.WALKER_SALVO_GAP;
+  if (--m.waves > 0) return;
+  w.salvo = null;
+  w.farT = CFG.WALKER_FAR - CFG.WALKER_SALVO_EVERY;
+}
+
+// What the sweep comes out of: the turret under its chin, or, when that is
+// under the hull, its eye.
+const mouth = (w) => (w.ai === 'down' ? CFG.WALKER_EYE : CFG.WALKER_CHIN);
+
+// The turret comes round after the mech, whatever else it is doing. The eye
+// can only look ahead.
 function watchMech(sim, w, dt) {
-  const p = sim.player, c = onHull(w.hull, CFG.WALKER_CHIN, GUN), ds = p.s - c.s, dx = p.x - c.x;
-  if (Math.hypot(ds, dx) > 1) turn(w.look, ds, dx, CFG.WALKER_SWEEP_TURN * dt);
+  const p = sim.player, h = w.hull, c = onHull(h, mouth(w), GUN);
+  let ds = p.s - c.s, dx = p.x - c.x;
+  if (Math.hypot(ds, dx) <= 1) return;
+  if (w.ai === 'down') {
+    const off = clamp(Math.atan2(dx * h.hs - ds * h.hx, ds * h.hs + dx * h.hx), -CFG.WALKER_EYE_ARC, CFG.WALKER_EYE_ARC), c1 = Math.cos(off), n = Math.sin(off);
+    ds = h.hs * c1 - h.hx * n; dx = h.hx * c1 + h.hs * n;
+  }
+  turn(w.look, ds, dx, CFG.WALKER_SWEEP_TURN * dt);
 }
 
 // The sweep. Its line is on the paving: from `far` out along the way it faces
-// (hs, hx) to WALKER_SWEEP_UNDER behind the turret. While it aims it comes
-// round after the mech. `k`, 0..1, is how far down it the beam has got, and
-// `from` the angle it starts at, up from straight down.
+// (hs, hx) to `near`, which is behind the turret (less than 0) or just in
+// front of the eye. While it aims it comes round after the mech. `k`, 0..1, is
+// how far down it the beam has got, and `from` the angle it starts at, up from
+// straight down.
 function aimSweep(sim, w) {
-  const b = sim.beam, p = sim.player, a = sim.stage.arena;
-  onHull(w.hull, CFG.WALKER_CHIN, b);
+  const b = sim.beam, p = sim.player, a = sim.stage.arena, down = w.ai === 'down';
+  onHull(w.hull, mouth(w), b);
   b.hs = w.look.s; b.hx = w.look.x;
+  b.near = down ? CFG.WALKER_EYE_NEAR : -CFG.WALKER_SWEEP_UNDER;
   const high = b.y - a.floorY, on = Math.max(0, (p.s - b.s) * b.hs + (p.x - b.x) * b.hx);
-  b.from = clamp(Math.atan2(on, b.y - p.y) + CFG.WALKER_SWEEP_OVER, Math.atan2(CFG.WALKER_SWEEP_FAR, high), CFG.WALKER_SWEEP_UP);
+  b.from = clamp(Math.atan2(on, b.y - p.y) + CFG.WALKER_SWEEP_OVER, Math.atan2(CFG.WALKER_SWEEP_FAR, high), down ? CFG.WALKER_EYE_UP : CFG.WALKER_SWEEP_UP);
   // As far as the wall, that way.
   const ds = b.s - a.cs, dx = b.x - a.cx, in1 = ds * b.hs + dx * b.hx;
   b.wall = -in1 + Math.sqrt(Math.max(0, in1 * in1 - ds * ds - dx * dx + a.radius * a.radius));
@@ -317,7 +393,7 @@ function aimSweep(sim, w) {
   pointSweep(sim, b);
 }
 function pointSweep(sim, b) {
-  const high = b.y - sim.stage.arena.floorY, end = -Math.atan2(CFG.WALKER_SWEEP_UNDER, high), a = b.from + (end - b.from) * b.k;
+  const high = b.y - sim.stage.arena.floorY, end = Math.atan2(b.near, high), a = b.from + (end - b.from) * b.k;
   b.ds = b.hs * Math.sin(a); b.dx = b.hx * Math.sin(a); b.dy = -Math.cos(a);
   const down = Math.cos(a) > 1e-3 ? high / Math.cos(a) : Infinity, out = b.wall / Math.max(1e-3, Math.abs(Math.sin(a)));
   b.len = beamLength(sim.arenaObstacles, b, Math.min(down, out));
@@ -328,74 +404,100 @@ function pointSweep(sim, b) {
 export const SWEEP_CLEAR = CFG.WALKER_SWEEP_RADIUS + CFG.PLAYER_HIT;
 export function offSweep(b, q) {
   const ds = q.s - b.s, dx = q.x - b.x, on = ds * b.hs + dx * b.hx, off = dx * b.hs - ds * b.hx;       // off: to its right is positive
-  return on > b.far + SWEEP_CLEAR || on < -CFG.WALKER_SWEEP_UNDER - SWEEP_CLEAR ? Infinity : off;
+  return on > b.far + SWEEP_CLEAR || on < b.near - SWEEP_CLEAR ? Infinity : off;
 }
 
 // What the mech has to be told of now, or null: { what: 'foot' | 'sweep' |
-// 'pulse', t: seconds until it comes, safe: is the mech clear of it as it is? }
+// 'pulse' | 'slam' | 'flail' | 'salvo' (missiles about to leave) | 'missiles'
+// (in the air), t: seconds until it comes, safe: is the mech clear of it as it is?, on: is it on the walker's back, the place to be when the
+// power goes? }
 export function warning(sim) {
   const p = sim.player, b = sim.beam, q = sim.pulse, floor = sim.stage.arena.floorY, w = sim.boss;
   if (!w || w.kind !== 'walker') return null;
-  for (const e of w.parts) {
+  for (const e of w.legs) {
     if (e.gone || e.swing < 0 || p.y - floor >= CFG.WALKER_STAMP_HIGH || Math.hypot(e.to.s - p.s, e.to.x - p.x) >= CFG.WALKER_STAMP) continue;
     return { what: 'foot', t: (1 - e.swing) * CFG.WALKER_SWING, safe: false };
   }
+  const arm = w.mark && armSay(sim, w);
+  if (arm) return arm;
+  // Missiles on their way to it are sooner than anything below but a beam that has locked.
+  if (!b || b.state === 'aim') {
+    const first = Math.min(...sim.eShots.map((sh) => (sh.home ? sh.flight : Infinity)));
+    if (first < Infinity) return { what: 'missiles', t: Math.max(0, first), safe: false };
+    if (w.salvo && w.salvo.k < 1 && !(q && !q.done)) return { what: 'salvo', t: Math.max(0, w.salvo.t), safe: covered(sim, w.s, w.x, w.y + CFG.WALKER_HULL[2], p.s, p.x, p.y) };
+  }
   if (b && b.sweep) return { what: 'sweep', t: b.state === 'fire' ? 0 : Math.max(0, w.actT), safe: Math.abs(offSweep(b, p)) > SWEEP_CLEAR || covered(sim, b.s, b.x, b.y, p.s, p.x, p.y) };
-  if (q && !q.done) return { what: 'pulse', t: (q.out ? 0 : Math.max(0, w.actT)) + Math.max(0, Math.hypot(p.s - q.s, p.x - q.x) - q.r) / CFG.WALKER_PULSE_SPEED, safe: sheltered(sim, q) };
+  if (q && !q.done) return { what: 'pulse', t: (q.out ? 0 : Math.max(0, w.actT)) + Math.max(0, Math.hypot(p.s - q.s, p.x - q.x) - q.r) / CFG.WALKER_PULSE_SPEED, safe: sheltered(sim, q), on: w.ai === 'down' && onBack(w, p, 8) };
   return null;
 }
 
 // What it stands still for.
-const halted = (w) => w.act !== 'rest' && (w.attack === 'sweep' || w.attack === 'pulse');
+const halted = (w) => w.act !== 'rest' && (w.attack === 'sweep' || w.attack === 'pulse' || w.attack === 'flail');
 
 function rest(sim, w, more = 0) {
-  w.act = 'rest'; w.charge = 0; w.attack = null;
-  w.actT = between(w, CFG.WALKER_REST) * sim.pace + more;
+  w.act = 'rest'; w.charge = 0; w.attack = null; w.again = false;
+  w.actT = between(w, w.ai === 'down' ? CFG.WALKER_DOWN_REST : CFG.WALKER_REST) * sim.pace + more;
 }
 // What it was preparing is lost, and a beam goes out. A pulse that has left it is gone for good.
-function breakOff(sim, w) {
+export function breakOff(sim, w) {
   sim.beam = null;
   if (sim.pulse && !sim.pulse.out) sim.pulse = null;
+  w.salvo = null;
+  breakArm(w);
   rest(sim, w);
 }
 
+// The next of them begins: its warning, for `time` seconds.
+function begin(sim, w, attack, time = CFG.WALKER_WINDUP[attack]) {
+  w.attack = attack;
+  w.act = 'windup'; w.charge = 0;
+  w.actT = w.windup = time;
+  if (attack === 'volley') w.side = sideOf(w.hull, sim.player);
+  else if (attack === 'sweep') {
+    sim.beam = { s: 0, x: 0, y: 0, ds: 0, dx: 0, dy: -1, len: 0, state: 'aim', sweep: true, hs: 0, hx: 0, near: 0, far: 0, from: 0, wall: 0, k: 0 };
+    aimSweep(sim, w);
+  } else if (attack === 'pulse') sim.pulse = { s: w.s, x: w.x, r: 0, k: 0, out: false, done: false };
+  else beginArm(sim, w);
+  sim.events.push({ type: 'windup', attack, time: w.windup, s: w.s, x: w.x, y: w.y });
+}
+
 function stepAttacks(sim, w, dt) {
-  const p = sim.player, h = w.hull;
-  if (w.ai !== 'walk' && w.ai !== 'intro') return;
+  const p = sim.player, h = w.hull, down = w.ai === 'down';
+  if (w.ai !== 'walk' && w.ai !== 'intro' && !down) return;
   // Once its line has locked the turret is held on it.
   if (!sim.beam || sim.beam.state === 'aim') watchMech(sim, w, dt);
   if (w.ai === 'intro') return;
   w.actT -= dt;
+  w.pulseT = Math.max(0, w.pulseT - dt);
   if (w.act === 'rest') {
     if (w.actT > 0) return;
-    w.attack = CFG.WALKER_ATTACKS[w.turn++ % CFG.WALKER_ATTACKS.length];
-    if (w.attack === 'volley' && tooLow(w, p)) w.attack = 'sweep';
-    w.act = 'windup'; w.charge = 0;
-    w.actT = w.windup = CFG.WALKER_WINDUP[w.attack];
-    if (w.attack === 'volley') w.side = sideOf(h, p);
-    else if (w.attack === 'sweep') {
-      sim.beam = { s: 0, x: 0, y: 0, ds: 0, dx: 0, dy: -1, len: 0, state: 'aim', sweep: true, hs: 0, hx: 0, far: 0, from: 0, wall: 0, k: 0 };
-      aimSweep(sim, w);
-    } else sim.pulse = { s: w.s, x: w.x, r: 0, k: 0, out: false, done: false };
-    sim.events.push({ type: 'windup', attack: w.attack, time: w.windup, s: w.s, x: w.x, y: w.y });
+    let next = down ? choose(sim, w) : CFG.WALKER_ATTACKS[w.turn++ % CFG.WALKER_ATTACKS.length];
+    if (!next) { w.actT = 0.3; return; }          // nothing it has can reach the mech from here
+    if (next === 'volley' && !down && tooLow(w, p)) next = 'sweep';
+    begin(sim, w, next);
     return;
   }
+  const arm = w.attack === 'slam' || w.attack === 'flail';
   if (w.act === 'windup') {
     w.charge = 1 - Math.max(0, w.actT) / w.windup;
     if (w.attack === 'volley') w.side = sideOf(h, p);
     else if (w.attack === 'pulse') { sim.pulse.s = w.s; sim.pulse.x = w.x; sim.pulse.k = w.charge; }
+    else if (arm) windArm(sim, w, dt);
     else if (w.actT > CFG.WALKER_SWEEP_LOCK) aimSweep(sim, w);
     else if (sim.beam.state === 'aim') { sim.beam.state = 'lock'; sim.events.push({ type: 'beamlock' }); }
     if (w.actT > 0) return;
     w.act = 'attack';
-    if (w.attack === 'volley') { w.shotsLeft = CFG.WALKER_VOLLEY + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY); w.shotCd = 0; }
+    if (w.attack === 'volley') { w.shotsLeft = CFG.WALKER_VOLLEY + (down ? CFG.WALKER_DOWN_MORE : 0) + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY); w.shotCd = 0; }
     else if (w.attack === 'sweep') { sim.beam.state = 'fire'; w.actT = CFG.WALKER_SWEEP_TIME; sim.events.push({ type: 'beam', sweep: true }); }
-    else { sim.pulse.out = true; sim.events.push({ type: 'pulse', s: w.s, x: w.x, y: w.y }); rest(sim, w, CFG.WALKER_PULSE_REST); }
+    else if (arm) looseArm(sim, w);
+    else { sim.pulse.out = true; w.pulseT = CFG.WALKER_PULSE_EVERY; sim.events.push({ type: 'pulse', s: w.s, x: w.x, y: w.y }); rest(sim, w, CFG.WALKER_PULSE_REST); }
     return;
   }
   // Firing.
   w.charge = 1;
+  if (arm) { if (strikeArm(sim, w)) rest(sim, w); return; }
   if (w.attack === 'volley') {
+    if (down && !bears(w, p)) { rest(sim, w); return; }       // the mech has got out of its way
     w.shotCd -= dt;
     if (w.shotCd > 0) return;
     fireGun(sim, w);
@@ -407,24 +509,33 @@ function stepAttacks(sim, w, dt) {
   b.k = clamp(1 - w.actT / CFG.WALKER_SWEEP_TIME, 0, 1);
   pointSweep(sim, b);
   if (safe(p) && beamDistance(b, p) < SWEEP_CLEAR) hurt(sim, CFG.WALKER_SWEEP_DAMAGE, 'beam');
-  if (w.actT <= 0) { sim.beam = null; rest(sim, w); }
+  if (w.actT > 0) return;
+  sim.beam = null;
+  if (down && !w.again && seesMech(w, p)) { begin(sim, w, 'sweep', CFG.WALKER_SWEEP_AGAIN); w.again = true; }
+  else rest(sim, w);
 }
 
-// Its legs go. Each foot it has left will slide out from its hip, WALKER_SPLAY
-// at most, and not into anything that stands there.
+// How far out from its hip, that way over the paving, a leg's foot can rest when
+// the hull is down: WALKER_SPLAY at most, and not in anything that stands there.
+export function splayed(sim, hip, ds, dx) {
+  const d = Math.hypot(ds, dx) || 1, r = CFG.WALKER_LIMB[2];
+  const blocked = (out) => sim.arenaObstacles.some((o) => {
+    const s = hip.s + ds / d * out, x = hip.x + dx / d * out;
+    return s > o.s0 - r && s < o.s1 + r && x > o.x0 - r && x < o.x1 + r;
+  });
+  let out = CFG.WALKER_SPLAY;
+  while (out > CFG.WALKER_SHIN - CFG.WALKER_THIGH + 4 && blocked(out)) out -= 1;
+  return out;
+}
+
+// Its legs go. Each foot it has left will slide out from its hip.
 function buckle(sim, w) {
   w.ai = 'fall'; w.drop = 0;
-  for (const e of w.parts) {
+  for (const e of w.legs) {
     if (e.gone) continue;
     e.swing = -1;
     Object.assign(e.from, e.foot);
-    const ds = e.foot.s - e.hip.s, dx = e.foot.x - e.hip.x, d = Math.hypot(ds, dx) || 1, r = CFG.WALKER_LIMB[2];
-    const blocked = (out) => sim.arenaObstacles.some((o) => {
-      const s = e.hip.s + ds / d * out, x = e.hip.x + dx / d * out;
-      return s > o.s0 - r && s < o.s1 + r && x > o.x0 - r && x < o.x1 + r;
-    });
-    e.splay = CFG.WALKER_SPLAY;
-    while (e.splay > CFG.WALKER_SHIN - CFG.WALKER_THIGH + 4 && blocked(e.splay)) e.splay -= 1;
+    e.splay = splayed(sim, e.hip, e.foot.s - e.hip.s, e.foot.x - e.hip.x);
   }
 }
 
@@ -434,21 +545,27 @@ function step(sim, w, dt) {
   w.t += dt; w.aiT -= dt;
 
   // A leg that has just gone.
-  for (const e of w.parts) {
+  for (const e of w.legs) {
     e.flash = Math.max(0, e.flash - dt);
     if (e.gone) { e.goneT += dt; continue; }
     if (sound(e)) continue;
     e.gone = true; e.flash = 0;
-    const left = w.parts.filter(sound).length;
-    const falls = w.parts.length - left >= CFG.WALKER_FALLS_AT;
+    const left = w.legs.filter(sound).length;
+    if (w.ai === 'down') {
+      // One attack fewer, and lost if it was this leg that was making it.
+      if (w.arm === e && w.act !== 'rest') breakOff(sim, w);
+      sim.events.push({ type: 'stagger', s: e.s, x: e.x, y: e.y, left });
+      continue;
+    }
+    const falls = w.legs.length - left >= CFG.WALKER_FALLS_AT;
     w.dipV += 9;
     breakOff(sim, w);
     w.ai = falls ? 'totter' : 'stagger';
     w.aiT = falls ? CFG.WALKER_TOTTER : CFG.WALKER_STAGGER;
     sim.events.push({ type: falls ? 'totter' : 'stagger', s: e.s, x: e.x, y: e.y, left });
     if (falls) {
-      // It is coming down, and nothing more can be done to it.
-      sim.enemies = sim.enemies.filter((q) => !w.parts.includes(q) || !sound(q));
+      // It is coming down, and nothing more can be done to it until it has.
+      sim.enemies = sim.enemies.filter((q) => !w.legs.includes(q) || !sound(q));
       sim.target = null;
     }
   }
@@ -480,7 +597,7 @@ function step(sim, w, dt) {
     w.y = Math.max(lies, w.y - w.drop * dt);
     // The feet it has left go out from under it.
     const k = smooth((stands - w.y) / (stands - lies));
-    for (const e of w.parts) {
+    for (const e of w.legs) {
       if (e.gone) continue;
       const ds = e.from.s - e.hip.s, dx = e.from.x - e.hip.x, d = Math.hypot(ds, dx) || 1;
       const out = d + (e.splay - d) * k;
@@ -493,24 +610,31 @@ function step(sim, w, dt) {
       if (p.inv <= 0) hurt(sim, CFG.WALKER_CRUSH, 'crush');
     }
     if (w.y <= lies) {
+      // It does not walk again. Its core shows, and the lock goes to that.
       w.ai = 'down'; w.aiT = CFG.WALKER_DOWN;
+      w.act = 'rest'; w.actT = CFG.WALKER_DOWN; w.turn = 0;
+      w.look.s = w.hull.hs; w.look.x = w.hull.hx;
       sim.events.push({ type: 'walkerdown', s: w.s, x: w.x, y: FLOOR(a) });
+      land(sim, w);
     }
-  } else if (w.ai !== 'down') w.y = stands - w.dip;
+  } else if (w.ai === 'down') moveDown(sim, w, dt, halted(w));
+  else w.y = stands - w.dip;
   place(sim, w, dt);
+  if (w.core) rests(w, dt);
   stepRings(sim, dt);
   stepPulse(sim, dt);
+  stepSalvo(sim, w, dt);
   stepAttacks(sim, w, dt);
-  // Down: it does not walk again, and for now that is the end of it.
-  if (w.ai === 'down' && w.aiT <= 0) w.hp = 0;
 }
 
-// Beaten, it lies there until the fight's last moments are over.
+// Destroyed, it is left lying there until the fight's last moments are over.
 function leave(sim, w, dt) {
   w.ps = w.s; w.px = w.x; w.py = w.y;
   w.t += dt;
-  for (const e of w.parts) if (e.gone) e.goneT += dt;
+  for (const e of w.legs) if (e.gone) e.goneT += dt;
+  settle(sim, w, dt);
   place(sim, w, dt);
+  rests(w, dt);
 }
 
 export const walker = { spawn, step, leave };

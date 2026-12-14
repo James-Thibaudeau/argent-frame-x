@@ -14,7 +14,7 @@ import { crossing } from './sim.js';
 import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
-import { hullOf, inFootprint } from './body.js';
+import { hullOf, inFootprint, tooFar } from './body.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
@@ -41,6 +41,8 @@ const COL = {
   laser: new THREE.Color(0.34, 0.62, 2.7),
   foeLaser: new THREE.Color(2.6, 0.62, 0.16),
   foeLaserLost: new THREE.Color(0.7, 0.2, 0.1),
+  missile: new THREE.Color(1.5, 0.78, 0.34),
+  missileLost: new THREE.Color(0.4, 0.26, 0.2),
   lock: new THREE.Color(0.5, 0.75, 2.0),
   lockFull: new THREE.Color(1.0, 1.2, 2.2),
   laserHot: new THREE.Color(1.3, 1.7, 3.0),
@@ -57,7 +59,8 @@ const COL = {
 const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet, leg: PAL.ember };
 const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6, leg: 4 };
 // Variants (see sim.js): how their paint and lamps differ, and how much bigger they are.
-const TRAIL = 0.36;          // seconds a laser's trail hangs in the air
+const TRAIL = 0.36;          // seconds a laser's trail hangs in the air...
+const SMOKE = 0.6;           // ...and a missile's
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
 const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
 const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's camera stands this far to the right, and this much higher
@@ -139,6 +142,7 @@ export async function createView(canvas, stage, rail) {
   const SPLINTER = 2.7;                    // from its middle to its tip
   const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, SPLINTER), glowMat(), 160);
   const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
+  const missiles = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.3, 0.3, 1.5), new THREE.MeshBasicMaterial({ color: 0xd9d2c8, fog: false }), 64);
   const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
   rings.renderOrder = 5;
   // Laser locks: round each target a run of small wedges pointing in, one for each lock.
@@ -272,11 +276,23 @@ export async function createView(canvas, stage, rail) {
         spot(p.s, p.x, p.y, V1);
         fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 3, PAL.cyan, 0.4, 0.7);
       }
-      // The walker has been down a while already: only its last lights go.
-      else if (e.type === 'kill' && e.beaten && sim.leaving && sim.leaving.kind === 'walker') {
-        spot(e.s, e.x, e.y, V1);
-        fx.flash(V1, null, 14, PAL.ember, 0.5, 0.9);
-        fx.sparks(V1, null, 30, PAL.ember, 34, 0.2, 0.8);
+      // The walker's core goes up, and then, one after another, what it ran.
+      // The wreck stays where it is, and burns (art/walker.js).
+      else if (e.type === 'kill' && e.enemy === 'core') {
+        const at = spot(e.s, e.x, e.y, new THREE.Vector3()), h = hullOf(sim), [f0, r0] = CFG.WALKER_HULL;
+        fx.explosion(at, null, 8, PAL.white); fx.ring(at, null, 30, PAL.ember, 0.6, 1.4);
+        for (let i = 0; i < 9; i++) later.push({ t: 0.16 + i * 0.15, run: () => {
+          const f = (Math.random() - 0.5) * 1.7 * f0, r = (Math.random() - 0.5) * 1.7 * r0;
+          spot(h.s + h.hs * f - h.hx * r, h.x + h.hx * f + h.hs * r, h.y + CFG.WALKER_HULL[2] * (0.2 + 0.9 * Math.random()), V1);
+          fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.ember : PAL.emberHot);
+          jolt(e, 0.6, 90);
+        } });
+        later.push({ t: 1.6, run: () => {
+          fx.explosion(at, null, 17, PAL.emberHot); fx.ring(at, null, 70, PAL.ember, 1.1, 1.4);
+          spot(h.s, h.x, A.floorY + 0.6, V1); fx.dust(V1, upV, 50, COL.dust, 80, 3.4);
+          flash = 0.8; jolt(e, 1.3, 120);
+        } });
+        jolt(e, 1, 90); flash = Math.max(flash, 0.4);
       } else if (e.type === 'kill' && e.beaten) {
         // Beaten, not destroyed: it is knocked reeling, and nothing blows up.
         spot(e.s, e.x, e.y, V1);
@@ -305,6 +321,13 @@ export async function createView(canvas, stage, rail) {
         if (e.blade) fx.ring(V1, vel, 11, COL.blade, 0.45, 1.3);
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
         if (e.enemy === 'leg') { fx.ring(V1, null, 26, PAL.emberHot, 0.5, 1.2); jolt(e, 0.8, 60); }
+      } else if (e.type === 'deflect' || (e.type === 'hit' && e.weak)) {
+        // The walker's hull, or a part of it too far off: a shot glances away,
+        // with a spark and no flash of a hit.
+        spot(e.s, e.x, e.y, V1);
+        const big = e.heavy || e.laser;
+        fx.sparks(V1, null, big ? 12 : 4, PAL.amber, big ? 26 : 18, 0.1, 0.3);
+        fx.flash(V1, null, big ? 2.4 : 0.9, PAL.amber, 0.1, 0.8);
       } else if (e.type === 'hit') {
         spot(e.s, e.x, e.y, V1);
         if (e.blade) {
@@ -329,7 +352,7 @@ export async function createView(canvas, stage, rail) {
         fx.flash(V1, null, 0.7, COL.shot, 0.1, 1);
         fx.sparks(V1, null, 3, COL.shot, 10, 0.08, 0.2);
       } else if (e.type === 'hurt') {
-        cam.shake = e.kind === 'shot' || e.kind === 'laser' ? 0.6 : 1;
+        cam.shake = e.kind === 'shot' || e.kind === 'laser' || e.kind === 'missile' ? 0.6 : 1;
         hurt = 1;
         spot(p.s, p.x, p.y, V1);
         fx.sparks(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 14, PAL.amber, 18, 0.12, 0.4);
@@ -426,17 +449,34 @@ export async function createView(canvas, stage, rail) {
         fx.ring(V1, null, CFG.RIVAL_GUN_RADIUS * 1.6, PAL.emberHot, 0.45, 1.1);
         fx.dust(V1, upV, 26, COL.dust, 26, 1.3);
         cam.shake = Math.max(cam.shake, 0.6 - Math.hypot(e.s - p.s, e.x - p.x) / 70);
-      } else if (e.type === 'deflect') {
-        // The walker's hull: a shot glances off it, with a spark and no flash of a hit.
-        spot(e.s, e.x, e.y, V1);
-        fx.sparks(V1, null, e.heavy ? 12 : 4, PAL.amber, e.heavy ? 26 : 18, 0.1, 0.3);
-        fx.flash(V1, null, e.heavy ? 2.4 : 0.9, PAL.amber, 0.1, 0.8);
       } else if (e.type === 'footfall') {
         // Each of the walker's feet lands like the weight it is.
         spot(e.s, e.x, e.y + 0.4, V1);
         fx.dust(V1, upV, 22, COL.dust, 26, 1.8);
         fx.ring(V1, null, 9, COL.dust, 0.45, 0.8);
         jolt(e, 0.55, 45);
+      } else if (e.type === 'coreopen') {
+        // The armour over its back splits, and what is in there shows.
+        spot(e.s, e.x, A.floorY + 2 * CFG.WALKER_HULL[2] + 1, V1);
+        fx.flash(V1, null, 16, PAL.ember, 0.5, 1.3); fx.ring(V1, null, 20, PAL.emberHot, 0.6, 1.2);
+        fx.sparks(V1, null, 40, PAL.ember, 40, 0.22, 0.9);
+        jolt(e, 0.5, 80);
+      } else if (e.type === 'drag') {
+        // A leg put down again as it drags itself round.
+        fx.dust(spot(e.s, e.x, e.y + 0.4, V1), upV, 12, COL.dust, 16, 1.4);
+        jolt(e, 0.2, 40);
+      } else if (e.type === 'slam') {
+        spot(e.s, e.x, e.y + 0.5, V1);
+        for (const [n, speed] of [[26, 44], [22, 22]]) fx.dust(V1, upV, n, COL.dust, speed, 2.4);
+        fx.ring(V1, null, 16, PAL.ember, 0.4, 1.2); fx.flash(V1, null, 9, PAL.ember, 0.22, 1.1);
+        fx.sparks(V1, null, 22, PAL.emberHot, 40, 0.2, 0.6);
+        jolt(e, 1, 50);
+      } else if (e.type === 'flail') {
+        jolt(e, 0.3, 40);
+      } else if (e.type === 'thrown') {
+        const at = spot(e.s, e.x, e.y, V1);
+        fx.ring(at, null, 9, PAL.emberHot, 0.3, 1.3); fx.sparks(at, null, 18, PAL.amber, 30, 0.14, 0.5);
+        cam.shake = Math.max(cam.shake, 0.8);
       } else if (e.type === 'jump') {
         spot(e.s, e.x, e.y + 0.3, V1);
         fx.dust(V1, upV, 12, COL.dust, 10, 0.8);
@@ -690,7 +730,7 @@ export async function createView(canvas, stage, rail) {
     if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
     // What it does to the paving, and what it is preparing. The air shakes as
     // the pulse gathers.
-    if (shock) { shock.frame(sim, dt, clock, fx); shock.gather(boss, dt, clock, fx, giant.muzzle); }
+    if (shock) { shock.frame(sim, dt, clock, fx); shock.gather(boss, dt, clock, fx, giant.muzzle, camera.position); }
     if (sim.pulse && !sim.pulse.out) cam.shake = Math.max(cam.shake, 0.05 + 0.2 * sim.pulse.k * sim.pulse.k);
 
     // --- The warden turns to face the mech; its eye and blades show what is coming.
@@ -712,7 +752,7 @@ export async function createView(canvas, stage, rail) {
     // The line of a rush is the same warning, in the rival's colour, and
     // never becomes a beam: the rival itself comes down it.
     // The walker's sweep is marked on the ground (shock.js), and is only a beam
-    // once it is fired: then it comes out of the turret's barrel.
+    // once it is fired: then it comes out of the turret's barrel, or its eye.
     const beam = sim.beam;
     beamMesh.visible = beamCore.visible = !!beam && beam.len > 0.05 && (!beam.sweep || beam.state === 'fire');
     if (beam && beam.rush) {
@@ -730,7 +770,7 @@ export async function createView(canvas, stage, rail) {
     } else if (beam) {
       spot(beam.s, beam.x, beam.y, V1);
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
-      if (beam.sweep) V1.addScaledVector(V2.copy(V3).sub(V1).normalize(), Math.min(4.6, beam.len * 0.5));
+      if (beam.sweep) V1.addScaledVector(V2.copy(V3).sub(V1).normalize(), Math.min(boss && boss.core ? 0.5 : 4.6, beam.len * 0.5));
       const fire = beam.state === 'fire';
       const r = fire ? (beam.sweep ? CFG.WALKER_SWEEP_RADIUS : CFG.BEAM_RADIUS) * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
       beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
@@ -790,24 +830,41 @@ export async function createView(canvas, stage, rail) {
       }
     }
     done(pShots, n);
+    n = 0;
     for (const sh of sim.eShots) {
-      if (sh.kind !== 'laser') continue;
-      // The rival's: one that has lost the mech goes dull.
+      if (!sh.kind) continue;
+      // The rival's lasers, and the walker's missiles: one that has lost the
+      // mech goes dull.
+      const missile = sh.kind === 'missile';
       let t = trails.get(sh);
-      if (!t) trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true });
+      if (!t) {
+        trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true, hangs: missile ? SMOKE : TRAIL });
+        // One leaves its tube: a flash and a puff.
+        if (missile) { fx.flash(spot(sh.ps, sh.px, sh.py, V1), null, 3.4, PAL.emberHot, 0.22, 1.3); fx.dust(V1, upV, 5, COL.dust, 12, 1.2); }
+      }
       t.live = true;
-      t.color = sh.home ? COL.foeLaser : COL.foeLaserLost;
+      t.color = missile ? (sh.home ? COL.missile : COL.missileLost) : sh.home ? COL.foeLaser : COL.foeLaserLost;
       if (dt > 0) t.pts.push({ s: sh.s, x: sh.x, y: sh.y, age: 0 });
-      fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.3, PAL.emberHot, sh.home ? 0.7 : 0.25);
+      spot(sh.s, sh.x, sh.y, V1);
+      if (missile && n < 64) {
+        // The thing itself, with its flame behind it.
+        spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3).sub(V1).normalize();
+        M.identity().lookAt(V1, V2.copy(V1).add(V3), up).setPosition(V1);
+        missiles.setMatrixAt(n++, M);
+        V1.addScaledVector(V3, -1.1);
+      }
+      fx.glow(V1, missile ? 1.7 + 0.3 * Math.sin(clock * 60 + sh.x) : 1.3, PAL.emberHot, sh.home ? 0.7 : 0.25);
     }
+    done(missiles, n);
     // The lasers' trails. On the path they are carried along with the mech for
     // most of its speed, so the curves are seen as curves and not drawn out.
     const carry = arena ? 0 : p.speed * 0.75 * dt;
     for (const [sh, t] of trails) {
       for (const q of t.pts) { q.age += dt; q.s += t.live && q === t.pts[t.pts.length - 1] ? 0 : carry; }
-      while (t.pts.length && t.pts[0].age > TRAIL) t.pts.shift();
+      const hangs = t.hangs || TRAIL;
+      while (t.pts.length && t.pts[0].age > hangs) t.pts.shift();
       if (!t.live && t.pts.length < 2) { trails.delete(sh); continue; }
-      fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / TRAIL); }, 0.5, t.color || COL.laser, camera.position);
+      fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / hangs); }, t.hangs === SMOKE ? 1 : 0.5, t.color || COL.laser, camera.position);
     }
     // A charge gathering at the muzzle. Full, it flickers.
     const charge = sim.state === 'play' && !title ? p.charge : 0;
@@ -816,7 +873,7 @@ export async function createView(canvas, stage, rail) {
     let nr = 0;
     for (const sh of sim.eShots) {
       if (n >= 512) break;
-      if (sh.kind !== 'laser') {
+      if (!sh.kind) {
         const pulse = 1 + 0.15 * Math.sin(clock * 18 + sh.x);
         placeAt(sh.s, sh.x, sh.y, M); M.scale(SC.set(pulse, pulse, pulse));
         eShots.setMatrixAt(n, M); eShots.setColorAt(n, COL.enemyShot);
@@ -861,8 +918,10 @@ export async function createView(canvas, stage, rail) {
         const size = part ? clamp(0.034 * V3.copy(V1).sub(camera.position).length(), 0.7, on.radius * 1.6) : on.radius * 0.5;
         lockMark.matrix.compose(V1, camera.quaternion, SC.set(size, size, 1));
       }
-      lockMark.material.color.setRGB(1.3, 1.1, 0.3);
-      lockMark.material.opacity = part ? 0.8 : 0.5;
+      // Too far off to be hurt much, it is dim and grey.
+      const dim = on && tooFar(p, on);
+      if (dim) lockMark.material.color.setRGB(0.5, 0.52, 0.56); else lockMark.material.color.setRGB(1.3, 1.1, 0.3);
+      lockMark.material.opacity = dim ? 0.5 : part ? 0.8 : 0.5;
       if (on && charge > 0) nearRing.matrix.compose(spot(on.s, on.x, on.y, V1), camera.quaternion, SC.set(on.radius * 1.5 * closed, on.radius * 1.5 * closed, 1));
       nearRing.visible = !!on && charge > 0;
       farRing.visible = false;

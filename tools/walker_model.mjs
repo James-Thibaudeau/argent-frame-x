@@ -24,6 +24,10 @@
 //   thigh   from the hip at the origin up to the knee at z = THIGH
 //   shin    from the knee at the origin down to the ankle at z = -SHIN
 //   foot    standing on z = 0 under the ankle, its claws towards +y
+//   core    what shows when the armour over its back splits, about its middle
+//   socket  the well in the deck the core stands in, the deck at z = 0
+//   petal   one of the torn plates round that, its hinge at the origin and its
+//           point up, its outer side towards +y
 //
 // On the thigh and the shin +y is the outside of the bend at the knee.
 // The helpers are tools/model_kit.mjs; x is to the right, y forward, z up.
@@ -73,6 +77,12 @@ const sized = (pts, g) => grow(pts, g).map(([a, b]) => [a * K, b * K]);
 const block = (g, only = '') => `${prism(sized(FRONT, g), 'front', -3, 3)} | intersect(${prism(sized(TOP, g), 'top', -2, 2)}) | intersect(${prism(sized(SIDE, g), 'side', -3, 3)})${only ? ` | intersect(${only})` : ''}`;
 const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
 
+// A rack of missiles on each of its rear shoulders, leaning outwards: shapes made
+// about the rack's own middle, its mouth up, and put there on both sides.
+const RACK = [8.1, -5, 5.5], LEAN = 28;
+const racked = (...shapes) => shapes.flatMap((q) => [1, -1].map((s) => `${q} | rot(0,${s * LEAN},0) | move(${(s * RACK[0] * K).toFixed(3)},${(RACK[1] * K).toFixed(3)},${(RACK[2] * K).toFixed(3)})`));
+const tubes = [-0.8, 0.8].flatMap((a) => [-2.1, 0, 2.1].map((b) => [a * K, b * K]));
+
 {
   const PROUD = 0.35;
   const over = (pts, lo = 1.6, hi = 9) => block(PROUD, prism(k(pts), 'top', lo * K, hi * K));
@@ -85,6 +95,8 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
       ...[1, -1].flatMap((e) => [1, -1].map((s) => `cyl(0.74,0.5, segs=24, axis=x) | rot(0,0,${s * e * 45}) | move(${(s * 8.1 * K).toFixed(3)},${(e * 11.1 * K).toFixed(3)},${(-1 * K).toFixed(3)})`)),
       // the housing of each battery
       mx(fin(k([[3.6, 1.9], [4.4, 0.4], [4.4, -1.6], [3.2, -2.9], [-3.2, -2.9], [-4.4, -1.6], [-4.4, 0.4], [-3.6, 1.9]]), 'side', 9.2 * K, 11.2 * K, 0.06)),
+      // the missiles' racks
+      ...racked(box(3.5 * K, 6.8 * K, 2.8 * K, [0, 0, 0], 0.05)),
       // the keel, under the belly
       prism(k([[1.6, 7], [2.6, 3], [2.6, -8], [1.2, -11], [-1.2, -11], [-2.6, -8], [-2.6, 3], [-1.6, 7]]), 'top', -8.1 * K, -6.5 * K, 0.06),
     ]],
@@ -122,6 +134,8 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
       // three barrels a side
       ...both(cyl(0.42 * K, 3.6 * K, 'x', [[12.6 * K, 2 * K, -0.5 * K], [12.6 * K, 0, -0.5 * K], [12.6 * K, -2 * K, -0.5 * K]], 14)),
       ...both(cyl(0.6 * K, 0.7 * K, 'x', [[14.2 * K, 2 * K, -0.5 * K], [14.2 * K, 0, -0.5 * K], [14.2 * K, -2 * K, -0.5 * K]], 14)),
+      // the mouths of the racks' tubes
+      ...racked(...tubes.map(([a, b]) => cyl(0.68 * K, 0.5 * K, 'z', [a, b, 1.35 * K], 10))),
       // rails along the edge of the deck
       ...both(rod([6.5 * K, 7.6 * K, 7.35 * K], [6.5 * K, -5.2 * K, 7.35 * K], 0.12 * K)),
       ...both(cyl(0.1 * K, 0.6 * K, 'z', [[6.5 * K, 7.6 * K, 7.1 * K], [6.5 * K, 1.2 * K, 7.1 * K], [6.5 * K, -5.2 * K, 7.1 * K]], 8)),
@@ -139,6 +153,8 @@ const k = (pts) => pts.map(([a, b]) => [a * K, b * K]);
       // the emitter's ring, and the seam
       `cyl(${(3.15 * K).toFixed(3)},${(0.3 * K).toFixed(3)}, segs=40, at=(0,${(-2 * K).toFixed(3)},${(7.36 * K).toFixed(3)})) | cut(cyl(${(2.6 * K).toFixed(3)},${(1 * K).toFixed(3)}, segs=40, at=(0,${(-2 * K).toFixed(3)},${(7.36 * K).toFixed(3)})))`,
       box(0.16 * K, 9 * K, 0.12 * K, [0, 6.4 * K, 7.4 * K]),
+      // what is in the racks
+      ...racked(...tubes.map(([a, b]) => cyl(0.42 * K, 0.1 * K, 'z', [a, b, 1.6 * K], 8))),
       // a strip of lamps along each flank, and on the belly
       ...both(box(0.16 * K, 3.4 * K, 0.35 * K, [[10.04 * K, 7.2 * K, 0], [10.04 * K, -7.2 * K, 0]])),
       box(1.0 * K, 2.4 * K, 0.2 * K, [[0, 3.6 * K, -8.15 * K], [0, -1 * K, -8.15 * K], [0, -5.6 * K, -8.15 * K]]),
@@ -270,6 +286,38 @@ part('hip', [
     ['ember', [...both(box(0.05, 0.42, 0.06, [0.515, 0.08, 0.2]))]],
   ]);
 }
+
+// CORE: a burning ball in a cage of three rings, and a cap top and bottom that
+// the rings meet in. As big as the rules have it (WALKER_CORE_SIZE).
+{
+  const R = CFG.WALKER_CORE_SIZE * K, n = (v) => v.toFixed(3);
+  const ring = (axis, r, t, w) => `cyl(${n(r)},${n(w)}, segs=40, axis=${axis}) | cut(cyl(${n(r - t)},${n(w + 0.1)}, segs=40, axis=${axis}))`;
+  part('core', [
+    ['ember', [ball(R * 0.86, [0, 0, 0])]],
+    ['frame', [ring('x', R, 0.07, 0.11), ring('y', R, 0.07, 0.11)]],
+    ['steel', [ring('z', R * 1.03, 0.08, 0.07), cyl(R * 0.42, 0.09, 'z', [[0, 0, R * 0.93], [0, 0, -R * 0.93]], 24)]],
+    ['eye', [cyl(R * 0.2, 0.05, 'z', [0, 0, R * 1.04], 20)]],
+  ]);
+}
+
+// SOCKET: a dark well let into the deck, with a lit lip.
+{
+  const R = (CFG.WALKER_CORE_SIZE + 0.45) * K, n = (v) => v.toFixed(3);
+  const ring = (r, t, lo, hi) => `cyl(${n(r)},${n(hi - lo)}, segs=40, at=(0,0,${n((lo + hi) / 2)})) | cut(cyl(${n(r - t)},${n(hi - lo + 0.1)}, segs=40, at=(0,0,${n((lo + hi) / 2)})))`;
+  part('socket', [
+    ['frame', [cyl(R, 0.04, 'z', [0, 0, 0.02], 40), ring(R + 0.16, 0.16, -0.02, 0.075)]],
+    ['steel', [...[0, 60, 120].map((a) => `box(${n(2 * R + 0.34)},0.1,0.12, at=(0,0,0.03)) | rot(0,0,${a}) | cut(cyl(${n(R)},0.4, segs=40))`)]],
+    ['ember', [ring(R + 0.02, 0.035, 0.03, 0.085)]],
+  ]);
+}
+
+// PETAL: a plate of the deck, torn to a point and bent back.
+part('petal', [
+  ['char', [fin([[-0.27, 0], [0.27, 0], [0.3, 0.16], [0.2, 0.3], [0.17, 0.46], [0.03, 0.62], [-0.06, 0.47], [-0.15, 0.42], [-0.29, 0.19]], 'front', -0.035, 0.03, 0.015)]],
+  ['red', [fin([[-0.2, 0.05], [0.2, 0.05], [0.22, 0.15], [0.13, 0.28], [0.1, 0.4], [0.03, 0.5], [-0.05, 0.4], [-0.2, 0.18]], 'front', 0.025, 0.05, 0.01)]],
+  ['steel', [box(0.5, 0.07, 0.07, [0, 0, 0])]],
+  ['ember', [fin([[-0.17, 0.02], [0.17, 0.02], [0.02, 0.3]], 'front', -0.045, -0.03, 0)]],
+]);
 
 process.exitCode = writeModel({
   model: 'walker',

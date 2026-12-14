@@ -228,6 +228,11 @@ export const CFG = {
   WALKER_LEG_SCORE: 2500,
   WALKER_FALLS_AT: 2,       // legs destroyed
   WALKER_AIM: [5, 26],      // how high over the floor a leg is aimed at (least, most): level with the mech, if it can be
+  // Its armour is too thick for shots from far off: from a mech further than the
+  // first of these from what it hits, a shot loses force, until at the second it
+  // has only this share of it left. Beyond the first is also where it answers
+  // with missiles
+  WALKER_RANGE: [75, 100, 0.35],
   WALKER_INTRO: 2.4,        // seconds it stands, once the mech is through the gate
   WALKER_CIRCUIT: 78,       // it walks round the middle of the plaza, this far out
   WALKER_PACE: 4.5,         // units/s
@@ -239,7 +244,7 @@ export const CFG = {
   WALKER_FALL: 50,          // how fast it comes down, units/s each second
   WALKER_SPLAY: 34,         // how far out from its hips the feet it has left slide as it does, if there is room
   WALKER_CRUSH: 2,          // damage, to what is under it
-  WALKER_DOWN: 1.6,         // seconds it lies there before the fight is over
+  WALKER_DOWN: 1.6,         // seconds it lies still once it is down, before it starts again
   WALKER_TURN: 9,           // how fast the mech turns to face the part it is locked on, radians a second
   // What it does to the mech. Every attack is announced, and threat takes
   // nothing off the warnings: it lengthens the volley (THREAT_BOSS_VOLLEY) and
@@ -253,13 +258,28 @@ export const CFG = {
   WALKER_RING_WIDE: 1,      // half across
   WALKER_RING_DAMAGE: 1,
   WALKER_ATTACKS: ['volley', 'sweep', 'volley', 'pulse'],    // in turn
-  WALKER_WINDUP: { volley: 0.8, sweep: 1.6, pulse: 3.8 },    // seconds of warning
+  WALKER_WINDUP: { volley: 0.8, salvo: 1.3, sweep: 1.6, pulse: 3.8, slam: 1.4, flail: 1.7 },    // seconds of warning (the last two once it is down)
   WALKER_REST: [1.3, 2.3],  // seconds between one attack and the next, at the least and the most
   WALKER_GUNS: [[2, 14.6, -0.5], [0, 14.6, -0.5], [-2, 14.6, -0.5]],   // a battery's muzzles, from the hull's middle [forward, out, up]
   WALKER_GUN_DOWN: 0.9,     // the steepest they can fire downwards, radians: about 52 degrees
   WALKER_VOLLEY: 6,         // shots
   WALKER_VOLLEY_GAP: 0.15,  // seconds between them
   WALKER_SHOT_SPEED: 90,
+  // Its missiles, for a mech that stays out of range of what it is locked on,
+  // whatever else it is doing. As with the rival's lasers, a dash shakes them
+  // off, and so does cover
+  WALKER_FAR: 2,            // seconds out of range before the first of them are announced...
+  WALKER_SALVO_EVERY: 4,    // ...and from the last of those to the next, while it stays there
+  WALKER_RACKS: [[-3, 8.9, 7], [-7, 8.9, 7]],   // the racks on its rear shoulders, from the hull's middle [forward, out, up], and the same on the left
+  WALKER_SALVO: 6,          // missiles in a wave, and one more for each THREAT_BOSS_VOLLEY
+  WALKER_SALVO_WAVES: 2,
+  WALKER_SALVO_GAP: 1.7,    // seconds between waves: about as long as one is in the air, so that each has to be answered
+  WALKER_SALVO_FLIGHT: 1.0, // seconds to reach the mech at no distance...
+  WALKER_SALVO_SPEED: 150,  // ...and a second more for each this many units away
+  WALKER_SALVO_STAGGER: 0.05,     // each arrives this long after the one before
+  WALKER_SALVO_FAN: 72,     // how fast they spread...
+  WALKER_SALVO_RISE: 26,    // ...and climb, off its back: out to the sides, where they are seen coming round
+  WALKER_SALVO_COAST: 0.5,  // seconds one flies on once it has lost the mech
   WALKER_CHIN: [10.2, 0, -9],       // the turret under the chin, from the hull's middle the same way
   WALKER_SWEEP_TURN: 3.2,   // how fast it comes round after the mech, and its line with it, radians a second
   WALKER_SWEEP_LOCK: 0.6,   // the line stops following it this long before the beam is fired
@@ -273,6 +293,43 @@ export const CFG = {
   WALKER_PULSE_SPEED: 110,
   WALKER_PULSE_FROM: 4,     // how high over the paving it runs out from: lower than anything that shelters from it
   WALKER_PULSE_REST: 1.2,   // seconds more rest after one, for a mech that has it to get over
+  // The walker once it is down (fallen.js). Places on it are from the middle of
+  // its hull, [forward, right, up]; the deck it can be stood on is 7 up.
+  WALKER_CORE: [4.5, 0, 8.2],       // the core, where the armour over its back has split...
+  WALKER_CORE_SIZE: 3,              // ...half across
+  WALKER_CORE_HP: 320,
+  WALKER_CORE_SCORE: 6000,
+  WALKER_CORE_OPEN: 0.8,    // seconds it takes to show
+  WALKER_CORE_DUCK: 6,      // how far it draws down into the hull while a leg comes across above it
+  WALKER_DRAG: [0.12, 0.24, 0.36],    // how fast it can turn where it lies, radians a second, with none, one and two legs to drag itself by
+  WALKER_DRAG_STEP: 8,      // how far a foot is left behind before it is picked up and put down again
+  WALKER_DOWN_ATTACKS: ['arm', 'volley', 'pulse', 'arm', 'sweep', 'pulse'],   // in turn; what cannot reach the mech gives way to what can
+  WALKER_DOWN_REST: [0.7, 1.3],     // everything is quicker: shorter rests...
+  WALKER_DOWN_MORE: 4,      // ...this many more shots in a volley...
+  WALKER_SWEEP_AGAIN: 1.2,  // ...and the sweep comes twice, this many seconds of warning before the second
+  WALKER_PULSE_EVERY: 7,    // seconds at the least from one pulse to the next beginning to gather
+  WALKER_GUN_ARC: 1.2,      // how far round from straight out of its flank a battery can be turned, radians
+  WALKER_EYE: [16.6, 0, -0.5],      // its turret is crushed under it: the sweep comes out of its eye
+  WALKER_EYE_ARC: 1.25,     // ...no further round than this from straight ahead...
+  WALKER_EYE_UP: 2.7,       // ...and as high as this, from straight down
+  WALKER_EYE_NEAR: 3,       // the line ends this far in front of it
+  // A leg coming down on a marked circle
+  WALKER_SLAM: 8,           // how far from the middle of the mark it crushes
+  WALKER_SLAM_DAMAGE: 2,
+  WALKER_SLAM_REACH: [22, 52],      // from its hip, the least and the most
+  WALKER_SLAM_FOLLOW: 45,   // how fast the mark follows the mech, units/s...
+  WALKER_SLAM_LOCK: 0.55,   // ...until this long before it falls
+  WALKER_SLAM_UP: 30,       // the foot hangs this high over it
+  WALKER_SLAM_TIME: 0.25,   // seconds it takes to fall
+  WALKER_SLAM_STUCK: 0.8,   // ...and it is held in the paving, after
+  // A leg swept across its own back
+  WALKER_FLAIL_SPEED: 3.2,  // how fast it goes round, radians a second: quick enough to be jumped close to the hip
+  WALKER_FLAIL_HIGH: 2.7,   // how far off the deck the mech's feet have to be to clear it
+  WALKER_FLAIL_DAMAGE: 1,
+  WALKER_FLAIL_THROW: [46, 18],     // what it catches is thrown off: how fast, along and up
+  WALKER_FLAIL_OUT: 21.6,   // how far from the hip the ankle is as it goes, and how high over the hull's middle: the shin lies flat
+  WALKER_FLAIL_UP: 9.2,
+  WALKER_FLAIL_ARC: [-0.1, 1.68, 0.25, 1.22],       // from where to where, from lengthwise to across and a little over; less far if another leg stands that way
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires
   BEAM_TIME: 0.5,
   BEAM_RADIUS: 2.2,
@@ -302,7 +359,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120, leg: 30 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120, leg: 30, core: 90 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },
@@ -371,5 +428,6 @@ export const MUSIC = {
     minearm: [0.45, 0.4], mineburst: [0.65, 0.25], hurt: [0.4, 0.4], kill: [0.75, 0.2],
     door: [0.5, 0.5], arena: [0.6, 2.1], pickup: [0.65, 0.35],
     pulse: [0.2, 1.6], powerout: [0.25, 1.4], totter: [0.45, 1.6], walkerdown: [0.3, 1.2],
+    coreopen: [0.4, 0.9], slam: [0.55, 0.45], slamlock: [0.6, 0.3], flail: [0.6, 0.4],
   },
 };

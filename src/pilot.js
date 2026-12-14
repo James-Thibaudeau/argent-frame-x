@@ -8,16 +8,20 @@
 // cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
 // circles the ship's guns have marked. Against the walker it leaves the line
 // of the sweep, gets behind cover while the pulse gathers, and on foot, if it
-// is caught, jumps the rings and keeps out from under the feet. It leaves the rifle firing by itself (`auto`), and never
-// charges a shot, launches the lasers or swings the blade (so it never
-// parries), so what it can clear can be cleared without them. The headless
+// is caught, jumps the rings and keeps out from under the feet; and when that
+// is down it lands on its back, cuts at the core and gets over the legs that
+// come across. It leaves the rifle firing by itself (`auto`), and never
+// charges a shot or launches the lasers, nor swings the blade but there (so it
+// never parries), so what it can clear can be cleared without them. The headless
 // check uses it to prove the stages and the bosses can be beaten; in the game
 // the B key hands it the controls.
 
 import { CFG } from './config.js';
 import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
 import { approach, reachLength } from './arena.js';
+import { inFootprint } from './body.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
+import { flailDue } from './fallen.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -32,16 +36,17 @@ const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
 // came, and back again, as a person would. (Not against the warden, whose
 // fight was judged without it.)
 const MINDS = new WeakMap();
-function arenaPilot(sim, slow) {
+function arenaPilot(sim, slow, aloof) {
   const p = sim.player, boss = sim.boss, a = sim.stage.arena;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
   if (!boss) return input;
   input.auto = true;
   // Circle one way, then the other, at about 70 units (less where the arena
   // is small), bobbing with the boss. One made of parts it circles by the part
-  // it is locked on, low enough to shoot in under the hull.
+  // it is locked on, low enough to shoot in under the hull, or, when that is
+  // lying on the paving, high enough to see the core over it.
   const range = Math.min(70, a.radius * 0.5), mark = boss.parts ? sim.target || boss : boss;
-  const level = boss.parts ? a.floorY + 13 : boss.y;
+  const level = boss.core ? a.floorY + 34 : boss.parts ? a.floorY + 13 : boss.y;
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
   input.throttle = clamp((Math.hypot(mark.s - p.s, mark.x - p.x) - range) / 12, -1, 1);
   input.y = clamp((level + 7 * Math.sin(sim.t * 1.1) - p.y) / 3, -1, 1);
@@ -49,7 +54,7 @@ function arenaPilot(sim, slow) {
   for (const sh of sim.eShots) {
     if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = true; break; }
   }
-  // The rival's lasers home, so going on as it is does not get it clear: a
+  // The rival's lasers home, and the walker's missiles, so going on as it is does not get it clear: a
   // dash does, as the first of them is about to arrive.
   for (const sh of sim.eShots) if (sh.home && sh.flight < 0.35 + (slow ? slow.reaction : 0)) { threat = true; break; }
   // The rival's volley is seen coming, as its wind-up is meant to be: from
@@ -75,23 +80,45 @@ function arenaPilot(sim, slow) {
     if (Math.abs(off) > 0.5) input.x = off > 0 ? 1 : -1;
     input.throttle = 0;
   }
-  if (boss.kind === 'walker') mindWalker(sim, input, threat, mind);
+  if (boss.kind === 'walker') {
+    const near = boss.core && !aloof && mount(sim, input);
+    mindWalker(sim, input, threat, mind, near);
+  }
   if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
   return input;
 }
 
+// The walker is down: up onto its back, to stand beside the core and cut at
+// it, and over each leg that comes across. True once it is there or on its way,
+// where no pulse is worth hiding from; on foot on the paving it cannot get up.
+function mount(sim, input) {
+  const p = sim.player, w = sim.boss, h = w.hull, c = w.core;
+  const top = h.y + h.half[2] + CFG.ARENA_STAND, below = p.y < top - 1, over = !below && inFootprint(h, p, -1);
+  if (!p.power && below) return false;
+  const coming = flailDue(sim);
+  input.autoBlade = true;
+  input.x = 0;
+  input.throttle = clamp((Math.hypot(c.s - p.s, c.x - p.x) - CFG.WALKER_CORE_SIZE - 2.6) / 3, -1, 1);
+  if (!p.power) input.y = p.grounded && !p.jumpHeld && coming < 0.26 ? 1 : 0;
+  else if (below && inFootprint(h, p, 6)) { input.y = 1; input.throttle = -0.5; }      // out from under its flank first
+  else if (coming < 0.8) input.y = p.y < top + CFG.WALKER_FLAIL_HIGH + 2 ? 1 : 0;
+  else input.y = over ? -1 : clamp((top + 8 - p.y) / 3, -1, 1);
+  return true;
+}
+
 // The walker: what its feet, its sweep and its pulse ask for, over what `input`
-// has already. The last to be looked at is the first to be minded.
-function mindWalker(sim, input, threat, mind) {
+// has already. The last to be looked at is the first to be minded. near: it is
+// at the core, and has answered for the jump and the pulse itself.
+function mindWalker(sim, input, threat, mind, near) {
   const p = sim.player, floor = sim.stage.arena.floorY, q = sim.pulse;
   const go = (s, x) => {                     // straight that way, over the ground
     const l = Math.hypot(s, x) || 1;
     input.throttle = (s * p.face.s + x * p.face.x) / l; input.x = (x * p.face.s - s * p.face.x) / l;
   };
   // On foot the climb is the jump, pressed as a ring is about to arrive.
-  if (!p.power) input.y = p.grounded && !p.jumpHeld && sim.waves.some((w) => ringDue(sim, w) < 0.3) ? 1 : 0;
+  if (!p.power && !near) input.y = p.grounded && !p.jumpHeld && sim.waves.some((w) => ringDue(sim, w) < 0.3) ? 1 : 0;
   // The pulse: to the nearest place in the shadow of something, and stay there.
-  if (q && !q.done && p.power) {
+  if (q && !q.done && p.power && !near) {
     if (mind.pulse !== q) { mind.pulse = q; mind.hide = null; }
     if (!mind.hide || !sheltered(sim, q, mind.hide)) mind.hide = hiding(sim, q);
     const to = mind.hide;
@@ -105,10 +132,16 @@ function mindWalker(sim, input, threat, mind) {
     }
   }
   // A foot on its way down.
-  for (const e of sim.boss.parts) {
+  for (const e of sim.boss.legs) {
     if (e.gone || e.swing < 0 || p.y - floor > CFG.WALKER_STAMP_HIGH + 2) continue;
     const ds = p.s - e.to.s, dx = p.x - e.to.x, d = Math.hypot(ds, dx);
     if (d < CFG.WALKER_STAMP + 3) go(d > 0.1 ? ds : 1, dx);
+  }
+  // A leg hanging over it, once the walker is down.
+  const m = sim.boss.mark;
+  if (m && m.kind === 'slam' && p.y - floor < CFG.WALKER_SLAM_UP + 10) {
+    const ds = p.s - m.s, dx = p.x - m.x, d = Math.hypot(ds, dx);
+    if (d < CFG.WALKER_SLAM + 3) go(d > 0.1 ? ds : 1, dx);
   }
   // The sweep's line has locked: off it, to whichever side the mech is on.
   const b = sim.beam;
@@ -160,9 +193,10 @@ function keepClear(sim, input, reaction) {
 }
 
 // A pilot with a person's reaction time, for judging whether a boss is fair.
-export function slowPilot(reaction) {
+// aloof: it keeps its distance from the walker once that is down, and shoots.
+export function slowPilot(reaction, aloof = false) {
   const slow = { reaction, seen: [] };
-  return (sim) => (sim.mode === 'arena' ? arenaPilot(sim, slow) : pilot(sim));
+  return (sim) => (sim.mode === 'arena' ? arenaPilot(sim, slow, aloof) : pilot(sim));
 }
 
 // How far on the mech will be `t` seconds from now, if the throttle is taken

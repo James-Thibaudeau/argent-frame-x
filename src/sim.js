@@ -9,7 +9,7 @@ import { enterArena, stepArena } from './arena.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { drop, stepPower } from './power.js';
-import { hullOf, meetsHull, meetsLimb } from './body.js';
+import { bite, hullOf, meetsHull, meetsLimb } from './body.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -666,8 +666,11 @@ export function movePlayerShots(sim, dt, obstacles) {
           const at = meetsLimb(e.limbs, sh, sh.radius || CFG.SHOT_RADIUS);
           if (at < 0 || (turned >= 0 && turned < at)) continue;
         } else if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
-        e.hp -= sh.dmg || 1; e.flash = 0.08;
-        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser' });
+        // From out of range it does less, and shows it (`weak`).
+        const k = bite(sim.player, e);
+        e.hp -= (sh.dmg || 1) * k;
+        if (k === 1) e.flash = 0.08;
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser', weak: k < 1 || undefined });
         if (sh.hit) { sh.hit.push(e.id); continue; }
         dead = true;
         break;
@@ -719,7 +722,7 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     sh.life -= dt;
     let dead = sh.life <= 0 || gone(sh);
     if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + CFG.ENEMY_SHOT_RADIUS)) {
-      if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind === 'laser' ? 'laser' : 'shot'); dead = true; }
+      if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind || 'shot'); dead = true; }
     }
     if (!dead) {
       for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }

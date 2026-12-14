@@ -86,7 +86,8 @@ const SHOWS = {
   },
 };
 // Stage 3's giant, walking on the spot as the simulation walks it, or, with
-// pose=stand, standing; pose=fall shoots two of its legs away, over and over.
+// pose=stand, standing; pose=fall shoots two of its legs away, and then the core
+// of it as it lies there, over and over; pose=down leaves it lying there.
 // Its models are loaded when it is first asked for.
 SHOWS.walker = async () => {
   const loaded = await loadModels(WALKER_MODELS, PAINT), stage = makeStage(1, { arena: 'plaza' }), a = stage.arena;
@@ -100,10 +101,13 @@ SHOWS.walker = async () => {
     object: rig.root, radius: 34, floorY: 0, ground: 6, lookY: 20,
     update(dt, t, o) {
       since += dt;
-      if (o.pose === 'fall' && since > 2 && w.parts[0].hp > 0) w.parts[0].hp = 0;
-      if (o.pose === 'fall' && since > 5) w.parts[3].hp = 0;
-      if (o.pose === 'fall' && since > 12) { w = fresh(); since = 0; }
-      if (o.pose !== 'stand') for (let k = dt; k > 0; k -= 1 / 120) walker.step(sim, w, Math.min(k, 1 / 120));
+      const falls = o.pose === 'fall' || o.pose === 'down';
+      if (falls && since > 2 && w.legs[0].hp > 0) w.legs[0].hp = 0;
+      if (falls && since > 5) w.legs[3].hp = 0;
+      if (w.ai === 'down') { w.actT = Infinity; sim.enemies.length = 0; }
+      if (o.pose === 'fall' && since > 14) w.core.hp = 0;
+      if (o.pose === 'fall' && since > 19) { w = fresh(); since = 0; }
+      if (o.pose !== 'stand') for (let k = dt; k > 0; k -= 1 / 120) (w.core && w.core.hp <= 0 ? walker.leave : walker.step)(sim, w, Math.min(k, 1 / 120));
       sim.events.length = 0;
       rig.animate(w, dt, a.floorY, fx);
       fx.update(dt);

@@ -32,23 +32,33 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 ## Rules of the code
 
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
-  `src/walker.js`, `src/body.js`, `src/power.js`, `src/lasers.js`,
+  `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
   `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
   arena's definition in `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
-  and has a `leave` step as well; it is `sim.leaving` while it goes.
+  and has a `leave` step as well; it is `sim.leaving` while it goes. So is one
+  that is destroyed but lies there (`wreck`).
 - A boss may be made of parts: enemies of their own, listed in `boss.parts`.
   The one locked is `sim.target`; use that, not `sim.boss`, for what the mech
-  faces, aims at or is marked on. Its solid hull is `src/body.js`.
+  faces, aims at or is marked on. Its solid hull is `src/body.js`. If it has a
+  `core`, that is what ends the fight. `walker.legs` is all four, always;
+  `walker.parts` only what can be locked.
 - The mech's power can be out (`sim.player.power`, `src/power.js`): anything
   new that needs power asks it, and a check says so.
+- The walker on its feet is `src/walker.js`, and down it is `src/fallen.js`,
+  whose comment at the top says what its two last legs can be at.
 - The walker's attacks on the ground are `sim.waves` (its steps' rings),
-  `sim.pulse` and `sim.beam` with `sweep` set. They are drawn by
+  `sim.pulse`, `sim.beam` with `sweep` set, and `walker.mark` (where a leg is
+  about to come down, or across). They are drawn by
   `src/art/shock.js`, which finds cover's shadow with the same functions the
   rules use. `warning()` in `src/walker.js` is what the HUD's box says of them.
+- An enemy with a `range` takes less from shots fired far off: `bite()` in
+  `src/body.js`, which is also when the walker's missiles come (`w.farT`,
+  `w.salvo`). What homes on the mech, from any boss, is a shot in `sim.eShots`
+  with `home` set, steered by `steerFoes()` in `src/lasers.js`.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
   the next: `src/save.js`). Its `look` says what draws it: the
