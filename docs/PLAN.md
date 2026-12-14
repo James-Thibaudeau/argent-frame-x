@@ -91,7 +91,13 @@ parts.
   it is on is destroyed it moves on by itself. The briefing and the HUD's note
   say so in that fight only, and the touch button is only there then.
 - **With the mech's power out** (stage 3) the gauges and the buttons of what
-  has gone with it go dark, on the HUD and on the touch screen.
+  has gone with it go dark, on the HUD and on the touch screen. In the arena
+  the control that climbs is the **jump** while it is out: ↑ or E, RT, or ▲,
+  which then says so. Once for each press. The HUD's box and the briefing name
+  it, the briefing only in a fight that can put the power out.
+- **What a boss is about to do** can be told in the HUD's box as well as drawn:
+  against the walker it names the attack, counts down to it and says what to
+  do, in red, and turns the HUD's own blue once the mech is out of its way.
 - **Fullscreen:** a button beside camera and pause, only where the browser
   offers it (Android phones do; iPhones do not, and never show it). It also
   asks for the screen to be held on its side, and carries on if refused.
@@ -588,11 +594,11 @@ blade, until the power comes back. Then it flies again, to the plaza where
 the machine that made the shockwave stands: a walker on four legs, as tall as
 the buildings round it. The names are working names.
 
-**Built so far:** the first two steps of the order at the end of this section,
+**Built so far:** the first three steps of the order at the end of this section,
 to be tuned by hand. Power as a state of the mech, and the plaza with a walker
-that walks, can be locked leg by leg, and is brought down. It is tried with
-`?arena=plaza` (key 8 on stage 1), as practice that pays nothing. It does not
-attack yet, and the fight is over once it is down. The stage itself is not in
+that walks, attacks, can be locked leg by leg, and is brought down. It is tried
+with `?arena=plaza` (key 8 on stage 1), as practice that pays nothing. The
+fight is over once it is down. The stage itself is not in
 the game: nothing of it shows in the stage menu. See Built so far, below.
 
 About 8800 long. A little under three minutes at 1.0x, because the stretch on
@@ -748,8 +754,8 @@ stage in the game, a look for each stage, and light that changes along the
 path. On top of that:
 
 - **Power as a state of the mech (built)**, on or out. Out means no flight,
-  rifle, lasers, boost or shield. Still to come: the section of the path and
-  the walker's pulse that set it. The plaza's lights already go out with it.
+  rifle, lasers, boost or shield. The walker's pulse sets it, and the plaza's
+  lights go out with it. Still to come: the section of the path that does.
 - **Running on the path:** a section marked as on foot, where the mech is
   held to the floor, jumps and slides, and the level goes by at a run's pace.
   The landing at one end and the take-off at the other. The arena's landing
@@ -766,26 +772,25 @@ path. On top of that:
   moves between them from the keyboard, a gamepad and a touch screen, and
   their hit points in the HUD. A boss whose body is solid and moves, with a
   top to land on.
-- **The walker:** its model, its walk and its fall are built. Its four attacks
-  and the fight once it is down are to come.
-- **Sound:** the dry click, the power going and coming back, and the walker's
-  tread and fall are built. The pulse, the blackout's music and the build back
-  are to come.
+- **The walker:** its model, its walk, its four attacks and its fall are built.
+  The fight once it is down is to come.
+- **Sound:** the dry click, the power going and coming back, the jump, and the
+  walker's tread, attacks and fall are built. The blackout's music and the
+  build back are to come.
 
 ### Built so far
 
-How the first two steps were settled, where the plan above left it open. All
+How the first three steps were settled, where the plan above left it open. All
 of it can be changed by hand: the numbers are the `POWER_` and `WALKER_` ones
 in `src/config.js`.
 
 - **Everything goes out together, the energy shield too,** and it all comes
   back together, the shield charged. In the arena the mech drops, lands and
   runs at 0.6 of flight's pace; a dash is a shorter sidestep on its legs. On
-  the path it does the same and the level goes by at a run's pace. The jump
-  and the slide are not built: the arena's jump goes with the footfall's ring
-  (step 3), the path's with running on the path.
-- **To try it** until the pulse exists: O on the keyboard, in a trial only,
-  cuts the power for five seconds or brings it back.
+  the path it does the same and the level goes by at a run's pace. The jump is
+  the arena's only: the path's, and the slide, go with running on the path.
+- **To try it** without waiting for the pulse: O on the keyboard, in a trial
+  only, cuts the power for five seconds or brings it back.
 - **The walker's legs are solid** as well as its hull. A leg that comes between
   the camera and the mech is drawn faint.
 - **Its back is ground already:** a mech can land on the hull while it walks,
@@ -796,11 +801,30 @@ in `src/config.js`.
   nearest the middle of the screen, was dropped: the camera keeps the locked
   part in the middle, so it would always be the one already locked.
 - **A leg has 180 hit points** at no threat. The test pilot, with the rifle
-  alone, has it down in about 47 seconds, or 60 at full threat.
+  alone, has it down in about 50 seconds, or 80 at threat 12.
+- **It attacks in a round:** volley, sweep, volley, pulse, with a rest after
+  each of a second or two that threat shortens. Its steps go on through all
+  of it, except that it stands still for the sweep and the pulse. Destroying a
+  leg breaks off whatever it is preparing.
+- **The footfall** is marked by a ring on the paving and a second that closes
+  on it as the foot comes down. Under it costs two points. The ring that runs
+  out is about 2 high and reaches 55, fading, and costs one.
+- **The volley** is six shots at no threat, from three guns on each flank.
+  When the mech is too low or too far under for them to bear, it sweeps
+  instead: that is what makes under the hull no place to sit.
+- **The sweep** comes from a turret under the chin that follows the mech all
+  the time, so it can be seen where it is looking. The line follows the mech
+  for a second, locks for 0.6, and then the beam comes down it from above the
+  mech to the paving and back in under the hull. Two points.
+- **The pulse** gathers for 3.8 seconds, which is long enough to reach cover
+  from anywhere in the plaza. While it does, the paving is lit and what cover
+  shadows stays dark: those are the places to be. Only cover stops it. A dash
+  does not, and neither does height. It does no harm itself.
+- **Cover stops all of it:** the ring of a step, the shots, the beam and the
+  pulse. A dash passes through all of it but the pulse.
 - **The fall** marks the paving in red, then the hull comes down and crushes
   what is under it for two points. It does not crush cover: its way round is
   kept clear of that.
-- **The footfalls do no harm yet.** They are heard and felt, and kick up spray.
 - **The city's lights are the mech's:** with the power out the plaza goes dark
   block by block, and comes back the same way.
 - The tower is a plain design of its own, not the title picture's. The gate
@@ -813,7 +837,7 @@ The order:
 2. A walker that walks, with legs that can be locked, destroyed and brought
    down. **Built.**
 3. Its attacks: the footfall's harm and the jump that clears its ring, the
-   hull's guns, the sweep, the pulse.
+   hull's guns, the sweep, the pulse. **Built.**
 4. The fight once it is down.
 5. Running on the path.
 6. The lancers.

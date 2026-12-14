@@ -67,8 +67,12 @@ body {
 .bar i { display: block; height: 100%; width: 100%; background: var(--line); }
 #boost.on i { background: var(--ink); box-shadow: 0 0 10px var(--line); }
 
-#door { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); text-align: center; color: var(--warn); text-shadow: 0 0 10px rgba(255, 90, 60, 0.8); padding: 10px 22px; border: 1px solid var(--warn); background: rgba(30, 6, 2, 0.35); }
+#door { position: absolute; top: 20%; left: 50%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; transform: translateX(-50%); text-align: center; color: var(--warn); text-shadow: 0 0 10px rgba(255, 90, 60, 0.8); padding: 10px 22px; border: 1px solid var(--warn); background: rgba(30, 6, 2, 0.35); }
 #door[hidden] { display: none; }
+/* Over the walker, or the light it makes, it needs more behind it. What it
+   warns of will miss: it turns from red to the HUD's own colour. */
+#door.foe { background: rgba(16, 3, 2, 0.74); }
+#door.safe { color: var(--line); border-color: var(--line); text-shadow: 0 0 10px rgba(87, 230, 255, 0.6); background: rgba(2, 12, 18, 0.74); }
 .doorTitle { font-size: 16px; letter-spacing: 0.3em; text-transform: uppercase; animation: blink 0.5s steps(2) infinite; }
 #doorInfo { margin-top: 6px; font-size: 13px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 @keyframes blink { 50% { opacity: 0.35; } }
@@ -318,8 +322,11 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 /* Up only against a boss made of parts: it moves the lock to the next. */
 #touch #lockBtn { right: calc(124px + var(--sr)); bottom: calc(112px + var(--sb)); width: 56px; height: 56px; border-radius: 50%; border-color: var(--warn); color: #ffd9cf; font-size: 10px; letter-spacing: 0.1em; text-indent: 0.1em; }
 #touch #lockBtn[hidden] { display: none; }
-/* The mech's power is out: the rifle, the lasers, the boost and the climb are dead. */
-#touch.dark #fireBtn, #touch.dark #laserBtn, #touch.dark.arena #rocker { border-color: rgba(150, 170, 180, 0.3); color: rgba(150, 170, 180, 0.4); background: rgba(4, 8, 12, 0.4); box-shadow: none; text-shadow: none; }
+/* The mech's power is out: the rifle, the lasers and the boost are dead, and
+   in the arena all that is left of the rocker is its upper half, the jump. */
+#touch.foot #rocker b:last-child { opacity: 0.15; }
+#touch.foot #rocker.down { background: rgba(4, 12, 22, 0.42); }
+#touch.dark #fireBtn, #touch.dark #laserBtn { border-color: rgba(150, 170, 180, 0.3); color: rgba(150, 170, 180, 0.4); background: rgba(4, 8, 12, 0.4); box-shadow: none; text-shadow: none; }
 #touch.dark #lockTrack, #touch.dark #lockRing, #touch.dark #boostRing { visibility: hidden; }
 #rocker { right: calc(214px + var(--sr)); bottom: calc(24px + var(--sb)); width: 62px; height: 148px; display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; text-align: center; }
 #rocker b { font-size: 20px; font-weight: 400; text-indent: 0; opacity: 0.8; }
@@ -381,7 +388,19 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #stickBase { left: calc(40px + var(--sl)); }
   #touchTop { top: calc(92px + var(--st)); }
   body[data-device="touch"] #progressBox { top: calc(144px + var(--st)); }
+  /* Warnings go under the boss's name. */
+  body[data-device="touch"] #door { top: calc(188px + var(--st)); padding: 10px 16px; }
   body[data-device="touch"] #throttleBox { right: calc(134px + var(--sr)); bottom: calc(266px + var(--sb)); }
+}
+/* A trial has more to say than a stage, and has to say it smaller: a little in a
+   window that is not tall, and more on a phone. */
+@media (max-height: 860px) { #overlay.title.trial #keys { font-size: 11px; gap: 4px 14px; } }
+@media (max-height: 500px), (max-width: 520px) {
+  #overlay.title.trial #keys { font-size: 9.5px; line-height: 1.22; gap: 2px 10px; margin-bottom: 0; }
+  #overlay.title.trial #keys kbd { font-size: 9px; padding: 0 5px; }
+  #overlay.title.trial #subtitle { font-size: 11px; letter-spacing: 0.1em; line-height: 1.3; }
+  #overlay.title.trial #help { padding: 10px 14px 8px; }
+  #overlay.title.trial #prompt, #overlay.title.trial #actions { margin-top: 12px; }
 }
 #turnHint { display: none; color: var(--line); opacity: 0.9; }
 @media (orientation: portrait) { body[data-device="touch"] #turnHint { display: block; } }

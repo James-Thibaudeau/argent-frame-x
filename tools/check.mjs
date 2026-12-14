@@ -18,7 +18,7 @@ import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, unde
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower } from '../src/power.js';
 import { hullBetween, nearestOn } from '../src/body.js';
-import { kneeOf } from '../src/walker.js';
+import { kneeOf, offSweep, onHull, ringDue, sheltered, warning } from '../src/walker.js';
 import { underGun } from '../src/rival.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
@@ -1309,7 +1309,7 @@ for (const throttle of [-1, 0, 1]) {
 
   // --- Its walk, through more than a whole circuit, and again on each three legs
   for (const lost of [-1, 0, 1, 2, 3]) {
-    g = bout(); w = g.boss;
+    g = bout(); w = g.boss; w.actT = 1e9;        // its attacks, which it stands still for, are below
     watch(g, CFG.WALKER_INTRO + 1);
     if (lost >= 0) w.parts[lost].hp = 0;
     const stands = w.parts.filter((_, i) => i !== lost);
@@ -1319,7 +1319,7 @@ for (const throttle of [-1, 0, 1]) {
     const round0 = w.round;
     put(g, -150, 0, 10);
     const all = watch(g, secs, NONE, () => {
-      put(g, -150, 0, 10);
+      put(g, -150, 0, 10); w.actT = 1e9;
       let up = 0;
       for (const e of stands) {
         bent = Math.max(bent, Math.abs(dist(e.hip, e.knee) - CFG.WALKER_THIGH), Math.abs(dist(e.knee, e.ankle) - CFG.WALKER_SHIN));
@@ -1356,6 +1356,8 @@ for (const throttle of [-1, 0, 1]) {
   // --- The hull turns everything aside; the legs do not
   // The walker stood still, and the mech held where it is put.
   const stood = (opts) => { const h = bout(opts); h.boss.aiT = 1e9; return h; };
+  // ...and one that walks but, its feet apart, never attacks.
+  const calm = (h) => { h.boss.actT = 1e9; return h; };
   const local = (h, f, r, u) => [h.boss.s - A.cs + h.boss.hull.hs * f - h.boss.hull.hx * r, h.boss.x - A.cx + h.boss.hull.hx * f + h.boss.hull.hs * r, u];
   const fire = (h, spot, secs, input) => watch(h, secs, (q, i) => { put(q, ...spot); return typeof input === 'function' ? input(q, i) : input; });
   g = stood(); w = g.boss;
@@ -1416,7 +1418,7 @@ for (const throttle of [-1, 0, 1]) {
   watch(g, 2, NONE, () => { const h = w.hull; p.vs = h.hx * 50; p.vx = -h.hs * 50; p.vy = 0; p.y = A.floorY + 12; into = Math.min(into, nearestOn(leg.limbs, p).gap); });
   ok('a leg is solid', into > R - 0.7, `${into.toFixed(2)} from its surface`);
   // On its back: it stands there, and is carried along.
-  g = bout(); w = g.boss; watch(g, CFG.WALKER_INTRO + 3);
+  g = calm(bout()); w = g.boss; watch(g, CFG.WALKER_INTRO + 3);
   put(g, ...local(g, 0, 0, 60));
   all = watch(g, 1.5, { ...NONE, y: -1 });
   p = g.player;
@@ -1503,17 +1505,274 @@ for (const throttle of [-1, 0, 1]) {
     ok(`flailing round the plaza (seed ${seed}) stays in it, out of the cover and out of the walker`, lost === 0 && bad === 0 && longest * DT < 0.4, `${lost} steps outside, ${bad} broken, ${(longest * DT).toFixed(2)} s in the hull`);
   }
 
-  // --- The pilots bring it down
-  const fly = (pl, opts = {}) => { const h = createSim(yard, { startArena: true, ...opts }); run(h, 200, pl); return h; };
-  const runs = [1, 2, 3, 4].map((seed) => fly(pilot, { seed }));
-  ok('the test pilot brings the walker down', runs.every((h) => h.state === 'clear' && h.kills === 2), runs.map((h) => `${h.state} ${h.t.toFixed(1)}`).join(', '));
-  const slowly = [1, 2, 3].map((seed) => fly(slowPilot(0.3), { seed }));
-  ok('...and so does a person\'s reactions', slowly.every((h) => h.state === 'clear'));
+  // --- The jump, on foot with the power out: the climb's own control
+  const onFoot = (x = 0) => { const h = calm(bout()); h.boss.aiT = 1e9; put(h, -150, x, STAND); cutPower(h); watch(h, 0.1); return h; };
+  const hop = (input, secs, x) => {
+    const h = onFoot(x), q = h.player; let peak = 0, clear = 0;
+    const ev = watch(h, secs, input, () => { const feet = q.y - STAND - A.floorY; peak = Math.max(peak, feet); if (feet > CFG.WALKER_RING_HIGH) clear += DT; });
+    return { h, q, ev, peak, clear, jumps: of(ev, 'jump').length, lands: of(ev, 'land').length };
+  };
+  let j = hop((h, i) => ({ ...NONE, y: i < 30 ? 1 : 0 }), 1);
+  ok('with the power out the climb is a jump, that comes down again', j.jumps === 1 && j.lands === 1 && j.q.grounded && j.q.hull === 1e9 && of(j.ev, 'takeoff').length === 0, `${j.jumps}, ${j.lands}`);
+  ok('...well clear of a ring, for long enough to pass over one', j.peak > CFG.WALKER_RING_HIGH * 2 && j.peak < 7 && j.clear > 0.45, `${j.peak.toFixed(1)} up, clear for ${j.clear.toFixed(2)} s`);
+  ok('...once for each press', hop({ ...NONE, y: 1 }, 2.5).jumps === 1);
+  ok('...not again in the air', hop((h, i) => ({ ...NONE, y: i % 24 < 12 && i < 60 ? 1 : 0 }), 0.7).jumps === 1);
+  ok('a press just before it lands is kept', hop((h, i) => ({ ...NONE, y: i < 12 || (i > 74 && i < 80) ? 1 : 0 }), 1.2).jumps === 2);
+  ok('the dive does not jump, nor does leaning on the stick', hop({ ...NONE, y: -1 }, 1).jumps === 0 && hop({ ...NONE, y: 0.4 }, 1).jumps === 0);
+  g = calm(bout()); g.boss.aiT = 1e9; put(g, -150, 0, STAND); watch(g, 0.1);
+  all = watch(g, 0.5, { ...NONE, y: 1 });
+  ok('with its power on it takes off, as ever', of(all, 'jump').length === 0 && of(all, 'takeoff').length === 1 && g.player.y > A.floorY + 15);
+
+  // --- Every step is an attack: the mark, and the ring that runs out from it
+  const kindOf = (ev) => of(ev, 'hurt').map((e) => e.kind).join();
+  // A walker about to lift a foot, with nothing else on its mind.
+  const stepping = (opts) => { const h = calm(bout(opts)); h.boss.ai = 'walk'; h.boss.stepT = 0; h.player.hull = 6; return h; };
+  // The mech held at a spot so far from where the first foot will land, until it has; then let go.
+  const underFoot = (off, y, input = NONE, secs = 2, each) => {
+    const h = stepping(); put(h, -150, 0, 10); watch(h, DT * 2);
+    const e = h.boss.parts.find((q) => q.swing >= 0), to = { ...e.to };
+    put(h, to.s - A.cs + off, to.x - A.cx, y); h.boss.stepT = 1e9;
+    const ev = watch(h, secs, input, each);
+    return { h, e, to, ev, kinds: kindOf(ev) };
+  };
+  {
+    const h = stepping(); let marked = [], bad = 0, short = 9; const pend = new Map();
+    put(h, -150, 0, 10);
+    for (let i = 0; i < Math.round(14 / DT); i++) {
+      put(h, -150, 0, 10); h.boss.actT = 1e9; step(h, NONE, DT);
+      for (const e of h.boss.parts) if (e.swing >= 0 && !pend.has(e)) pend.set(e, { ...e.to, t: h.t });
+      for (const ev of h.events) if (ev.type === 'footfall') { const [e, m] = [...pend].find(([q]) => Math.hypot(q.foot.s - ev.s, q.foot.x - ev.x) < 1e-6); if (Math.hypot(m.s - ev.s, m.x - ev.x) > 1e-6) bad++; short = Math.min(short, h.t - m.t); marked.push(m); pend.delete(e); }
+      h.events.length = 0;
+    }
+    ok('every foot lands on its mark, which is there about a second before it', marked.length >= 8 && bad === 0 && short > 0.9, `${marked.length} steps, ${bad} off, ${short.toFixed(2)} s`);
+  }
+  let u = underFoot(0, STAND);
+  ok('on the mark the mech is crushed, once', u.kinds === 'stamp' && u.h.player.hull === 6 - CFG.WALKER_STAMP_DAMAGE, u.kinds);
+  ok('...so it is hovering low over it', underFoot(3, CFG.WALKER_STAMP_HIGH - 1).kinds === 'stamp');
+  ok('...and over the top of the foot it is not', underFoot(0, 18).kinds === '');
+  u = underFoot(CFG.WALKER_STAMP + 1.5, STAND);
+  ok('off the mark it is not, but the ring is there at once', u.kinds === 'ring' && u.h.player.hull === 6 - CFG.WALKER_RING_DAMAGE, u.kinds);
+  // From the moment it is lifted there is time to be off the mark, on foot.
+  for (const way of [0, 1, 2, 3]) {
+    const r = underFoot(0, STAND, (h) => { if (h.player.power) cutPower(h); return { ...NONE, x: [1, -1, 0, 0][way], throttle: [0, 0, 1, -1][way] }; }, 1.01);
+    ok('on foot there is time to run off the mark', !r.kinds.includes('stamp'), r.kinds);
+  }
+  // The ring: at the far side of its reach, over it, behind something, on something.
+  const ringAt = (s, x, y, from, input = NONE, dark = false) => {
+    const h = calm(bout()); h.boss.aiT = 1e9; h.player.hull = 6; put(h, s, x, y); if (dark) cutPower(h);
+    watch(h, 0.3); h.waves.push({ s: A.cs + from[0], x: A.cx + from[1], r: CFG.WALKER_LIMB[2], done: false });
+    const ev = watch(h, 1.6, input); return { h, kinds: kindOf(ev), ev };
+  };
+  ok('a ring catches a mech standing on the paving', ringAt(-100, 40, STAND, [-60, 40]).kinds === 'ring' && ringAt(-100, 40, STAND, [-60, 40], NONE, true).kinds === 'ring');
+  ok('...or hovering just over it', ringAt(-100, 40, STAND + CFG.WALKER_RING_HIGH - 0.5, [-60, 40]).kinds === 'ring');
+  ok('...but not one flying', ringAt(-100, 40, 9, [-60, 40]).kinds === '');
+  ok('...nor one out of its reach', ringAt(-100, 40, STAND, [-100 + CFG.WALKER_RING_REACH + 3, 40]).kinds === '' && ringAt(-100, 40, STAND, [-100 + CFG.WALKER_RING_REACH - 3, 40]).kinds === 'ring');
+  ok('...nor one with cover between', ringAt(-5, 24 - 6, STAND, [-5, 50]).kinds === '' && ringAt(132 + 6, -16, STAND, [100, -16]).kinds === '' && ringAt(-5, 33, STAND, [-5, 60]).kinds === 'ring');
+  ok('...nor one standing on cover', ringAt(-9, 0, 5 + STAND, [-45, 0]).kinds === '');
+  ok('a dash goes through it, as through a shot', ringAt(-100, 40, STAND, [-75, 40], (h) => ({ ...NONE, x: 1, dash: ringDue(h, h.waves[0] || { done: true, s: 0, x: 0 }) < 0.1 })).kinds === '');
+  // Jumped on foot: standing, and running every way, at it and away from it.
+  for (let turn = 0; turn < 8; turn++) for (const run1 of [0, 1]) {
+    const a = turn * Math.PI / 4;
+    const r = ringAt(-100, 40, STAND, [-70, 40], (h) => { const q = h.player; return { ...NONE, throttle: run1 * Math.cos(a), x: run1 * Math.sin(a), y: h.waves.some((w1) => ringDue(h, w1) < 0.3) ? 1 : 0 }; }, true);
+    ok(`on foot a ring is jumped ${run1 ? `running, ${turn * 45} degrees round` : 'standing'}`, r.kinds === '' && of(r.ev, 'jump').length === 1, `${r.kinds}, ${of(r.ev, 'jump').length} jumps`);
+    if (!run1) break;
+  }
+
+  // --- The three that come in turn
+  // One attack by itself: the walker stands where it is put, its feet still,
+  // and the mech is held at a spot of the hull's own until `free` seconds.
+  const alone = (kind, at0, { opts, secs = 4, input = NONE, hold = Infinity, dark = false, each, abs = false } = {}) => {
+    const h = bout(opts), b = h.boss, ev = [];
+    Object.assign(b, { ai: 'walk', stepT: 1e9, actT: 0, turn: CFG.WALKER_ATTACKS.indexOf(kind) });
+    h.player.hull = 6;
+    const spot1 = abs ? at0 : local(h, ...at0);
+    put(h, ...spot1); if (dark) cutPower(h);
+    let t = 0, only = 0;
+    for (let i = 0; i < Math.round(secs / DT) && h.state === 'play'; i++) {
+      if (t < hold) put(h, ...spot1);
+      step(h, typeof input === 'function' ? input(h, t) : input, DT); t += DT;
+      for (const e of h.events) { ev.push({ ...e, t }); if (e.type === 'windup' && only++) { b.actT = 1e9; b.act = 'rest'; h.beam = h.pulse = null; ev.pop(); } }
+      if (each) each(h, t);
+      h.events.length = 0;
+    }
+    return { h, b, ev, kinds: kindOf(ev), at: (type) => { const e = ev.find((q) => q.type === type); return e ? e.t : NaN; } };
+  };
+  const attacksOf = (opts, secs) => { const h = bout(opts), ev = []; watch(h, secs, NONE, (q) => { put(q, -150, 0, 10); q.eShots.length = 0; for (const e of q.events) ev.push({ ...e, t: q.t }); }); return ev; };
+  for (const level of [0, 12]) {
+    const ev = attacksOf({ threat: level }, 60), ups = of(ev, 'windup'), gaps = ups.slice(1).map((e, i) => e.t - ups[i].t - e.time);
+    const order = ups.map((e) => e.attack);
+    ok(`threat ${level}: its attacks come in turn, each with its warning`, ups.length > 8 && order.every((k, i) => k === CFG.WALKER_ATTACKS[i % CFG.WALKER_ATTACKS.length]) && ups.every((e) => e.time === CFG.WALKER_WINDUP[e.attack]), order.join(' '));
+    const first = { volley: 'efire', sweep: 'beam', pulse: 'pulse' };
+    ok(`threat ${level}: ...and none comes before its warning is up`, ups.slice(0, -1).every((e) => { const f = ev.find((q) => q.t > e.t && q.type === first[e.attack]); return f && f.t - e.t >= CFG.WALKER_WINDUP[e.attack] - DT * 1.5; }) && ['efire', 'beam', 'pulse'].every((k) => of(ev, k).every((q) => { const e = ups.filter((z) => z.t < q.t).pop(); return e && first[e.attack] === k; })));
+  }
+  const spans = (level) => { const ev = attacksOf({ threat: level }, 90), ups = of(ev, 'windup'); return ups.length; };
+  ok('threat shortens its rests', spans(12) > spans(0), `${spans(12)} attacks against ${spans(0)}`);
+  ok('the pulse has the longest warning, and the sweep stands still before it is fired', CFG.WALKER_WINDUP.pulse > 2 * CFG.WALKER_WINDUP.sweep - 1e-9 && CFG.WALKER_WINDUP.sweep > CFG.WALKER_WINDUP.volley && CFG.WALKER_SWEEP_LOCK >= CFG.BEAM_LOCK);
+
+  // The volley.
+  for (const [level, side] of [[0, 1], [0, -1], [9, 1]]) {
+    const r = alone('volley', [5, 70 * side, 12], { opts: { threat: level }, secs: 3.5 }), shots = of(r.ev, 'efire'), n = CFG.WALKER_VOLLEY + Math.floor(level / CFG.THREAT_BOSS_VOLLEY);
+    ok(`threat ${level}: a volley of ${n}, from the side the mech is on`, shots.length === n && r.b.side === side && shots.every((e) => ((e.x - r.b.hull.x) * r.b.hull.hs - (e.s - r.b.hull.s) * r.b.hull.hx) * side > 12), `${shots.length}, side ${r.b.side}`);
+  }
+  // Standing still one of every two hits or goes close; flying straight on, the other.
+  const aimedAt = (vx) => { const miss = []; const h = bout(), b = h.boss; Object.assign(b, { ai: 'walk', stepT: 1e9, actT: 0, turn: 0 }); put(h, ...local(h, vx ? -65 : 0, 45, 14)); const dir = [b.hull.hs, b.hull.hx];
+    watch(h, 2.6, NONE, (q) => { const m = q.player; m.vs = dir[0] * vx; m.vx = dir[1] * vx; m.vy = 0; m.y = A.floorY + 14; for (const sh of q.eShots) { sh.near = Math.min(sh.near ?? 99, dist(sh, m)); if (!miss.includes(sh)) miss.push(sh); } }); return miss.filter((sh) => sh.near < 2).length; };
+  ok('its shots are led and not, in turn: some find a mech that keeps still, and some one that does not', aimedAt(0) >= 3 && aimedAt(40) >= 2, `${aimedAt(0)}, ${aimedAt(40)}`);
+  {
+    let steepest = 0, n = 0;
+    for (const spot2 of [[0, 60, 10], [10, 40, 4], [0, 30, 25], [-20, 35, 3], [30, 30, 3], [0, 26, 30]]) {
+      alone('volley', spot2, { secs: 2.2, hold: 0.7, input: { ...NONE, throttle: 1 }, each: (h) => { for (const sh of h.eShots) { n++; steepest = Math.max(steepest, -Math.atan2(sh.vy, Math.hypot(sh.vs, sh.vx))); } } });
+    }
+    ok('the guns never fire steeply down', n > 100 && steepest <= CFG.WALKER_GUN_DOWN + 1e-9 && steepest > CFG.WALKER_GUN_DOWN - 0.2, `${steepest.toFixed(2)} of ${CFG.WALKER_GUN_DOWN}`);
+  }
+  for (const spot2 of [[0, 0, 8], [-10, 6, 3], [12, 14, 4]]) ok('close in under them, or beneath the hull, it sweeps instead', of(alone('volley', spot2, { secs: 0.5 }).ev, 'windup')[0].attack === 'sweep');
+  {
+    const r = alone('volley', [-15, 0, STAND], { abs: true, secs: 3.5 });
+    ok('a volley is stopped by cover', r.kinds === '' && of(r.ev, 'efire').length === CFG.WALKER_VOLLEY && alone('volley', [25, 0, STAND], { abs: true, secs: 3.5 }).kinds === 'shot', r.kinds);
+  }
+
+  // The sweep: its line, its lock, and the way off it.
+  const SW = CFG.WALKER_WINDUP.sweep, LK = SW - CFG.WALKER_SWEEP_LOCK;
+  {
+    let turned = 0, moved = 0, was1 = null, reach0 = -99, reach1 = 99, off1 = 0;
+    const r = alone('sweep', [60, 20, 10], { secs: SW + CFG.WALKER_SWEEP_TIME + 0.2, hold: LK, input: { ...NONE, x: 1 }, each: (h) => {
+      const b = h.beam; if (!b || b.state === 'aim') return;
+      if (was1) { turned = Math.max(turned, Math.abs(b.hs - was1.hs) + Math.abs(b.hx - was1.hx), Math.abs(b.far - was1.far)); moved = Math.max(moved, Math.hypot(b.s - was1.s, b.x - was1.x)); } else was1 = { ...b };
+      if (b.state !== 'fire') return;
+      const end = { s: b.s + b.ds * b.len, x: b.x + b.dx * b.len }, on = (end.s - b.s) * b.hs + (end.x - b.x) * b.hx;
+      off1 = Math.max(off1, Math.abs((end.x - b.x) * b.hs - (end.s - b.s) * b.hx)); reach0 = Math.max(reach0, on); reach1 = Math.min(reach1, on);
+    } });
+    ok('the sweep is marked, locks, and is fired', Math.abs(r.at('beamlock') - r.at('windup') - LK) < 2 * DT && Math.abs(r.at('beam') - r.at('windup') - SW) < 2 * DT);
+    ok('...down the very line that was marked, from far out to behind the turret', turned < 1e-9 && moved < 1e-9 && off1 < 1e-6 && reach0 > CFG.WALKER_SWEEP_FAR - 3 && reach1 < -CFG.WALKER_SWEEP_UNDER + 1.5, `turned ${turned}, ${reach0.toFixed(0)} to ${reach1.toFixed(0)}`);
+    ok('...and nothing is left of it after', r.h.beam === null);
+  }
+  for (const spot2 of [[60, 10, STAND], [35, -8, STAND], [16, 1, STAND], [-2, 0, STAND], [0, 8, 9], [10, 60, STAND], [50, 10, 14], [-50, 15, 6]]) {
+    const still = alone('sweep', spot2, { secs: SW + 1.4 });
+    ok(`on its line the beam finds the mech, wherever that is (${spot2})`, still.kinds === 'beam' && still.h.player.hull === 6 - CFG.WALKER_SWEEP_DAMAGE, still.kinds);
+    // The power out, so on foot; it goes square to the line, when that has locked and a quarter of a second more.
+    if (spot2[2] !== STAND) continue;
+    const ran = alone('sweep', spot2, { secs: SW + 1.4, hold: LK + 0.25, dark: true, input: (h) => { const b = h.beam, q = h.player; if (!b) return NONE; const way = offSweep(b, q) >= 0 ? 1 : -1, s = -b.hx * way, x = b.hs * way; return { ...NONE, throttle: s * q.face.s + x * q.face.x, x: x * q.face.s - s * q.face.x }; } });
+    ok('...and there is time to run off it after it locks, on foot', ran.kinds === '', ran.kinds);
+  }
+  ok('...but for one flying high over it', alone('sweep', [40, 10, 45], { secs: SW + 1.4 }).kinds === '');
+  {
+    // Every piece low enough to hide behind: just past it from the turret the beam misses, and beside it does not.
+    let hid = 0, n = 0;
+    for (const o of A.cover.filter((q) => q.name !== 'column')) {
+      const h0 = bout(), b = onHull(h0.boss.hull, CFG.WALKER_CHIN), cs = (o.s0 + o.s1) / 2, cx = (o.x0 + o.x1) / 2, ds = cs - b.s, dx = cx - b.x, d = Math.hypot(ds, dx), along = Math.min((o.s1 - o.s0) / 2 / Math.max(1e-6, Math.abs(ds / d)), (o.x1 - o.x0) / 2 / Math.max(1e-6, Math.abs(dx / d))) + R + 0.3;
+      n++; if (alone('sweep', [cs + ds / d * along - A.cs, cx + dx / d * along - A.cx, STAND], { abs: true, secs: SW + 1.4 }).kinds === '') hid++;
+    }
+    ok('cover stops the sweep, for a mech close behind it', hid === n, `${hid} of ${n}`);
+  }
+
+  // The pulse.
+  const PU = CFG.WALKER_WINDUP.pulse;
+  for (const [f, r0, y, why] of [[40, 30, STAND, 'on the paving'], [40, 30, 60, 'high in the air'], [2, 0, 8, 'under the hull'], [0, 0, CFG.WALKER_STANDS + 2 * CFG.WALKER_HULL[2] + STAND, 'on its back']]) {
+    const r = alone('pulse', [f, r0, y], { secs: PU + 1, hold: PU + 0.7 });
+    const due = r.at('windup') + PU + Math.hypot(f, r0) / CFG.WALKER_PULSE_SPEED;
+    ok(`a pulse puts the mech's power out ${why}, and does nothing else to it`, of(r.ev, 'powerout').length === 1 && Math.abs(r.at('powerout') - due) < 0.05 && r.kinds === '' && !r.h.player.power && r.h.player.powerT > CFG.POWER_OUT - 1.1, `${of(r.ev, 'powerout').length} at ${r.at('powerout')}, due ${due.toFixed(2)}`);
+  }
+  ok('...dashing or not, and just hit or not', of(alone('pulse', [40, 30, 20], { secs: PU + 1, each: (h) => { h.player.dashInv = 1; h.player.inv = 1; } }).ev, 'powerout').length === 1);
+  {
+    const r = alone('pulse', [40, 30, STAND], { secs: PU + CFG.POWER_OUT + 1, dark: false, hold: PU + 0.7 });
+    ok('...for about five seconds', Math.abs(r.at('powerback') - r.at('powerout') - CFG.POWER_OUT) < 0.05);
+    let after1 = 0; const far1 = alone('pulse', [0, 0, 0], { secs: PU + 4, each: (h) => { if (h.pulse && h.pulse.out) after1 = Math.max(after1, h.pulse.r); } });
+    ok('...and it goes to every wall, and is gone', after1 > A.radius + CFG.WALKER_CIRCUIT && far1.h.pulse === null);
+  }
+  {
+    // All round the plaza: from anywhere in the open there is cover that can be
+    // reached in time, at flight's pace and with half a second to think.
+    let worst = 99, places = 0, few = 1e9;
+    for (let k = 0; k < 12; k++) {
+      const a = k * Math.PI / 6, q = { s: A.cs + Math.cos(a) * CFG.WALKER_CIRCUIT, x: A.cx + Math.sin(a) * CFG.WALKER_CIRCUIT }, hide = [];
+      for (let s = -156; s <= 156; s += 3) for (let x = -156; x <= 156; x += 3) {
+        const m = { s: A.cs + s, x: A.cx + x, y: A.floorY + STAND };
+        if (Math.hypot(s, x) < 156 && !A.cover.some((o) => m.s > o.s0 - R && m.s < o.s1 + R && m.x > o.x0 - R && m.x < o.x1 + R) && sheltered(g, q, m)) hide.push(m);
+      }
+      few = Math.min(few, hide.length);
+      for (let s = -150; s <= 150; s += 25) for (let x = -150; x <= 150; x += 25) if (Math.hypot(s, x) < 156) {
+        places++;
+        // Time left over when it gets there, at the best of them, before the ring does.
+        let spare = -99;
+        for (const m of hide) spare = Math.max(spare, PU + Math.hypot(m.s - q.s, m.x - q.x) / CFG.WALKER_PULSE_SPEED - Math.hypot(m.s - A.cs - s, m.x - A.cx - x) / CFG.ARENA_SPEED - 0.2);
+        worst = Math.min(worst, spare);
+      }
+    }
+    ok('from anywhere in the plaza there is cover from the pulse within reach of its warning', worst > 0.5 && few > 100, `${worst.toFixed(2)} s to spare at worst, of ${places} places`);
+    // ...and what says it is cover is right: hidden there, it passes by.
+    let passed1 = 0, n = 0;
+    for (const o of A.cover.filter((q) => q.name !== 'column')) {
+      const h0 = bout(), b = h0.boss, cs = (o.s0 + o.s1) / 2, cx = (o.x0 + o.x1) / 2, ds = cs - b.s, dx = cx - b.x, d = Math.hypot(ds, dx), along = Math.min((o.s1 - o.s0) / 2 / Math.max(1e-6, Math.abs(ds / d)), (o.x1 - o.x0) / 2 / Math.max(1e-6, Math.abs(dx / d))) + R + 3;
+      const at1 = [cs + ds / d * along - A.cs, cx + dx / d * along - A.cx, STAND];
+      if (Math.hypot(at1[0], at1[1]) > A.radius - 2) continue;
+      n++; const r = alone('pulse', at1, { abs: true, secs: PU + 2.2, each: (h, t) => { if (h.pulse && !h.pulse.done && !warning(h).safe) n += 100; } });
+      if (of(r.ev, 'pulsepass').length === 1 && of(r.ev, 'powerout').length === 0 && r.h.player.power) passed1++;
+    }
+    ok('behind cover it passes the mech by', passed1 === n && n >= 7, `${passed1} of ${n}`);
+    ok('...and not over the top of it', of(alone('pulse', [-5 + 0, 24 - 6, 20], { abs: true, secs: PU + 2 }).ev, 'powerout').length === 1);
+  }
+  // A leg lost takes with it whatever was being prepared.
+  for (const kind of ['volley', 'sweep', 'pulse']) {
+    const r = alone(kind, [60, 60, 12], { secs: 3, each: (h, t) => { if (t > 0.5 && t < 0.5 + DT * 1.5) h.boss.parts[1].hp = 0; } });
+    ok(`a leg lost breaks off its ${kind}`, of(r.ev, 'stagger').length === 1 && !['efire', 'beam', 'pulse'].some((k) => of(r.ev, k).length) && r.h.beam === null && r.h.pulse === null);
+  }
+  {
+    // ...and when it is down nothing is left running: no beam, no ring, no pulse.
+    const h = bout(); Object.assign(h.boss, { ai: 'walk', actT: 0, turn: 1 }); watch(h, 1.2); h.waves.push({ s: A.cs, x: A.cx, r: 5, done: false });
+    h.boss.parts[0].hp = 0; h.boss.parts[1].hp = 0; const ev = watch(h, 8, NONE);
+    ok('once it is coming down it attacks no more, and leaves nothing behind', h.state === 'clear' && h.beam === null && h.pulse === null && h.waves.length === 0 && h.eShots.length === 0 && !['windup', 'beam', 'pulse', 'efire'].some((k) => of(ev, k).length));
+  }
+  // What the HUD is told.
+  {
+    const says = (kind, at1, t0, abs) => { let w1; alone(kind, at1, { secs: t0 + DT, abs, each: (h) => { w1 = warning(h); } }); return w1; };
+    const p1 = says('pulse', [40, 30, 10], 1), s1 = says('sweep', [60, 10, 10], 1.2), v1 = says('volley', [0, 70, 10], 0.5);
+    ok('the HUD is told of a pulse and a sweep, when, and that it is in the way', p1.what === 'pulse' && !p1.safe && Math.abs(p1.t - (PU - 1 + 50 / CFG.WALKER_PULSE_SPEED)) < 0.06 && s1.what === 'sweep' && !s1.safe && Math.abs(s1.t - 0.4) < 0.05 && v1 === null, JSON.stringify([p1, s1, v1]));
+    let foot = null; underFoot(1, STAND, NONE, 0.5, (h) => { foot = warning(h); });
+    ok('...and of a foot coming down on it', foot && foot.what === 'foot' && foot.t > 0.2 && foot.t < 0.6, JSON.stringify(foot));
+  }
+
+  // --- The pilots bring it down: at no threat and at full, whatever the seed
+  const fly = (pl, opts = {}) => { const h = createSim(yard, { startArena: true, ...opts }); h.seen = []; for (let i = 0; i < Math.round(200 / DT) && h.state === 'play'; i++) { step(h, pl(h, i), DT); for (const e of h.events) if (e.type === 'powerout' || e.type === 'jump') h.seen.push(e); h.events.length = 0; } return h; };
+  const told = (hs) => hs.map((h) => `${h.state} ${h.player.hull}/6 ${h.t.toFixed(1)}s`).join(', ');
+  const seeds = [1, 2, 3, 4, 5], won = (h) => h.state === 'clear' && h.kills === 2;
+  const runs = seeds.map((seed) => fly(pilot, { seed }));
+  ok('the test pilot brings the walker down', runs.every(won), told(runs));
+  ok('...and no two of those fights are the same', new Set(runs.map((h) => h.t)).size === runs.length);
+  for (const level of [0, 6, 12]) for (const reaction of [0.25, 0.4]) {
+    const slowly = seeds.slice(0, 4).map((seed) => fly(slowPilot(reaction), { seed, threat: level }));
+    ok(`threat ${level}: ...and so does a person's reactions (${reaction} s)`, slowly.every(won), told(slowly));
+  }
+  const strong = seeds.map((seed) => fly(pilot, { seed, threat: 12 }));
+  ok('...and at full threat', strong.every(won), told(strong));
+  // There is no place to stand and shoot: not in the air, not on the paving, not under it.
+  const lazy = { air: (h) => ({ ...NONE, auto: true }), paving: (h) => ({ ...NONE, auto: true, y: h.player.grounded ? 0 : -1 }),
+    'under the hull': (h) => { const q = h.player, b = h.boss; if (!b) return NONE; const ds = b.s - q.s, dx = b.x - q.x, d = Math.max(1, Math.hypot(ds, dx)), k1 = Math.min(1, d / 10); return { ...NONE, auto: true, throttle: (ds * q.face.s + dx * q.face.x) / d * k1, x: (dx * q.face.s - ds * q.face.x) / d * k1, y: clamp((A.floorY + 12 - q.y) / 3, -1, 1) }; } };
+  for (const [where, pl] of Object.entries(lazy)) { const hs = seeds.slice(0, 3).map((seed) => fly(pl, { seed })); ok(`a mech that only keeps its place (${where}) is lost`, hs.every((h) => h.state === 'dead'), told(hs)); }
+  // Caught by every pulse, by taking no notice of it: on foot for five seconds
+  // each time, and it is still won. One that runs in at the leg as well, and
+  // cuts, wins it sooner.
+  const heedless = (pl) => (h) => { const q = h.pulse; h.pulse = null; const i = pl(h); h.pulse = q; return i; };
+  const brawler = (pl) => (h) => {
+    const i = heedless(pl)(h), q = h.player, m = h.target;
+    if (q.power || !m) return i;
+    const marked = h.boss.parts.some((e) => !e.gone && e.swing >= 0 && Math.hypot(q.s - e.to.s, q.x - e.to.x) < CFG.WALKER_STAMP + 3);
+    i.autoBlade = true;
+    if (!marked && !i.dash) { i.throttle = clamp((Math.hypot(m.s - q.s, m.x - q.x) - 9) / 3, -1, 1); i.x = 0; }
+    return i;
+  };
+  for (const level of [0, 8]) {
+    const caught = seeds.map((seed) => fly(heedless(slowPilot(0.3)), { seed, threat: level })), close = seeds.map((seed) => fly(brawler(slowPilot(0.3)), { seed, threat: level }));
+    const outs = (hs) => hs.reduce((n, h) => n + of(h.seen, 'powerout').length, 0);
+    ok(`threat ${level}: caught by the pulse again and again, it is survived on foot`, caught.every(won) && outs(caught) >= 6, `${outs(caught)} times: ${told(caught)}`);
+    ok(`threat ${level}: ...and beside a leg, with the blade`, close.every(won) && outs(close) >= 6 && of(close.flatMap((h) => h.seen), 'jump').length > 3, `${outs(close)} times: ${told(close)}`);
+    const mean = (hs) => hs.reduce((n, h) => n + h.t, 0) / hs.length;
+    ok(`threat ${level}: ...which is quicker than running about`, mean(close) < mean(caught), `${mean(close).toFixed(1)} against ${mean(caught).toFixed(1)}`);
+  }
   const one = fly(pilot, { seed: 9, threat: 8 }), two = fly(pilot, { seed: 9, threat: 8 });
   ok('...the same way every time', one.t === two.t && one.score === two.score && one.state === 'clear');
   const beaten = payout(one);
   ok('(what it would pay counts the legs)', one.salvage === 2 * CFG.SALVAGE.leg && beaten.clear);
-  console.log(`the walker against the test pilot: ${runs[0].state}, ${runs[0].t.toFixed(1)}s;  at threat 8: ${one.state}, ${one.t.toFixed(1)}s`);
+  console.log(`the walker against the test pilot: ${told(runs)};  at threat 12: ${told(strong)}`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------
@@ -2023,6 +2282,13 @@ for (const throttle of [-1, 0, 1]) {
     const t = controlText(d), row = t.rows.find((r) => r.only === 'parts'), who = d.kind === 'gamepad' ? d.pad : d.kind;
     ok(`${who}: it says how the lock is moved`, row && row.keys.length && /lock/i.test(row.text) && t.lock.includes(row.keys[0]) && (d.kind === 'touch' ? t.lockNote === '' : t.lockNote.includes(row.keys[0])), JSON.stringify(row));
   }
+  // The jump, when the power is out, is the control that climbs; it is named with the arena's others.
+  for (const d of devices) {
+    const t = controlText(d), arena = t.rows.find((r) => r.label === 'In the arena').text, row = t.rows.find((r) => r.only === 'power'), who = d.kind === 'gamepad' ? d.pad : d.kind, key = t.jump(false).split(' ')[0];
+    ok(`${who}: it says what jumps, and that is what climbs`, / jumps$/.test(t.jump(false)) && row && / jump$/.test(row.text) && row.keys[0] === key && arena.includes(key) && (d.kind !== 'gamepad' || key === t.rows[1].keys[0]), `${t.jump(false)} / ${JSON.stringify(row)}`);
+    ok(`${who}: ...and only where the power can go out`, t.rows.every((r) => r.only === 'power' || !/power out/.test(r.text)));
+  }
+  ok('...and on the keyboard it moves with the climb when that is swapped', /^W /.test(controlText({ kind: 'keyboard' }).jump(true)) && /^W S up/.test(controlText({ kind: 'keyboard' }).arena(true)));
   ok('pressing the right stick in moves it, whatever that is called', PAD.LOCK === 11 && controlText({ kind: 'gamepad', pad: 'xbox' }).rows.find((r) => r.only).keys.join() === 'RS' && controlText({ kind: 'gamepad', pad: 'dualsense' }).rows.find((r) => r.only).keys.join() === 'R3');
   ok('only the keyboard has the key for trying the power out', devices.filter((d) => controlText(d).rows.some((r) => r.only === 'trial')).map((d) => d.kind).join() === 'keyboard');
   // With the blade on F, R restarts only from a card, and the keyboard says so.
@@ -2037,7 +2303,7 @@ for (const throttle of [-1, 0, 1]) {
   ok('...no more than full beyond it, and up the screen is up', Math.abs(v.y - 1) < 1e-9 && v.x === 0);
   stickVector(-30, 30, 50, v);
   ok('...and in between, part way, down and to the left', v.x < 0 && v.y < 0 && Math.abs(v.x - v.y) < 1e-9 && Math.hypot(v.x, v.y) > 0.5 && Math.hypot(v.x, v.y) < 1);
-  ok("the rocker is named for its job in each view", rockerLabel('path') === 'Speed' && rockerLabel('side') === 'Depth' && rockerLabel('arena') === 'Climb');
+  ok("the rocker is named for its job in each view", rockerLabel('path') === 'Speed' && rockerLabel('side') === 'Depth' && rockerLabel('arena') === 'Climb' && rockerLabel('foot') === 'Jump');
   ok('the fullscreen button is named for what it will do', fullscreenLabel(false) && fullscreenLabel(true) && fullscreenLabel(false) !== fullscreenLabel(true));
 }
 

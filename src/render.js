@@ -26,6 +26,7 @@ import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
 import { createGuns } from './art/guns.js';
+import { createShock } from './art/shock.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -109,6 +110,7 @@ export async function createView(canvas, stage, rail) {
   const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
+  const shock = stalked ? createShock(scene, A, { placeAt, spot }) : null;
 
   // Drop-line and ring: where the mech is over the floor.
   const dropGeo = new THREE.BufferGeometry();
@@ -341,6 +343,10 @@ export async function createView(canvas, stage, rail) {
         if (rival) rival.fired();
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 2.2, PAL.emberHot, 0.12, 1.6);
+      } else if (e.type === 'efire' && arena && sim.boss && sim.boss.kind === 'walker') {
+        // Its battery: a flare at the muzzle that fired.
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 4.5, PAL.emberHot, 0.14, 1.5);
       } else if (e.type === 'efire' && arena && sim.boss) foes.boss.fired();
       else if (e.type === 'burst' || e.type === 'mineburst') {
         spot(e.s, e.x, e.y, V1);
@@ -431,6 +437,16 @@ export async function createView(canvas, stage, rail) {
         fx.dust(V1, upV, 22, COL.dust, 26, 1.8);
         fx.ring(V1, null, 9, COL.dust, 0.45, 0.8);
         jolt(e, 0.55, 45);
+      } else if (e.type === 'jump') {
+        spot(e.s, e.x, e.y + 0.3, V1);
+        fx.dust(V1, upV, 12, COL.dust, 10, 0.8);
+      } else if (e.type === 'pulse') {
+        // It leaves the emitter on its back, and goes down through it into the ground.
+        spot(e.s, e.x, e.y + CFG.WALKER_HULL[2] + 1, V1);
+        fx.flash(V1, null, 46, shock.COLD, 0.45, 1.1); fx.ring(V1, null, 50, shock.COLD, 0.7, 1.2);
+        jolt(e, 1.1, 120); flash = Math.max(flash, 0.3);
+      } else if (e.type === 'pulsepass') {
+        cam.shake = Math.max(cam.shake, 0.35);
       } else if (e.type === 'stagger' || e.type === 'totter') {
         jolt(e, e.type === 'totter' ? 0.9 : 0.5, 80);
       } else if (e.type === 'walkerdown') {
@@ -671,7 +687,11 @@ export async function createView(canvas, stage, rail) {
     // left lying where it fell.
     const beast = [boss, sim.leaving].find((b) => b && b.kind === 'walker');
     if (giant) giant.root.visible = !!beast;
-    if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3));
+    if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
+    // What it does to the paving, and what it is preparing. The air shakes as
+    // the pulse gathers.
+    if (shock) { shock.frame(sim, dt, clock, fx); shock.gather(boss, dt, clock, fx, giant.muzzle); }
+    if (sim.pulse && !sim.pulse.out) cam.shake = Math.max(cam.shake, 0.05 + 0.2 * sim.pulse.k * sim.pulse.k);
 
     // --- The warden turns to face the mech; its eye and blades show what is coming.
     const ward = !!boss && boss.kind === 'warden';
@@ -691,8 +711,10 @@ export async function createView(canvas, stage, rail) {
     // The beam: a thin line while it tracks, brighter once locked, then the real thing.
     // The line of a rush is the same warning, in the rival's colour, and
     // never becomes a beam: the rival itself comes down it.
+    // The walker's sweep is marked on the ground (shock.js), and is only a beam
+    // once it is fired: then it comes out of the turret's barrel.
     const beam = sim.beam;
-    beamMesh.visible = beamCore.visible = !!beam && beam.len > 0.05;
+    beamMesh.visible = beamCore.visible = !!beam && beam.len > 0.05 && (!beam.sweep || beam.state === 'fire');
     if (beam && beam.rush) {
       spot(beam.s, beam.x, beam.y, V1);
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
@@ -708,12 +730,13 @@ export async function createView(canvas, stage, rail) {
     } else if (beam) {
       spot(beam.s, beam.x, beam.y, V1);
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
+      if (beam.sweep) V1.addScaledVector(V2.copy(V3).sub(V1).normalize(), Math.min(4.6, beam.len * 0.5));
       const fire = beam.state === 'fire';
-      const r = fire ? CFG.BEAM_RADIUS * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
-      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, beam.len));
+      const r = fire ? (beam.sweep ? CFG.WALKER_SWEEP_RADIUS : CFG.BEAM_RADIUS) * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
+      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
       beamCore.matrix.copy(beamMesh.matrix).scale(SC.set(0.42, 0.42, 1));
       beamMesh.matrixWorldNeedsUpdate = beamCore.matrixWorldNeedsUpdate = true;
-      beamCore.visible = fire;
+      beamCore.visible = beamCore.visible && fire;
       if (fire) { beamMesh.material.color.setRGB(1.7, 0.5, 0.3); beamCore.material.color.setRGB(2.4, 2.0, 1.6); fx.glow(V1, 9, PAL.red, 0.9); fx.glow(V3, 7, PAL.ember, 0.7); }
       else if (beam.state === 'lock') beamMesh.material.color.setRGB(3, 0.5, 0.2).multiplyScalar(Math.floor(clock * 20) % 2 ? 1 : 0.4);
       else beamMesh.material.color.setRGB(1.0, 0.14, 0.1);

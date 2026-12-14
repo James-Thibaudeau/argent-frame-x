@@ -45,6 +45,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   faces, aims at or is marked on. Its solid hull is `src/body.js`.
 - The mech's power can be out (`sim.player.power`, `src/power.js`): anything
   new that needs power asks it, and a check says so.
+- The walker's attacks on the ground are `sim.waves` (its steps' rings),
+  `sim.pulse` and `sim.beam` with `sweep` set. They are drawn by
+  `src/art/shock.js`, which finds cover's shadow with the same functions the
+  rules use. `warning()` in `src/walker.js` is what the HUD's box says of them.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
   the next: `src/save.js`). Its `look` says what draws it: the
@@ -88,7 +92,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   joints in the script, not there.
 - The walker's is too, by `tools/walker_model.mjs` (`--export` as above), at a
   sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
-  in `src/config.js`: after changing those, export again.
+  in `src/config.js`: after changing those, export again. The turret under its
+  chin is a part of its own, made about the point it turns on (`WALKER_CHIN`).
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
   not stored in the models.
 

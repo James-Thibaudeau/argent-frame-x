@@ -84,6 +84,7 @@ export function createSim(stage, opts = {}) {
       stride: 0,              // distance run, for footfalls and the legs
       riding: false,          // arena only: what it is standing on is the boss's hull (body.js)
       lockHeld: false,        // arena only: the control that moves the lock from part to part is down
+      jumpHeld: false, jumpT: 0,   // arena only: so is the one that jumps (power.js), and how much longer a press of it is kept
     },
     enemies: [],
     pShots: [],
@@ -103,6 +104,8 @@ export function createSim(stage, opts = {}) {
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
     guns: [],                 // circles the ship's guns are about to hit: { id, s, x, t: seconds left } (see rival.js)
+    waves: [],                // rings running out over the paving from the walker's feet: { s, x, r, done } (see walker.js)
+    pulse: null,              // the walker's shockwave, while it gathers and while it runs
     clearT: 0,                // counts down after the boss falls
     events: [],               // drained by whoever renders; see main.js
     nextId: 1,

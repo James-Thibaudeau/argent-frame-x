@@ -6,7 +6,8 @@
 // 'plaza', and hides whatever the path ran through while the mech is in here.
 //
 // Every light here is the city's, and goes out when the mech's power does
-// (sim.player.power): block by block, and back the same way. `grid` is how far
+// (sim.player.power): block by block, and back the same way. Some of them fail
+// as the walker's pulse gathers, too. `grid` is how far
 // on it is.
 //
 // The fronts are one long picture, painted here on canvases and wrapped round
@@ -601,7 +602,9 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass }) {
     if (!inside) return false;
     clock += dt;
     // The city's power goes with the mech's, block by block.
-    grid = clamp(grid + (sim.player.power ? dt / 1.1 : -dt / 0.45), 0, 1);
+    // While the walker's pulse gathers it is drawn down, a few blocks at a time.
+    const most = !sim.player.power ? 0 : sim.pulse && !sim.pulse.out ? 1 - 0.4 * sim.pulse.k : 1;
+    grid = grid < most ? Math.min(most, grid + dt / 1.1) : Math.max(most, grid - dt / 0.45);
     const on = grid * (grid > 0.02 && grid < 0.98 ? 0.75 + 0.25 * Math.sin(clock * 60) : 1);
     shared.uGrid.value = grid; shared.uTime.value = clock % 1000;
     shared.uEye.value.copy(camera.position).applyMatrix4(inverse);
