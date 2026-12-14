@@ -31,7 +31,9 @@ itself go faster.
 - A side-on camera is a kept feature, switchable at any time on the path. In
   it the controls follow the screen: left and right are the throttle, and the
   throttle keys move the mech away from and towards the camera. It belongs to
-  the path only; arenas do not have it.
+  the path only; arenas do not have it. In one place the stage takes it:
+  stage 5's battle car is fought side-on, whichever camera was in use (see
+  Stage 5: Sorrel Flats).
 
 ## What throttle does to the design
 
@@ -184,7 +186,9 @@ parts.
   gunship several times a drone, the boss most of all, and variants more than
   the plain kind. Clearing the stage banks all of it plus a bonus for the
   rank; losing the mech banks half. A run begun part-way with a section key,
-  or flown by the autopilot, is practice and pays nothing.
+  or flown by the autopilot, is practice and pays nothing. (Planned: a mech
+  lost on stage 4's way out can take the way out again, and bank the rest by
+  clearing it. See Stage 4: Dawn Line.)
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
   and what it costs. Marks are bought in order and kept for good.
@@ -221,7 +225,7 @@ where the mech moves freely in every direction.
 
 - **Getting there:** at the end of a stage the path flies into an arena and the
   scrolling stops. After the boss falls, the path picks up again; an escape run
-  at speed is a natural way out.
+  at speed is a natural way out. (Not built. Stage 4's way out is the first.)
 - **Movement:** free on all three axes, relative to the camera, which faces
   the boss. There is no throttle here. It is fast: top speed is close to the
   speed the level scrolls at, boost adds most of that again, and a dash is
@@ -259,7 +263,8 @@ Settled:
 - Fights with a rival frame are arena fights. Not every arena boss is a rival
   frame; the others are machines of their own kind, like the prototype boss.
   The rival is the boss of stages 2, 4 and 6 of six.
-- A mid-boss can be fought on the scrolling path.
+- A mid-boss can be fought on the scrolling path. The first is stage 5's
+  battle car, and for it the level waits and the view is side-on.
 - The side-on camera has no place in an arena. It is switched off there.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
@@ -304,7 +309,8 @@ models.
 - A rival ace in a rival frame is the boss of stages 2, 4 and 6 (see The
   six stages), each time with upgrades mirroring the player's. Those fights
   are in arenas. It does not appear in the other stages. Its first is stage
-  2's, on the carrier's deck. The frame is modelled and jointed
+  2's, on the carrier's deck; its second is stage 4's, inside the enemy's
+  flagship (see Stage 4: Dawn Line). The frame is modelled and jointed
   (`src/art/rival.js`, seen in the gallery), and is in the game with both
   its phases (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
@@ -322,17 +328,23 @@ the rival is not seen in them.
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
 | 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
 | 3 | Veyra by night | The four-legged walker | Planned |
-| 4 | Not planned yet | The rival, a second time | |
-| 5 | Not planned yet | A machine of its own kind | |
+| 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Planned |
+| 5 | Sorrel Flats | The engine of the enemy's armoured train, in a sandstorm. A battle car half-way up the train is the mid-boss, fought side-on | Planned |
 | 6 | Not planned yet | The rival, for the last time | |
 
 - The rival breaks off and leaves at the end of the fights in stages 2 and
   4, and is destroyed only in stage 6.
 - Each time it comes back with more, as the player's mech has: a frame part
-  or a weapon that shows on it, and an attack that goes with it.
+  or a weapon that shows on it, and an attack that goes with it. For stage 4
+  (proposed): its four vanes fly by themselves as fin units, which guard the
+  hall's relays and fire beside it.
+- In stage 4 it is not fought to be beaten. The fight is won by breaking the
+  ship's relays, and the rival and the mech both get out before the ship
+  goes up.
 
-Open: what stages 4, 5 and 6 are; what the rival gains for each return;
-whether stage 6's duel is the end of the game or something follows it.
+Open: what stage 6 is, and whether stage 5's train is on its way there;
+what the rival gains for stage 6; whether stage 6's duel is the end of the
+game or something follows it.
 
 ## Stage 2: Ilmara Coast (built, to be tuned by hand)
 
@@ -856,6 +868,809 @@ the walker should fire its sweep beam down the boulevard on the way in;
 whether it should crush cover it walks over (so far it meets none); whether
 the city and its tower are the title picture's; all the numbers; the names.
 
+## Stage 4: Dawn Line (planned, not built)
+
+The battle over the planet, at the end of the night that stages 2 and 3 were
+fought in. Two fleets are at it in orbit, and the mech goes up through the
+middle of them to the enemy's flagship: across the line, through a cruiser
+broken in two, between two ships trading broadsides, down the flagship's
+flank, and in through a hole it blows in the side. Inside is the hall that
+powers the ship, and the rival, who is there to keep it. The fight is not to
+beat the rival but to break the hall's three relays, and the rival has to be
+put down for a moment before any of them can be touched. With the last one
+gone the ship begins to die. The rival and the mech leave the same way, down
+the ship's spine with the fire behind them, and come out into the sunrise as
+it goes up. The names are working names.
+
+Settled, from the owner's outline:
+
+- A space level, with a battle going on all round the mech.
+- The arena is inside a giant ship, and the mech gets in through a hole it
+  blows in the ship's side.
+- The fight is won by destroying the ship's machinery, not by beating the
+  rival.
+- It ends with the mech and the rival both getting out, and the ship
+  exploding.
+- On the way out the rival turns on the mech at least once.
+- A mech lost on the way out is given a choice: the whole stage again, or
+  only the way out.
+
+The outline's "maybe" is taken up as the heart of the fight: the rival has to
+be hit until it is disabled, and that is what gives the time to destroy a
+relay. Everything else here is proposed.
+
+About 7600 to the hall and 1900 out of it again: 9500 in all, with the fight
+in the middle of the path and not at its end. A little over two minutes in at
+1.0x. The way out is half a minute at 1.0x, and is not flown at 1.0x.
+
+**The night ends as the stage does.** The way in is over the planet's dark
+side, lit by the battle and by nothing else; the sun is behind the planet's
+edge the whole way, a thin bright arc. Stage 3's city is a patch of light far
+below (proposed). The way out comes up into the sunrise. Like stage 2's
+sunset the light is set by distance.
+
+**The battle is not about the mech.** In stages 1 to 3 everything on the path
+is aimed at the mech. Here most of what is in the sky is aimed at something
+else: ships at ships, fighters at fighters. The mech crosses a battlefield,
+and the biggest dangers on the way in are other people's fire.
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | The line | open, 28 x 15 | Dark, flashes ahead | Out from among our own ships, which fall behind. Their fighters and the enemy's are at each other all round, as scenery. Flyer waves from ahead, and the first interceptors from behind (below). The first gunship. |
+| 1300 | The wreck | canyon, 15 x 11 | Fires inside the hull, sparks | A cruiser broken in two lies across the way. Between its halves, then in through its open ribs: frames to go over or under, drifting plates to go round, mines sown through it, turrets that still work. A repair near the end. |
+| 2700 | Crossfire | open, 30 x 15 | Every salvo lights it | Out between two ships of the line, one of ours and one of theirs, trading fire across the tube. The broadside (below). Gunships, flyer waves, interceptors. |
+| 4700 | The flank | open, 26 x 12 | The flagship's own lamps, red | Along the flagship's side. Its hull is a wall down one side of the tube, as the tree line is on stage 2's beach, and the planet is beyond the other. Point-defence turrets all over the hull, gunships dropping out of its bays, mines. A power pickup. |
+| 6300 | The breach | open, 20 x 11 | The cracked plate, glowing ahead | The path turns in at the hull. The breach (below). |
+| 6900 | Through the decks | tunnel, 11 x 8 | Red emergency lamps, air streaming out past the mech | In through the hole. The ship is sealing itself: two bulkheads to race, turrets on every surface. Short. A repair before the hall. |
+
+- **Interceptors** are the first enemies that come from behind, which a
+  battle all round the mech needs. They are the flyer, flown another way.
+  One comes up from behind at 1.3x of the level's base speed, whatever the
+  throttle, and the edge warnings the plan has always meant for this show
+  where (see Making 3D readable). It does not fire until it has drawn level
+  beside the mech: what cannot be seen does not shoot. Then it fires across
+  the tube, and after a few seconds pulls ahead and is a flyer like any
+  other. Fly faster than it and it never arrives. Brake as it comes level
+  and it overshoots, into the rifle's reach before it has lined up. Beside
+  the mech it is in reach of the blade. They come in ones and twos, never
+  as a wave.
+- **The broadside** is the crossfire's set piece. The two ships are firing
+  at each other, and the tube is in between. Each battery has a place on the
+  path and a rhythm of its own. A thin line across the tube shows where one
+  fires, and brightens through its count; then for a moment the fire is
+  there. First single beams: a bar of light across the tube at one height,
+  to go over or under. Then curtains: a whole battery at once, a sheet from
+  the tube's floor to its roof. Nothing steers round a curtain. It is
+  crossed by arriving while it is dark, which is the throttle's job, and its
+  rhythm can be read from well short of it. Last, two curtains close
+  together and out of step, where only one stretch of speeds gets through
+  both. It is not the barrage again: the barrage is aimed at the mech, so
+  any change of speed gets clear of it; a curtain keeps its own time, so the
+  right speed has to be found.
+- **The breach** is how the mech gets in, and the player makes it. Our ships
+  have been firing on one stretch of the flagship's flank all through the
+  battle, and one plate there is cracked and glowing. From 6300 the path
+  runs straight at it, 600 away. The plate is a target fixed to the world,
+  with hit points, so the level brings the mech to it: at 1.0x there are ten
+  seconds to break it, at 0.6x nearly seventeen, flat out six. It is what
+  the charged shot is for, the lasers lock on it, and the blade can have the
+  last of it. When it goes the air inside blows it outward, and the mech
+  flies in through the hole. A plate still standing when the mech arrives is
+  flown through all the same, as a crash: two hull and the throttle knocked
+  down, as for a closing door. The level never stops. Turrets round the
+  plate cover it.
+- **What stands in for a floor.** Space has none, and the game reads height
+  from one: the drop-line, the shadow, the lines that make speed visible.
+  Only the wreck and the decks have a floor of their own. Proposed for the
+  rest: the mech's own navigation plane, a faint grid of vector lines at the
+  tube's floor, drawn as the HUD is. The drop-line lands on it and its lines
+  go by at the level's speed. Dust and debris streaking past do the rest.
+- **Nothing new to model for the path.** Interceptors are the flyer; turrets
+  on the wreck and the flagship are the turret; mines are the mine. The
+  ships of both fleets, their beams and flak, the fighters that are only
+  scenery, the wreck and the planet are made in code.
+
+### The arena: the relay hall
+
+The room that feeds the flagship its power. A drum, about 120 in radius and
+70 high: larger than the carrier's deck (90), because this fight is over
+ground as well as with the rival, and smaller than stage 1's (150). Charcoal
+and red, lit from below: the middle of the floor is a well of grating with
+the reactor's light coming up through it. The floor is plating and matters,
+since the rival lands and runs here as it does on the deck.
+
+- **Three relays:** pylons about 28 tall, a third of the way round from each
+  other, 70 out from the middle. They are solid, so they are cover, and they
+  are what the fight is for. A relay destroyed is cover gone: the hall gets
+  barer as the fight goes on and the rival gets worse.
+- **What stays:** two long low conduit runs, and a gantry with a top to land
+  on.
+- **Two doors:** the one the mech came in by, and one across the hall from
+  it, shut until the end.
+
+The boss (settled): **the rival ace, a second time, and not there to be
+beaten.** It is standing over the well when the mech comes in, with its fins
+already out over the relays.
+
+**What it comes back with (proposed): its four vanes are fin units now.** The
+player's back unit ends in floating fins, and the rival's vanes do the same:
+they leave its back and fly by themselves. That is the part that shows on it,
+and it has two uses.
+
+- **The ward:** a fin hangs over each relay and holds a barrier round it.
+  Under its barrier a relay cannot be hurt by anything. The barriers are the
+  rival's doing and last only while it is up.
+- **Fin fire:** the fins not holding a ward fight beside it. With three
+  relays standing that is one fin; each relay lost frees another.
+
+**Putting it down.** It fights as it did on the deck, and is hurt the same
+way: slowly by the rifle, properly in the openings after a rush, best after a
+parry. But its hit points here are a guard, about two fifths of what it had
+on the deck, and when they are gone it is not beaten. It is down. It drops
+where it is, onto the floor or the cover under it, and kneels there dark. Its
+fins fall and the barriers go out, for 7 seconds.
+
+**The window.** While it is down:
+
+- The lock goes by itself to the nearest relay still standing. The control
+  that moves the lock, built for stage 3's walker (see Controls on every
+  device), moves it to another.
+- A boost with no direction held is a burst straight at what is locked, as
+  it always is in an arena. So the dash button takes the mech to the relay.
+- A relay takes everything: the rifle, the charge, several of the lasers'
+  locks, and the blade most of all. It is sized so that the rifle alone,
+  held on it for the whole window, just breaks it, and a mech that spends
+  its charge, lasers and blade has time over.
+- A relay keeps the damage it has taken, so a window that falls short is not
+  wasted.
+- The window ends when its time runs out or when a relay goes, whichever is
+  first: one relay to a window, whatever the loadout. A relay goes up with a
+  blast that throws the mech back and does it no harm, and the surge is what
+  wakes the rival.
+- The rival cannot be hurt while it is down. There is nothing left to take.
+
+**Up again.** It stands for a second, as it did on the deck while its vanes
+opened. Its guard is whole, the barriers are back over the relays that are
+left, and the fin from the relay that fell joins it. The lock returns to it.
+
+**Three rounds,** one to a relay. Each begins where stage 2's fight left off
+and adds to it:
+
+| Relays standing | Fins with it | What it does |
+|---|---|---|
+| 3 | 1 | The lance volley and the blade rush, as in the deck's first phase, and fin fire from one fin. |
+| 2 | 2 | Everything quicker, the rush twice and the laser swarm, as in the deck's second phase. Fin fire from two. One broken relay arcing. |
+| 1 | 3 | Nothing new of its own. Fin fire from three, and two relays arcing, in a hall with one relay left to hide behind. |
+
+- **Fin fire:** the fins leave its side and take station round the mech,
+  about 30 off and spread so that they do not all face one way. Each shows a
+  thin line to the mech. The lines follow it, lock and blink as the rush's
+  line does, and the fins fire along them one after another, a quarter of a
+  second apart. One fin is a shot from the flank; three are a cage. A dash
+  goes through, and cover stops a line as it stops a beam. The rival keeps
+  moving while they fire but begins nothing of its own until they are back.
+- **The parry** is as it was, and pays more here: a parried rival is open
+  for two seconds, and its guard is short.
+- **The arcs:** a broken relay's stump arcs to the plating. Every few
+  seconds circles are marked within 45 of it, one of them on the mech if it
+  is that near. They are the deck guns' circles with a new look and the same
+  rule: the strike lands 1.6 seconds after its circle shows and costs one
+  hull to what is inside, at any height, behind cover or dashing. They do
+  not hurt the rival. The ground round a broken relay is no longer a place
+  to stand.
+
+**The last relay.** The rival is down when it goes, as it always is. The
+reactor's light comes up white through the floor and the hall starts to break
+up. Nothing in it is a target any more, and the fire has begun its count (see
+The way out). The rival gets up. It looks across the hall at the mech, then
+at the far door, which it opens with its lance and its blades, and goes
+through. The mech follows, and through that door the level takes hold again.
+
+- **What it pays:** the rival's score and salvage are earned at the last
+  relay, as a boss's are when it falls. Each relay pays as well, and so does
+  each time the rival is put down.
+- **A relay leaves a repair** when it breaks, so some of what the fight cost
+  is paid back before the way out.
+- **Threat** gives its guard and the relays more hit points, shortens its
+  rests and lengthens its volleys, as on the deck. Its wind-ups do not
+  shorten, and nor does the window. It is three relays at every threat.
+- **The HUD:** the boss's bar is the rival's guard. Beside it are three
+  marks for the relays, each with its hit points, and the window is a bar
+  that runs down. The first time the rival goes down a note says what to do;
+  the button it names comes from `controlText()`.
+- **The camera** follows the lock: the rival while it is up, a relay in the
+  window. The limit on its turning that the deck needed applies here too.
+  While the lock is on a relay the rival is down, so nothing that can hurt
+  the mech is out of view but the arcs, and the HUD warns of those.
+- **On a touch screen** the lock moves by itself, and the blade swings by
+  itself at a relay in reach as at anything. The Lock button that stage 3's
+  fight has is here too, for choosing another relay in the window.
+- **The autopilot** fights the rival as on the deck, with the rifle alone
+  and no parry. When the lock goes to a relay it boosts to it and holds the
+  rifle on it.
+
+### The way out
+
+The first time the path picks up again after a boss, which the plan has
+meant to have from the start (see Boss fights). It is this stage's set piece,
+as the blast door, the barrage and the blackout are the others': the one
+about being chased.
+
+| From the far door | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | The spine | tunnel, 11 x 8 | The fire behind, lamps failing ahead | The passage down the middle of the ship, breaking up. Frames coming down, bulkheads closing, wreckage. The rival ahead. |
+| 1000 | Launch bay | canyon, 18 x 11 | Burning craft | Wider. Parked craft on fire, gantries falling, and the bay's outer door closing: the last race. |
+| 1600 | Out | open, 30 x 15 | Sunrise | 300 of open space. Nothing to do but fly. |
+
+- **The level takes hold again** at the far door: the mech's own speed
+  becomes the throttle, at 1.0x at least. The side-on camera is allowed
+  again, and a wall of fire coming up a passage is a good thing to see from
+  the side.
+- **The fire** comes up the spine behind the mech at a steady 1.25x of the
+  level's base speed. It starts when the last relay goes and reaches the far
+  door 8 seconds later, so time spent in the hall is lead thrown away. A
+  mech that follows the rival straight out has about 4 seconds in hand,
+  which is 300 along the path. A mech still in the hall when the fire gets
+  there loses a hull every two seconds until it is through the door.
+- **Caught,** the mech loses one hull and is thrown forward: the throttle is
+  put to full, where a crash knocks it down. So the fire is never a wall to
+  die against. It is a hand in the back. Each time it catches up it costs a
+  hull, the shield's charge first, and the mech is flat out again whether it
+  wants to be or not.
+- **Braking is paid for in lead.** The spine is tight gaps met fast: falling
+  frames (the felled tree's dropping roof), closing bulkheads (the blast
+  door), wreckage. Brake for a gap and the fire gains; crash, and the
+  throttle is knocked down with the fire a moment behind. A clean run that
+  averages about 1.1x gets out untouched.
+- **Nothing of the ship's is aimed at the mech** on the way out. Its crew
+  have other things to do. Only the rival is, once.
+- **The rival flies it too,** ahead of the mech and in view, a little to one
+  side. Where it is and what it does are set by distance, so they are the
+  same every run. Except while it is turned on the mech, the reticle, the
+  lock and the mech's shots take no notice of it. It does four things, and
+  their order is the story: it gets itself out, it tries once more, the ship
+  stops it, and the two leave together.
+  - At the first bulkhead, which has jammed half shut, it cuts a slot with
+    its blades and goes through. The slot is the gap the mech has to fly,
+    and its slanting shape is the rival's. It was not cut for the mech.
+  - **It turns on the mech** (settled that it does; the rest proposed), in
+    the stretch between the two bulkheads. It rolls over to fly backwards,
+    facing the mech, and does what it did on the deck: three shots from its
+    lance, the second led, and then a rush. The rush's line runs down the
+    passage from it to the mech, follows for 0.6 of a second, locks and
+    blinks for 0.4, and it comes. What it passes within reach of loses two
+    hull, as on the deck. A dash across the passage gets off the line. A
+    swing begun as it sets off parries it, and here the parry is the best
+    answer by more than it was: neither is hurt, the rival is thrown on up
+    the passage ahead, and the mech has lost no speed and no lead. It is the
+    one thing on the path that comes to the blade on purpose. A rush that
+    misses carries it past the mech and into the edge of the fire; it comes
+    up past the mech again flat out, as an interceptor does. Either way it
+    does not try twice: the shut door is ahead of both of them. While it is
+    turned it is a target, and hits on it pay score and do nothing else: it
+    has no guard left to lose. Threat does not shorten the rush's wind-up,
+    as nowhere else. The autopilot dashes off the line, as on the deck, and
+    never parries.
+  - At the second bulkhead, shut right across, it fires its lance, and so
+    can the mech: the door is the breach's plate again, with two guns on it.
+    If the mech does nothing the lance breaks it alone, late, and the mech
+    goes through the pieces as a crash.
+  - In the launch bay it goes for the closing door flat out and is under it
+    just ahead of the mech.
+- **Out.** The bay's mouth is the end of the ship, and the fire stops at it.
+  Beyond is open space and the sun coming over the planet's edge, the first
+  daylight since stage 2's beach. The flagship goes up behind: in the chase
+  camera that is light thrown forward over everything and a shock that
+  shakes the view and does no harm; the side-on camera sees the whole of it.
+  The rival comes out beside the mech, holds there a moment, and breaks
+  away. The stage is called clear when it has gone, as on the deck.
+- **Seeing the fire.** It is behind the mech, where the chase camera does
+  not look. A thin bar in the HUD shows how far back it is, the edge warning
+  for things behind shows it too, the passage ahead turns orange as it
+  nears, and its roar rises.
+- **Music:** the arena's tune does not stop for the way out. It goes to its
+  busiest, with the path's ride cymbal as in a boost, and cuts to the drone
+  as the mech comes out into the light.
+- **A mech lost on the way out is given a choice** (settled): the whole
+  stage again, or only the way out. The fight is long, and it is not to be
+  thrown away at the last door. How it works is proposed:
+  - The result card has both. The way out again is first, and is what the
+    restart control takes; the whole stage is the second. The names of the
+    controls come from `controlText()`. The hangar and the stage menu are on
+    the card as always, and taking either gives the run up.
+  - The way out again begins at the far door, with the fire as far behind as
+    it is for a mech that followed the rival straight out. So it is the same
+    every time, whatever time was lost in the hall before.
+  - The mech is as it was when it first went through that door: its hull,
+    its shield, its weapon level, its score and its salvage. If it had less
+    than half its hull then, it is given half. The loadout cannot be changed
+    in between, since the hangar ends the run.
+  - It can be tried as often as wanted, and the choice is there each time.
+  - Half the salvage is banked when the mech is lost, as for any lost run,
+    and only the first time. Clearing the stage on a later try banks the
+    rest and the bonus. So a try costs nothing and pays nothing twice.
+  - A clear won this way is a clear: it opens the next stage and can set the
+    best score. The rank counts each mech lost (it cannot be the top one).
+  - The run is kept by the page, not in the save. Leaving or reloading the
+    page gives it up, with its half already banked.
+  - It is for the way out only. A mech lost in the hall or on the way in
+    starts the stage again, as in every other stage.
+
+### What it needs built
+
+Stage 3 comes first, and has already brought what this fight stands on: a
+boss made of parts (built), which is several targets in one fight, a lock
+that moves between them and their hit points in the HUD. The rival and the
+three relays are parts in that sense (`boss.parts`, with `sim.target` the one
+locked). The marked circle is the deck's. On top of that:
+
+- **An arena in the middle of a path.** The stage's definition says where
+  the arena stands, in place of it always being at the end. The path is
+  straight from the first gate through the hall to the far door, as it is
+  beyond a gate now, and free to bend again after. Leaving by the far door
+  is entering in reverse: the mech's speed becomes the level's. The stage is
+  clear at the end of the path, not when the fight ends. The check flies the
+  way in, the fight and the way out.
+- **A fight with an aim:** an arena fight that ends on something other than
+  the boss's hit points. The hall's fight is a boss file of its own. It runs
+  the rival's frame, movement and attacks, which are shared with the deck's
+  duel (`src/rival.js`), and owns the guard, the down, the ward, the window
+  and the relays.
+- **Relays:** targets that are also cover, and cover taken away during a
+  fight.
+- **The fins:** the rival's vanes flown off its back. A vane is already a
+  part of its own, hung at a root, so nothing new is modelled. The ward, and
+  fin fire, which needs several warning lines at once (`sim.beam` is one).
+- **The arcs:** the deck guns' circles, placed by another rule.
+- **The fire:** a front that follows the mech along the path, the throw
+  forward, its bar in the HUD, its light and its sound.
+- **A companion on the path:** the rival placed by distance, and its four
+  acts. Its turn on the mech needs the volley, the rush, its line and the
+  parry working in path coordinates, where they have only been in an arena.
+- **A run picked up at the far door:** the simulation begun there, handed
+  what the mech had (as it is handed a loadout), and not counted as
+  practice, which a run begun part-way is now. The page keeps what the mech
+  had at the door, puts the choice on the card, and banks the rest of the
+  salvage on a later clear. Nothing new is kept in the save.
+- **The plate:** a target with hit points that stands across the tube, and
+  the crash through it. Used twice.
+- **The broadside:** a `broadside` tool for layouts, beams and curtains each
+  on a clock that starts when the mech passes a mark, as a closing door's
+  does, so that a run is the same every time. What is in one when it fires
+  loses 2 hull, dashing or not, as under the barrage's shells. The autopilot
+  is taught to fly it.
+- **Interceptors and the edge warning:** enemies from behind. The first
+  thing to leave out if the stage is too much.
+- **Space,** in code, in a file of its own in `src/art/`: the ships of both
+  fleets, their beams and flak, fighters as scenery, the wreck, the
+  flagship's flank and its inside, the planet's dark side and the sunrise,
+  and the navigation plane.
+- **Sound:** the broadside, the plate going, the rival going down and
+  getting up, a relay, the fire.
+- **The check's new rules:** a relay under a ward loses nothing; the rival
+  loses nothing while it is down; a relay keeps its damage; one relay to a
+  window; the fight ends only with the third relay; the stage is not clear
+  until the end of the way out; a mech that is caught is thrown forward and
+  loses one hull; doing nothing does not clear it; the rival's rush on the
+  way out costs a mech on its line two hull and a mech off it nothing; a run
+  picked up at the far door is the same every time, can be cleared, and
+  with the lost run before it never pays more than one clear.
+
+The fight is built first, before the paths, as the duel and the walker are.
+In this order: the hall, reached with a development key as practice that pays
+nothing, with relays that can be broken and no ward; the guard, the down, the
+ward and the window; the fins and the arcs. Then the arena in the middle of a
+path, tried on the hall with a short straight way out: the fire and the throw
+forward, the choice on the card, then the rival flying it and turning on the
+mech. Then the way in: the plate, the broadside,
+the interceptors, and space last.
+
+Open: whether a relay should be hurt at all through its ward; whether the
+fins can be shot down; where on the way out the rival turns on the mech, and
+whether once is enough; whether enough hits on it while it is turned should
+make it break off before the rush; whether a parry there should pay; whether
+anything of the ship's should shoot on the way out; whether a mech picked up
+at the far door should be given back hull, and how much; what a lost mech
+should cost the rank; whether a mech lost in the hall should get the same
+choice, from the first gate; whether a second relay should be allowed in one window for a loadout
+that can do it; whether three rounds is one too many; whether a relay should
+leave a repair; whether the flagship's hull should be the floor of the flank,
+not a wall; the navigation plane, which has to be seen before it is believed;
+whether the interceptors earn their place; whether the fleet on the mech's
+side is anything more than scenery; all the numbers; the names. (What the
+dawn means for stage 5 is taken up there: it is the first stage in full
+daylight.)
+
+## Stage 5: Sorrel Flats (planned, not built)
+
+The desert, by day, on the morning stage 4 ends in. What the enemy has left
+on the ground is pulling out across the flats by rail (proposed), on an
+armoured train some six thousand long. The mech comes up on it from behind,
+over a dry lake and through a canyon, reaches its last car, and works forward
+along it car by car. Half-way up is a battle car, and there the view turns
+side-on and the mech fights it flying alongside. Past it the train runs into
+a sandstorm, and in the storm, at the front, is the engine: a main gun under
+an armoured hood, and wings of drones that are its eyes. With the gun gone
+the engine goes up and the train is finished, and the mech climbs out
+through the top of the storm and flies off. The names are working names.
+
+Settled, from the owner's outline:
+
+- A desert level. The mech catches up to a train and works its way to the
+  front of it.
+- The mid-boss is a battle car in the middle of the train. For it the view
+  changes: the mech moves sideways, parallel to the train.
+- The arena fight at the end is against the engine.
+- The engine launches drones, which have to be destroyed, and has a main gun
+  turret to destroy.
+- With the train destroyed, the mech flies off.
+
+Everything else here is proposed.
+
+About 8600 long: a little under two and a half minutes at 1.0x. The battle
+car's fight is on top of that. It is held at one place, and takes about a
+minute.
+
+**The first stage in full daylight.** Light is set by distance, as on the
+coast: morning and long shadows on the flats, sun on one wall of the canyon,
+noon glare along the train, then the storm, brown and dark, with the sun a
+dull disc in it. Every stage before this one is dark or going dark, and shots
+and lamps have had the dark to show against. Here the ground is a deep
+red-brown, not pale, and the sky high and blue, not white, so that the
+enemy's amber still reads. `world.foe`, which stage 2's sunset needed, is
+there if it does not.
+
+**The train is the level.** This is the stage's own idea, and most of what
+it needs built.
+
+- **On the approach** the level is the ground, as in every stage. The train
+  is ahead, and is drawn where the mech's distance says: a line of dust on
+  the horizon at 0, its last car beside the mech at 2400, whatever the
+  throttle did on the way. A fast run and a slow one catch it at the same
+  place.
+- **From the tail on, distance is measured along the train.** What is "fixed
+  to the world" is fixed to the train: its cars are the terrain, the guns on
+  them are turrets, and they arrive faster at speed, as fixed things always
+  do. The throttle is how fast the mech gains on the train, from 0.6x to
+  1.6x. The level never stops: a mech on the brakes is still gaining.
+- **The desert goes by underneath** at the train's own speed on top of the
+  level's. The train does 1.0x of the level's base speed (a first guess), so
+  the ground passes at 1.6x to 2.6x of it: the fastest the game has looked.
+  That is drawing only. The simulation does not know the train is moving,
+  but for the things by the track (below).
+- **The ground picks that speed up** over the 400 before the tail, on a
+  stretch with nothing standing on it.
+- **The train runs down the middle of the tube,** a ridge 8 wide, as stage
+  3's rail line does in the avenue. Its cars are of several heights. A low
+  one is flown over. A tall one leaves only a slot above it, so a side is
+  picked. The sand either side is the tube's floor.
+- **In the side-on camera** a mech on the far side of a tall car would be
+  hidden, so a car that comes between the camera and the mech is drawn
+  faint, as the walker's leg is.
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | The flats | open, 30 x 14 | Morning, long shadows | A dry lake bed, cracked and flat. The track is a straight line across it and the train a plume of dust at the end of the line. Its outriders come back to meet the mech: flyer waves, and the first gunship. Rock stacks to go round. |
+| 1000 | The cut | canyon, 15 x 11 | Red rock, sun on one wall | The track goes through a mesa by a canyon, and the mech follows it in. Arches to go under or over, spires to weave between, a trestle to go under, turrets on the ledges, mines strung across. A repair near the end. |
+| 2000 | The run-in | open, 28 x 13 | Full day | Out onto the plain, and the train is there, close. Nothing stands here. The ground picks up the train's speed, and the flak car at the tail opens fire. |
+| 2400 | The tail | open, 22 x 12 | Noon glare, heat haze | From here the level is the train. Its rearguard: the flak car, gun cars, gunships lifting off flat cars. Low cars, flown over. |
+| 3600 | Freight | open, 22 x 12 | The same | Tall cars: tankers, box cars and stacked loads, with a slot over them. A side is picked and kept for a stretch, with turrets on the car sides and mines hung out on booms. Carrier cars let drones go. A power pickup, and a repair before the battle car. |
+| 5200 | The battle car | held, side-on | The same | The mid-boss (below). The mech keeps pace with the car, the desert still going by, until it is beaten. |
+| 5400 | Armour | open, 22 x 12 | The storm ahead, a brown wall across the sky | The forward half, and what the train is carrying out: machines lashed down under covers, gun cars two and three together, gunships. The things by the track. A repair. |
+| 7400 | Into the storm | open, 16 x 10 | Brown dark, lamps | Through the storm's front. The tube closes to what can be seen. Cars and enemies arrive as lamps before they are shapes, as the carrier does. A turret on every car, the last escorts, the engine's lamps ahead, and in at the gate beside its tender. Short. |
+
+- **The cars** are a few kinds, used again and again: a flat car (low, with
+  a load or a gunship on it), a box car and a tanker (tall), a gun car (a
+  turret or two on its roof), a flak car (four), a carrier car (racks of
+  drones, which leave as flyer waves) and a crane car, whose jib reaches out
+  over one side. The train is a list of them in the stage's definition, and
+  what is solid and what is drawn both come from that list.
+- **Things by the track** (the first thing to leave out if the stage is too
+  much). The line has furniture of its own: signal gantries over the track,
+  water towers beside it, and one girder bridge. They are fixed to the
+  ground, so they come down the train at its speed on top of the level's,
+  whatever the throttle. Each has a line on the sand that runs ahead of it,
+  as a barrage has, and is gone over, under or round. A gantry sweeps the
+  roofs: it is for a mech that hugs the train.
+- **Nothing new to model for the path.** The guns on the cars are the
+  turret, what the carrier cars let go is the drone, and mines are the mine.
+  The plain cars, the track, the desert, the canyon and the storm are
+  scenery, made in code. The battle car and the engine are models.
+
+### The battle car
+
+This stage's set piece, as the blast door, the barrage, the blackout and the
+way out are the others'. It is the one where the stage takes the camera. It
+is also the first mid-boss on a path, which the plan has meant to have from
+the start (see What throttle does to the design).
+
+- **The car** is three cars long, about 150, and half as tall again as the
+  tallest of them: an armoured hull in the enemy's charcoal and red, with a
+  gun tower at each end and a beam mast between them.
+- **Coming up on it,** at 5200, the view swings round to side-on over about
+  a second, whichever camera was in use, and the mech stops gaining. It
+  holds level with the car.
+- **To the player nothing stops.** The train and the mech are going flat
+  out across the desert together: the ground streaks by at the train's
+  speed, the wheels turn, the dust and the track's furniture go past. All
+  that has stopped is the mech's gaining on the train, so the battle car
+  stays beside it for as long as the fight takes. "The level waits" is
+  only how the game counts it: distance along the train is not added to
+  until the car is beaten. It is the one place on a path where that
+  happens.
+- **The camera is where the side-on camera always is,** off to the right,
+  looking across. So the train runs across the screen with the engine away
+  to the right. It stands further back than on the path, far enough to show
+  the mech and the nearest gun either side of it, and follows the mech
+  along the car. The camera control does nothing until the fight is over.
+- **The fight is flat.** The mech is held over the train's centre line, and
+  depth is put away. It is free along the car and up and down: a sheet
+  about 190 long, a little more than the car at each end, and 28 high from
+  the car's roof.
+- **Controls follow the screen,** as the side-on camera's do. The stick or
+  the movement keys move the mech in the plane of the picture: left and
+  right along the car, up and down. The throttle keys do nothing, because
+  there is no throttle and no depth. Dash with a direction is a dash in the
+  sheet. Dash with none held is a burst straight at what is locked, as in
+  an arena.
+- **Aim is by the lock,** as in an arena, not by the reticle. The car is
+  three parts, each with hit points of its own: the fore tower, the aft
+  tower and the mast. The lock starts on the nearest, the lock control
+  moves it (see Controls on every device), and it moves on by itself when a
+  part is destroyed. The mech turns to face what is locked, left or right.
+  Shots go to it, the lasers' locks build on it, and the blade cuts what is
+  in reach.
+- **The roof is ground.** Fly down onto it and the mech lands and runs
+  along the car, as in an arena, and the blade is the best thing to bring
+  to a tower. The towers and the mast are solid: they are cover, and they
+  are flown over, not through.
+- **Tower guns:** a volley from a tower, shots alternately led and not, the
+  two towers by turns.
+- **The rake:** a tower drops its guns level with the roof. The strip of
+  roof from it to the mast is marked, and then raked. Be in the air, or on
+  the other half of the car. It is what keeps the roof from being a place
+  to stay.
+- **The beam:** from the head of the mast. A thin line from it follows the
+  mech, locks and blinks, then fires and swings on through a quarter turn,
+  the way the mech was going when it locked. A tower stops it, and a dash
+  goes through it. With the whole sheet in view it is a hand going round a
+  clock: the mech gets behind a tower, or turns back under it as it fires.
+- **Any order.** Each part destroyed is one attack fewer, and what is left
+  rests a third less for each part gone. The wind-ups do not shorten. The
+  last part standing fights alone and at its quickest.
+- **Beaten,** its magazines go. The towers and the upper works are blown
+  off, and what is left rolls on in the train, burning. The view goes back
+  to the camera that was in use, and the mech starts to gain again, with the
+  throttle where it was left. It is destroyed, not driven off.
+- **What it pays:** each part pays, and the car pays as a mid-boss when the
+  last goes: more than a gunship, less than a boss. It leaves a repair.
+- **Threat** gives the parts more hit points, shortens the rests and
+  lengthens the volleys, as everywhere. It is three parts at every threat.
+- **The HUD** shows the three parts' hit points, as it does the walker's
+  legs. A note says the view is the stage's doing and names the lock's
+  control, from `controlText()`.
+- **On a touch screen** the stick is the whole of the moving. The rocker is
+  put away for the fight, and the Lock button that stage 3's fight has is
+  there. Firing is automatic, at what is locked, and the blade swings by
+  itself.
+- **The autopilot** fights it with the rifle alone: it leaves the roof for a
+  rake, puts a tower between itself and the beam, and sidesteps the volleys.
+- **A mech lost here** starts the stage again, as anywhere.
+
+### The arena: the engine, in the storm
+
+A stretch of track inside the storm, and the first arena that is going
+somewhere. A drum, 150 in radius and 70 high, that travels with the engine.
+
+- **The wall is the storm:** sand going round, too thick to see or fly in.
+  It is how far the engine's lamps can be followed. A mech that flies into
+  it is turned back, as by any wall. The roof is the storm's lid, with the
+  sun a dull disc in it.
+- **The storm is dark,** brown going to violet, and the fight is lit by the
+  engine's lamps and by what is fired. Shots read against it as they do at
+  night.
+- **The train comes in with the mech.** The engine stands at the middle,
+  heading away from the gate. Its tender and the last four cars lie along
+  the floor behind it, back to the gate and out through the wall. They are
+  the arena's cover: long, low boxes with tops to land on.
+- **The engine does not move in the arena.** The arena moves with it. The
+  sand in the air and the ground below go by at the train's speed, front to
+  back, all through the fight.
+- **The sand is not ground.** It is going by too fast to land on. The mech
+  will not come down onto it: it holds a little above, throwing up a plume.
+  The ground of this fight is the train, the cars' roofs and the engine's
+  own back. Fall off, and the mech is flying.
+
+The boss (settled): **the engine.** Not a rival frame; a machine of its own
+kind, in the enemy's charcoal and red, and the largest thing the mech has
+fought: about 80 long, 14 wide and 16 high. Its hull is solid and turns
+everything aside, as the walker's does, and its back is ground. What can be
+hurt is the main gun, in a turret on its back, and the gun is the fight.
+
+**The main gun** turns all the way round. A thin line from its muzzle follows
+the mech for 0.8 of a second, locks and blinks for 0.5, and a shell goes
+down the line. Where the shell ends, at the line's end or on cover, it
+bursts into a ring of shots. Shells are alternately led and not, as the
+other bosses' shots are. A car stops the line, and so does the engine's own
+bulk. The gun cannot be brought down onto its own back or flanks: within
+about 20 of the turret, or low beside the hull, a mech is inside its reach.
+
+**The hood.** The gun fights from under an armoured hood. While the hood is
+shut the gun cannot be hurt by anything.
+
+**The drones are its eyes.** In the storm the engine cannot see the mech. It
+launches a wing of drones from racks along its flanks, and aims by what
+they see.
+
+- **A wing** is four drones, then six, then eight, and eight from then on.
+  It takes two seconds to leave the racks, with a klaxon. They are the
+  drone the path has always had, flying free.
+- **Each drone is a part,** so the lock can be on it. The lock goes to the
+  nearest when the wing launches and moves on by itself as each is shot
+  down. The lock control moves it, to another drone or to the gun.
+- **They keep 30 to 50 from the mech** and go round it, and fire aimed
+  shots one at a time: no more than two from the whole wing in any second,
+  so a wing is a crowd that can be read.
+- **This is the fight the lasers are for.** Locks gather on every drone
+  near the line from the mech to the locked one (a cone of 25 degrees, a
+  first guess), so lining a wing up and sweeping it pays here as it does on
+  the path. The rifle takes them one at a time, which is slower, and is all
+  the autopilot uses.
+- **While any drone is up** the gun sees through it: the hood is shut, and
+  the shells are aimed as above.
+- **With the last one down, the gun is blind.** The hood opens and the
+  gun's own sight comes up out of it, and the gun can be hurt: by the
+  rifle, by the charge best of all, and by the blade for a mech that is
+  standing on the engine's back, inside its reach. The lock goes to the
+  gun.
+- **Blind, it still fires,** at where the mech was a second ago. The line
+  is shown and locks as before. A mech that keeps moving is not hit, and a
+  mech that stands to pour fire in is.
+- **The window** lasts until the next wing is ready: 9 seconds. Then the
+  klaxon, the hood shuts, and the wing goes up. The gun keeps the damage it
+  has taken.
+- The gun is sized so that the rifle alone needs four windows, and a mech
+  that brings its charge and its blade needs two or three.
+
+**The vents** are the engine's answer to a mech that hides where the gun
+cannot reach. A strip along one flank, or the length of its back, is marked,
+and then scalded. It costs one hull to what is in it. Get off the engine, or
+across to the other side of it.
+
+**Second phase: it sheds its train.** At half the gun's hit points, once it
+has finished what it was doing, the engine uncouples. The tender and the
+cars drop back along the floor and out through the wall, and the arena has
+no cover left: only the engine's own back is ground. This is cover taken
+away during a fight, which stage 4's relays need first. From then on:
+
+- A wing leaves from both flanks at once, half each side, so it comes at
+  the mech from two ways.
+- The gun fires twice to a turn, the second line 0.6 of a second behind the
+  first, one of them led and one not.
+- Rests take 0.6 of their time, and the vents come more often. The wind-ups
+  do not shorten, and nor does the window.
+- The uncoupling leaves a repair on the engine's back.
+
+**The end.** With the gun destroyed its magazine goes, and takes the engine
+with it. It is destroyed, as the walker is and the rival is not.
+
+- **What it pays:** the gun is the boss, and pays as one. Each drone pays
+  as a drone does.
+- **Threat** gives the gun more hit points, makes some of each wing
+  armoured or elite, shortens the rests and makes the drones fire more
+  often. The wind-ups and the window do not shorten. A wing is the same
+  size at every threat.
+- **The HUD:** the boss's bar is the gun, with a mark that says the hood is
+  shut or open. Beside it is the wing, a pip for each drone still up, and
+  in a window a bar that runs down. The first time the hood opens a note
+  says so.
+- **The camera** follows the lock, drone to drone and then to the gun. The
+  limit on its turning that the deck needed applies. The gun's line is
+  drawn through the world to the mech, so it is seen whichever way the
+  camera looks, and the edge-of-screen arrow points at the gun whenever it
+  is out of view.
+- **On a touch screen** the lock moves by itself and the Lock button is
+  there, as in stage 3's fight.
+- **The autopilot** shoots the wing down one drone at a time, keeps a car
+  between itself and the gun while the hood is shut, and in a window holds
+  the rifle on the gun and keeps moving.
+
+### Flying off
+
+With the engine gone the train is dead. The sand going by under it slows and
+stops: the ground has not been still since the tail. The wreck burns on the
+line. The mech turns away from it, climbs through the storm's lid into clear
+sky and sun, and goes. The stage is called clear when it has gone, as a
+stage is when the rival has.
+
+- It is not flown. The mech is the player's until the wreck has stopped,
+  and then goes by itself, for the two or three seconds it takes.
+- It is not a way out, as stage 4's is: nothing chases the mech and nothing
+  can be lost in it.
+- **Music:** only the drone once the gun is gone, as after any boss, and
+  the wind dropping away as the mech comes out on top of the storm.
+
+### What it needs built
+
+Stages 3 and 4 come first, and bring what this one stands on: a boss made
+of parts, the lock and its control (built); the jump that clears a ring on
+the ground, which the rake uses (stage 3); a marked strip (stage 3); cover
+taken away during a fight (stage 4). On top of that:
+
+- **The train as the level.** A list of cars in the stage's definition,
+  from which the solid shapes, the places for turrets and the scenery all
+  come. The look says how fast the ground goes by under the level, by
+  distance, and the renderer slides the desert by that much. The approach's
+  train, drawn ahead at a place set by distance.
+- **Things by the track:** obstacles that move down the level at the
+  train's speed, with a line that runs ahead of each, and the autopilot
+  taught to fly them.
+- **A fight on the path.** The level held at a place until a boss is
+  beaten. The sheet: the mech kept over the centre line and inside a box,
+  moved along the level by the stick, not by the throttle. Aim by the lock
+  on the path, where it has only been by the reticle. Landing and running
+  on a roof on the path. The stage taking the side-on camera and giving it
+  back. The battle car is a boss file of its own (`src/battlecar.js`), made
+  of parts, and the stage's definition says where on the path it stands.
+- **The battle car:** its model, its three parts, the volley, the rake and
+  the beam.
+- **The engine:** a boss file of its own (`src/loco.js`), listed in
+  `BOSSES`. Its hull is `src/body.js`'s. Parts that join a fight after it
+  has begun, which the wings are: `boss.parts` has only been a fixed list.
+  Enemies that fly free in an arena. The hood and the window, the blind
+  gun, the lasers' cone, the vents, the uncoupling.
+- **An arena that travels:** a floor that is not ground, and a place of its
+  own in `src/art/` that draws the storm and the sand going by. Kept in
+  `ARENAS` and tried with `?arena=storm` until the stage can be flown.
+- **The mech leaving** at the end of a stage, by itself.
+- **Models:** the engine and the battle car, written by scripts as the
+  walker's is, at a fraction of their size, with the engine's hull shape in
+  `src/config.js` beside the walker's. The plain cars are made in code.
+- **The desert,** in code, in a file of its own in `src/art/`: the lake
+  bed, the canyon, the plain, the track, the train's cars, the dust it
+  raises, the heat haze, and the storm from outside and from in it.
+- **Sound:** the wheels on the rail joints (proposed: in time with the
+  path's tune, since the tempo never changes), the main gun, the klaxon,
+  the hood, the vents, the couplings going, the storm's wind.
+- **The check's new rules:** along the train the stage can be cleared and
+  doing nothing does not clear it; the level does not go on past the battle
+  car until its last part is gone; in that fight the mech stays in the
+  sheet and the throttle changes nothing; a rake costs a mech on the marked
+  roof and not one in the air; the fight ends only with the third part; the
+  gun under its hood loses nothing; the hood is shut while any drone is up
+  and open when the last is down; the gun keeps its damage; the blind gun
+  does not hit a mech that keeps moving; the mech does not land on the
+  sand; the engine's fight ends only with the gun, and can be won with the
+  rifle alone; the stage is not clear until the mech has gone.
+
+The engine is built first, before the path, as the duel and the walker are.
+In this order: the arena in the storm with a floor that is not ground, the
+train in it as cover, and a gun that can be shot and destroyed; the wings,
+the hood and the window; the vents, the second phase, the end and the
+flying off. Then the fight on the path, tried on the battle car at the end
+of a short straight path: the sheet and the camera first, then its three
+attacks. Then the train as the level, the approach, and the desert. The
+things by the track come last, if at all. The stage goes into `STAGES` only
+when it can be flown.
+
+Open: whether the level should wait at the battle car at all, or the fight
+should be had while still gaining slowly along a longer car; whether depth
+should stay in that fight as a narrow band; whether the camera should show
+the whole car at once; whether the car should be fought from beside the
+train, with the roof out of reach, not from over it; whether a mech lost to
+the engine should start again from the battle car, since the stage has two
+fights in it; whether the gun should be hurt a little through its hood, so
+that a window is not the only time it loses anything; whether the drones
+should do more than shoot; whether the sand should cost a hull, not just
+refuse the mech; whether the engine should move along the track during the
+fight; whether shedding the train is right for the second phase, or the
+cars should stay as ground; whether the things by the track earn their
+place, and whether one should come through either fight; whether the mech's
+flying off should be flown by the player; how fast the train goes, which
+has to be seen; whether shots read in daylight; where the train is going
+and what it carries, which is stage 6's question; all the numbers; the
+names.
+
 ## Art direction
 
 Original designs in the spirit of early-2000s high-speed mech action games.
@@ -988,10 +1803,13 @@ hear shots, hits and alarms first.
    speed set pieces. See The six stages. Stage 2's
    path, scenery and duel are built, to be tuned by hand, and it is earned by
    clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is
-   begun, with its boss: see Stage 3: Veyra by night.
+   begun, with its boss: see Stage 3: Veyra by night. Stage 4 is planned: see
+   Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel Flats.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
 Overdrive, armour that breaks off, enemies from behind
-and their edge warnings, the path picking up again after a boss.
+and their edge warnings, the path picking up again after a boss. The last
+two are planned for stage 4. A mid-boss on the path, which is planned for
+stage 5.
