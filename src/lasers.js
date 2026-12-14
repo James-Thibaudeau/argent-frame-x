@@ -91,22 +91,29 @@ function launch(sim) {
   p.laserCd = CFG.LASER_RECOVER;
 }
 
-// Turn each laser so that it meets its target when its flight runs out: the
-// steady push that gets it there from where it is now, worked out again every
-// step. One whose target has gone flies straight on and fades.
+// Turn a laser so that it meets `e` when its flight runs out: the steady push
+// that gets it there from where it is now, worked out again every step. The
+// rival's swarm is steered by this too (rival.js).
+export function homeIn(sh, e, dt) {
+  const t = sh.flight, ds = e.s - sh.s, dx = e.x - sh.x, dy = e.y - sh.y;
+  sh.flight -= dt;
+  if (t <= dt * 1.5) { sh.vs = ds / dt; sh.vx = dx / dt; sh.vy = dy / dt; return false; }
+  const k = 2 * dt / (t * t);
+  sh.vs += k * (ds - (sh.vs - e.vs) * t);
+  sh.vx += k * (dx - (sh.vx - e.vx) * t);
+  sh.vy += k * (dy - (sh.vy - e.vy) * t);
+  return true;                              // still on its way
+}
+
+// Each of the mech's, once a step. One whose target has gone flies straight
+// on and fades.
 function steer(sim, dt) {
   const arena = sim.mode === 'arena', a = sim.stage.arena;
   for (const sh of sim.pShots) {
     if (sh.kind !== 'laser' || !sh.home) continue;
     const e = sh.home;
     if (!sim.enemies.includes(e)) { sh.home = null; sh.life = Math.min(sh.life, CFG.LASER_COAST); continue; }
-    const t = sh.flight, ds = e.s - sh.s, dx = e.x - sh.x, dy = e.y - sh.y;
-    sh.flight -= dt;
-    if (t <= dt * 1.5) { sh.vs = ds / dt; sh.vx = dx / dt; sh.vy = dy / dt; continue; }
-    const k = 2 * dt / (t * t);
-    sh.vs += k * (ds - (sh.vs - e.vs) * t);
-    sh.vx += k * (dx - (sh.vx - e.vx) * t);
-    sh.vy += k * (dy - (sh.vy - e.vy) * t);
+    if (!homeIn(sh, e, dt)) continue;
     // The fan must not carry it out through the walls or the floor.
     const hw = arena ? Infinity : sim.stage.tubeHW(sh.s), hh = arena ? 0 : sim.stage.tubeHH(sh.s);
     const lo = arena ? a.floorY + 0.5 : -hh, hi = arena ? a.topY - 0.5 : hh;

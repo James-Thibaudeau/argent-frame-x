@@ -147,7 +147,7 @@ export const CFG = {
   RIVAL_HEIGHT: [7, 18],    // how high over the floor it flies
   // Its attacks. The wind-ups are the warning, and threat does not shorten them
   RIVAL_REST: [1.3, 2.4],   // seconds between one attack and the next (least, most)
-  RIVAL_WINDUP: { volley: 0.55, rush: 1.0 },
+  RIVAL_WINDUP: { volley: 0.55, rush: 1.0, swarm: 1.0 },   // the swarm is the second phase's
   RIVAL_VOLLEY: 5,          // shots in a lance volley
   RIVAL_SHOT_SPEED: 100,
   RIVAL_SHOT_GAP: 0.16,     // seconds between them
@@ -164,6 +164,30 @@ export const CFG = {
   RIVAL_OPEN_PARRIED: 2.0,  // ...and after one that was parried
   PARRY_PUSH: 65,           // the speed both are thrown back at when the blades meet
   PARRY_INV: 0.5,           // seconds of safety a parry gives the mech
+  // Its second phase, below half its hit points. Everything is quicker: each of
+  // these multiplies the first phase's number
+  RIVAL_SHIFT: 1.0,         // seconds it stands, its vanes opening, as the phase changes
+  RIVAL_QUICK: { windup: 0.8, rest: 0.6, dodge: 0.7, gap: 0.8 },
+  RIVAL_QUICK_SHOTS: 2,     // ...and its volley has this many more shots
+  RIVAL_WHEEL: 0.3,         // between the two rushes it skids round for this long
+  RIVAL_AGAIN: 0.75,        // ...and the second one's warning is this long, RIVAL_RUSH_LOCK of it locked
+  // The laser swarm: so many waves of so many, each homing until the mech
+  // dashes or gets behind cover
+  RIVAL_SWARM: 5,           // lasers in a wave
+  RIVAL_SWARM_WAVES: 2,
+  RIVAL_SWARM_GAP: 1.0,     // seconds between waves: longer than a dash takes to come back
+  RIVAL_SWARM_FLIGHT: 1.0,  // seconds to reach the mech at no distance...
+  RIVAL_SWARM_SPEED: 150,   // ...and a second more for each this many units away
+  RIVAL_SWARM_STAGGER: 0.05,// each arrives this long after the one before
+  RIVAL_SWARM_FAN: 42,      // how fast they spread from its back
+  RIVAL_SWARM_COAST: 0.5,   // seconds one flies on once it has lost the mech
+  // The ship's guns: shells straight down onto marked circles
+  RIVAL_GUNS: 3,            // circles in a salvo
+  RIVAL_GUN_GAP: 0.35,      // seconds between them
+  RIVAL_GUN_EVERY: 3.2,     // ...and from one salvo to the next
+  RIVAL_GUN_FUSE: 1.6,      // seconds from a circle appearing to its shell landing
+  RIVAL_GUN_RADIUS: 10,
+  RIVAL_GUN_DAMAGE: 1,
   RIVAL_REEL: 0.6,          // beaten, it reels for this long, then leaves
   RIVAL_LEAVE_SPEED: 150,
   BEAM_LOCK: 0.45,          // the beam stops tracking this long before it fires

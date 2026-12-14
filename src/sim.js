@@ -97,6 +97,7 @@ export function createSim(stage, opts = {}) {
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
+    guns: [],                 // circles the ship's guns are about to hit: { id, s, x, t: seconds left } (see rival.js)
     clearT: 0,                // counts down after the boss falls
     events: [],               // drained by whoever renders; see main.js
     nextId: 1,
@@ -678,7 +679,7 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     sh.life -= dt;
     let dead = sh.life <= 0 || gone(sh);
     if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + CFG.ENEMY_SHOT_RADIUS)) {
-      if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, 'shot'); dead = true; }
+      if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind === 'laser' ? 'laser' : 'shot'); dead = true; }
     }
     if (!dead) {
       for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }

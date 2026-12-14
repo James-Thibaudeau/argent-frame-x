@@ -287,8 +287,8 @@ models.
   six stages), each time with upgrades mirroring the player's. Those fights
   are in arenas. It does not appear in the other stages. Its first is stage
   2's, on the carrier's deck. The frame is modelled and jointed
-  (`src/art/rival.js`, seen in the gallery), and is in the game with its
-  first phase (see Stage 2, What it needs built): charcoal
+  (`src/art/rival.js`, seen in the gallery), and is in the game with both
+  its phases (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
   point, a blade down each forearm, a tail, clawed feet, four vanes on the
   back set in an X, and a lance rifle in the right hand.
@@ -302,7 +302,7 @@ the rival is not seen in them.
 | Stage | Name | Boss | State |
 |---|---|---|---|
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
-| 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Path and scenery built; the duel is being built |
+| 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
 | 3 | Veyra by night | The four-legged walker | Planned |
 | 4 | Not planned yet | The rival, a second time | |
 | 5 | Not planned yet | A machine of its own kind | |
@@ -316,7 +316,7 @@ the rival is not seen in them.
 Open: what stages 4, 5 and 6 are; what the rival gains for each return;
 whether stage 6's duel is the end of the game or something follows it.
 
-## Stage 2: Ilmara Coast (path and scenery built)
+## Stage 2: Ilmara Coast (built, to be tuned by hand)
 
 A jungle planet the enemy has landed on. The stage runs from the treetops,
 down among the trunks, out onto a long beach, across open sea, and ends on
@@ -471,15 +471,13 @@ the mech's shoulder, because straight behind, the mech hides the boss.
 - Arena cover given as a list of boxes of any size, with tops the mech can
   land on, and a boss chosen by the stage. (Built: see Architecture.)
 - The rival's fight: its movement and three attacks, the parry, and the frame
-  put into the game. (Built so far: the deck, the rival's movement, its
-  volley and rush, the parry, and its breaking off. Not yet: the second
-  phase, with the ship's guns and its laser swarm.)
+  put into the game. (Built, the second phase with it.)
 
 The duel is built first, before the path that leads to it, in this order:
 the boss chosen by the arena and cover as boxes, with nothing changed in
 play (built); the deck, and the rival as a body that flies, lands, runs and
 can be shot and cut (built); the volley, the rush, the parry and the
-breaking off (built); then the second phase. Stage 2's path now ends at the
+breaking off (built); then the second phase (built). Stage 2's path ends at the
 deck; the duel can still be loaded by itself with a development key, 7 on
 stage 1, as practice that pays nothing.
 
@@ -520,18 +518,44 @@ What is built of the duel:
   count-in. Neither is hurt, both are thrown
   back, and it reels. A rushing rival is not cut by the swing that parries
   it.
+- **The second phase** begins at half its hit points, once it has finished
+  what it was doing and is no longer open. It stands for a second while its
+  four vanes open, and they stay open, with its lamps hotter. From then on
+  wind-ups take 0.8 of their time, rests 0.6, sidesteps come more often, the
+  volley has two more shots, and its attacks go swarm, rush, volley in turn.
+  The time it is open for after a rush is not shortened.
+- **The second rush:** after the first it skids round for 0.3 of a second and
+  lines up again, with 0.75 of warning, 0.4 of it locked. One of the two is
+  aimed ahead of the mech and one at it. It is open only after the second. A
+  parry ends it at the first, and so does being behind cover when it looks
+  for its second line.
+- **The swarm:** a second's gathering at the ends of its vanes, less the
+  quickening, then two waves of five lasers a second apart, each a little
+  over a second in the air. A dash breaks the hold of all that are in the
+  air, and cover breaks each it comes between; they then fly straight on.
+  Circling does not shake them. A wave costs one hull at most, and the dash is
+  back before the next one lands. Dashing too early is the mistake: the
+  second wave has not left yet.
+- **The ship's guns:** every three seconds or so, three circles 10 in radius:
+  one on the mech, one where it will be if it keeps on as it is going, one
+  near by. A shell lands 1.6 seconds after its circle appears and costs one
+  hull to whatever is inside, at any height, behind cover or dashing. A faint
+  column stands over each for a mech in the air, and the HUD warns a mech
+  that is in one. They do not hurt the rival.
 - **On a touch screen** the blade, which swings by itself, does not swing at
   a rush unless the stick is pushed towards the rival; then it parries.
 - **Beaten, it is not destroyed:** it reels, then goes up and away from the
   mech and out through the shield, and the stage is called clear after it
   has gone. It pays its score and salvage as any boss does.
 - **The autopilot** gets off the line of a rush, dashes or turns back when a
-  volley comes, and never swings the blade, so the check proves the duel can
+  volley comes, dashes as a swarm arrives, keeps out of the circles, and never swings the blade, so the check proves the duel can
   be won with the rifle alone and without a parry. Pilots with a person's
-  reactions (a quarter and four tenths of a second) get through it too.
+  reactions (a quarter and four tenths of a second) get through it too; the
+  second phase costs them a hull or two.
 
-Open: every number of the rival's attacks, which are first values judged by
-the autopilot and not yet by hand; whether 34 is the right distance for it
+Open: every number of the rival's attacks in both phases, which are first
+values judged by the autopilot and not yet by hand; whether the rival should
+leave a repair as it changes, as the warden does; whether 34 is the right distance for it
 to keep (at that range a machine the mech's size is small on the screen);
 whether the touch rule for the parry above is right, or a touch screen wants
 a button; whether a parry should score; whether a rush that comes down from
@@ -862,8 +886,8 @@ hear shots, hits and alarms first.
    and elite variants. Still to come in it: the looks that need models.
 5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
    speed set pieces. See The six stages. Stage 2's
-   path and scenery are built and its duel is being built: see Stage 2:
-   Ilmara Coast. Stage 3 is planned: see Stage 3:
+   path, scenery and duel are built, to be tuned by hand; choosing it from the
+   game and earning it are not: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
    Veyra by night.
 6. **Polish:** options, performance (phones included), deploy.
 

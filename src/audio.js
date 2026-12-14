@@ -131,14 +131,21 @@ export function createAudio() {
       else if (e.type === 'efire') tone('triangle', 420, 260, 0.08, 0.05);
       // The rival's rush: a whine as it coils, the rush itself, its skid, the
       // blades meeting, and its going out through the shield.
-      else if (e.type === 'windup' && e.attack === 'rush') { tone('sawtooth', 130, 1040, CFG.RIVAL_WINDUP.rush, 0.1); tone('square', 65, 520, CFG.RIVAL_WINDUP.rush, 0.05); }
+      else if (e.type === 'windup' && e.attack === 'rush') { tone('sawtooth', 130, 1040, e.time, 0.1); tone('square', 65, 520, e.time, 0.05); }
       else if (e.type === 'rush') { noise(0.4, 0.45, 700, 6500); tone('sawtooth', 1040, 180, 0.35, 0.14); }
-      else if (e.type === 'open' && !e.parried) { noise(0.3, 0.2, 2600, 300); tone('sawtooth', 320, 80, 0.4, 0.07); }
+      else if ((e.type === 'open' && !e.parried) || e.type === 'skid') { noise(0.3, 0.2, 2600, 300); tone('sawtooth', 320, 80, 0.4, 0.07); }
       else if (e.type === 'parry') {
         noise(0.12, 0.55, 7000, 1800); tone('square', 1980, 990, 0.16, 0.18); tone('triangle', 2640, 2600, 0.6, 0.12);
         tone('triangle', 3520, 3480, 0.45, 0.06); tone('sine', 150, 45, 0.3, 0.45);
       }
       else if (e.type === 'shellpass') { tone('sine', 280, 1900, 0.5, 0.16); noise(0.7, 0.3, 900, 6000); }
+      // Its second phase: the swarm gathering, each wave leaving, their hold on
+      // the mech broken; and the ship's guns, a shell called and landing.
+      else if (e.type === 'windup' && e.attack === 'swarm') { for (let i = 0; i < 4; i++) after(i * e.time * 220, () => tone('triangle', 620 + i * 160, 680 + i * 170, 0.16, 0.12)); tone('sawtooth', 180, 420, e.time, 0.05); }
+      else if (e.type === 'foelasers') { for (let i = 0; i < e.n; i++) after(i * 34, () => tone('sawtooth', 1300 - i * 70, 210, 0.3, 0.05)); noise(0.36, 0.22, 700, 3600); }
+      else if (e.type === 'lockbreak') { tone('sine', 1900, 620, 0.16, 0.1); noise(0.12, 0.1, 5000, 1800); }
+      else if (e.type === 'gunmark') tone('sine', 1500, 420, CFG.RIVAL_GUN_FUSE, 0.045);
+      else if (e.type === 'gunland') { noise(0.5, 0.36, 900, 70); tone('sine', 120, 32, 0.45, 0.34); }
       // The boss's wind-ups each have their own rising note.
       else if (e.type === 'windup') tone('sawtooth', e.attack === 'volley' ? 220 : e.attack === 'cross' ? 150 : 90, e.attack === 'beam' ? 700 : 520, e.attack === 'volley' ? 0.5 : e.attack === 'cross' ? 0.8 : 1.0, 0.12);
       else if (e.type === 'beamlock') { tone('square', 1320, 1320, 0.07, 0.14); setTimeout(() => tone('square', 1320, 1320, 0.07, 0.14), 120); }
