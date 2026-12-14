@@ -13,11 +13,17 @@
 // brings the mech down sooner, into a slide. So the way past a wreck is over
 // it, under it or round it, and a low one can be landed on and run along.
 //
+// Some of the wreckage is still on its way down (sim.falls): a circle on the
+// street marks where, and it lands as the mech gets there at the pace it is
+// going. Out to one side, quicker or slower, and it misses; and then it lies
+// there, low enough to jump.
+//
 // In flight the mech is a ball to what is in its way. On its feet it is as
 // tall as it is: from its shins to its head, or to its shoulders in a slide.
 
 import { CFG } from './config.js';
 import { FLOOR_MARGIN } from './stage.js';
+import { hurt } from './sim.js';
 import { cutPower, restorePower, drop, jump } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -50,10 +56,40 @@ export function stepBlackout(sim) {
   for (let i = sim.enemies.length - 1; i >= 0; i--) {
     const e = sim.enemies[i];
     if (e.type === 'turret') { e.dead = onFoot(sim.stage, e.s); continue; }
+    if (e.type === 'lancer') continue;                // they stand in the street, and have legs and a pike
     sim.enemies.splice(i, 1);
     sim.events.push({ type: 'fall', enemy: e.type, s: e.s, x: e.x, y: e.y });
   }
   sim.target = null;
+}
+
+// Is (s, x) in the circle that f is coming down on?
+export const underFall = (f, s, x) => Math.hypot(s - f.s, x - f.x) < f.r;
+
+// Wreckage coming down. One with no place across the street of its own comes
+// down where the mech is running.
+export function stepFalls(sim, dt) {
+  const p = sim.player, list = sim.stage.falls;
+  while (sim.fallIdx < list.length && sim.blackout && list[sim.fallIdx].s - p.s <= p.speed * CFG.RUN_FALL_FUSE) {
+    const { s, x = p.x, kind } = list[sim.fallIdx++];
+    if (s < p.s) continue;
+    sim.falls.push({ id: sim.nextId++, kind, s, x, r: CFG.RUN_FALLS[kind].r, t: CFG.RUN_FALL_FUSE, down: false });
+    sim.events.push({ type: 'fallmark', s, x, kind });
+  }
+  for (let i = sim.falls.length - 1; i >= 0; i--) {
+    const f = sim.falls[i];
+    if (f.down) { if (f.s < p.s - 40) sim.falls.splice(i, 1); continue; }
+    f.t -= dt;
+    if (f.t > 0) continue;
+    f.t = 0; f.down = true;
+    const y = streetY(sim.stage, f.s), [half, long, tall] = CFG.RUN_FALLS[f.kind].body;
+    sim.events.push({ type: 'falldown', s: f.s, x: f.x, y, kind: f.kind, r: f.r });
+    if (underFall(f, p.s, p.x) && p.inv <= 0 && p.dashInv <= 0 && sim.state === 'play') hurt(sim, CFG.RUN_FALL_DAMAGE, 'wreck');
+    // From now on it is in the way like any other.
+    const o = { kind: 'box', s0: f.s - long, s1: f.s + long, x0: f.x - half, x1: f.x + half, y0: y, y1: y + tall, closing: null, look: 'fallen' };
+    const at = sim.obstacles.findIndex((q) => q.s0 > o.s0);
+    sim.obstacles.splice(at < 0 ? sim.obstacles.length : at, 0, o);
+  }
 }
 
 // The parts of the stage near enough to touch.

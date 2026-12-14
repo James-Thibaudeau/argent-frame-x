@@ -665,7 +665,7 @@ stage 2's. It is the one place the path takes an axis away.
 - **Nothing shoots in the dark.** The pulse has put out every gun, theirs as
   well as the mech's. What is left is legs and blades.
 - **Lancers** are the enemy here, and new: a ground machine a little smaller
-  than the mech, on two legs with real feet, with a pike for an arm. They
+  than the mech, on two legs with real feet, with a long pike. They
   stand in the street, fixed to the world, so the level brings them to the
   blade. One winds up as the mech comes near (its lamp flares, the pike draws
   back, a strip of street is marked) and thrusts along the strip. Cut it
@@ -789,8 +789,8 @@ path. On top of that:
   and running are the start of it. The autopilot is taught to run it, and
   the check gains rules: on foot nothing leaves the rifle, no lock gathers,
   no boost starts, and the stage can still be cleared.
-- **The lancer:** a model, its wind-up and thrust, its armoured and elite
-  kinds, and the roadblock. A tool for layouts that drops wreckage on a
+- **The lancer (built):** a model, its wind-up and thrust, its armoured and
+  elite kinds, and the roadblock. A tool for layouts that drops wreckage on a
   marked circle (the same marker as the guns on stage 2's deck).
 - **The city**, in code: towers with lit windows, signs, street lamps, rain,
   searchlights, the raised rail line and skybridges. Every lamp belongs to
@@ -927,7 +927,7 @@ And running on the path, step 5:
   seconds, the lasers after 1.2, the shield after 1.8. The thrusters carry the
   mech up for the first 0.4, whatever is held.
 - **What was in the air comes down** as the power goes, and goes up where it
-  lands. It does no harm yet: the marked circles go with the lancers (step 6).
+  lands. That does no harm. What does is marked, and is in the next list.
 - **The run takes about 40 seconds** at 1.0x, 24 at 1.6x and 65 at 0.6x. The
   autopilot has it without a scratch at every pace, with the blade swinging by
   itself as a touch screen's does.
@@ -938,6 +938,39 @@ And running on the path, step 5:
   did: under what hangs, round what is tall.
 - **The wave of light** that puts the street out comes up the avenue from where
   the plaza is. Nothing is seen to make it yet.
+
+And what is in the way of the run, step 6:
+
+- **A lancer waits with its pike upright,** the head of it lit, which shows over
+  the mech's shoulder from far down the street. Winding up, it lowers the pike at
+  the mech. Their lamps are crimson, because fire and the hot edges of the
+  wreckage are amber.
+- **The strip follows the mech, then holds still** for the last 0.4 seconds: amber
+  while it follows, red once it holds. So moving early only turns it, and moving
+  once it is red gets clear of it. It winds up for just under a second, less with threat,
+  and thrusts just as the mech gets there, whatever the throttle is at.
+- **Its pike reaches no further than the first blade does.** A mech that swings
+  in time is never stabbed from out of reach.
+- **Three ways past one:** cut it, get off the strip, or jump it. A slide does not
+  help. One that stands well to the side lets the mech go by.
+- **A cut that does not fell it still breaks the thrust:** it reels aside, and a
+  mech can push past. So a cut that lands is never followed by a stab. An
+  armoured one takes two cuts from the first and second blades and one from the
+  third; an elite, quicker, and aiming ahead of the mech, takes two from the
+  first. At 0.6x there is time to cut twice.
+- **Run into one and it goes down too:** a crash, one point of hull, and no score.
+- **A roadblock** is seven shields from wall to wall. One swing opens a way
+  through it anywhere across the street. Without one it is a crash like any
+  other, through and out the other side. There are three on the practice street.
+- **Falling wreckage** marks its circle 1.5 seconds ahead, and lands as the mech
+  gets there at the pace it is going. Run out of it to the side, brake, or
+  sprint. Then it lies there and is jumped. There are three in the first
+  stretch: two with places of their own, and a gunship aimed at the mech.
+- **The box says what to do** about a circle the mech will be in, about a
+  roadblock, and about lancers until two have been cut down.
+- **A blade that swings by itself** (touch, the autopilot) waits for the moment
+  that takes in two lancers side by side. The autopilot runs all of it without a
+  scratch, at every pace and threat tried.
 
 The order:
 
@@ -950,6 +983,7 @@ The order:
 4. The fight once it is down. **Built.**
 5. Running on the path. **Built**, on a practice street.
 6. The lancers, the roadblocks, and wreckage that comes down on a marked circle.
+   **Built**, on the same practice street.
 7. The city.
 
 The walker comes before the city, as the duel did before stage 2's coast.

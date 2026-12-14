@@ -9,7 +9,7 @@
 // To add a stage: write a definition like STAGE_1 and put it at the end of
 // STAGES. Its place in the list is its number. Its layout is handed the same
 // tools as stage 1's (box, gate, flyerWave, gunship, mines, turret, barrage, and
-// low, over and tall for what lies in the way of a run) and its own seeded rand,
+// low, over, tall, lancer, roadblock and fall for what is in the way of a run) and its own seeded rand,
 // so add a tool there when a stage needs a new kind of thing. Then run
 // node tools/check.mjs, which builds every stage in the list.
 //
@@ -353,37 +353,45 @@ const STREET = {
     return points;
   },
 
-  layout({ flyerWave, gunship, turret, low, over, tall }) {
+  layout({ flyerWave, gunship, turret, low, over, tall, lancer, roadblock, fall }) {
     const W = 13 + WALL_MARGIN;                    // from wall to wall
     flyerWave(60, 3);
     turret(330, 'left', 0.2);
     flyerWave(300, 4, 1);
     turret(470, 'right', 0.2);
 
-    // --- The run. First each kind of wreck by itself, with time to see it.
+    // --- The run. First what was in the air comes down, the last of it on the mech.
     const at = (d) => RUN + d;
-    low(at(180), 5, -W, W, 'girder');
-    over(at(265), 5, -W, W, 'gantry');
-    tall(at(350), 9, -W, 1, 'hulk');
-    tall(at(425), 9, -2, W, 'hulk');
-    // Then closer together, and side by side.
-    low(at(495), 5, -W, W, 'girder');
-    over(at(555), 5, -W, W, 'gantry');
-    tall(at(620), 8, -6, 6, 'hulk');
-    tall(at(680), 8, -W, 3, 'tram'); low(at(682), 5, 3, W, 'car');
-    tall(at(745), 8, 0, W, 'tram'); over(at(746), 5, -W, 0, 'gantry');
-    low(at(805), 16, -5, 3, 'tramcar');            // long enough to run along
-    tall(at(870), 8, -W, -4.5, 'hulk'); tall(at(870), 8, 4.5, W, 'hulk');
-    over(at(925), 5, -W, W, 'gantry');
-    low(at(980), 5, -W, W, 'girder');
-    tall(at(1050), 8, -W, 5, 'tram');
-    tall(at(1110), 8, -5, W, 'tram');
+    fall(at(78), -7);
+    fall(at(108), 7);
+    fall(at(140), undefined, 'gunship');
+    // Then each kind of wreck by itself, with time to see it, and a lancer.
+    low(at(185), 5, -W, W, 'girder');
+    over(at(252), 5, -W, W, 'gantry');
+    tall(at(318), 9, -W, 1, 'hulk');
+    lancer(at(385), 5);
+    tall(at(440), 9, -2, W, 'hulk');
+    lancer(at(505), -6); lancer(at(530), 3);
+    low(at(578), 5, -W, W, 'girder');
+    over(at(628), 5, -W, W, 'gantry');
+    roadblock(at(692));
+    // Closer together, and side by side. Whichever way round, there is one waiting.
+    tall(at(752), 8, -6, 6, 'hulk');
+    lancer(at(800), -9); lancer(at(800), 9);
+    tall(at(848), 8, -W, 3, 'tram'); low(at(850), 5, 3, W, 'car');
+    tall(at(908), 8, 0, W, 'tram'); over(at(909), 5, -W, 0, 'gantry');
+    low(at(968), 16, -5, 3, 'tramcar');            // long enough to run along
+    lancer(at(1012), -1);
+    tall(at(1056), 8, -W, -4.5, 'hulk'); tall(at(1056), 8, 4.5, W, 'hulk');
+    lancer(at(1088), 0);
+    roadblock(at(1140));
     // Over one side, or under the other.
-    over(at(1170), 5, -W, 0, 'gantry'); low(at(1170), 5, 0, W, 'car');
-    low(at(1225), 5, -W, W, 'girder');
-    over(at(1278), 5, -W, W, 'gantry');
+    over(at(1192), 5, -W, 0, 'gantry'); low(at(1192), 5, 0, W, 'car');
+    low(at(1240), 5, -W, W, 'girder');
+    lancer(at(1290), -9.5); lancer(at(1290), 0); lancer(at(1290), 9.5);
+    roadblock(at(1348));
     // Its turrets, dead where they stand, at the kerbs. One has a repair in it.
-    for (const [d, along, drop] of [[110, -1], [225, 1], [460, -1], [585, 1], [650, 1], [840, -1], [1010, 1, 'repair'], [1080, 1], [1200, 1], [1320, -1]]) turret(at(d), 'floor', along, drop);
+    for (const [d, along, drop] of [[120, -1], [225, 1], [460, -1], [600, 1], [655, 1], [825, -1], [1030, 1, 'repair'], [1105, 1], [1215, 1], [1320, -1]]) turret(at(d), 'floor', along, drop);
 
     // --- The power is back, for everyone.
     flyerWave(BACK + 60, 4, 1);
@@ -607,11 +615,25 @@ export function makeStage(number = 1, opts = {}) {
   const barrages = [];
   const barrage = (at, o = {}) => barrages.push({ at, gap: o.gap || 0, pair: !!o.pair });
 
-  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, rand });
+  // What stands in the street of a section on foot (lancer.js), from the moment
+  // the power goes: a lancer, or a roadblock of them from wall to wall.
+  const darkAt = (s) => sections.reduce((from, sec) => (sec.from <= s ? sec.from : from), 0);
+  const lancer = (s, x, wall = false) => spawns.push({ at: Math.max(s - 420, darkAt(s)), type: 'lancer', s, x, wall });
+  const roadblock = (s) => {
+    const n = Math.ceil(2 * (tubeHW(s) + WALL_MARGIN) / CFG.ROADBLOCK_STEP - 0.4);
+    for (let i = 0; i < n; i++) lancer(s, (i - (n - 1) / 2) * CFG.ROADBLOCK_STEP, true);
+  };
+  // What comes down on the street there, on a marked circle (run.js): a 'flyer'
+  // or a 'gunship', at x across it, or where the mech is if that is left out.
+  const falls = [];
+  const fall = (s, x, kind = 'flyer') => falls.push({ s, x, kind });
+
+  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
   barrages.sort((a, b) => a.at - b.at);
+  falls.sort((a, b) => a.s - b.s);
 
   return {
     number: def.number || number, name: def.name, brief: def.brief, look: def.look,
@@ -621,6 +643,6 @@ export function makeStage(number = 1, opts = {}) {
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages,
+    obstacles, spawns, barrages, falls,
   };
 }

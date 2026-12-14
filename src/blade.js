@@ -39,6 +39,12 @@ export function wouldCut(sim, e) {
   return false;
 }
 
+// Is this the moment for the blade to swing at it by itself? As soon as it
+// would cut. Lancers (lancer.js) come several side by side, so for one of those
+// it waits until half the cut is still to come as the first is in reach, and
+// takes in the ones beside it.
+const ripe = (sim, e) => (e.type === 'lancer' ? inReach(sim, e, CFG.BLADE_WINDUP + CFG.BLADE_CUT / 2) : wouldCut(sim, e));
+
 // How the blade stands this moment, for whoever draws it: `out`, 0..1, how far
 // it has unfolded; `sweep`, where the arm is, from -1 drawn back to 1 swung
 // through, 0 at rest; `lit`, 0..1; `side`, which way this swing goes: 1 from
@@ -71,7 +77,7 @@ export function stepBlade(sim, input, dt) {
     // By itself the blade does not swing at a rush, which would parry every
     // one for nothing, unless the mech is being flown at whatever is rushing.
     const stands = (input.throttle || 0) > 0.5;
-    const go = pressed || p.bladeQueued || (!!input.autoBlade && sim.enemies.some((e) => (!e.rushing || stands) && wouldCut(sim, e)));
+    const go = pressed || p.bladeQueued || (!!input.autoBlade && sim.enemies.some((e) => (!e.rushing || stands) && ripe(sim, e)));
     p.bladeQueued = false;
     if (!go) return;
     p.bladeT = CFG.BLADE_TIME;

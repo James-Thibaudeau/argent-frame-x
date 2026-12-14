@@ -100,7 +100,8 @@ const DASH = 'With a direction: dash (passes through shots). With none: hold to 
 // foot; 'trial', something being tried by itself. `lock` is the first of those as a sentence.
 // `jump` is what jumps when the mech's power is out, in an arena: the control
 // that climbs, and so a function of whether that is swapped with the other, as
-// `arena` is. `run` is what jumps and what slides in a section on foot.
+// `arena` is. `run` is what jumps and what slides in a section on foot, and `cuts`
+// what swings the blade, as the start of a sentence: 'L or F cuts'.
 export function controlText(device) {
   if (device.kind === 'gamepad') {
     const n = NAMES[device.pad] || NAMES.generic;
@@ -137,6 +138,7 @@ export function controlText(device) {
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
       jump: () => `${b(PAD.FASTER)} jumps`,
       run: `${b(PAD.FASTER)} jumps  ·  ${b(PAD.SLOWER)} slides`,
+      cuts: `${b(PAD.BLADE)} cuts`,
     };
   }
   if (device.kind === 'touch') {
@@ -168,6 +170,7 @@ export function controlText(device) {
       arena: () => '',                           // the buttons say what they do
       jump: () => '▲ jumps',
       run: 'Left thumb: up jumps, down slides',
+      cuts: 'The blade cuts',                    // it swings by itself
     };
   }
   return {
@@ -205,6 +208,7 @@ export function controlText(device) {
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
     jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
     run: 'W jumps  ·  S slides',
+    cuts: 'L or F cuts',
   };
 }
 

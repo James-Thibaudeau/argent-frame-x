@@ -154,6 +154,32 @@ export const CFG = {
   RUN_LOW: 3.2,             // jumped: at most this high
   RUN_OVER: 2.7,            // slid under: at least this far off the ground
   RUN_TALL: 7,              // run round: at least this high
+  // What was in the air when the power went, coming down on a marked circle
+  RUN_FALL_FUSE: 1.5,       // seconds from the circle appearing to its landing, which is as the mech gets there at the pace it is going
+  // The circle's radius; and what is left lying there: half as wide, half as long, and as high. All of them are low enough to jump.
+  RUN_FALLS: { flyer: { r: 5, body: [3.2, 2.5, 2.4] }, gunship: { r: 8, body: [4.6, 3.6, 3] } },
+  RUN_FALL_DAMAGE: 1,
+
+  // The lancers (lancer.js), which stand in the way of a run
+  LANCER_HP: 6,             // one cut from the first blade
+  LANCER_RADIUS: 1.7,       // to the blade, about its middle...
+  LANCER_MIDDLE: 2.1,       // ...which is this high off the street
+  LANCER_BODY: [1.1, 0.9, 3.2],   // to run into: half as wide, half as deep, and as high. It can be jumped
+  LANCER_SCORE: 200,
+  LANCER_NEAR: 6,           // it goes for a mech that will pass within this of it, to one side or the other
+  LANCER_WIND: 0.95,        // seconds it winds up...
+  LANCER_WIND_LEAST: 0.6,   // ...and at the least, whatever the threat
+  LANCER_LOCK: 0.4,         // for the last of which its strip no longer turns
+  LANCER_EARLY: 0.05,       // it thrusts this long before the mech would run into it
+  LANCER_THRUST: 0.12,      // seconds the pike is out
+  LANCER_REACH: 8.6,        // how long its strip is: no further than the first blade reaches one...
+  LANCER_WIDE: 1.8,         // ...and how far either side of the middle of it
+  LANCER_HIGH: 2.8,         // with its feet this high, the mech is over the pike
+  LANCER_DAMAGE: 1,
+  ROADBLOCK_STEP: 4.3,      // from one shield of a roadblock to the next
+  ROADBLOCK_BODY: [1.6, 0.7, 6],  // too high to jump
+  ROADBLOCK_SCORE: 80,      // for each that is cut down
+  ROADBLOCK_TOLD: 2,        // seconds ahead of one that the HUD says so
 
   // The stage 1 boss
   BOSS_HP: 520,
@@ -377,7 +403,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, boss: 80, rival: 120, leg: 30, core: 90 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },
@@ -447,5 +473,6 @@ export const MUSIC = {
     door: [0.5, 0.5], arena: [0.6, 2.1], pickup: [0.65, 0.35],
     pulse: [0.2, 1.6], powerout: [0.25, 1.4], totter: [0.45, 1.6], walkerdown: [0.3, 1.2],
     coreopen: [0.4, 0.9], slam: [0.55, 0.45], slamlock: [0.6, 0.3], flail: [0.6, 0.4],
+    lancelock: [0.65, 0.25], barge: [0.5, 0.3], falldown: [0.5, 0.5],
   },
 };

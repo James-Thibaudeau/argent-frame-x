@@ -36,6 +36,8 @@ export function createFoes(scene, models) {
   pool('mine', 'mine', 48);
   pool('turretBase', 'turret_base', 48);
   pool('turretHead', 'turret_head', 48);
+  // The lancers' pieces (lancer.js), where there are any.
+  if (models.lancer_legs) for (const [key, name, max] of [['lancerLegs', 'lancer_legs', 32], ['lancerTorso', 'lancer_torso', 32], ['lancerPike', 'lancer_pike', 16], ['lancerShield', 'lancer_shield', 24]]) pool(key, name, max);
 
   function begin() { for (const key in pools) pools[key].n = 0; }
   // tint multiplies the paint (white for none); light multiplies the lamps.

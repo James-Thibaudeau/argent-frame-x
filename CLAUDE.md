@@ -32,7 +32,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 ## Rules of the code
 
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
-  `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lasers.js`,
+  `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
   `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
@@ -52,6 +52,12 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/run.js`, and `sim.blackout` while it lasts, when nothing of the enemy's
   works either. What stands in the way there is one of three kinds, by height
   (`RUN_LOW`, `RUN_OVER`, `RUN_TALL`), and the check holds layouts to it.
+- What else is in the way there is laid with `lancer()`, `roadblock()` and
+  `fall()` in `src/stage.js`. Lancers are enemies of `type` `'lancer'`
+  (`src/lancer.js`; `wall` is one of a roadblock). Wreckage coming down is in
+  `sim.falls`, and once down it is one of `sim.obstacles` as well, so an
+  obstacle's place in that list is not its place in the stage's: use `index`.
+  `streetWarning()` is what the HUD's box says of all of it.
 - The walker on its feet is `src/walker.js`, and down it is `src/fallen.js`,
   whose comment at the top says what its two last legs can be at.
 - The walker's attacks on the ground are `sim.waves` (its steps' rings),
@@ -110,6 +116,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
   in `src/config.js`: after changing those, export again. The turret under its
   chin is a part of its own, made about the point it turns on (`WALKER_CHIN`).
+- The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
+  waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
   not stored in the models.
 
