@@ -202,13 +202,14 @@ export function stepArena(sim, input, dt) {
   movePlayerShots(sim, dt, sim.arenaObstacles);
   reapEnemies(sim);
   if (sim.boss && sim.boss.hp <= 0) {
-    // The boss is down: its shots and beam go with it. One that only breaks
-    // off is still there to be watched going.
+    // The boss is down: its shots, its beam and the guns on its side go with
+    // it. One that only breaks off is still there to be watched going.
     const beaten = !!sim.boss.leaves;
     if (beaten) sim.leaving = sim.boss;
     sim.boss = null;
     sim.beam = null;
     sim.eShots.length = 0;
+    sim.guns.length = 0;
     sim.clearT = 2.2;
     sim.events.push({ type: 'bossdown', beaten });
   }

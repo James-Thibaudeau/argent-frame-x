@@ -23,6 +23,7 @@ import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
+import { createGuns } from './art/guns.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -35,6 +36,8 @@ const COL = {
   lance: new THREE.Color(1.9, 1.5, 2.8),
   charged: new THREE.Color(1.5, 2.6, 2.9),
   laser: new THREE.Color(0.34, 0.62, 2.7),
+  foeLaser: new THREE.Color(2.6, 0.62, 0.16),
+  foeLaserLost: new THREE.Color(0.7, 0.2, 0.1),
   lock: new THREE.Color(0.5, 0.75, 2.0),
   lockFull: new THREE.Color(1.0, 1.2, 2.2),
   laserHot: new THREE.Color(1.3, 1.7, 3.0),
@@ -101,6 +104,7 @@ export async function createView(canvas, stage, rail) {
   // --- The rival's frame, where it is the boss ---------------------------------
   const rival = duel ? buildRival(models) : null;
   if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
+  const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
 
   // Drop-line and ring: where the mech is over the floor.
   const dropGeo = new THREE.BufferGeometry();
@@ -170,7 +174,7 @@ export async function createView(canvas, stage, rail) {
   let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
   const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
   const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
-  // Each laser's trail: where it has been lately, in path coordinates, newest
+  // Each laser's trail, the mech's and the rival's: where it has been lately, in path coordinates, newest
   // last. A trail outlives its laser and fades.
   const trails = new Map();                          // shot -> { pts: [{ s, x, y, age }], live }
   const lockedAt = new Map();                        // enemy -> when its last lock was taken, for the wedges to close in
@@ -311,7 +315,7 @@ export async function createView(canvas, stage, rail) {
         fx.flash(V1, null, 0.7, COL.shot, 0.1, 1);
         fx.sparks(V1, null, 3, COL.shot, 10, 0.08, 0.2);
       } else if (e.type === 'hurt') {
-        cam.shake = e.kind === 'shot' ? 0.6 : 1;
+        cam.shake = e.kind === 'shot' || e.kind === 'laser' ? 0.6 : 1;
         hurt = 1;
         spot(p.s, p.x, p.y, V1);
         fx.sparks(V1, arena ? null : along(p.s, p.x, p.y, p.speed), 14, PAL.amber, 18, 0.12, 0.4);
@@ -377,7 +381,7 @@ export async function createView(canvas, stage, rail) {
         spot(e.s, e.x, e.y, V1);
         fx.ring(V1, null, 7, PAL.ember, 0.3, 1.0);
         cam.shake = Math.max(cam.shake, 0.3);
-      } else if (e.type === 'open' && !e.parried) {
+      } else if ((e.type === 'open' && !e.parried) || e.type === 'skid') {
         spot(e.s, e.x, e.y - 1.6, V1);
         fx.dust(V1, upV, 16, COL.dust, 14, 0.9);
         fx.sparks(V1, null, 10, PAL.ember, 18, 0.1, 0.35);
@@ -390,6 +394,20 @@ export async function createView(canvas, stage, rail) {
         fx.sparks(V1, null, 36, COL.blade, 46, 0.16, 0.55);
         fx.sparks(V1, null, 36, PAL.emberHot, 46, 0.16, 0.55);
         cam.shake = Math.max(cam.shake, 0.9); flash = Math.max(flash, 0.12);
+      } else if (e.type === 'foelasers') {
+        // The rival's swarm leaves the ends of its vanes.
+        for (let i = 0; rival && i < 4; i++) fx.flash(rival.vaneAt(i, V1), null, 2.6, PAL.ember, 0.22, 1.2);
+      } else if (e.type === 'lockbreak') {
+        // They lose the mech: a ring thrown off it.
+        spot(e.s, e.x, e.y, V1);
+        fx.ring(V1, null, 9, PAL.cyan, 0.35, 1.1);
+      } else if (e.type === 'gunland') {
+        // A shell from the ship's guns: fire and dust off the deck.
+        spot(e.s, e.x, guns ? guns.under(e.s, e.x) + 0.8 : A.floorY, V1);
+        fx.explosion(V1, null, 4.5, PAL.ember);
+        fx.ring(V1, null, CFG.RIVAL_GUN_RADIUS * 1.6, PAL.emberHot, 0.45, 1.1);
+        fx.dust(V1, upV, 26, COL.dust, 26, 1.3);
+        cam.shake = Math.max(cam.shake, 0.6 - Math.hypot(e.s - p.s, e.x - p.x) / 70);
       } else if (e.type === 'shellpass') {
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 16, PAL.cyan, 0.4, 1.6);
@@ -568,8 +586,9 @@ export async function createView(canvas, stage, rail) {
         dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
         ahead: ace.face.s * ace.vs + ace.face.x * ace.vx, across: -ace.face.x * ace.vs + ace.face.s * ace.vx,
         cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
-        pose: ace.rushing || away ? 'rush' : winding ? 'wind' : gone || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open' : null,
-        charge: ace.charge, rise: Math.atan2(ace.vy, flying || 1e-6),
+        pose: ace.rushing || away ? 'rush' : winding ? 'wind' : gone || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
+          : ace.ai === 'shift' ? 'shift' : ace.attack === 'swarm' && (ace.ai === 'windup' || ace.ai === 'attack') ? 'swarm' : null,
+        second: ace.phase === 2, charge: ace.charge, rise: Math.atan2(ace.vy, flying || 1e-6),
       });
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
@@ -581,6 +600,12 @@ export async function createView(canvas, stage, rail) {
       if (lit > 0) {
         const quick = sim.beam && sim.beam.state === 'lock' && Math.floor(clock * 20) % 2 ? 1.5 : 1;
         for (let i = 0; i < 2; i++) fx.glow(rival.bladeAt(i, V3), (0.6 + 0.8 * lit) * quick, PAL.emberHot, 0.2 + 0.35 * lit);
+      }
+      // In the second phase a light sits at the end of each open vane, and
+      // swells as the swarm gathers there.
+      if (ace.phase === 2) {
+        const gather = ace.attack === 'swarm' && ace.ai === 'windup' ? ace.charge : 0;
+        for (let i = 0; i < 4; i++) fx.glow(rival.vaneAt(i, V3), 0.45 + 1.2 * gather + 0.06 * Math.sin(clock * 31 + i), PAL.ember, 0.2 + 0.35 * gather);
       }
       // What it leaves behind it at speed: a thin line of fading light. (Kept
       // dim: a rush comes straight at the camera, and these pile up on screen.)
@@ -632,6 +657,9 @@ export async function createView(canvas, stage, rail) {
       else beamMesh.material.color.setRGB(1.0, 0.14, 0.1);
     }
 
+    // The circles the ship's guns are about to hit.
+    if (guns) guns.frame(sim, clock, fx, camera.position);
+
     // --- Pickups ---
     for (const kind of ['power', 'repair']) {
       let i = 0;
@@ -677,6 +705,16 @@ export async function createView(canvas, stage, rail) {
       }
     }
     done(pShots, n);
+    for (const sh of sim.eShots) {
+      if (sh.kind !== 'laser') continue;
+      // The rival's: one that has lost the mech goes dull.
+      let t = trails.get(sh);
+      if (!t) trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true });
+      t.live = true;
+      t.color = sh.home ? COL.foeLaser : COL.foeLaserLost;
+      if (dt > 0) t.pts.push({ s: sh.s, x: sh.x, y: sh.y, age: 0 });
+      fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.3, PAL.emberHot, sh.home ? 0.7 : 0.25);
+    }
     // The lasers' trails. On the path they are carried along with the mech for
     // most of its speed, so the curves are seen as curves and not drawn out.
     const carry = arena ? 0 : p.speed * 0.75 * dt;
@@ -684,7 +722,7 @@ export async function createView(canvas, stage, rail) {
       for (const q of t.pts) { q.age += dt; q.s += t.live && q === t.pts[t.pts.length - 1] ? 0 : carry; }
       while (t.pts.length && t.pts[0].age > TRAIL) t.pts.shift();
       if (!t.live && t.pts.length < 2) { trails.delete(sh); continue; }
-      fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / TRAIL); }, 0.5, COL.laser, camera.position);
+      fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / TRAIL); }, 0.5, t.color || COL.laser, camera.position);
     }
     // A charge gathering at the muzzle. Full, it flickers.
     const charge = sim.state === 'play' && !title ? p.charge : 0;
@@ -693,11 +731,13 @@ export async function createView(canvas, stage, rail) {
     let nr = 0;
     for (const sh of sim.eShots) {
       if (n >= 512) break;
-      const pulse = 1 + 0.15 * Math.sin(clock * 18 + sh.x);
-      placeAt(sh.s, sh.x, sh.y, M); M.scale(SC.set(pulse, pulse, pulse));
-      eShots.setMatrixAt(n, M); eShots.setColorAt(n, COL.enemyShot);
-      n++;
-      fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.7 * pulse, COL.enemyHalo, 1);
+      if (sh.kind !== 'laser') {
+        const pulse = 1 + 0.15 * Math.sin(clock * 18 + sh.x);
+        placeAt(sh.s, sh.x, sh.y, M); M.scale(SC.set(pulse, pulse, pulse));
+        eShots.setMatrixAt(n, M); eShots.setColorAt(n, COL.enemyShot);
+        n++;
+        fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.7 * pulse, COL.enemyHalo, 1);
+      }
       // Danger ring. It tightens and brightens as the shot arrives.
       if (nr >= 96) continue;
       if (arena) {

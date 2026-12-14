@@ -15,6 +15,7 @@ import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage, makeArena, ARENAS, STAGE_COUNT } from '../src/stage.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES } from '../src/arena.js';
+import { underGun } from '../src/rival.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
@@ -1040,6 +1041,117 @@ for (const throttle of [-1, 0, 1]) {
   wardenDown.boss.hp = 0;
   r = play(wardenDown, 4);
   ok('the warden is destroyed, as before', r.of('kill')[0].beaten === false && r.of('bossdown')[0].beaten === false && wardenDown.leaving === null && wardenDown.state === 'clear');
+
+  // --- The second phase ------------------------------------------------------------
+  // The rival already in it and about to attack, as in about(), with the guns
+  // silent unless asked for.
+  const late = (attack, led = 0, mech = [-20, 15], guns = false) => {
+    const h = about(attack, led, mech);
+    Object.assign(h.boss, { phase: 2, hp: Math.floor(h.boss.maxHp / 2), next: ['swarm', 'rush', 'volley'].indexOf(attack), gunT: guns ? 0 : 1e9 });
+    return h;
+  };
+  // How it changes: at half its hit points, once, and never part-way through
+  // an attack or while it is open.
+  g = about('rush'); b = g.boss; q = g.player;
+  let changedFrom = null, was = b.ai, shifted = 0, shiftMoved = 0;
+  r = play(g, CFG.RIVAL_WINDUP.rush + 12, NONE, (h) => {
+    if (b.ai === 'windup' && b.phase === 1) b.hp = b.maxHp / 2;
+    if (b.ai === 'shift' && was !== 'shift') { changedFrom = was; shifted = h.t; }
+    if (b.ai === 'shift' && h.t - shifted > 0.3) shiftMoved = Math.max(shiftMoved, Math.hypot(b.vs, b.vx, b.vy));
+    was = b.ai;
+  });
+  const turned = r.of('phase'), opened1 = r.of('open')[0];
+  ok('at half its hit points the rival changes, once', turned.length === 1 && b.phase === 2 && b.hp <= b.maxHp / 2);
+  ok('...after the rush it was making, and the time it is open for that', changedFrom === 'roam' && !!opened1 && turned[0].t - opened1.t >= CFG.RIVAL_OPEN - DT, `from ${changedFrom}`);
+  ok('...standing for a moment, and attacking only after it', CFG.RIVAL_SHIFT >= 0.8 && shiftMoved < 0.5 && r.of('windup')[1].t - turned[0].t >= CFG.RIVAL_SHIFT
+    && r.of('gunmark')[0].t - turned[0].t > CFG.RIVAL_SHIFT && r.of('windup')[1].attack === 'swarm');
+  g = duel(); b = g.boss; b.hp = b.maxHp / 2 + 1;
+  r = play(g, 60, NONE, () => { put(g.player, 0, 0); });
+  ok('above half there are no guns, no swarm, and no second rush', b.phase === 1 && r.of('phase').length === 0 && r.of('gunmark').length === 0 && r.of('foelasers').length === 0
+    && r.of('skid').length === 0 && r.of('windup').every((e) => !e.again));
+  const long = (seed) => { const h = duel({ seed }); h.boss.hp = h.boss.maxHp / 2; const v = play(h, 60, NONE, () => put(h.player, 0, 0)); return { h, v, is: [h.boss.s, h.boss.x, v.events.length].join() }; };
+  const second = long(1);
+  ok('the second phase is the same every time too', second.is === long(1).is && second.is !== long(2).is);
+  const kinds2 = [second, long(2), long(3)].flatMap((o) => o.v.of('windup').filter((e) => !e.again).map((e) => e.attack));
+  ok('in it there are three attacks, the swarm among them', ['swarm', 'rush', 'volley'].every((k) => kinds2.filter((j) => j === k).length >= 9), kinds2.join(' '));
+  ok('quicker is still fair: every warning is long enough to act on', CFG.RIVAL_WINDUP.rush * CFG.RIVAL_QUICK.windup >= CFG.RIVAL_RUSH_LOCK + 0.3 && CFG.RIVAL_AGAIN >= CFG.RIVAL_RUSH_LOCK + 0.3
+    && CFG.RIVAL_WINDUP.volley * CFG.RIVAL_QUICK.windup >= 0.4 && CFG.RIVAL_GUN_FUSE >= 1.2);
+
+  // The rush comes twice. (The mech steps off each line once it has locked.)
+  const aside = (h) => ({ ...NONE, x: h.beam && h.beam.state === 'lock' || h.boss.rushing ? 1 : 0 });
+  g = late('rush'); b = g.boss;
+  r = play(g, 4.2, aside);
+  const twice = r.of('rush'), locks2 = r.of('beamlock'), again = r.of('windup').find((e) => e.again);
+  ok('the rush comes twice, then it is open', twice.length === 2 && r.of('skid').length === 1 && r.of('open').length === 1 && r.of('open')[0].t > twice[1].t, `${twice.length} rushes, ${r.of('open').length} open`);
+  ok('...the second announced and locked like the first', !!again && locks2.length === 2 && Math.abs(twice[1].t - again.t - CFG.RIVAL_AGAIN) < DT * 1.5 && Math.abs(twice[1].t - locks2[1].t - CFG.RIVAL_RUSH_LOCK) < DT * 1.5);
+  ok('...and stepping off both lines is not touched', r.of('hurt').length === 0);
+  const struck2 = play(late('rush'), 4.2).of('hurt');
+  ok('standing for both is hit', struck2.length >= 1 && struck2.every((e) => e.kind === 'rush'));
+  {
+    const h = late('rush', 0, [-24, 10]), hb = h.boss;
+    let since = -1;
+    const res = play(h, 4, () => { if (hb.rushing || since >= 0) since++; return { ...NONE, blade: since === span[span.length >> 1] }; });
+    ok('a parry ends it: the second rush does not come', res.of('parry').length === 1 && res.of('open').length === 1 && res.of('open')[0].parried
+      && res.of('windup').filter((e) => e.t < res.of('open')[0].t + CFG.RIVAL_OPEN_PARRIED).length === 1 && res.of('skid').length === 0);
+  }
+  g = late('rush', 0, [-30, 30]); b = g.boss; q = g.player;
+  put(b, 6, 20);
+  r = play(g, 2.6, NONE, () => { if ((b.ai === 'windup' && b.aiT < 0.6) || b.ai !== 'windup') put(q, 6, 75); });
+  ok('...and neither does it at a mech that has got behind cover', r.of('rush').length === 1 && r.of('open').length === 1 && r.of('hurt').length === 0, `${r.of('rush').length} rushes`);
+
+  // The swarm.
+  const swarm = (input, each, secs = 6) => { const h = late('swarm'); return { h, res: play(h, secs, input, each) }; };
+  let sw = swarm(NONE);
+  const waves = sw.res.of('foelasers'), wound = sw.res.of('windup')[0];
+  ok('the swarm is announced, and comes in waves', wound.attack === 'swarm' && waves.length === CFG.RIVAL_SWARM_WAVES && waves[0].t - wound.t >= CFG.RIVAL_WINDUP.swarm * CFG.RIVAL_QUICK.windup - DT
+    && Math.abs(waves[1].t - waves[0].t - CFG.RIVAL_SWARM_GAP) < DT * 1.5 && waves.every((e) => e.n === CFG.RIVAL_SWARM));
+  const byLaser = (v) => v.res.of('hurt').filter((e) => e.kind === 'laser');
+  ok('standing still, each wave costs hull once', byLaser(sw).length === CFG.RIVAL_SWARM_WAVES && sw.res.of('lockbreak').length === 0, `${byLaser(sw).length} hits`);
+  ok('...with time to see it coming', byLaser(sw)[0].t - waves[0].t > 0.9);
+  for (const x of [1, -1]) { sw = swarm({ ...NONE, x }, null, 3.6); ok(`circling does not shake it off (${x})`, byLaser(sw).length >= 1, `${byLaser(sw).length} hits`); }
+  // One dash for each wave, pressed when its first laser is nearly there.
+  const dodge = (h) => ({ ...NONE, x: 1, dash: h.eShots.some((sh) => sh.home && sh.flight < 0.3) && h.player.dashCd <= 0 });
+  sw = swarm(dodge, null, 3.6);
+  ok('a dash breaks every lock in the air, and gets clear', byLaser(sw).length === 0 && sw.res.of('lockbreak').length >= 1 && sw.res.of('lockbreak')[0].dash === true && sw.res.of('lockbreak')[0].n === CFG.RIVAL_SWARM,
+    `${byLaser(sw).length} hits, ${sw.res.of('dash').length} dashes`);
+  ok('...and the dash is back before the next wave lands', CFG.RIVAL_SWARM_GAP > CFG.DASH_COOLDOWN);
+  {
+    const h = late('swarm', 0, [6, 75]), hb = h.boss;
+    put(hb, 6, 0);
+    const v = play(h, 6, NONE, () => { put(hb, 6, 0); put(h.player, 6, 75); hb.shotCd = 1e9; });
+    const broke = v.of('lockbreak');
+    ok('cover breaks it too', v.of('foelasers').length === CFG.RIVAL_SWARM_WAVES && v.of('hurt').length === 0 && broke.length > 0 && broke.every((e) => !e.dash), `${v.of('hurt').length} hits`);
+  }
+  let strays = 0;
+  swarm(NONE, (h) => { for (const sh of h.eShots) if ((sh.home && sh.y < D.floorY - EPS) || ![sh.s, sh.x, sh.y].every(Number.isFinite)) strays++; });
+  ok('no laser on its way to the mech goes through the deck', strays === 0);
+
+  // The ship's guns. One circle, with the rival kept out of it.
+  const shell = (input, mech) => {
+    const h = late('volley', 0, [0, 0], true), hb = h.boss;
+    h.boss.restT = 1e9;
+    put(h.player, 0, 0, mech?.y ?? FLOOR);
+    return play(h, CFG.RIVAL_GUN_FUSE + 0.1, input, () => { hb.restT = 1e9; if (mech?.hold) put(h.player, 0, 0, mech.y); });
+  };
+  let sh1 = shell(NONE);
+  const landed = sh1.of('gunland')[0], marked = sh1.of('gunmark')[0];
+  ok('the ship\'s guns mark a circle where the mech is, then hit it', !!marked && Math.hypot(marked.s - D.cs, marked.x - D.cx) < 0.5 && landed.s === marked.s && landed.x === marked.x
+    && Math.abs(landed.t - marked.t - CFG.RIVAL_GUN_FUSE) < DT * 1.5 && sh1.of('hurt').length === 1 && sh1.of('hurt')[0].kind === 'shell');
+  ok('...at any height', shell(NONE, { y: 30, hold: true }).of('hurt').length === 1);
+  ok('...but a mech that leaves the circle is safe', shell((h) => ({ ...NONE, throttle: h.guns.length && underGun(h.guns[0], h.player.s, h.player.x) ? -1 : 0 })).of('hurt').length === 0);
+  ok('...and a dash\'s safety does not save one inside it', (() => {
+    const h = late('volley', 0, [0, 0], true);
+    put(h.player, 0, 0);
+    return play(h, CFG.RIVAL_GUN_FUSE + 0.1, NONE, () => { h.boss.restT = 1e9; put(h.player, 0, 0); h.player.dashInv = 0.2; }).of('hurt').length === 1;
+  })());
+  const marksAll = second.v.of('gunmark');
+  ok('the guns go on firing, and every circle is on the deck', marksAll.length > 30 && marksAll.every((e) => Math.hypot(e.s - D.cs, e.x - D.cx) <= D.radius - 4 + EPS), `${marksAll.length} circles in a minute`);
+  g = late('swarm', 0, [0, 0], true); b = g.boss;
+  play(g, 2.2);
+  const waiting = g.guns.length + g.eShots.length;
+  b.hp = 0;
+  r = play(g, 3);
+  ok('beaten, its lasers and the ship\'s guns stop with it', waiting > 0 && g.guns.length === 0 && g.eShots.length === 0 && r.of('gunland').length === 0 && r.of('hurt').length === 0 && g.state === 'clear');
 
   // --- Is it fair? Pilots with a person's reactions, who never parry ---------------
   const bout = (reaction, seed) => { const h = createSim(yard, { startArena: true, seed }); run(h, 300, slowPilot(reaction)); return h; };

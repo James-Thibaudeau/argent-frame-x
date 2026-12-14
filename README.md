@@ -32,7 +32,8 @@ game's lighting: the mech in each pose, weapon level, back unit, frame mark,
 set of laser pods and blade (X swings it; standing, A brings the guns up), the enemies, the boss and the
 pickups. `?show=rival` is
 the rival ace's frame, standing; add `&pose=fly` or `&pose=run` for how it
-moves in the duel, and `&pose=wind`, `rush`, `open` or `reel` for its attacks.
+moves in the duel, and `&pose=wind`, `rush`, `open`, `reel`, `shift` or `swarm` for its
+attacks, and `&boost=1` for its second phase.
 
 ## Controls
 
@@ -214,8 +215,8 @@ hear the sound: look at those in the browser.
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
-| `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, and its breaking off when beaten; no three.js |
-| `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena; no three.js |
+| `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, its second phase (a second rush, a laser swarm, and the ship's guns on marked circles), and its breaking off when beaten; no three.js |
+| `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm is steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
@@ -228,6 +229,7 @@ hear the sound: look at those in the browser.
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
+| `src/art/guns.js` | The circles the carrier's guns are about to hit in the duel, and the shells coming down |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |

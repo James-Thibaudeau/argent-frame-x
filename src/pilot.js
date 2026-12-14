@@ -3,8 +3,9 @@
 // closing door, and picks a speed or a side that takes it clear of a barrage.
 // In the arena it circles the boss at a distance, firing, and dashes when a
 // shot is about to arrive or the beam has locked. Against the rival it also
-// gets off the line of a rush, and turns back when a shot is coming that it
-// cannot dash. It leaves the rifle firing by itself (`auto`), and never
+// gets off the line of a rush, turns back when a shot is coming that it
+// cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
+// circles the ship's guns have marked. It leaves the rifle firing by itself (`auto`), and never
 // charges a shot, launches the lasers or swings the blade (so it never
 // parries), so what it can clear can be cleared without them. The headless
 // check uses it to prove the stages and the bosses can be beaten; in the game
@@ -42,6 +43,9 @@ function arenaPilot(sim, slow) {
   for (const sh of sim.eShots) {
     if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = true; break; }
   }
+  // The rival's lasers home, so going on as it is does not get it clear: a
+  // dash does, as the first of them is about to arrive.
+  for (const sh of sim.eShots) if (sh.home && sh.flight < 0.35 + (slow ? slow.reaction : 0)) { threat = true; break; }
   // The rival's volley is seen coming, as its wind-up is meant to be: from
   // the range it fires at, a shot alone is too quick to answer.
   if (boss.kind === 'rival' && boss.attack === 'volley' && boss.ai === 'attack') threat = true;
@@ -65,7 +69,33 @@ function arenaPilot(sim, slow) {
     if (Math.abs(off) > 0.5) input.x = off > 0 ? 1 : -1;
     input.throttle = 0;
   }
+  if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
   return input;
+}
+
+// The ship's guns: if flying on as `input` has it would leave the mech in a
+// marked circle as its shell lands, fly the first way that would not. Each way
+// is played forward, round the boss as the arena's controls go.
+function keepClear(sim, input, reaction) {
+  const p = sim.player, boss = sim.boss, H = 1 / 30;
+  const marks = sim.guns.filter((m) => CFG.RIVAL_GUN_FUSE - m.t >= reaction);
+  if (!marks.length) return;
+  const last = Math.max(...marks.map((m) => m.t));
+  const caught = (x, th) => {
+    let s = p.s, px = p.x, vs = p.vs, vx = p.vx;
+    const l = Math.max(1, Math.hypot(x, th)), top = CFG.ARENA_SPEED / l, most = CFG.ARENA_ACCEL * H;
+    for (let t = 0; t <= last + H; t += H) {
+      if (marks.some((m) => Math.abs(m.t - t) <= H && Math.hypot(s - m.s, px - m.x) < CFG.RIVAL_GUN_RADIUS + 1.5)) return true;
+      const ds = boss.s - s, dx = boss.x - px, d = Math.hypot(ds, dx) || 1;
+      let as = (ds * th - dx * x) / d * top - vs, ax = (dx * th + ds * x) / d * top - vx;
+      const al = Math.hypot(as, ax);
+      if (al > most) { as *= most / al; ax *= most / al; }
+      vs += as; vx += ax; s += vs * H; px += vx * H;
+    }
+    return false;
+  };
+  const x = input.x, th = input.throttle;
+  for (const [a, b] of [[x, th], [x, 1], [x, -1], [-x, th], [0, -1], [0, 1]]) if (!caught(a, b)) { input.x = a; input.throttle = b; return; }
 }
 
 // A pilot with a person's reaction time, for judging whether a boss is fair.

@@ -7,6 +7,7 @@
 
 import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
+import { underGun } from './rival.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -103,10 +104,12 @@ export function createHud(stage) {
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
-    // The same box warns of a closing door, a falling tree and a barrage.
+    // The same box warns of a closing door, a falling tree and a barrage; and
+    // in the duel, of the ship's guns (only to a mech in a circle) and lasers.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
-    set('doorOn', !!door || !!shells, (v) => { el.door.hidden = !v; });
+    const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && sim.eShots.some((sh) => sh.home);
+    set('doorOn', !!door || !!shells || !!circle || homing, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const obstacle = sim.obstacles.find((o) => o.closing);
@@ -120,6 +123,10 @@ export function createHud(stage) {
       const caught = sim.barrages.some((b) => b.t > 0 && underBarrage(b, p.s + p.speed * b.t, p.x));
       set('doorTitle', 'Barrage incoming', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${shells.t.toFixed(1)} s  ·  ${caught ? 'in the line: change speed' : 'clear'}`, (v) => { el.doorInfo.textContent = v; });
+    }
+    if (circle || homing) {
+      set('doorTitle', circle ? 'Deck guns' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     // An arrow at the edge of the screen when the boss is out of view.
     const show = !!(bossScreen && bossScreen.show);
@@ -140,6 +147,7 @@ export function createHud(stage) {
       else if (e.type === 'arena') { el.banner.hidden = true; replay(el.warning); }
       else if (e.type === 'phase') toast('Second phase', 'phase');
       else if (e.type === 'parry') toast('Parried', 'shield');
+      else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
       else if (e.type === 'bossdown' && e.beaten) toast('The rival breaks off', 'phase');
       else if (e.type === 'pickup') {
         if (e.kind === 'power') toast(e.spare ? `Bonus ${CFG.POWER_SPARE_SCORE}` : `Arms up · ${WEAPONS[e.weapon]}`, 'power');

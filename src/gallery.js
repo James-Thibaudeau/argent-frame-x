@@ -60,7 +60,8 @@ const SHOWS = {
     };
   },
   // The rival's frame: standing, as it runs and flies in the duel, or in one
-  // of its attacks' poses (pose=wind, rush, open or reel). Its models are
+  // of its attacks' poses (pose=wind, rush, open, reel, shift or swarm); B
+  // shows its second phase. Its models are
   // loaded when it is first asked for.
   async rival() {
     const rival = buildRival(await loadModels(RIVAL_MODELS, PAINT));
@@ -68,12 +69,12 @@ const SHOWS = {
     return {
       object: rival.root, radius: 3.6, floorY: -2.5,
       update(dt, t, o) {
-        const run = o.pose === 'run', fly = o.pose === 'fly', attack = ['wind', 'rush', 'open', 'reel'].includes(o.pose);
+        const run = o.pose === 'run', fly = o.pose === 'fly', attack = ['wind', 'rush', 'open', 'reel', 'shift', 'swarm'].includes(o.pose);
         if (!run && !fly && !attack) { rival.stand(t); return; }
         if (run) cycle += dt * 50 / 4.5 * Math.PI;
         rival.animate({
-          dt, grounded: run || o.pose === 'wind' || o.pose === 'open', ahead: run ? 50 : fly ? 38 : 0, across: 0, climb: 0, top: 50, cycle, wait: false,
-          pose: attack ? o.pose : null, charge: 1, rise: 0,
+          dt, grounded: run || o.pose === 'wind' || o.pose === 'open' || o.pose === 'shift', ahead: run ? 50 : fly ? 38 : 0, across: 0, climb: 0, top: 50, cycle, wait: false,
+          pose: attack ? o.pose : null, charge: 1, rise: 0, second: !!o.boost,
         });
       },
     };

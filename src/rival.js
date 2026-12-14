@@ -9,7 +9,7 @@
 // It is hard to hit only because it moves. The mech's shots are led in a
 // straight line, and a sidestep takes it out of their way.
 //
-// Two attacks, in turn, each with a wind-up that can be seen and heard:
+// Two attacks to begin with, in turn, each with a wind-up that can be seen and heard:
 //   volley — a sidestep, then shots from its lance, alternately led and not,
 //            so neither standing still nor flying straight is safe;
 //   rush   — it stops, and a line from it to the mech is shown. The line
@@ -25,15 +25,29 @@
 // the rival's (blade.js marks it `parried`). Neither is hurt, both are thrown
 // back, and the rival is open for longer.
 //
+// The second phase, from half its hit points down. It finishes what it is
+// doing, stands for a moment while its vanes open, and from then on everything
+// is quicker, and:
+//   rush   — comes twice: it skids round and a second line follows the first.
+//            A parry ends it, and so does getting behind cover, where the
+//            second has no clear line;
+//   swarm  — a new attack: waves of homing lasers from its back. A dash breaks
+//            the hold of every one in the air, and cover that of each it comes
+//            between; they then fly straight on;
+//   guns   — all the while, the ship's guns drop shells onto circles marked
+//            on the deck (sim.guns). A shell comes straight down, so height,
+//            cover and a dash's safety are no help: be out of the circle.
+//
 // It is not destroyed. With no hit points left it reels, then leaves through
 // the shield (it is marked `leaves`; see arena.js).
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
 import { confine, solid, reachLength } from './arena.js';
+import { clearLine, homeIn } from './lasers.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const ATTACKS = ['volley', 'rush'];
+const ATTACKS = [null, ['volley', 'rush'], ['swarm', 'rush', 'volley']];     // by phase, in turn
 
 // Its own run of random numbers, begun from the simulation's seed, so that a
 // fight is the same every time whatever else has drawn numbers before it.
@@ -57,13 +71,18 @@ function spawn(sim, a) {
     dashT: 0, dashS: 0, dashX: 0, dashY: 0,
     t: 0, phase: 1,
     // 'intro' (it stands and waits) | 'roam' | 'windup' | 'attack' | 'recover'
-    // | 'open' (after a rush) | 'gone' (beaten, and leaving)
+    // | 'open' (after a rush) | 'shift' (its vanes opening, into the second
+    // phase) | 'wheel' (between two rushes) | 'gone' (beaten, and leaving)
     ai: 'intro',
     aiT: CFG.RIVAL_INTRO, attack: null, next: 0, charge: 0, windup: 1,
     restT: 1,                 // seconds until its next attack
     shotsLeft: 0, shotCd: 0,
     rushes: 0,                // how many it has made: every other one is led
     lead: 0, rushLeft: 0,     // this rush: led or not, and how far it has still to go
+    again: false,             // ...and whether another follows it
+    waves: 0, waveT: 0,       // the swarm: waves still to come, and seconds until the next
+    mechDash: 0,              // how much was left of the mech's dash a step ago, to see one begin
+    salvo: 0, gunT: 0,        // the ship's guns: shells called so far, and seconds until the next
     rushing: false,           // it is coming down its line (blade.js reads this)
     parried: false,           // ...and the mech's blade has met it (blade.js sets this)
     struck: false,            // this rush has hurt the mech
@@ -93,12 +112,17 @@ function sidestep(sim, boss) {
   sim.events.push({ type: 'foedash', s: boss.s, x: boss.x, y: boss.y });
 }
 
-function beginWindup(sim, boss, attack) {
+// How much of a first phase's time something takes now.
+const quick = (boss, what) => (boss.phase === 2 ? CFG.RIVAL_QUICK[what] : 1);
+
+// again: this is the second of two rushes, and its warning is shorter.
+function beginWindup(sim, boss, attack, again = false) {
   boss.ai = 'windup';
   boss.attack = attack;
-  boss.aiT = boss.windup = CFG.RIVAL_WINDUP[attack];
-  sim.events.push({ type: 'windup', attack });
+  boss.aiT = boss.windup = again ? CFG.RIVAL_AGAIN : CFG.RIVAL_WINDUP[attack] * quick(boss, 'windup');
+  sim.events.push({ type: 'windup', attack, time: boss.windup, again });
   if (attack === 'rush') {
+    boss.again = boss.phase === 2 && !again;
     boss.lead = boss.rushes++ % 2;
     sim.beam = { s: boss.s, x: boss.x, y: boss.y, ds: boss.face.s, dx: boss.face.x, dy: 0, len: 0, state: 'aim', rush: true };
     aimRush(sim, boss);
@@ -156,7 +180,7 @@ function aimRush(sim, boss) {
 
 // The rush is over, however it ended: it is open.
 function open(sim, boss, parried) {
-  boss.rushing = false; boss.parried = false;
+  boss.rushing = false; boss.parried = false; boss.again = false;
   boss.reeling = parried;
   boss.ai = 'open';
   boss.aiT = parried ? CFG.RIVAL_OPEN_PARRIED : CFG.RIVAL_OPEN;
@@ -212,12 +236,95 @@ function fireLance(sim, boss, lead) {
   sim.events.push({ type: 'efire', s, x, y });
 }
 
+// --- The swarm ------------------------------------------------------------------
+// One wave: they leave its back fanned out to both sides, and arrive one after
+// another, as the mech's own do.
+function launchWave(sim, boss) {
+  const p = sim.player, n = CFG.RIVAL_SWARM, fs = boss.face.s, fx = boss.face.x;
+  const far = Math.hypot(p.s - boss.s, p.x - boss.x, p.y - boss.y);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n * 2 - 1) * 1.7;                  // from one side, over the top, to the other
+    const out = Math.sin(a) * CFG.RIVAL_SWARM_FAN, up = Math.cos(a) * CFG.RIVAL_SWARM_FAN, back = CFG.RIVAL_SWARM_FAN * 0.3;
+    const s = boss.s - fs, x = boss.x - fx, y = boss.y + 0.8;
+    const flight = CFG.RIVAL_SWARM_FLIGHT + far / CFG.RIVAL_SWARM_SPEED + i * CFG.RIVAL_SWARM_STAGGER;
+    sim.eShots.push({
+      s, x, y, ps: s, px: x, py: y, vs: boss.vs - fs * back - fx * out, vx: boss.vx - fx * back + fs * out, vy: boss.vy + up,
+      kind: 'laser', home: true, flight, life: flight + CFG.RIVAL_SWARM_COAST,
+    });
+  }
+  sim.events.push({ type: 'foelasers', n, s: boss.s, x: boss.x, y: boss.y });
+}
+
+// Every laser in the air that still has hold of the mech, once a step. A dash
+// breaks them all as it begins; cover breaks each it comes between.
+function steerSwarm(sim, boss, dt) {
+  const p = sim.player, a = sim.stage.arena;
+  const dashed = p.dashT > boss.mechDash;
+  boss.mechDash = p.dashT;
+  let broken = 0;
+  for (const sh of sim.eShots) {
+    if (!sh.home) continue;
+    if (dashed || !clearLine(sim.arenaObstacles, sh, p)) {
+      sh.home = false; sh.life = CFG.RIVAL_SWARM_COAST;
+      broken++;
+      continue;
+    }
+    // One that gets there and does no harm (the mech has just been hit) goes by.
+    if (!homeIn(sh, p, dt)) { sh.home = false; sh.life = CFG.RIVAL_SWARM_COAST; continue; }
+    // The fan must not carry it out through the floor or the roof.
+    sh.vy = (clamp(sh.y + sh.vy * dt, a.floorY + 0.5, a.topY - 0.5) - sh.y) / dt;
+  }
+  if (broken) sim.events.push({ type: 'lockbreak', n: broken, dash: dashed, s: p.s, x: p.x, y: p.y });
+}
+
+// --- The ship's guns --------------------------------------------------------------
+// Is something at (s, x) in this circle?
+export function underGun(m, s, x) { return Math.hypot(s - m.s, x - m.x) < CFG.RIVAL_GUN_RADIUS; }
+
+// A salvo is one circle where the mech is, one where it will be if it keeps on
+// as it is going, and one somewhere near.
+function markShell(sim, boss) {
+  const p = sim.player, a = sim.stage.arena, nth = boss.salvo++ % CFG.RIVAL_GUNS, at = MEET;
+  at.s = p.s; at.x = p.x;
+  if (nth === 1) ahead(boss, p, CFG.RIVAL_GUN_FUSE, at);
+  else if (nth > 1) {
+    const turn = draw(boss) * 2 * Math.PI, far = CFG.RIVAL_GUN_RADIUS * (1.2 + 1.2 * draw(boss));
+    at.s += Math.cos(turn) * far; at.x += Math.sin(turn) * far;
+  }
+  // On the deck, not over its edge.
+  const ds = at.s - a.cs, dx = at.x - a.cx, k = Math.min(1, (a.radius - 4) / (Math.hypot(ds, dx) || 1));
+  const m = { id: sim.nextId++, s: a.cs + ds * k, x: a.cx + dx * k, t: CFG.RIVAL_GUN_FUSE };
+  sim.guns.push(m);
+  sim.events.push({ type: 'gunmark', s: m.s, x: m.x });
+}
+
+function stepGuns(sim, boss, dt) {
+  const p = sim.player;
+  if (boss.phase === 2) {
+    boss.gunT -= dt;
+    if (boss.gunT <= 0) {
+      markShell(sim, boss);
+      boss.gunT += boss.salvo % CFG.RIVAL_GUNS ? CFG.RIVAL_GUN_GAP : CFG.RIVAL_GUN_EVERY * sim.pace;
+    }
+  }
+  for (let i = sim.guns.length - 1; i >= 0; i--) {
+    const m = sim.guns[i];
+    m.t -= dt;
+    if (m.t > 0) continue;
+    sim.guns.splice(i, 1);
+    sim.events.push({ type: 'gunland', s: m.s, x: m.x });
+    if (underGun(m, p.s, p.x) && p.inv <= 0 && sim.state === 'play') hurt(sim, CFG.RIVAL_GUN_DAMAGE, 'shell');
+  }
+}
+
 function step(sim, boss, dt) {
   const p = sim.player, a = sim.stage.arena;
   boss.ps = boss.s; boss.px = boss.x; boss.py = boss.y;
   boss.flash = Math.max(0, boss.flash - dt);
   boss.t += dt;
   boss.aiT -= dt;
+  steerSwarm(sim, boss, dt);
+  stepGuns(sim, boss, dt);
 
   // It keeps turned towards the mech, except down its line once that has
   // locked. After a rush it is slow to come round: the mech has its back.
@@ -233,13 +340,31 @@ function step(sim, boss, dt) {
   let moving = false;
   if (boss.ai === 'intro') {
     if (boss.aiT <= 0) { boss.ai = 'roam'; boss.restT = 1; }
+  } else if (boss.ai === 'roam' && boss.phase === 1 && boss.hp <= boss.maxHp / 2) {
+    // Between attacks, never in the middle of one, nor while it is open.
+    boss.phase = 2;
+    boss.ai = 'shift'; boss.aiT = CFG.RIVAL_SHIFT;
+    boss.dashT = 0; boss.next = 0; boss.charge = 0;
+    boss.gunT = CFG.RIVAL_SHIFT + 1;
+    sim.events.push({ type: 'phase', s: boss.s, x: boss.x, y: boss.y });
+  } else if (boss.ai === 'shift') {
+    if (boss.aiT <= 0) { boss.ai = 'roam'; boss.restT = 0.3; }
+  } else if (boss.ai === 'wheel') {
+    // Round to face the mech, and down a second line if there is a clear one.
+    if (boss.aiT <= 0) {
+      const far = Math.hypot(ds, dx, p.y - boss.y) || 1;
+      const line = { s: boss.s, x: boss.x, y: boss.y, ds: ds / far, dx: dx / far, dy: (p.y - boss.y) / far };
+      if (far > CFG.RIVAL_RUSH_RANGE[1] || reachLength(sim.arenaObstacles, line) < far - 0.5) open(sim, boss, false);
+      else beginWindup(sim, boss, 'rush', true);
+    }
   } else if (boss.ai === 'roam') {
     moving = true;
     boss.charge = 0;
     boss.restT -= dt;
     if (boss.restT <= 0 && boss.dashT <= 0) {
       // In turn; but a rush needs room, and a line that reaches the mech.
-      let attack = ATTACKS[boss.next++ % ATTACKS.length];
+      const turns = ATTACKS[boss.phase];
+      let attack = turns[boss.next++ % turns.length];
       const far = Math.hypot(ds, dx, p.y - boss.y);
       if (attack === 'rush') {
         const line = { s: boss.s, x: boss.x, y: boss.y, ds: ds / (far || 1), dx: dx / (far || 1), dy: (p.y - boss.y) / (far || 1) };
@@ -253,10 +378,13 @@ function step(sim, boss, dt) {
       moving = true;
       if (boss.aiT <= 0) {
         boss.ai = 'attack';
-        boss.shotsLeft = CFG.RIVAL_VOLLEY + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY);
+        boss.shotsLeft = CFG.RIVAL_VOLLEY + (boss.phase === 2 ? CFG.RIVAL_QUICK_SHOTS : 0) + Math.floor(sim.threat / CFG.THREAT_BOSS_VOLLEY);
         boss.shotCd = CFG.DASH_TIME + 0.05;
         sidestep(sim, boss);
       }
+    } else if (boss.attack === 'swarm') {
+      moving = true;
+      if (boss.aiT <= 0) { boss.ai = 'attack'; boss.waves = CFG.RIVAL_SWARM_WAVES; boss.waveT = 0; }
     } else {
       const beam = sim.beam;
       if (boss.aiT > CFG.RIVAL_RUSH_LOCK) aimRush(sim, boss);
@@ -276,15 +404,22 @@ function step(sim, boss, dt) {
       // Even shots lead the mech fully, odd ones barely.
       fireLance(sim, boss, boss.shotsLeft % 2 === 0 ? 1 : 0.35);
       boss.shotsLeft--;
-      boss.shotCd = CFG.RIVAL_SHOT_GAP;
+      boss.shotCd = CFG.RIVAL_SHOT_GAP * quick(boss, 'gap');
     }
     if (boss.shotsLeft <= 0) { boss.ai = 'recover'; boss.aiT = 0.3; }
+  } else if (boss.ai === 'attack' && boss.attack === 'swarm') {
+    moving = true;
+    boss.charge = 1;
+    boss.waveT -= dt;
+    if (boss.waves > 0 && boss.waveT <= 0) { launchWave(sim, boss); boss.waves--; boss.waveT = CFG.RIVAL_SWARM_GAP; }
+    // It waits for the last of them before it thinks of anything else.
+    if (boss.waves <= 0 && !sim.eShots.some((sh) => sh.home)) { boss.ai = 'recover'; boss.aiT = 0.3; }
   } else if (boss.ai === 'recover') {
     moving = true;
     boss.charge = 0;
-    if (boss.aiT <= 0) { boss.ai = 'roam'; boss.restT = between(boss, CFG.RIVAL_REST) * sim.pace; }
+    if (boss.aiT <= 0) { boss.ai = 'roam'; boss.restT = between(boss, CFG.RIVAL_REST) * quick(boss, 'rest') * sim.pace; }
   } else if (boss.ai === 'open') {
-    if (boss.aiT <= 0) { boss.ai = 'roam'; boss.reeling = false; boss.restT = between(boss, CFG.RIVAL_REST) * sim.pace; }
+    if (boss.aiT <= 0) { boss.ai = 'roam'; boss.reeling = false; boss.restT = between(boss, CFG.RIVAL_REST) * quick(boss, 'rest') * sim.pace; }
   }
 
   // --- The rush: down the line, whatever else it might want ---------------------
@@ -322,7 +457,12 @@ function step(sim, boss, dt) {
         const keep = blocked ? 0 : CFG.RIVAL_RUSH_SKID;
         boss.vs = beam.ds * keep; boss.vx = beam.dx * keep; boss.vy = beam.dy * keep;
         if (blocked) sim.events.push({ type: 'spark', s: boss.s, x: boss.x, y: boss.y });
-        open(sim, boss, false);
+        if (boss.again) {
+          boss.rushing = false; boss.charge = 0;
+          boss.ai = 'wheel'; boss.aiT = CFG.RIVAL_WHEEL;
+          sim.beam = null;
+          sim.events.push({ type: 'skid', s: boss.s, x: boss.x, y: boss.y });
+        } else open(sim, boss, false);
       }
     }
     boss.speed = Math.hypot(boss.vs, boss.vx, boss.vy);
@@ -356,7 +496,7 @@ function step(sim, boss, dt) {
     // A sidestep now and then, between attacks.
     boss.dodgeT -= dt;
     if (boss.dodgeT <= 0 && boss.dashT <= 0 && boss.ai === 'roam') {
-      boss.dodgeT = between(boss, CFG.RIVAL_DODGE);
+      boss.dodgeT = between(boss, CFG.RIVAL_DODGE) * quick(boss, 'dodge');
       // More often the way it is going than back the way it came.
       if (draw(boss) < 0.3) { boss.turn = -boss.turn; boss.turnT = between(boss, CFG.RIVAL_TURN); }
       sidestep(sim, boss);

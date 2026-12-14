@@ -6,7 +6,8 @@
 // standing (the gallery), and in the duel (animate): flying, running and
 // sidestepping, and its attacks: the lance kicking as it fires, coiled before
 // a rush, laid out along the rush with its forearm blades leading, spent
-// afterwards, and thrown back when it is parried.
+// afterwards, and thrown back when it is parried. In its second phase the four
+// vanes stand open for good, and its lamps burn hotter.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
@@ -80,6 +81,12 @@ export function buildRival(models) {
     low.scale.setScalar(0.8);
     vanes.push({ side, high, low });
   }
+  // The far end of a vane, in its own space: where its light gathers.
+  const tip = new THREE.Vector3();
+  for (const bin of ['armor', 'frame', 'glow']) {
+    const at = m('back')[bin] && m('back')[bin].attributes.position;
+    for (let i = 0; at && i < at.count; i++) if (at.getX(i) ** 2 + at.getY(i) ** 2 + at.getZ(i) ** 2 > tip.lengthSq()) tip.set(at.getX(i), at.getY(i), at.getZ(i));
+  }
 
   // Standing at rest; t (seconds) only stirs the vanes a little.
   function stand(t = 0) {
@@ -109,9 +116,11 @@ export function buildRival(models) {
   // are measured against), cycle (the run's phase: half a turn a footfall),
   // wait (true while it stands and waits for the mech), and, for its attacks,
   // pose: 'wind' (coiling for a rush, as far as `charge`, 0..1) | 'rush' |
-  // 'open' (spent after one) | 'reel' (thrown back), with rise: the angle of
-  // its rush above level, in radians }.
-  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0 };
+  // 'open' (spent after one) | 'reel' (thrown back) | 'shift' (its vanes
+  // opening, into the second phase) | 'swarm' (its lasers gathering and
+  // going), with rise: the angle of its rush above level, in radians; and
+  // second: true in its second phase }.
+  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0, shift: 0, swarm: 0, second: 0 };
   function fired() { state.kick = 1; }
   function animate(st) {
     const dt = st.dt;
@@ -210,8 +219,25 @@ export function buildRival(models) {
       for (const arm of arms) { toward(arm.upper, -0.5, arm.side * 1.25, reel); toward(arm.fore, -0.7, -arm.side * 0.2, reel); }
       for (const leg of legs) { leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side > 0 ? 0.5 : -0.2, reel); leg.knee.rotation.x = lerp(leg.knee.rotation.x, -0.7, reel); }
     }
-    // The vanes snap wide for a rush and when it is thrown back, and hang when it is spent.
-    const wide = Math.max(rush, reel, wind * 0.5), hang = spent * (1 - wide);
+    const shift = state.shift = lerp(state.shift, st.pose === 'shift' ? 1 : 0, ease(st.pose === 'shift' ? 10 : 5, dt));
+    const swarm = state.swarm = lerp(state.swarm, st.pose === 'swarm' ? 1 : 0, ease(8, dt));
+    const second = state.second = lerp(state.second, st.second ? 1 : 0, ease(6, dt));
+    if (shift > 0.001) {
+      // Drawn up to its full height, chest out, arms down and away from it.
+      body.rotation.x = lerp(body.rotation.x, 0.12, shift); body.rotation.z = lerp(body.rotation.z, 0, shift);
+      head.rotation.x = lerp(head.rotation.x, -0.12, shift);
+      for (const arm of arms) { toward(arm.upper, 0.35, arm.side * 0.7, shift); toward(arm.fore, -0.25, -arm.side * 0.1, shift); }
+    }
+    if (swarm > 0.001) {
+      // Bowed, so that its back is turned up for the lasers to leave.
+      body.rotation.x = lerp(body.rotation.x, body.rotation.x - 0.3, swarm);
+      head.rotation.x = lerp(head.rotation.x, 0.3, swarm);
+    }
+    // Its lamps: hotter in the second phase, and flaring as that begins.
+    mats.glow.color.setScalar(1 + 0.4 * second + 1.0 * shift + 0.3 * swarm);
+    // The vanes snap wide for a rush and when it is thrown back, and hang when
+    // it is spent. In the second phase they are never less than half open.
+    const wide = Math.max(rush, reel, wind * 0.5, second * 0.6, shift * 1.25, swarm), hang = spent * (1 - wide);
     if (wide > 0.001 || hang > 0.001) {
       for (const v of vanes) {
         v.high.rotation.x += -0.3 * wide + 0.25 * hang; v.high.rotation.z += -v.side * (0.4 * wide - 0.25 * hang);
@@ -223,6 +249,8 @@ export function buildRival(models) {
   function thrustAt(out) { return torso.localToWorld(out.set(0, 0.75, 0.75)); }
   // Where a forearm's blade is, in the world: 0 the lance arm, 1 the other.
   function bladeAt(i, out) { return arms[i].fore.localToWorld(out.set(0, -0.9, -0.2)); }
+  // Where the end of a vane is: 0 and 1 the long pair, 2 and 3 the short.
+  function vaneAt(i, out) { const v = vanes[i % 2]; return (i < 2 ? v.high : v.low).localToWorld(out.copy(tip)); }
 
-  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, fired, thrustAt, bladeAt };
+  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, fired, thrustAt, bladeAt, vaneAt };
 }
