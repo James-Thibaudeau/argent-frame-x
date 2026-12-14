@@ -47,7 +47,8 @@ itself go faster.
 
 Keyboard, gamepad and touch screen all fly the same mech through the same
 seven controls: two axes of movement, the throttle, fire, dash, the lasers
-and the blade.
+and the blade. An eighth, the lock, is only of use against a boss made of
+parts.
 
 - **Fire is a press, and a hold.** Each press fires a burst of three; a press
   during a burst lines up the next, so tapping in time fires as fast as the
@@ -84,6 +85,13 @@ and the blade.
 - **The lasers button is its own gauge** too. The ring round it has a piece for
   each lock the mech can hold, filling as they gather, and it dims while the
   emitters recover.
+- **The lock**, against a boss made of parts (stage 3's walker), is on one of
+  them at a time. A press moves it to the next: Tab or U, the right stick
+  pressed in, or a Lock button beside the lasers' on touch. When the part
+  it is on is destroyed it moves on by itself. The briefing and the HUD's note
+  say so in that fight only, and the touch button is only there then.
+- **With the mech's power out** (stage 3) the gauges and the buttons of what
+  has gone with it go dark, on the HUD and on the touch screen.
 - **Fullscreen:** a button beside camera and pause, only where the browser
   offers it (Android phones do; iPhones do not, and never show it). It also
   asks for the screen to be held on its side, and carries on if refused.
@@ -569,7 +577,7 @@ the sea beyond the deck's edge should be lower ground the fight can
 drop to, rather than the deck filling the dome; a tune of its own for the
 path; the names.
 
-## Stage 3: Veyra by night (planned, not built)
+## Stage 3: Veyra by night (being built: the walker first)
 
 The colony's capital, held by the enemy, on the same night stage 2 ends in.
 Rain, searchlights, lit towers. The stage runs over the rooftops, down into
@@ -579,6 +587,13 @@ together. The mech comes down in the street and runs, with nothing but its
 blade, until the power comes back. Then it flies again, to the plaza where
 the machine that made the shockwave stands: a walker on four legs, as tall as
 the buildings round it. The names are working names.
+
+**Built so far:** the first two steps of the order at the end of this section,
+to be tuned by hand. Power as a state of the mech, and the plaza with a walker
+that walks, can be locked leg by leg, and is brought down. It is tried with
+`?arena=plaza` (key 8 on stage 1), as practice that pays nothing. It does not
+attack yet, and the fight is over once it is down. The stage itself is not in
+the game: nothing of it shows in the stage menu. See Built so far, below.
 
 About 8800 long. A little under three minutes at 1.0x, because the stretch on
 foot goes by more slowly than the rest.
@@ -728,13 +743,13 @@ threat.
 
 ### What it needs built
 
-Stage 2 comes first, and brings what any second stage needs: more than one
+Stage 2 came first, and brought what any second stage needs: more than one
 stage in the game, a look for each stage, and light that changes along the
 path. On top of that:
 
-- **Power as a state of the mech**, on or out. Out means no flight, rifle,
-  lasers, boost or shield. A section of the path sets it, and so does the
-  walker's pulse in the arena. The scenery reads it to put the lights out.
+- **Power as a state of the mech (built)**, on or out. Out means no flight,
+  rifle, lasers, boost or shield. Still to come: the section of the path and
+  the walker's pulse that set it. The plaza's lights already go out with it.
 - **Running on the path:** a section marked as on foot, where the mech is
   held to the floor, jumps and slides, and the level goes by at a run's pace.
   The landing at one end and the take-off at the other. The arena's landing
@@ -747,34 +762,75 @@ path. On top of that:
 - **The city**, in code: towers with lit windows, signs, street lamps, rain,
   searchlights, the raised rail line and skybridges. Every lamp belongs to
   the grid, so the scenery can put a block out and bring it back.
-- **A boss made of parts:** several targets in one fight, a lock that moves
-  between them from the keyboard, a gamepad and a touch screen, and their
-  hit points in the HUD. A boss whose body is solid shapes that move, not
-  one ball. Cover added during a fight: the fallen hull, with a top to land
-  on.
-- **The walker:** a model (hull and four legs in pieces, jointed in code;
-  the simulation places the feet and the art bends the knees), its walk, the
-  four attacks, the fall, and the fight once it is down.
-- **Sound:** the pulse, the dry click, the blackout's music and the build
-  back.
+- **A boss made of parts (built):** several targets in one fight, a lock that
+  moves between them from the keyboard, a gamepad and a touch screen, and
+  their hit points in the HUD. A boss whose body is solid and moves, with a
+  top to land on.
+- **The walker:** its model, its walk and its fall are built. Its four attacks
+  and the fight once it is down are to come.
+- **Sound:** the dry click, the power going and coming back, and the walker's
+  tread and fall are built. The pulse, the blackout's music and the build back
+  are to come.
 
-The walker is built first, before the city, as the duel is for stage 2. In
-this order: power going out in the arena, where landing and running already
-exist; a walker that walks, with legs that can be locked, destroyed and
-brought down; its attacks; the fight once it is down. Until stage 3's path
-exists it is reached as the duel is, as practice that pays nothing. Then
-running on the path, the lancers, and the city last.
+### Built so far
+
+How the first two steps were settled, where the plan above left it open. All
+of it can be changed by hand: the numbers are the `POWER_` and `WALKER_` ones
+in `src/config.js`.
+
+- **Everything goes out together, the energy shield too,** and it all comes
+  back together, the shield charged. In the arena the mech drops, lands and
+  runs at 0.6 of flight's pace; a dash is a shorter sidestep on its legs. On
+  the path it does the same and the level goes by at a run's pace. The jump
+  and the slide are not built: the arena's jump goes with the footfall's ring
+  (step 3), the path's with running on the path.
+- **To try it** until the pulse exists: O on the keyboard, in a trial only,
+  cuts the power for five seconds or brings it back.
+- **The walker's legs are solid** as well as its hull. A leg that comes between
+  the camera and the mech is drawn faint.
+- **Its back is ground already:** a mech can land on the hull while it walks,
+  and is carried along.
+- **The lock** goes to the next leg round, to the right, and round again: Tab
+  or U, the right stick pressed in, or a Lock button that is only on the touch
+  screen in this fight. The other half of the proposal for touch, the part
+  nearest the middle of the screen, was dropped: the camera keeps the locked
+  part in the middle, so it would always be the one already locked.
+- **A leg has 180 hit points** at no threat. The test pilot, with the rifle
+  alone, has it down in about 47 seconds, or 60 at full threat.
+- **The fall** marks the paving in red, then the hull comes down and crushes
+  what is under it for two points. It does not crush cover: its way round is
+  kept clear of that.
+- **The footfalls do no harm yet.** They are heard and felt, and kick up spray.
+- **The city's lights are the mech's:** with the power out the plaza goes dark
+  block by block, and comes back the same way.
+- The tower is a plain design of its own, not the title picture's. The gate
+  and two side streets are shut by a red fence of light.
+
+The order:
+
+1. Power going out in the arena, where landing and running already exist.
+   **Built.**
+2. A walker that walks, with legs that can be locked, destroyed and brought
+   down. **Built.**
+3. Its attacks: the footfall's harm and the jump that clears its ring, the
+   hull's guns, the sweep, the pulse.
+4. The fight once it is down.
+5. Running on the path.
+6. The lancers.
+7. The city.
+
+The walker comes before the city, as the duel did before stage 2's coast.
+Until stage 3's path exists it is reached as the duel is, as practice that
+pays nothing. The stage goes into `STAGES` only when it can be flown: that
+list is what puts it in the menu.
 
 Open: whether the walker makes the shockwave, or something else does;
 whether anything should shoot in the blackout after all, which goes with
-whether the blade cuts enemy shots (see Core loop); whether the shield
-should go out with the rest; whether running needs both a jump and a slide;
-the run's pace and the blackout's length; how a touch screen moves the lock
-(proposed: a button, and the lock also goes to the part nearest the middle
-of the screen); whether the walker should fire its sweep beam down the
-boulevard on the way in; whether it should crush cover it walks over;
-whether the city and its tower are the title picture's; all the numbers;
-the names.
+whether the blade cuts enemy shots (see Core loop); whether running needs
+both a jump and a slide; the run's pace and the blackout's length; whether
+the walker should fire its sweep beam down the boulevard on the way in;
+whether it should crush cover it walks over (so far it meets none); whether
+the city and its tower are the title picture's; all the numbers; the names.
 
 ## Art direction
 
@@ -870,10 +926,18 @@ hear shots, hits and alarms first.
   steps it; `src/arena.js` keeps the list and runs the fight. Cover is boxes
   of any size standing on the floor. One that stops short of the roof can be
   flown over, and its top is a floor the mech lands and runs on.
+- A boss may be made of parts. Each is an enemy with hit points of its own,
+  and `boss.parts` lists them; `sim.target` is the one locked, which is what
+  the mech faces and the camera keeps in sight. Such a boss may have a solid
+  hull (`src/body.js`): a block with its edges cut off, which moves, stops
+  shots and the mech, and carries a mech that lands on it.
+- The mech's power is a state of the simulation (`src/power.js`), on or out,
+  and anything may cut it. What needs it asks `player.power`; the drawing, the
+  HUD and the touch buttons read it and go dark.
 - An arena is a drum (a round wall and a flat roof) or a dome (a half ball
   standing on the floor). An arena written before its stage is kept in
   `ARENAS` in `src/stage.js`, and `makeStage(n, { arena })` builds a stage
-  that ends in it, for trying it: the page does so for `?arena=deck`.
+  that ends in it, for trying it: the page does so for `?arena=deck` and `?arena=plaza`.
 
 ## Milestones
 
@@ -899,8 +963,8 @@ hear shots, hits and alarms first.
 5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
    speed set pieces. See The six stages. Stage 2's
    path, scenery and duel are built, to be tuned by hand, and it is earned by
-   clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is planned: see Stage 3:
-   Veyra by night.
+   clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is
+   begun, with its boss: see Stage 3: Veyra by night.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet

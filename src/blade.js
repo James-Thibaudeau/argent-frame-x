@@ -12,11 +12,19 @@
 // boss. What it brings down scores more than a shot would.
 
 import { CFG } from './config.js';
+import { nearestOn } from './body.js';
 
 // Is this enemy where the blade cuts? lead: that many seconds from now, if
-// both carry on as they are going.
+// both carry on as they are going. One with limbs (body.js) is as near as the
+// nearest point of those.
+const NEAR = {};
 export function inReach(sim, e, lead = 0) {
   const p = sim.player, vs = sim.mode === 'arena' ? p.vs : p.speed;
+  if (e.limbs) {
+    const at = { s: p.s + (vs - e.vs) * lead, x: p.x + (p.vx - e.vx) * lead, y: p.y + (p.vy - e.vy) * lead };
+    nearestOn(e.limbs, at, NEAR);
+    return NEAR.gap < p.bladeReach && (NEAR.s - at.s) * p.face.s + (NEAR.x - at.x) * p.face.x >= -CFG.BLADE_BACK;
+  }
   const ds = e.s - p.s + (e.vs - vs) * lead, dx = e.x - p.x + (e.vx - p.vx) * lead, dy = e.y - p.y + (e.vy - p.vy) * lead;
   if (ds * p.face.s + dx * p.face.x < -CFG.BLADE_BACK) return false;
   const r = p.bladeReach + e.radius;
@@ -80,7 +88,7 @@ export function stepBlade(sim, input, dt) {
     e.hp -= p.bladeDamage; e.flash = 0.08;
     if (e.hp <= 0) e.bladed = true;
     // The cut shows on the enemy's near side.
-    const ds = p.s - e.s, dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(ds, dx, dy) || 1, k = e.radius * 0.8 / d;
-    sim.events.push({ type: 'hit', s: e.s + ds * k, x: e.x + dx * k, y: e.y + dy * k, enemy: e.type, blade: true });
+    const c = e.limbs ? nearestOn(e.limbs, p) : e, ds = p.s - c.s, dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(ds, dx, dy) || 1, k = (c.r || e.radius) * 0.8 / d;
+    sim.events.push({ type: 'hit', s: c.s + ds * k, x: c.x + dx * k, y: c.y + dy * k, enemy: e.type, blade: true });
   }
 }

@@ -25,26 +25,35 @@ node tools/check.mjs
 
 Run it after every change. It needs no browser. If you change a rule on
 purpose, change its check in the same edit. It cannot see the picture: after
-changing anything drawn, look at it in the browser too.
+changing anything drawn, look at it in the browser too. A browser pane that is
+hidden draws few frames or none: from its console `argent.advance(1 / 60)`
+steps the game by one and `gallery.draw(1 / 60)` the gallery.
 
 ## Rules of the code
 
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
-  `src/lasers.js`, `src/blade.js`, `src/rail.js`, `src/stage.js`,
-  `src/pilot.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and
-  `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/walker.js`, `src/body.js`, `src/power.js`, `src/lasers.js`,
+  `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
+  `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
-- A boss is a file of its own (`src/warden.js`, `src/rival.js`), listed in
-  `BOSSES` in `src/arena.js` and named by the arena's definition in
-  `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
+- A boss is a file of its own (`src/warden.js`, `src/rival.js`,
+  `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
+  arena's definition in `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
   and has a `leave` step as well; it is `sim.leaving` while it goes.
+- A boss may be made of parts: enemies of their own, listed in `boss.parts`.
+  The one locked is `sim.target`; use that, not `sim.boss`, for what the mech
+  faces, aims at or is marked on. Its solid hull is `src/body.js`.
+- The mech's power can be out (`sim.player.power`, `src/power.js`): anything
+  new that needs power asks it, and a check says so.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
   the next: `src/save.js`). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
-  `src/art/` that `world.js` hands over to (`coast.js` for stage 2).
+  `src/art/` that `world.js` hands over to (`coast.js` for stage 2). So is an
+  arena that is a place of its own (`plaza.js`).
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
-  is tried with `?arena=<name>` (key 7 for the deck).
+  is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). Stage 3
+  is not in `STAGES` until it can be flown: that list puts it in the menu.
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to
@@ -77,6 +86,9 @@ changing anything drawn, look at it in the browser too.
 - The rival's frame is written the same way, by `tools/rival_model.mjs`
   (`--export` as above). It also writes `src/art/rival_joints.js`: change the
   joints in the script, not there.
+- The walker's is too, by `tools/walker_model.mjs` (`--export` as above), at a
+  sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
+  in `src/config.js`: after changing those, export again.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
   not stored in the models.
 

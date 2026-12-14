@@ -353,7 +353,29 @@ const DECK = {
     { s: -8, x: -60, hs: 10, hx: 7, h: 8, name: 'craft' },
   ],
 };
-export const ARENAS = { deck: DECK };
+
+// The central plaza, stage 3's: night and rain, at the foot of the city's great
+// tower. A drum, as stage 1's: its wall is the fronts of the buildings round
+// the square and its roof is low cloud. The cover is low, and the square's
+// own: the fountain in the middle (a plinth and its column), parked trams,
+// shelters, and the podiums of two corner buildings, tall and flat-topped.
+// The walker's way round, from 40 to 118 out from the middle, is kept clear.
+const PLAZA = {
+  lead: 200, radius: 160, floorY: -14.5, topY: 66, look: 'plaza', boss: 'walker',
+  cover: [
+    { s: 0, x: 0, hs: 12, hx: 12, h: 5, name: 'plinth' },
+    { s: 0, x: 0, hs: 3, hx: 3, h: 17, name: 'column' },
+    { s: -5, x: 24, hs: 15, hx: 3.2, h: 6.5, name: 'tram' },
+    { s: 6, x: -24, hs: 15, hx: 3.2, h: 6.5, name: 'tram' },
+    { s: 132, x: -16, hs: 3.2, hx: 18, h: 6.5, name: 'tram' },
+    { s: -50, x: 130, hs: 7, hx: 2.2, h: 6.5, name: 'shelter' },
+    { s: 34, x: 133, hs: 7, hx: 2.2, h: 6.5, name: 'shelter' },
+    { s: -22, x: -133, hs: 7, hx: 2.2, h: 6.5, name: 'shelter' },
+    { s: 101, x: 101, hs: 15, hx: 15, h: 25, name: 'podium' },
+    { s: -101, x: -101, hs: 15, hx: 15, h: 25, name: 'podium' },
+  ],
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA };
 
 // Cover for an arena, as its definition gives it: a list of boxes standing on
 // the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from

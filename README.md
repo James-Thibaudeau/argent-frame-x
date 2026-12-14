@@ -33,7 +33,8 @@ set of laser pods and blade (X swings it; standing, A brings the guns up), the e
 pickups. `?show=rival` is
 the rival ace's frame, standing; add `&pose=fly` or `&pose=run` for how it
 moves in the duel, and `&pose=wind`, `rush`, `open`, `reel`, `shift` or `swarm` for its
-attacks, and `&boost=1` for its second phase.
+attacks, and `&boost=1` for its second phase. `?show=walker` is stage 3's
+walker, with `&pose=walk` or `&pose=fall`.
 
 ## Controls
 
@@ -57,7 +58,10 @@ pause and result cards and in the HUD's notes.
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
 | 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stage 2) |
+| Tab or U | Against the walker: move the lock on to its next leg |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
+| 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
+| O | In those two fights, for trying it out: cut the mech's power for a few seconds, or bring it back |
 | 9 | The next stage that is open, and round to the first |
 | V | In the arena: swap what W / S and ↑ / ↓ do |
 | B | Autopilot on or off |
@@ -75,6 +79,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Homing lasers: launch at everything locked | Y | △ | X |
 | Blade: a swing cuts whatever is in reach | X | □ | Y |
 | Dash or boost | B or LB | ○ or L1 | A or L |
+| Against the walker: move the lock on to its next leg | RS | R3 | Right stick in |
 | Camera | View | Create (Share) | − |
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
 | Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
@@ -96,6 +101,7 @@ play, and come up on any device the moment its screen is touched:
 - **Fire**: the mech fires on its own, and swings its blade at whatever comes
   in reach. Hold the button to charge a shot, and let go to fire it. A tap
   stops the firing and the blade, and another starts them again.
+- **Lock**, only there against the walker: moves the lock on to its next leg.
 - The corner brackets at the top right fill the screen with the game, and turn
   it on its side where the browser allows. Only where the browser can: not on
   an iPhone.
@@ -165,6 +171,16 @@ It plays with the phone either way up, but is laid out for it on its side.
   of blades: an aimed volley, a cross of two shot rings, and a beam that
   tracks, locks, then fires. Pillars are cover. Below half hit points it turns
   red and everything is quicker.
+- **The walker, in practice only so far** (`?arena=plaza`): the start of stage
+  3, whose path is not built. A four-legged machine as tall as the buildings
+  round it walks a circuit of a city plaza, at night in the rain. Its hull
+  turns every shot aside, and is solid: fly under it, or land on its back and
+  ride. Each leg has hit points of its own and the lock is on one at a time.
+  Destroy two and it comes down, on whatever is under the red mark. It does
+  not attack yet.
+- **Power, on or out:** with the power out the mech has no flight, rifle,
+  lasers, boost or shield. It drops, lands and runs, with its blade. So far
+  only the O key, in a practice fight, puts it out.
 - **Music, made in code:** on the path, a track whose drums, bass, arpeggio and
   tune fill in as the level speeds up; in the arena, a faster, darker one that
   builds as the mech flies in and gets busier when the boss turns red. Warnings
@@ -206,7 +222,9 @@ No browser needed. It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, the trigger's bursts and charged shot, the
 homing lasers' locks and flight, the blade's reach and timing, weapon levels, pickups, mines and gunships,
-the arena's controls, that every boss attack is announced, that every device
+the arena's controls, the mech's power going out and coming back, the
+walker's walk, its legs, its hull and its fall, and the lock on them, that
+every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
 clear the stage and beat the boss. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
@@ -225,6 +243,9 @@ hear the sound: look at those in the browser.
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
 | `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, its second phase (a second rush, a laser swarm, and the ship's guns on marked circles), and its breaking off when beaten; no three.js |
+| `src/walker.js` | Stage 3's boss, the walker, as far as it goes: its four legs and where its feet and knees are, its walk round the plaza, and its fall when two legs are gone; no three.js |
+| `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; no three.js |
+| `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops and runs without it; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm is steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key |
@@ -236,8 +257,10 @@ hear the sound: look at those in the browser.
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
-| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck). Hands over to a file of its own for a stage that is not the station |
+| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
+| `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
+| `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; its damage, its fall, and the mark under it |
 | `src/art/guns.js` | The circles the carrier's guns are about to hit in the duel, and the shells coming down |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
@@ -257,6 +280,7 @@ hear the sound: look at those in the browser.
 | `assets/models/src/*.forma` | Their sources, for the Forma modelling tool |
 | `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
+| `tools/walker_model.mjs` | The walker as numbers; writes `walker.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
@@ -296,6 +320,12 @@ rewrites `assets/models/src/rival.forma` and exports every `rival_*.glb`. Its
 joint positions are set in that script, which lists them at the top of
 `rival.forma` and writes them, in the game's axes, to
 `src/art/rival_joints.js` for the rig in `src/art/rival.js`.
+
+So is the walker: `node tools/walker_model.mjs --export` rewrites
+`assets/models/src/walker.forma` and exports `walker_*.glb`, at a sixth of the
+size it has in the game. Its hull is cut from the same block as the rules use
+(`WALKER_HULL` and `WALKER_CUTS` in `src/config.js`), so what is seen is what
+stops a shot: change it there, and export again.
 
 The models have no texture coordinates. The mech's panel seams, studs and
 wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on

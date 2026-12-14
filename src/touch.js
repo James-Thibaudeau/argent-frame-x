@@ -2,13 +2,15 @@
 // index.html): a stick that comes up under the left thumb, and by the right
 // thumb a rocker (throttle; climb and dive in the arena), the dash button, the
 // lasers button and the fire button, with fullscreen, camera and pause buttons above. They hold
-// the same { x, y, throttle, fire, lasers, dash } the keys do, and `auto`: the mech
+// the same { x, y, throttle, fire, lasers, dash, lock } the keys do, and `auto`: the mech
 // firing by itself, which a tap on the fire button stops and starts. Holding
 // that button charges a shot. There is no button for the blade: while `auto`
 // is on, the mech swings it at whatever comes in reach. input.js adds them in.
 // The dash button is also a gauge: it dims and sweeps back as the dash
 // recovers, and the ring round it is the boost that is left. The lasers button
-// is one too: the ring round it fills with a piece for each lock.
+// is one too: the ring round it fills with a piece for each lock. Against a
+// boss made of parts there is one more, which moves the lock from part to part.
+// With the mech's power out (src/power.js) what has gone with it is dark.
 
 import { stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from './controls.js';
 
@@ -50,8 +52,8 @@ function fullscreenButton(btn) {
 export function createTouch(handlers = {}) {
   const $ = (id) => document.getElementById(id);
   const root = $('touch'), zone = $('stickZone'), base = $('stickBase'), knob = $('stickKnob');
-  const rocker = $('rocker'), dashBtn = $('dashBtn'), laserBtn = $('laserBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
-  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false };
+  const rocker = $('rocker'), dashBtn = $('dashBtn'), laserBtn = $('laserBtn'), lockBtn = $('lockBtn'), fireBtn = $('fireBtn'), caption = $('rockerLabel');
+  const state = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, dash: false, lock: false };
   let auto = true;         // the fire latch: on a touch screen the mech fires on its own
   let wanted = false, playing = false;
 
@@ -115,6 +117,7 @@ export function createTouch(handlers = {}) {
   }, () => { state.throttle = 0; rocker.classList.remove('up', 'down'); });
   const dropDash = hold(dashBtn, () => { state.dash = true; }, () => { state.dash = false; });
   const dropLasers = hold(laserBtn, () => { state.lasers = true; }, () => { state.lasers = false; });
+  const dropLock = hold(lockBtn, () => { state.lock = true; }, () => { state.lock = false; });
 
   // The fire button: held, it is the trigger (which charges a shot); let go
   // again quickly, it was a tap, and switches the mech's own firing off or on.
@@ -154,12 +157,13 @@ export function createTouch(handlers = {}) {
       laserBtn.classList.toggle('full', locks.full);
     }
     laserBtn.classList.toggle('cool', locks.ready < 1);
+    if (drawn.power !== p.power) { drawn.power = p.power; root.classList.toggle('dark', !p.power); }
   }
 
   // A long press must not bring up the browser's menu over the game.
   root.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); dropLasers(); dropFire(); }
+  function release() { if (stickId !== null) stickEnd(); dropRocker(); dropDash(); dropLasers(); dropLock(); dropFire(); }
   function refresh() {
     const show = wanted && playing;
     if (root.hidden === !show) return;
@@ -176,7 +180,9 @@ export function createTouch(handlers = {}) {
     use(on) { wanted = on; refresh(); },
     // ...and only during play: the cards have their own buttons.
     setPlaying(on) { playing = on; refresh(); },
+    // Is it a boss made of parts? Then there is a lock to move.
+    setParts(on) { if (lockBtn.hidden === !on) return; lockBtn.hidden = !on; if (!on) dropLock(); },
     // The rocker's job changes with the view: 'path' | 'side' | 'arena'.
-    setView(view) { const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
+    setView(view) { root.classList.toggle('arena', view === 'arena'); const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
   };
 }
