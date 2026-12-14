@@ -227,7 +227,7 @@ hear the sound: look at those in the browser.
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck). Hands over to a file of its own for a stage that is not the station |
-| `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night, the felled tree and the barrage |
+| `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |

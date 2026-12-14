@@ -335,7 +335,7 @@ everything else, so a fast run sees the same sunset as a slow one.
 | 1100 | Trunk run | canyon, 15 x 11 | Daylight in shafts | Down through a break in the canopy. The walls are ranks of giant trunks. Trunks to weave between, fallen ones to go over or under, turrets strapped to the trees, mines hung on vines. Near the end the enemy fells a tree across the way: race under it. |
 | 2900 | Deep wood | tunnel, 11 x 8 | Green gloom, turning amber | The canopy closes overhead. Root arches with a gap to thread, turrets on every surface, plants that glow. Shorter than stage 1's conduit. |
 | 4300 | Beach | open, 28 x 10 | Sundown | Out of the dark into low gold light. The path turns and runs along the shore: tree line on one side, surf on the other. The enemy's beachhead: turrets in the sand, landed dropships to fly round, gunships lifting off. A repair before the crossing. |
-| 6000 | Open water | open, 30 x 15 | Sun on the horizon, then dusk | The path turns out to sea, into the sun, with the carrier a shape against it. The widest tube in the game, with water for a floor. Big flyer waves launched from the carrier, picket boats, floating mines, and the barrage (below). |
+| 6000 | Open water | open, 30 x 15 | Sun on the horizon, then dusk | The path turns out to sea, towards the sun, which sits a little to one side of dead ahead so that what comes at the mech is not lost in it; the carrier is a shape against the sky. The widest tube in the game, with water for a floor. Big flyer waves launched from the carrier, picket boats, floating mines, and the barrage (below). |
 | 8600 | The wake | open, 22 x 12 | Night | Up the carrier's wake under its running lights. Point-defence guns on the stern, the last escorts, then a climb over the stern and through the shield onto the deck. |
 
 - **The barrage** is this stage's set piece, as the blast door is stage 1's.
@@ -385,11 +385,19 @@ test pilot clears it, and doing nothing does not.
 - **The land is one function of where a point is** (`src/art/coast.js`):
   how far it is from a straight shoreline decides sea, sand, scrub or
   forest, so the sea is one flat sheet. The tube is cut into that, which is
-  what makes the trench. Trees are crowns and trunks drawn many at a time.
+  what makes the trench. Trees are crowns and trunks drawn many at a time:
+  a crown is a heap of rounded swellings with painted leaves on it, a trunk
+  has buttress roots and painted bark, and the trees stood in the way have
+  limbs and a ring of marker light at the heights that matter. Those near
+  the mech are drawn in full and the rest plainly. Sun in the trench is
+  soft round beams with a pool of light under each, never flat sheets.
 - **The light is a list of moments by distance** (`DAY` in the same file):
   afternoon, shade with shafts of sun, gloom, sundown, dusk, night, and at
   the gate the lamps every arena is lit by, so the deck looks the same
-  reached by the path as loaded on its own.
+  reached by the path as loaded on its own. Each moment also says how
+  enemies are drawn against it: with the low sun behind them they are dark
+  shapes with their lamps turned up, and by night they are as anywhere else
+  (`world.foe`, which `src/render.js` reads; the station leaves it at 1).
 
 Still open on the path: scaling the barrage with threat; whether dashing
 should save the mech from shells; music for the stage; a look at it on a
