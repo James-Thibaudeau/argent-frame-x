@@ -308,14 +308,15 @@ export function createMusic(ctx, dest, noiseBuf) {
 
   // Called every frame: mult is the speed multiplier, running is false when
   // paused or on a card, tense is true while there is a boss in the arena, and
-  // noPower while the path is run with the power out.
-  function update(mult, running, tense, noPower = false) {
+  // noPower while the path is run with the power out. chase: stage 4's way out,
+  // where the arena's tune goes on at its busiest, with the ride as in a boost.
+  function update(mult, running, tense, noPower = false, chase = false) {
     const t = ctx.currentTime, dt = t - last;
     last = t;
     if (running && rest > 0) rest -= dt;
 
     let want = clamp((mult - CFG.THROTTLE_MIN) / (CFG.THROTTLE_MAX - CFG.THROTTLE_MIN), 0, 1.5);
-    if (tense) want = Math.min(1, want * 0.6 + (phase2 ? MUSIC.ARENA_PHASE_2 : 0));
+    if (tense) want = chase ? 1.5 : Math.min(1, want * 0.6 + (phase2 ? MUSIC.ARENA_PHASE_2 : 0));
     const time = tense ? MUSIC.ARENA_DRIVE_TIME : want > drive ? MUSIC.DRIVE_RISE : MUSIC.DRIVE_FALL;
     drive += (want - drive) * (1 - Math.exp(-dt / time));
 
@@ -369,7 +370,10 @@ export function createMusic(ctx, dest, noiseBuf) {
       }
       if (e.type === 'arena') phase2 = false;
       else if (e.type === 'phase') phase2 = true;
-      else if (e.type === 'bossdown') { rest = MUSIC.REST; fromTop = true; }
+      // The hall's fight ends with the way out still to go: the tune goes on.
+      else if (e.type === 'bossdown' && e.kind !== 'hall') { rest = MUSIC.REST; fromTop = true; }
+      // ...until the mech is out in the light, where there is only the drone.
+      else if (e.type === 'daylight') { rest = 1e9; fromTop = true; }
       else if (e.type === 'dead' || e.type === 'clear') { rest = 0; fromTop = true; }
     }
   }

@@ -32,6 +32,20 @@ export function bite(p, e) {
   return 1 - (1 - least) * clamp((d - near) / (far - near), 0, 1);
 }
 
+// What a hit of the mech's does to an enemy. One that nothing can hurt (`proof`:
+// a relay under its ward, the rival while it is down) takes nothing; one that
+// only counts hits (`tally`: the rival turned on the mech on the way out) pays
+// that much score and takes nothing; anything else loses the hit points. The
+// first relay to go in a window ends the window for the rest at once (hall.js).
+// True if it was hurt.
+export function harm(sim, e, amount) {
+  if (e.proof) return false;
+  if (e.tally) { sim.score += e.tally; return true; }
+  e.hp -= amount;
+  if (e.hp <= 0 && e.type === 'relay') for (const q of sim.enemies) if (q.type === 'relay' && q !== e) q.proof = true;
+  return true;
+}
+
 // Is it so far off that it has to be said? (Not for the first few units, or it
 // would come and go.)
 export const tooFar = (p, e) => bite(p, e) < 0.95;

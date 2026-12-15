@@ -194,9 +194,9 @@ parts.
   gunship several times a drone, the boss most of all, and variants more than
   the plain kind. Clearing the stage banks all of it plus a bonus for the
   rank; losing the mech banks half. A run begun part-way with a section key,
-  or flown by the autopilot, is practice and pays nothing. (Planned: a mech
-  lost on stage 4's way out can take the way out again, and bank the rest by
-  clearing it. See Stage 4: Dawn Line. Stage 6 has two such places.)
+  or flown by the autopilot, is practice and pays nothing. A mech lost on
+  stage 4's way out can take the way out again, and bank the rest by clearing
+  it (built: see Stage 4: Dawn Line). Stage 6 has two such places (planned).
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
   and what it costs. Marks are bought in order and kept for good.
@@ -233,7 +233,7 @@ where the mech moves freely in every direction.
 
 - **Getting there:** at the end of a stage the path flies into an arena and the
   scrolling stops. After the boss falls, the path picks up again; an escape run
-  at speed is a natural way out. (Not built. Stage 4's way out is the first.)
+  at speed is a natural way out. (Stage 4's way out is the first, and is built.)
 - **Movement:** free on all three axes, relative to the camera, which faces
   the boss. There is no throttle here. It is fast: top speed is close to the
   speed the level scrolls at, boost adds most of that again, and a dash is
@@ -343,7 +343,7 @@ not seen in stages 1, 3 and 5.
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
 | 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
 | 3 | Veyra by night | The four-legged walker | Built, to be tuned by hand |
-| 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Planned |
+| 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Built, to be tuned by hand |
 | 5 | Sorrel Flats | The engine of the enemy's armoured train, in a sandstorm. A battle car half-way up the train is the mid-boss, fought side-on | Planned |
 | 6 | Starfall | A mechanical crab, the mind that steers an asteroid at the planet, in its core engine room. The rival, for the last time, is the mid-boss, under the shield station's dish, and the asteroid's hangar door is fought on the path with the rival on the mech's side | Planned |
 
@@ -1044,7 +1044,16 @@ the walker should fire its sweep beam down the boulevard on the way in;
 whether it should crush cover it walks over (so far it meets none); whether
 the city and its tower are the title picture's; all the numbers; the names.
 
-## Stage 4: Dawn Line (planned, not built)
+## Stage 4: Dawn Line (built, to be tuned by hand)
+
+Built as set out below: the path and its scenery (`src/art/space.js`), the
+broadside (`src/broadside.js`), the plates (`src/plate.js`), the relay hall
+and its fight (`src/hall.js`, `src/art/hall.js`), and the way out with the
+fire and the rival (`src/escape.js`, `src/art/fire.js`). The check holds it to
+the rules below, and the test pilot clears it. What is left is judging it by
+hand: the numbers in `config.js` (`HALL_`, `FIN_`, `ARC_`, `FIRE_`, `ESCORT_`,
+`PLATE_`, `BROADSIDE_`), and the look of each place. The fins are the rival's
+own vanes, drawn off its rig; they have no model of their own.
 
 The battle over the planet, at the end of the night that stages 2 and 3 were
 fought in. Two fleets are at it in orbit, and the mech goes up through the
@@ -2653,15 +2662,16 @@ hear shots, hits and alarms first.
    path, scenery and duel are built, to be tuned by hand, and it is earned by
    clearing stage 1: see Stage 2: Ilmara Coast. Stage 3's path, scenery,
    run and walker are built, to be tuned by hand, and it is earned by clearing
-   stage 2: see Stage 3: Veyra by night. Stage 4 is planned: see
-   Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel Flats. Stage
-   6 is planned: see Stage 6: Starfall.
+   stage 2: see Stage 3: Veyra by night. Stage 4's path, hall, fight and
+   way out are built, to be tuned by hand, and it is earned by clearing
+   stage 3: see Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel
+   Flats. Stage 6 is planned: see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
-Overdrive, armour that breaks off, enemies from behind
-and their edge warnings, the path picking up again after a boss. The last
-two are planned for stage 4. A mid-boss on the path, which is planned for
-stage 5. A path that stands on end, an ally that fights beside the mech, and
-a beam that only cover stops, which are planned for stage 6.
+Overdrive, armour that breaks off, and a mid-boss on the path, which is
+planned for stage 5. A path that stands on end, an ally that fights beside the
+mech, and a beam that only cover stops, which are planned for stage 6.
+(Enemies from behind and the path picking up again after a boss are built, on
+stage 4.)

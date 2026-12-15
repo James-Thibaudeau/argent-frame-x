@@ -58,7 +58,7 @@ pause and result cards and in the HUD's notes.
 | T | Open the stage menu, from any card |
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
-| 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stages 2 and 3) |
+| 1 – 8 | Jump to a section (the boss arena is the last: 6 on stage 1, 7 on stages 2 and 3). On stage 4 the relay hall comes after 6, and 7 or 8 is a practice run of the way out, picked up at the hall's far door |
 | Tab or U | Against the walker: move the lock on to its next leg, or its core |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
@@ -125,7 +125,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   key, button or tap brings up the stage menu. Taking a stage there brings up
   its launch briefing, with the controls of the device in hand, over the level
   drifting by; another press launches.
-- **A stage menu** with a place for each of the six stages. Clearing one opens
+- **A stage menu** with a place for each of the six stages, four of them built. Clearing one opens
   the next. Those not open yet, and those not in the game yet, are greyed-out
   question marks. Practice runs open nothing. For development, `?stage=2` in
   the address flies a stage whether it is open or not.
@@ -145,6 +145,24 @@ It plays with the phone either way up, but is laid out for it on its side.
   the city's lights and the mech's power, and a run through the dark street
   on foot with only the blade; then the lights back, the boulevard under
   searchlights, and the walker in its plaza.
+- **Stage 4, Dawn Line** (opened by clearing stage 3): a battle in orbit over a
+  planet's night side. Out from among our own ships with fighters and flak all
+  round; through a cruiser broken in two, over and under its frames; between two
+  ships of the line trading broadsides across the way (a line shows where each
+  battery will fire, and brightens through its count: go over or under a bar,
+  and cross a curtain while it is dark); along the enemy flagship's flank; at a
+  cracked plate in its hull (shoot it down, or crash through for 2 hull); through
+  its decks as they seal; and into the **relay hall**, in the middle of the path.
+  There the rival frame wards three relays with its fins: bring it down and the
+  wards go out for a few seconds, enough for one relay. Each relay that goes
+  makes it angrier, and its stump throws arcs. With the third, the fire starts,
+  and the rival cuts the far door: **the way out** is down the ship's spine with
+  the fire behind (caught, it throws the mech forward for 1 hull), the rival
+  ahead cutting the way and turning on the mech once, a bulkhead to shoot down,
+  the launch bay's doors coming down, and out into the sunrise as the flagship
+  goes up. Lost on the way out, R takes the way out again from the far door
+  (with at least half the hull), and Space the whole stage; the two never pay
+  more than one clear, and a loss costs a letter of the rank.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
   are fixed to the world and arrive sooner at speed.
@@ -256,7 +274,11 @@ can be beaten over several seeds and threats, from its back or from a distance,
 caught by every pulse or not, and not by staying far off, that
 every boss attack is announced, that every device
 names its own buttons, how the music is scheduled, and that an autopilot can
-clear the stage and beat the boss. It also checks the progression: what each
+clear the stage and beat the boss. On stage 4: the broadside's timing, the
+plates, the relays' wards and the window (one relay a window, damage kept, the
+fight over only with the third), the fins' lines, the fire, the rival's rush on
+the way out, that a run picked up at the far door is the same every time and
+never pays more than one clear, and that the test pilot clears the stage. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
@@ -274,6 +296,10 @@ hear the sound: look at those in the browser.
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
 | `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, its second phase (a second rush, a laser swarm, and the ship's guns on marked circles), and its breaking off when beaten; no three.js |
 | `src/walker.js` | Stage 3's boss, the walker: its four legs and where its feet and knees are, its walk round the plaza, its attacks (the steps and their rings, the volley, the sweep, the pulse, the missiles), and its fall when two legs are gone; no three.js |
+| `src/hall.js` | Stage 4's relay hall: the rival and its three relays as one fight, its guard, its going down and the window, the fins (their wards and their lines), the arcs off a broken relay, and its going through the far door; no three.js |
+| `src/escape.js` | Stage 4's way out: the fire behind, leaving the hall for the path, a run picked up at the far door, the rival flying ahead (its cut, its turn and its rush, and its lance at the bulkhead), and what the HUD says of it all; no three.js |
+| `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
+| `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
@@ -294,13 +320,16 @@ hear the sound: look at those in the browser.
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
+| `src/art/space.js` | Stage 4's place: the sky (stars, the planet's night side, the sun coming up), the fleets and what flies between them, the navigation plane, the wreck, the ships of the line and their batteries' lines and fire, the flagship's flank, its breach and its plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
+| `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
+| `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |
 | `src/art/lancer.js` | The lancers and their shields put together from their models, how they stand, aim, thrust and reel, the strip each marks, and the pieces of one that is down |
 | `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
 | `src/art/circles.js` | A circle on the ground where something is about to come down |
-| `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down |
+| `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade |

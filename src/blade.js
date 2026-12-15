@@ -12,7 +12,7 @@
 // boss. What it brings down scores more than a shot would.
 
 import { CFG } from './config.js';
-import { nearestOn } from './body.js';
+import { harm, nearestOn } from './body.js';
 
 // Is this enemy where the blade cuts? lead: that many seconds from now, if
 // both carry on as they are going. One with limbs (body.js) is as near as the
@@ -91,10 +91,11 @@ export function stepBlade(sim, input, dt) {
     if (p.bladeHit.includes(e.id) || !inReach(sim, e)) continue;
     p.bladeHit.push(e.id);
     if (e.rushing) { e.parried = true; continue; }
-    e.hp -= p.bladeDamage; e.flash = 0.08;
+    const hurt = harm(sim, e, p.bladeDamage);
+    if (hurt) e.flash = 0.08;
     if (e.hp <= 0) e.bladed = true;
     // The cut shows on the enemy's near side.
     const c = e.limbs ? nearestOn(e.limbs, p) : e, ds = p.s - c.s, dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(ds, dx, dy) || 1, k = (c.r || e.radius) * 0.8 / d;
-    sim.events.push({ type: 'hit', s: c.s + ds * k, x: c.x + dx * k, y: c.y + dy * k, enemy: e.type, blade: true });
+    sim.events.push({ type: 'hit', s: c.s + ds * k, x: c.x + dx * k, y: c.y + dy * k, enemy: e.type, blade: true, warded: !hurt || undefined });
   }
 }

@@ -16,6 +16,8 @@ import { SUN_DIR } from './lighting.js';
 import { buildCity } from './city.js';
 import { buildCoast } from './coast.js';
 import { buildPlaza } from './plaza.js';
+import { buildSpace } from './space.js';
+import { buildHall } from './hall.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -275,7 +277,7 @@ function buildSky() {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity }[stage.look], station = !build;
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace }[stage.look], station = !build;
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,
@@ -505,7 +507,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (A.look !== 'deck' && A.look !== 'plaza') {
+  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall') {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -690,7 +692,9 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   }
 
   // A place of its own adds to the same heaps before they are made into meshes.
-  const place = station ? null : build({ scene, stage, rail, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors });
+  const place = station ? null : build({ scene, stage, rail, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors, solidMat, glowMat });
+  // The relay hall (stage 4's arena) is drawn by a file of its own, into the same heaps.
+  const hall = A.look === 'hall' ? buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners, block, lamp, solidMat, glowMat, renderer, lights }) : null;
 
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
   const lg = new THREE.BufferGeometry();
@@ -712,6 +716,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // light changes along the path or that has things in it that move.
   function frame(sim, dt, camera, fx) {
     if (place) place.frame(sim, dt, camera, fx);
+    if (hall) hall.frame(sim, dt, camera, fx);
     if (!plaza) return;
     const inside = plaza.frame(sim, dt, camera, fx);
     if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }
@@ -719,5 +724,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   }
   // foe: how much of its paint and of its lamps an enemy shows in this light.
   // dusty: whether dust hangs in the arena's air; the plaza has rain instead.
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 } };
+  // consume(e): a one-off event the place shows (the flagship going up).
+  const consume = (e) => { if (place && place.consume) place.consume(e); };
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 } };
 }

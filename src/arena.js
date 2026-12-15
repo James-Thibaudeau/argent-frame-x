@@ -33,13 +33,15 @@ import { stepBlade } from './blade.js';
 import { warden } from './warden.js';
 import { rival } from './rival.js';
 import { walker } from './walker.js';
+import { hall } from './hall.js';
+import { leaveArena, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives.
-export const BOSSES = { warden, rival, walker };
+export const BOSSES = { warden, rival, walker, hall };
 
 // A boss's own run of random numbers (`seed`), begun from the simulation's, so
 // that a fight is the same every time whatever else has drawn numbers before it.
@@ -72,8 +74,9 @@ export function enterArena(sim) {
 }
 
 // --- The lock, on a boss made of parts ----------------------------------------
-// The parts still standing are the enemies there are.
-const parts = (sim) => sim.enemies.filter((e) => sim.boss.parts.includes(e));
+// The parts still standing are the enemies there are; a boss may say which of
+// those can be locked just now (`lockable`: the hall's).
+const parts = (sim) => (BOSSES[sim.boss.kind].lockable ? BOSSES[sim.boss.kind].lockable(sim, sim.boss) : sim.enemies.filter((e) => sim.boss.parts.includes(e)));
 
 function nearestPart(sim) {
   const p = sim.player;
@@ -111,7 +114,7 @@ function stepLock(sim, input) {
   if (to !== sim.target) lockOn(sim, to);
 }
 
-function lockOn(sim, e) {
+export function lockOn(sim, e) {
   sim.target = e;
   if (e) sim.events.push({ type: 'relock', s: e.s, x: e.x, y: e.y, name: e.name });
 }
@@ -119,8 +122,9 @@ function lockOn(sim, e) {
 // Keep the mech inside the arena. On the floor it stands on its feet, so its
 // middle stops ARENA_STAND above it. A drum has a round wall and a flat roof;
 // a dome is a half ball standing on the floor. The same for anything else
-// that moves as the mech does.
-export function confine(p, a) {
+// that moves as the mech does. through: the far door is open, and what is in
+// its frame goes on through the wall.
+export function confine(p, a, through = false) {
   const R = CFG.PLAYER_RADIUS;
   if (a.shape === 'dome') {
     const stand = a.floorY + CFG.ARENA_STAND;
@@ -137,7 +141,8 @@ export function confine(p, a) {
     return;
   }
   const ds = p.s - a.cs, dx = p.x - a.cx, d = Math.hypot(ds, dx), maxR = a.radius - R;
-  if (d > maxR) {
+  const door = through && a.door && ds > 0 && Math.abs(dx) < a.door.hw - R && p.y < a.door.hh - R;
+  if (d > maxR && !door) {
     const ns = ds / d, nx = dx / d;
     p.s = a.cs + ns * maxR; p.x = a.cx + nx * maxR;
     const out = p.vs * ns + p.vx * nx;
@@ -158,8 +163,12 @@ export function stepArena(sim, input, dt) {
   stepShield(sim, dt);
   stepLock(sim, input);
 
-  // After the boss falls there is a moment to watch it go, then the stage is clear.
-  if (!sim.boss) {
+  // After the boss falls there is a moment to watch it go, then the stage is
+  // clear. Not where the path goes on past a far door: the stage is clear at
+  // the end of that.
+  stepFire(sim, dt);
+  if (sim.state !== 'play') return;
+  if (!sim.boss && !a.exitS) {
     sim.clearT -= dt;
     if (sim.clearT <= 0) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); return; }
   }
@@ -171,7 +180,8 @@ export function stepArena(sim, input, dt) {
   if (mark) {
     const ds = mark.s - p.s, dx = mark.x - p.x, d = Math.hypot(ds, dx);
     if (d > 3) {
-      if (boss.parts) turn(p.face, ds / d, dx / d, CFG.WALKER_TURN * dt);
+      // Round to a part, not at once; but the rival of the hall is followed as on the deck.
+      if (boss.parts && mark !== boss.ace) turn(p.face, ds / d, dx / d, CFG.WALKER_TURN * dt);
       else { p.face.s = ds / d; p.face.x = dx / d; }
     }
   }
@@ -243,11 +253,14 @@ export function stepArena(sim, input, dt) {
   if (hull) {
     back = pushFromHull(hull, p, a.floorY, dt);
     for (const e of (boss || sim.leaving).parts) if (!e.gone && !e.through) pushFromLimbs(e.limbs, p, dt);
-  } else if (boss && !boss.rushing) {
-    const ds = p.s - boss.s, dx = p.x - boss.x, dy = p.y - boss.y, d = Math.hypot(ds, dx, dy), min = boss.radius + R;
-    if (d < min && d > 0.001) { p.s = boss.s + ds / d * min; p.x = boss.x + dx / d * min; p.y = boss.y + dy / d * min; }
+  } else if (boss && !(boss.ace || boss).rushing) {
+    const body = boss.ace || boss;
+    const ds = p.s - body.s, dx = p.x - body.x, dy = p.y - body.y, d = Math.hypot(ds, dx, dy), min = body.radius + R;
+    if (d < min && d > 0.001) { p.s = body.s + ds / d * min; p.x = body.x + dx / d * min; p.y = body.y + dy / d * min; }
   }
-  confine(p, a);
+  confine(p, a, !!(sim.exit && sim.exit.open >= 1));
+  // Out through the far door: the path takes hold again (escape.js).
+  if (a.exitS && p.s >= a.exitS) { leaveArena(sim); return; }
   const ground = solid(p, a, sim.arenaObstacles) ?? back;
   p.speed = Math.hypot(p.vs, p.vx, p.vy);
 
@@ -298,6 +311,7 @@ export function stepArena(sim, input, dt) {
     if (left) { sim.enemies = sim.enemies.filter((e) => !left.includes(e)); sim.target = null; }
     sim.boss = null;
     sim.beam = null;
+    sim.lines.length = 0;
     sim.eShots.length = 0;
     sim.guns.length = 0;
     sim.waves.length = 0;

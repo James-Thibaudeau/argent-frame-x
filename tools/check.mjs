@@ -19,7 +19,11 @@ import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower, online } from '../src/power.js';
 import { STAND as RUN_STAND, onFoot, streetY, strikes } from '../src/run.js';
 import { lancersAhead, streetWarning } from '../src/lancer.js';
-import { bite, hullBetween, inFootprint, nearestOn } from '../src/body.js';
+import { bite, hullBetween, inFootprint, nearestOn, harm } from '../src/body.js';
+import { standing, hallWarning } from '../src/hall.js';
+import { fireBehind, pathWarning } from '../src/escape.js';
+import { crosses } from '../src/plate.js';
+import { batteryAt, inBand } from '../src/broadside.js';
 import { kneeOf, offSweep, onHull, ringDue, sheltered, warning } from '../src/walker.js';
 import { bears, flailDue, seesMech } from '../src/fallen.js';
 import { underGun } from '../src/rival.js';
@@ -198,8 +202,14 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
     ok('a stage is built the same every time', data(makeStage(n)) === data(st), at);
     ok('a stage has everything the game reads from it', ['sectionIndex', 'sectionValue', 'tubeHW', 'tubeHH'].every((k) => typeof st[k] === 'function')
       && [st.railPoints, st.sections, st.obstacles, st.spawns, A.cover].every(Array.isArray) && st.length > 0, at);
+    // Where the path goes on past the arena's far door (stage 4), the sections
+    // of the way out (`out`) come after the rest, and are inside it.
+    const way = st.out ? st.out.to : st.length;
     ok('sections start at 0 and run in order, inside the stage', st.sections[0].from === 0
-      && st.sections.every((sec, i) => i === 0 || sec.from > st.sections[i - 1].from) && st.sections.at(-1).from <= st.length, at);
+      && st.sections.every((sec, i) => i === 0 || sec.from > st.sections[i - 1].from) && st.sections.at(-1).from <= way
+      && st.sections.every((sec) => (sec.out ? !!st.out && sec.from >= st.out.from : sec.from <= st.length)), at);
+    ok('a way out begins at the arena\'s far door and ends past it', !st.out || (A.exitS === A.cs + A.radius && st.out.from === A.exitS
+      && st.out.to > st.out.from + 300 && st.out.mouth > st.out.from && st.out.mouth <= st.out.to && A.door.hw > 0 && A.door.hh > 0), at);
     ok('every section has a kind, a size and a name', st.sections.every((sec) => ['open', 'canyon', 'tunnel'].includes(sec.kind)
       && sec.hw > 0 && sec.hh > 0 && sec.name && sec.open + sec.wall === 1 && sec.roof <= sec.wall), at);
     ok('the tube is the stage\'s own', st.sections.every((sec, i) => st.sectionIndex(sec.from) === i)
@@ -233,7 +243,7 @@ for (const [at, st] of LATER) {
     worstStep = Math.max(worstStep, Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) - 1));
     worstBend = Math.max(worstBend, Math.hypot(g.t[0] - f.t[0], g.t[1] - f.t[1], g.t[2] - f.t[2]) / 5 * (st.tubeHW(s) + 4));
   }
-  for (let s = 0; s < st.length; s += 1) jump = Math.max(jump, Math.abs(st.tubeHW(s + 1) - st.tubeHW(s)), Math.abs(st.tubeHH(s + 1) - st.tubeHH(s)));
+  for (let s = 0; s < (st.out ? st.out.to : st.length); s += 1) jump = Math.max(jump, Math.abs(st.tubeHW(s + 1) - st.tubeHW(s)), Math.abs(st.tubeHH(s + 1) - st.tubeHH(s)));
   ok('path frames are square', worstFrame < 0.02, `${at}: off by ${worstFrame.toFixed(4)}`);
   ok('one unit of distance is one unit of world', worstStep < 0.02, `${at}: off by ${worstStep.toFixed(4)}`);
   ok('bends are gentle for the tube width', worstBend < 0.15, `${at}: bend x half-width ${worstBend.toFixed(3)}`);
@@ -243,7 +253,7 @@ for (const [at, st] of LATER) {
   ok('the path comes into the arena level and straight', Math.abs(g.t[1]) < 0.01 && Math.hypot(g.t[0] - f.t[0], g.t[1] - f.t[1], g.t[2] - f.t[2]) < 0.01, `${at}: ${g.t.map((v) => v.toFixed(3))}`);
   ok('spawns, obstacles and barrages in order', [st.spawns.map((sp) => sp.at), st.obstacles.map((o) => o.s0), st.barrages.map((q) => q.at)].every((list) => list.every((v, i) => i === 0 || list[i - 1] <= v)), at);
   for (const o of st.obstacles) {
-    ok('obstacle inside the stage', o.s0 > 300 && o.s1 < st.length - 100, `${at}: at ${o.s0}`);
+    ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < st.length - 100) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
     if (o.kind !== 'gate') continue;
     const hw = st.tubeHW(o.s0), hh = st.tubeHH(o.s0);
     const roomX = Math.min(o.gx + o.gw, hw) - Math.max(o.gx - o.gw, -hw), roomY = Math.min(o.gy + o.gh, hh) - Math.max(o.gy - o.gh, -hh);
@@ -457,6 +467,178 @@ for (const [at, st] of LATER) {
   run(idle, 600, NONE);
   ok('doing nothing does not clear stage 3', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
   console.log(`stage 3 test pilot: ${tries.map((q) => `${q.state}, hull ${q.player.hull}/${CFG.HULL}, ${q.kills} kills, ${q.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${city.length}`);
+}
+
+// --- Stage 4: Dawn Line -----------------------------------------------------------
+// Into the enemy flagship, its relay hall in the middle of the path, and out of
+// the far door down its spine with the fire behind (src/hall.js, src/escape.js,
+// src/plate.js, src/broadside.js). Everything in its way is drawn (src/art/space.js).
+{
+  const dawn = makeStage(4), A = dawn.arena, out = dawn.out, level = threat(4, baseParts());
+  ok('stage 4 is the fourth in the menu, and is a stage, not a trial', !dawn.trial && STAGE_NAMES[3] === dawn.name && dawn.number === 4 && dawn.name === 'Dawn Line'
+    && dawn.look === 'space' && typeof dawn.brief === 'string' && A.boss === 'hall' && A.look === 'hall');
+  ok('its sections are the plan\'s', dawn.sections.map((q) => q.look).join() === 'line,wreck,crossfire,flank,breach,decks,spine,bay,out'
+    && dawn.sections.filter((q) => q.out).map((q) => q.look).join() === 'spine,bay,out');
+  ok('the way out is from the far door to past the ship\'s end, which is where the fire stops', out.from === A.exitS && out.mouth > out.from + 1000 && out.to > out.mouth
+    && dawn.sections.find((q) => q.from === out.mouth).look === 'out' && !!dawn.escort && dawn.escort.cut > out.from && dawn.escort.away < out.to);
+  const drawn = readFileSync(path.join(root, 'src/art/space.js'), 'utf8');
+  const looks = [...new Set(dawn.obstacles.map((o) => o.look))];
+  ok('everything in its way is something the scenery draws', dawn.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`) || drawn.includes(` ${l}: [`)), looks.join());
+  ok('...and every place it goes through', dawn.sections.every((q) => new RegExp(`\\b${q.look}: \\{ fog`).test(drawn)));
+  ok('its plates stand across the whole tube: the breach, and a bulkhead on the way out', dawn.obstacles.filter((o) => o.plate).map((o) => o.look).join() === 'breach,bulkhead'
+    && dawn.obstacles.filter((o) => o.plate).every((o) => o.x0 < -dawn.tubeHW(o.s0) && o.x1 > dawn.tubeHW(o.s0) && o.y0 < -dawn.tubeHH(o.s0) && o.y1 > dawn.tubeHH(o.s0))
+    && dawn.spawns.filter((q) => q.type === 'plate').length === 2);
+  ok('the broadside fires across the crossfire only, on a clock of its own', dawn.batteries.length >= 6 && dawn.batteries.every((b) => dawn.sections[dawn.sectionIndex(b.s)].look === 'crossfire' && b.mark < b.s && b.on < b.period));
+
+  // --- The broadside: on for `on` of each `period`, and the line it shows first
+  {
+    const b = dawn.batteries[0], q = { ...b, t0: 10 }, ons = [];
+    for (let t = 10; t < 10 + b.period * 4; t += 0.01) ons.push(batteryAt(q, t).firing);
+    const share = ons.filter(Boolean).length / ons.length;
+    ok('a battery fires for its time in each period, and is dark the rest', Math.abs(share - b.on / b.period) < 0.02, share.toFixed(3));
+    ok('...and is dark until the mech has passed its mark', !batteryAt({ ...b, t0: -1 }, 50).firing);
+    const curtain = dawn.batteries.find((x) => x.curtain), bar = dawn.batteries.find((x) => !x.curtain);
+    ok('a curtain is floor to roof; a beam is a bar, with room over or under it', inBand(curtain, 99) && inBand(curtain, -99) && !inBand(bar, bar.y1 + 3) && !inBand(bar, bar.y0 - 3)
+      && (dawn.tubeHH(bar.s) - bar.y1 > CFG.PLAYER_HIT * 2 || bar.y0 + dawn.tubeHH(bar.s) > CFG.PLAYER_HIT * 2));
+    // In its fire as it fires: hurt, dashing or not. Through it while dark: nothing.
+    const at = (lit, dashing) => {
+      const sim = createSim(dawn, { startS: curtain.s - 1, seed: 2, noEnemies: true }), B = sim.batteries.find((x) => x.s === curtain.s), p = sim.player;
+      const dark = B.period - B.on;
+      B.t0 = sim.t + B.phase - (lit ? dark + 0.05 : 0.05) + B.period * 10;      // a whole number of periods ago, and not before the start
+      p.inv = 0; p.dashInv = dashing ? 1 : 0;
+      const was = p.hull;
+      step(sim, NONE, DT); sim.events.length = 0;
+      return was - p.hull;
+    };
+    ok('in the broadside\'s fire as it fires the mech is hurt, dashing or not', at(true, false) === CFG.BROADSIDE_DAMAGE && at(true, true) === CFG.BROADSIDE_DAMAGE);
+    ok('...and through it while it is dark, it is not', at(false, false) === 0);
+  }
+
+  // --- A plate: flown into, it costs, and the mech goes through it
+  {
+    const o = dawn.obstacles.find((q) => q.look === 'breach'), sim = createSim(dawn, { startS: o.s0 - 25, seed: 2, threat: level }), p = sim.player;
+    let crash = false;
+    for (let i = 0; i < 1.2 / DT; i++) { step(sim, NONE, DT); for (const e of sim.events) if (e.type === 'plate' && e.crash) crash = true; sim.events.length = 0; }
+    ok('a plate still standing, flown into, costs its crash and is gone', crash && p.s > o.s1 && p.hull === p.maxHull - CFG.PLATE_CRASH && sim.obstacles.every((q) => !(q.plate && q.look === 'breach') || q.broken), `hull ${p.hull}`);
+    ok('a shot meets a plate wherever it crosses it', crosses({ s: 100 }, { ps: 99.6, s: 100.4 }) && !crosses({ s: 100 }, { ps: 100.6, s: 101 }));
+  }
+
+  // --- The hall: its relays, the rival's guard, and the window
+  {
+    const sim = createSim(dawn, { startArena: true, seed: 3, threat: level }), h = sim.boss, ace = h.ace;
+    ok('in the hall: the rival, three relays and four fins', h.kind === 'hall' && h.relays.length === 3 && h.fins.length === 4 && sim.enemies.includes(ace) && h.relays.every((r) => sim.enemies.includes(r)));
+    const before = h.relays.map((r) => r.hp);
+    const took = h.relays.map((r) => harm(sim, r, 20));
+    ok('while the rival is up its relays are warded, and lose nothing', h.relays.every((r) => r.proof) && took.every((x) => !x) && h.relays.every((r, i) => r.hp === before[i]));
+    ok('...and the rival is all there is to lock', BOSSES.hall.lockable(sim, h).length === 1 && BOSSES.hall.lockable(sim, h)[0] === ace);
+    ace.hp = 0;
+    step(sim, NONE, DT); sim.events.length = 0;
+    const aceHp = ace.hp;
+    ok('beaten, the rival goes down: the window opens, the wards go out, and the relays are what is locked', h.state === 'down' && h.relays.every((r) => !r.proof)
+      && BOSSES.hall.lockable(sim, h).length === 3 && BOSSES.hall.lockable(sim, h).every((r) => r.type === 'relay'));
+    ok('...and while it is down it loses nothing', !harm(sim, ace, 50) && ace.hp === aceHp);
+    // Some of a second relay, then all of the first: the first goes, and the second keeps what it took.
+    const [r0, r1, r2] = h.relays;
+    harm(sim, r1, 10);
+    const kept = r1.hp;
+    harm(sim, r0, r0.hp);
+    ok('once one relay is broken the others are warded at once', r1.proof && r2.proof && !harm(sim, r2, 10));
+    run(sim, 2 * DT, NONE);
+    ok('one relay a window: the one broken goes, and the rival gets up again', r0.gone && h.lost === 1 && h.state === 'rise' && standing(h).length === 2 && sim.state === 'play' && !!sim.boss);
+    ok('a relay keeps the damage it took in a window that broke another', r1.hp === kept && kept < r1.maxHp);
+    // The second, in the next window.
+    run(sim, CFG.HALL_RISE + 0.1, NONE);
+    ace.hp = 0; step(sim, NONE, DT);
+    harm(sim, r1, r1.hp); run(sim, 2 * DT, NONE);
+    ok('two relays gone, the fight goes on', r1.gone && h.lost === 2 && h.state !== 'end' && sim.boss === h && !sim.fire);
+    run(sim, CFG.HALL_RISE + 0.1, NONE);
+    ace.hp = 0; step(sim, NONE, DT);
+    harm(sim, r2, r2.hp); run(sim, 2 * DT, NONE);
+    ok('the fight ends with the third relay: the rival is beaten, and the fire starts', h.state === 'end' && !sim.boss && sim.leaving === h && !!sim.fire && sim.state === 'play');
+    ok('...and the stage is not clear for it', sim.state === 'play' && sim.mode === 'arena');
+    // Gone through the far door once it is open, the rest of the way: clear only at its end.
+    let clearAt = null, mode = null;
+    run(sim, 200, (s) => { if (s.state === 'play') mode = s.mode; return pilot(s); });
+    clearAt = sim.player.s;
+    ok('the stage is clear at the end of the way out, and no sooner', sim.state === 'clear' && mode === 'path' && clearAt >= out.to && clearAt < out.to + 5, `${sim.state} at ${clearAt.toFixed(0)}`);
+  }
+
+  // --- The fins: their lines follow the mech, lock, and are said
+  {
+    const sim = createSim(dawn, { startArena: true, seed: 5, threat: level });
+    let n = 0;
+    while (sim.state === 'play' && !sim.lines.some((L) => L.state === 'lock') && n++ < 40 / DT) { step(sim, NONE, DT); sim.events.length = 0; }
+    const w = hallWarning(sim);
+    ok('the rival\'s fins fly off its back, lock their lines on the mech, and the box says so', sim.lines.some((L) => L.state === 'lock') && !!w && w.what === 'fins' && !w.safe, JSON.stringify(w));
+  }
+
+  // --- The fire: caught, the mech is thrown forward and loses one hull
+  {
+    const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 40, kills: 0 };
+    const sim = createSim(dawn, { door, seed: 4, threat: level }), p = sim.player;
+    ok('picked up at the door: past it, the rival ahead, the fire behind', p.s > out.from && p.s < out.from + 2 && !!sim.escort && !!sim.fire && sim.fire.s < p.s && sim.mode === 'path' && sim.picked);
+    sim.fire.s = p.s - CFG.FIRE_REACH * 0.5; p.inv = 0; p.dashInv = 0;
+    const was = p.hull;
+    let caught = false;
+    step(sim, NONE, DT);
+    for (const e of sim.events) if (e.type === 'caught') caught = true;
+    sim.events.length = 0;
+    ok('caught by the fire, the mech loses one hull and is thrown forward, flat out', caught && p.hull === was - 1 && p.mult >= CFG.THROTTLE_MAX - 1e-9 && sim.fire.caught === 1);
+    const lead = p.s - sim.fire.s;
+    run(sim, 1, NONE);
+    ok('...and pulls away from it again', p.s - sim.fire.s > lead + 10, `${lead.toFixed(1)} then ${(p.s - sim.fire.s).toFixed(1)}`);
+    sim.fire.s = p.s - 40;
+    ok('the fire close behind is what the box says, ahead of what is in front', fireBehind(sim) === 40 && pathWarning(sim).what === 'fire', JSON.stringify(pathWarning(sim)));
+  }
+
+  // --- The rival's rush on the way out: two hull on the line, nothing off it
+  {
+    const rush = (off) => {
+      const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 };
+      const sim = createSim(dawn, { door, seed: 6, threat: level }), p = sim.player, e = sim.escort;
+      // The pilot flies it until the line is locked.
+      let n = 0;
+      while (sim.state === 'play' && !(e.act === 'windup' && sim.beam && sim.beam.state === 'lock') && n++ < 30 * 120) { step(sim, pilot(sim), DT); sim.events.length = 0; }
+      if (!(e.act === 'windup')) return null;
+      sim.eShots.length = 0; p.inv = 0; p.dashInv = 0;
+      if (off) { p.x += 7 * Math.sign(p.x || 1) * -1; p.px = p.x; }
+      const was = p.hull;
+      n = 0;
+      while (sim.state === 'play' && (e.act === 'windup' || e.act === 'rush') && n++ < 5 * 120) { sim.eShots.length = 0; step(sim, NONE, DT); sim.events.length = 0; }
+      return was - p.hull;
+    };
+    const on = rush(false), offLine = rush(true);
+    ok('the rival\'s rush on the way out costs two hull on its line, and nothing off it', on === CFG.RIVAL_RUSH_DAMAGE && offLine === 0, `${on} on, ${offLine} off`);
+  }
+
+  // --- A run picked up at the far door: the same every time, can be cleared, and
+  // never pays more than one clear.
+  {
+    const door = { hull: 3, shield: 0, weapon: 2, score: 5000, salvage: 120, kills: 30 };
+    const fly = (seed) => { const sim = createSim(dawn, { door, seed, threat: level, lost: 1 }); run(sim, 120, pilot); return sim; };
+    const a = fly(7), b = fly(7);
+    ok('a run picked up at the far door is the same every time', a.state === b.state && a.player.s === b.player.s && a.score === b.score && a.player.hull === b.player.hull && a.salvage === b.salvage);
+    ok('...starts with at least half its hull, and what it had at the door', createSim(dawn, { door, seed: 7 }).player.hull === Math.ceil(CFG.HULL / 2) && createSim(dawn, { door, seed: 7 }).salvage === door.salvage);
+    ok('...and can be cleared', a.state === 'clear', `${a.state} at ${a.player.s.toFixed(0)}`);
+    ok('a stage with a loss on it is never ranked S', rank(a) !== 'S' && rank({ score: 1e9, player: { hull: 6, maxHull: 6 }, lost: 1 }) !== 'S' && rank({ score: 1e9, player: { hull: 6, maxHull: 6 }, lost: 0 }) === 'S');
+    // Lost on the way out: part of it is banked. Lost again: nothing more. Then cleared: the rest, and no more.
+    const idle = createSim(dawn, { door, seed: 7, threat: level });
+    run(idle, 400, NONE);
+    ok('doing nothing from the far door does not clear it', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
+    const first = payout(idle, 0), again = payout(idle, first.kept), done = payout(a, first.kept);
+    ok('lost on the way out, part is kept; lost again, nothing more; cleared, the rest', first.kept === Math.floor(idle.salvage * CFG.SALVAGE_KEPT) && again.kept === 0
+      && first.kept + again.kept + done.kept === a.salvage, `${first.kept} + ${again.kept} + ${done.kept} of ${a.salvage}`);
+    ok('...which is never more than one clear pays', first.kept + again.kept + done.total <= payout(a, 0).total);
+  }
+
+  // --- The test pilot has to clear it, at the threat a fourth stage brings
+  const tries = [1, 2, 3].map((seed) => { const sim = createSim(dawn, { seed, threat: level }); run(sim, 600, pilot); return sim; });
+  ok('the test pilot clears stage 4: the way in, the hall, and the way out', tries.every((q) => q.state === 'clear' && q.player.s >= out.to), tries.map((q) => `${q.state} at ${q.player.s.toFixed(0)} hull ${q.player.hull}`).join(', '));
+  ok('...shooting things down on the way', tries.every((q) => q.kills >= 60), tries.map((q) => q.kills).join());
+  const idle = createSim(dawn, { threat: level });
+  run(idle, 600, NONE);
+  ok('doing nothing does not clear stage 4', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
+  console.log(`stage 4 test pilot: ${tries.map((q) => `${q.state}, hull ${q.player.hull}/${CFG.HULL}, ${q.kills} kills, ${q.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${dawn.length}`);
 }
 
 // --- Throttle: a setting that stays where it is left ------------------------
@@ -1663,7 +1845,7 @@ for (const throttle of [-1, 0, 1]) {
   const put = (g, s, x, y) => Object.assign(g.player, { s: A.cs + s, x: A.cx + x, y: A.floorY + y, vs: 0, vx: 0, vy: 0 });
 
   ok('the plaza is a drum with the walker in it, as practice', yard.trial && A.shape === 'drum' && A.look === 'plaza' && A.boss === 'walker' && A.radius > stage.arena.radius);
-  ok('stage 3 leads to it, and no other stage', STAGE_NAMES.map((_, i) => makeStage(i + 1).arena.look === 'plaza').join() === 'false,false,true');
+  ok('stage 3 leads to it, and no other stage', STAGE_NAMES.map((_, i) => makeStage(i + 1).arena.look === 'plaza').join() === STAGE_NAMES.map((_, i) => i === 2).join());
   ok('its cover is low, but for the column: all of it can be stood on', A.cover.every((o) => o.y0 === A.floorY && o.y1 + STAND < A.topY - R) && A.cover.filter((o) => o.y1 - A.floorY > 10).length === 3);
   ok('the way in from the gate is clear', A.cover.every((o) => !(o.x0 < 6 && o.x1 > -6 && o.s0 < A.cs - 40)));
 
@@ -2961,6 +3143,11 @@ for (const throttle of [-1, 0, 1]) {
   ok('every family of gamepad can be recognised', PAD_FAMILIES.every((f) => ids[f]));
 
   const devices = [{ kind: 'keyboard', pad: 'generic' }, { kind: 'touch', pad: 'generic' }, ...PAD_FAMILIES.map((pad) => ({ kind: 'gamepad', pad }))];
+  // A gamepad's buttons by the names printed on them, from the rows that name them.
+  const NAMES_OF = (pad) => {
+    const rows = controlText({ kind: 'gamepad', pad }).rows;
+    return { fire: rows[2].keys[0], dash: rows.find((r) => /^With a direction: dash/.test(r.text)).keys[0], pause: rows.find((r) => /^Pause/.test(r.text)).keys[0] };
+  };
   for (const d of devices) {
     const t = controlText(d), who = d.kind === 'gamepad' ? d.pad : d.kind;
     const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.hangar, t.hangarKeys, t.stages, t.stagesKeys, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
@@ -2969,6 +3156,13 @@ for (const throttle of [-1, 0, 1]) {
     ok(`${who}: every row has keys or a heading, and says what they do`, t.rows.length >= 5 && t.rows.every((r) => (r.label || r.keys.length) && r.text));
     // A touch screen's cards have buttons, so they need no "press this" line.
     ok(`${who}: it says how to start, carry on and go again`, !!t.start && !!t.launch && (d.kind === 'touch' ? !t.resume && !t.retry : !!t.resume && !!t.retry && !!t.again));
+    // A mech lost on stage 4's way out: the way out again is the restart control (the
+    // pause card's), the whole stage the one that takes what is chosen in a list.
+    const restartKey = d.kind === 'gamepad' ? NAMES_OF(d.pad).pause : 'R', wholeKey = d.kind === 'gamepad' ? NAMES_OF(d.pad).fire : 'Space';
+    ok(`${who}: it says how to take the way out again, or the whole stage`, d.kind === 'touch' ? t.wayOut === ''
+      : t.wayOut.includes(`${restartKey} to take the way out again`) && t.wayOut.includes(`${wholeKey} for the whole stage`), t.wayOut);
+    ok(`${who}: it says what to do when the hall's rival is down, and the button that boosts`, /relay/.test(t.downNote)
+      && (d.kind === 'touch' ? /Dash/.test(t.downNote) : t.downNote.includes(d.kind === 'gamepad' ? NAMES_OF(d.pad).dash : 'Shift')), t.downNote);
     ok(`${who}: it says how to reach the hangar and how to use it`, !!t.hangarKeys && (d.kind === 'touch' ? !t.hangar : !!t.hangar));
     ok(`${who}: ...and the stage menu`, !!t.stagesKeys && (d.kind === 'touch' ? !t.stages : !!t.stages) && t.stages !== t.hangar || d.kind === 'touch');
   }

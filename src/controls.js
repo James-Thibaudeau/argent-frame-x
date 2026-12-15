@@ -98,6 +98,9 @@ const DASH = 'With a direction: dash (passes through shots). With none: hold to 
 // with `only` is for certain fights: 'parts', a boss made of parts; 'power',
 // one that can put the mech's power out; 'foot', a stage with a section on
 // foot; 'trial', something being tried by itself. `lock` is the first of those as a sentence.
+// `wayOut` is the result card's line for a mech lost on stage 4's way out,
+// which can take that again or the whole stage (escape.js); `downNote` what
+// the relay hall says the first time its rival goes down (hall.js).
 // `jump` is what jumps when the mech's power is out, in an arena: the control
 // that climbs, and so a function of whether that is swapped with the other, as
 // `arena` is. `run` is what jumps and what slides in a section on foot, and `cuts`
@@ -127,6 +130,8 @@ export function controlText(device) {
       resume: `Press ${b(PAD.PAUSE)} to carry on · ${b(PAD.RESTART)} to restart`,
       retry: `Press ${b(PAD.PAUSE)} to try again`,
       again: `Press ${b(PAD.PAUSE)} to fly it again`,
+      wayOut: `Press ${b(PAD.PAUSE)} to take the way out again · ${b(PAD.FIRE)} for the whole stage`,
+      downNote: `The rival is down: break a relay. ${b(PAD.DASH)}, with no direction, boosts at it`,
       hangar: `${b(PAD.RESTART)} opens the hangar`,
       hangarKeys: `Left stick chooses · ${b(PAD.FIRE)} fits it · ${b(PAD.PAUSE)} launches`,
       stages: `${b(PAD.CAMERA)} opens the stages`,
@@ -158,7 +163,8 @@ export function controlText(device) {
       ],
       start: 'Tap to start',
       launch: 'Tap to launch',
-      resume: '', retry: '', again: '',          // the card has buttons instead
+      resume: '', retry: '', again: '', wayOut: '',   // the card has buttons instead
+      downNote: 'The rival is down: break a relay. Dash, held still, boosts at it',
       hangar: '',
       hangarKeys: 'Tap a part to fit it',
       stages: '',
@@ -197,6 +203,8 @@ export function controlText(device) {
     resume: 'Press P to carry on · R to restart',
     retry: 'Press R to try again',
     again: 'Press R to fly it again',
+    wayOut: 'Press R to take the way out again · Space for the whole stage',
+    downNote: 'The rival is down: break a relay. Shift, with no direction, boosts at it',
     hangar: 'H opens the hangar',
     hangarKeys: 'W S choose · Space fits it · R launches',
     stages: 'T opens the stages',

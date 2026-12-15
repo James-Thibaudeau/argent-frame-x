@@ -1,6 +1,8 @@
 // audio.js — sound, all synthesised: short sounds for shots, hits, kills,
 // pickups, mines, damage, dash, the rifle's charge, the lasers, the blade, the
-// mech's power going and coming back, the walker's tread and its attacks, and the alarms. Starts on the first key press
+// mech's power going and coming back, the walker's tread and its attacks, stage
+// 4's broadside, plates, relay hall and fire (whose roar is a sound that lasts,
+// louder as it nears), and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
@@ -254,16 +256,63 @@ export function createAudio() {
       else if (e.type === 'shells') { noise(0.9, 0.5, 900, 60); tone('sine', 110, 28, 0.7, 0.45); }
       else if (e.type === 'door') { tone('square', 660, 660, 0.18, 0.12); setTimeout(() => tone('square', 495, 495, 0.25, 0.12), 200); }
       else if (e.type === 'clear') { tone('triangle', 523, 523, 0.15, 0.2); setTimeout(() => tone('triangle', 784, 784, 0.4, 0.2), 160); }
+      // Stage 4. The broadside: the beams cross the tube, louder the nearer.
+      else if (e.type === 'broadside') { const k = e.near ? 1 : 0.45; tone('sawtooth', 90, 38, 0.7, 0.3 * k); noise(0.6, 0.4 * k, 3000, 200); after(90, () => noise(0.4, 0.2 * k, 7000, 2500)); }
+      // A plate going: torn metal, and the rush of the air behind it.
+      else if (e.type === 'plate') { noise(0.8, 0.6, 1400, 70); tone('sine', 110, 30, 0.7, 0.5); after(120, () => noise(0.6, 0.3, 5000, 900)); tone('square', 260, 60, 0.5, 0.08); }
+      // The relay hall: the rival down (its frame hitting the floor, and the
+      // wards going out), and getting up (its thrusters winding up, the wards
+      // coming back); a relay going; the fins aiming, locking, firing; the arcs.
+      else if (e.type === 'acedown') { noise(0.5, 0.45, 700, 60); tone('sine', 140, 32, 0.6, 0.4); after(200, () => tone('triangle', 880, 220, 0.5, 0.1)); }
+      else if (e.type === 'aceup') { tone('sawtooth', 110, 520, 0.7, 0.1); noise(0.5, 0.18, 400, 4000); after(500, () => tone('triangle', 440, 880, 0.3, 0.1)); }
+      else if (e.type === 'relay') { noise(1.2, 0.7, 2200, 50); tone('sine', 90, 20, 1.3, 0.6); [0, 90, 210, 380].forEach((ms) => after(ms, () => tone('square', 1800 - ms * 2, 300, 0.12, 0.08))); }
+      else if (e.type === 'finaim') tone('triangle', 1250, 1250, 0.05, 0.06);
+      else if (e.type === 'finlock') [0, 90].forEach((ms) => after(ms, () => tone('square', 1660, 1660, 0.05, 0.1)));
+      else if (e.type === 'finfire') { tone('sawtooth', 2400, 300, 0.14, 0.1); noise(0.12, 0.2, 6000, 2000); }
+      else if (e.type === 'finland') noise(0.1, 0.12, 2600, 700);
+      else if (e.type === 'arcmark') { tone('square', 140, 160, CFG.RIVAL_GUN_FUSE, 0.025); noise(CFG.RIVAL_GUN_FUSE, 0.04, 5200, 6000); }
+      else if (e.type === 'arcland') { noise(0.3, 0.4, 7000, 900); tone('square', 220, 60, 0.25, 0.12); }
+      // The far door cut open; the way out. The rival's lance at the bulkhead,
+      // its cut through the slot; the fire catching the mech, and burning it.
+      else if (e.type === 'dooropen' || e.type === 'slotcut') { noise(0.6, 0.4, 900, 4000); tone('sawtooth', 300, 900, 0.4, 0.08); }
+      else if (e.type === 'spark') noise(0.05, 0.06, 6500, 3000);
+      else if (e.type === 'lance') { tone('sawtooth', 900, 200, 0.2, 0.08); noise(0.14, 0.14, 3800, 900); }
+      else if (e.type === 'caught' || e.type === 'burn') { noise(0.7, 0.6, 500, 3200); tone('sine', 90, 40, 0.5, 0.4); }
+      else if (e.type === 'behind') { tone('square', 740, 740, 0.08, 0.07); after(120, () => tone('square', 990, 990, 0.08, 0.07)); }
+      else if (e.type === 'turn') { tone('sawtooth', 260, 130, 0.4, 0.08); noise(0.3, 0.16, 600, 3000); }
+      else if (e.type === 'away') { noise(0.9, 0.3, 300, 5000); tone('sawtooth', 120, 400, 0.8, 0.09); }
+      else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
     }
+  }
+
+  // The fire on the way out: a roar that lasts, louder and brighter as it nears.
+  let roar = null;
+  function roaring(k) {
+    if (!roar) {
+      if (k <= 0.01) return;
+      const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = noiseBuf; src.loop = true;
+      flt.type = 'lowpass'; flt.frequency.value = 300;
+      g.gain.value = 0;
+      src.connect(flt).connect(g).connect(master);
+      src.start();
+      roar = { src, flt, g };
+    }
+    const t = ctx.currentTime;
+    roar.g.gain.setTargetAtTime(0.55 * k * k, t, 0.15);
+    roar.flt.frequency.setTargetAtTime(220 + 1400 * k, t, 0.2);
+    if (k <= 0.01) { try { roar.src.stop(t + 0.6); } catch { /* already */ } roar = null; }
   }
 
   // Called every frame: mult is the throttle multiplier, running is false when
   // paused or over, tense is true in the boss's arena.
-  // noPower is true while the path is run with the power out.
-  function update(mult, running, tense, noPower) {
+  // noPower is true while the path is run with the power out; chase on stage
+  // 4's way out; fire, 0..1, how near the fire is.
+  function update(mult, running, tense, noPower, chase = false, fire = 0) {
     if (!ctx) return;
     if (!running) gatherEnd();
-    music.update(mult, running, tense, noPower);
+    roaring(running ? fire : 0);
+    music.update(mult, running, tense || chase, noPower, chase);
   }
 
   function toggleMute() {

@@ -3,6 +3,7 @@
 // it lands, as the barrage's lines do. Over it stands a faint column of light,
 // because what is coming is as dangerous to a mech in the air. The ship's guns
 // on the deck have them (guns.js), and the wreckage over the street (falls.js).
+// A cold one is blue: an arc from a broken relay in stage 4's hall.
 
 import * as THREE from 'three';
 
@@ -38,19 +39,21 @@ export function createCircles(scene, R, most, { placeAt, spot }) {
   // One of them, for this picture: at (s, x) on a floor at y, of radius r, with
   // k of its time left, 1 to 0. clock: seconds, for the beat. False when there
   // is no room for more.
-  function put(s, x, y, r, k, clock, eye) {
+  // cold: the same, with red and blue the other way round.
+  const tint = (cold, r, g, b) => (cold ? C.setRGB(b * 0.6 + r * 0.05, g + r * 0.25, r) : C.setRGB(r, g, b));
+  function put(s, x, y, r, k, clock, eye, cold = false) {
     if (n >= most) return false;
     const near = 1 - k, beat = 0.75 + 0.25 * Math.sin(clock * (10 + 26 * near));
     placeAt(s, x, y, M);
     if (r !== R) M.scale(SC.set(r / R, 1, r / R));
-    disc.setMatrixAt(n, M); disc.setColorAt(n, C.setRGB(0.5, 0.06, 0.03).multiplyScalar((0.3 + 0.8 * near) * beat));
-    rim.setMatrixAt(n, M); rim.setColorAt(n, C.setRGB(2.2, 0.4, 0.15).multiplyScalar(0.5 + 0.7 * near));
+    disc.setMatrixAt(n, M); disc.setColorAt(n, tint(cold, 0.5, 0.06, 0.03).multiplyScalar((0.3 + 0.8 * near) * beat));
+    rim.setMatrixAt(n, M); rim.setColorAt(n, tint(cold, 2.2, 0.4, 0.15).multiplyScalar(0.5 + 0.7 * near));
     // Seen from inside, or close by, the column would only tint half the picture.
     V.copy(eye).sub(spot(s, x, y, V2)); up.setFromMatrixColumn(M, 1); V.addScaledVector(up, -V.dot(up));
     const clear = Math.min(1, Math.max(0, (V.length() - r - 6) / 20));
-    column.setMatrixAt(n, M); column.setColorAt(n, C.setRGB(0.5, 0.08, 0.04).multiplyScalar((0.08 + 0.2 * near * near) * beat * clear));
+    column.setMatrixAt(n, M); column.setColorAt(n, tint(cold, 0.5, 0.08, 0.04).multiplyScalar((0.08 + 0.2 * near * near) * beat * clear));
     const c = R * (0.05 + 0.95 * k);
-    closing.setMatrixAt(n, M2.copy(M).scale(SC.set(c, 1, c))); closing.setColorAt(n, C.setRGB(3.2, 1.0, 0.35).multiplyScalar(0.5 + near));
+    closing.setMatrixAt(n, M2.copy(M).scale(SC.set(c, 1, c))); closing.setColorAt(n, tint(cold, 3.2, 1.0, 0.35).multiplyScalar(0.5 + near));
     n++;
     return true;
   }

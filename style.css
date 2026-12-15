@@ -254,6 +254,18 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #foeParts .on i { box-shadow: 0 0 10px var(--warn); }
 #foeParts .gone { background: none; opacity: 0.8; }
 #foeParts .gone::after { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 1px; background: rgba(255, 90, 60, 0.55); }
+/* The relay hall (stage 4): a relay under its ward is dim and striped; while the
+   rival is down its bar is the window, running down. */
+#foeParts .ward i { background: repeating-linear-gradient(90deg, rgba(255, 90, 60, 0.55) 0 4px, rgba(255, 90, 60, 0.2) 4px 7px); }
+#foeParts .window { background: rgba(87, 230, 255, 0.2); }
+#foeParts .window i { background: var(--line); box-shadow: 0 0 10px var(--line); }
+/* The fire behind on the way out: how near, and the bottom edge alight. */
+#fire { height: 3px; margin: 8px auto 0; width: 60%; background: rgba(255, 140, 40, 0.18); }
+#fire[hidden] { display: none; }
+#fire i { display: block; height: 100%; width: 0; background: #ff8c28; box-shadow: 0 0 8px #ff8c28; }
+#fire.near i { background: #ffb040; animation: blink 0.4s steps(2) infinite; }
+#behind { position: absolute; left: 0; right: 0; bottom: 0; height: 22vh; pointer-events: none; background: linear-gradient(0deg, rgba(255, 110, 30, 0.42), rgba(255, 110, 30, 0)); }
+#behind[hidden] { display: none; }
 
 /* The mech's power is out: what has gone with it goes dark (src/power.js). */
 #hud.dark #shield i, #hud.dark #weapon i, #hud.dark #locks i { background: none; box-shadow: none; border-color: rgba(150, 170, 180, 0.28); }
