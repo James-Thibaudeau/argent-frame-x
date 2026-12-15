@@ -196,7 +196,7 @@ parts.
   rank; losing the mech banks half. A run begun part-way with a section key,
   or flown by the autopilot, is practice and pays nothing. (Planned: a mech
   lost on stage 4's way out can take the way out again, and bank the rest by
-  clearing it. See Stage 4: Dawn Line.)
+  clearing it. See Stage 4: Dawn Line. Stage 6 has two such places.)
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
   and what it costs. Marks are bought in order and kept for good.
@@ -270,9 +270,13 @@ Settled:
 
 - Fights with a rival frame are arena fights. Not every arena boss is a rival
   frame; the others are machines of their own kind, like the prototype boss.
-  The rival is the boss of stages 2, 4 and 6 of six.
+  The rival is the boss of stages 2 and 4 of six, and the mid-boss of stage
+  6, in an arena of its own in the middle of that stage. The game's last
+  boss is a machine.
 - A mid-boss can be fought on the scrolling path. The first is stage 5's
-  battle car, and for it the level waits and the view is side-on.
+  battle car, and for it the level waits and the view is side-on. The second
+  is stage 6's hangar door, where the level waits and the view does not
+  change.
 - The side-on camera has no place in an arena. It is switched off there.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
@@ -314,11 +318,13 @@ models.
   variants and tightens bullet patterns. Built: see Progression above.
   Armoured variants are steel blue, elites amber, and both are a little
   larger than the plain kind.
-- A rival ace in a rival frame is the boss of stages 2, 4 and 6 (see The
+- A rival ace in a rival frame is fought in stages 2, 4 and 6 (see The
   six stages), each time with upgrades mirroring the player's. Those fights
   are in arenas. It does not appear in the other stages. Its first is stage
   2's, on the carrier's deck; its second is stage 4's, inside the enemy's
-  flagship (see Stage 4: Dawn Line). The frame is modelled and jointed
+  flagship (see Stage 4: Dawn Line); its third is stage 6's, under the
+  shield station's dish, as that stage's mid-boss, after which it fights
+  beside the mech (see Stage 6: Starfall). The frame is modelled and jointed
   (`src/art/rival.js`, seen in the gallery), and is in the game with both
   its phases (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
@@ -327,32 +333,36 @@ models.
 
 ## The six stages
 
-The game is six stages (settled). The rival ace is the boss of every second
-one: stages 2, 4 and 6. The others end in a machine of their own kind, and
-the rival is not seen in them.
+The game is six stages (settled). The rival ace is in every second one:
+stages 2, 4 and 6. It is the boss of 2 and 4, and the mid-boss of 6. The
+others end in a machine of their own kind, and so does stage 6; the rival is
+not seen in stages 1, 3 and 5.
 
 | Stage | Name | Boss | State |
 |---|---|---|---|
 | 1 | Station Meridian | The prototype boss, a machine of the station's | Built |
 | 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
-| 3 | Veyra by night | The four-legged walker | Planned |
+| 3 | Veyra by night | The four-legged walker | Built, to be tuned by hand |
 | 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Planned |
 | 5 | Sorrel Flats | The engine of the enemy's armoured train, in a sandstorm. A battle car half-way up the train is the mid-boss, fought side-on | Planned |
-| 6 | Not planned yet | The rival, for the last time | |
+| 6 | Starfall | A mechanical crab, the mind that steers an asteroid at the planet, in its core engine room. The rival, for the last time, is the mid-boss, under the shield station's dish, and the asteroid's hangar door is fought on the path with the rival on the mech's side | Planned |
 
 - The rival breaks off and leaves at the end of the fights in stages 2 and
-  4, and is destroyed only in stage 6.
+  4. In stage 6 it is beaten outright, goes on with the mech, and is taken
+  out at the hangar door, not by the mech.
 - Each time it comes back with more, as the player's mech has: a frame part
   or a weapon that shows on it, and an attack that goes with it. For stage 4
   (proposed): its four vanes fly by themselves as fin units, which guard the
-  hall's relays and fire beside it.
+  hall's relays and fire beside it. For stage 6 (proposed): its two forearm
+  blades lock into one great blade, and it keeps the fins.
 - In stage 4 it is not fought to be beaten. The fight is won by breaking the
   ship's relays, and the rival and the mech both get out before the ship
   goes up.
+- Stage 6's duel is not the end of the game (settled): the climb, the door
+  and the crab follow it.
 
-Open: what stage 6 is, and whether stage 5's train is on its way there;
-what the rival gains for stage 6; whether stage 6's duel is the end of the
-game or something follows it.
+Open: whether the rival is destroyed at the door or seen again; what comes
+after the last picture. Stage 6's own open questions are in its section.
 
 ## Stage 2: Ilmara Coast (built, to be tuned by hand)
 
@@ -1834,8 +1844,681 @@ cars should stay as ground; whether the things by the track earn their
 place, and whether one should come through either fight; whether the mech's
 flying off should be flown by the player; how fast the train goes, which
 has to be seen; whether shots read in daylight; where the train is going
-and what it carries, which is stage 6's question; all the numbers; the
-names.
+and what it carries, which is stage 6's question (an answer is proposed
+there); all the numbers; the names.
+
+## Stage 6: Starfall (planned, not built)
+
+The last stage, on the evening of the day stage 5 is fought in, and the
+biggest: three stretches of path and three fights. The mech is dropped from a
+ship in low orbit and falls on the station that keeps the planet's shield up,
+burning in through the air with the enemy's pickets all round it. It lands by
+the station's great dish, and the rival is there. The two fight under the
+dish and the fight wrecks it: the dish comes down, and the shield over the
+planet goes out with it. What the shield was keeping off is then seen in the
+sky: an asteroid, coming down. The mech and the rival both go up to meet it,
+with everything it carries coming down at them, and close to, half of it is a
+ship. They fight side by side at its hangar door, and the rival is lost
+getting the mech through it. Inside, in the room that drives the thing, is
+the mind that steers it: a machine like a crab. Its claws go first, and then
+it opens its face. The names are working names.
+
+Settled, from the owner's outline:
+
+- The last stage, and the most epic.
+- It begins with a drop from a ship in low orbit: a race down at the planet,
+  fighting on the way.
+- The mech lands near a satellite dish, and there fights the rival, in an
+  arena. The rival is the stage's mid-boss.
+- The dish is damaged in the fight, and that brings the planet's shield
+  down.
+- Both then fly up, because an asteroid is coming down on the planet, with
+  enemies coming down at them.
+- Close to, the asteroid is part rock and part giant ship.
+- The mech and the rival team up against the defences of a hangar door and
+  break through it, and the rival is taken out.
+- The mech goes in to the core engine room, and fights the final boss there
+  in an arena.
+- The boss is a kind of mechanical crab, and an artificial mind. It fires
+  lasers from its claws and lets out small enemies. Its claws have to be
+  destroyed first.
+- Its second phase is about cover: the great laser from its face can be
+  escaped only behind cover.
+
+That changes one thing settled earlier. The rival was to be stage 6's boss;
+it is now its mid-boss, and the game's last boss is the crab (see The six
+stages). Everything else here is proposed.
+
+About 8300 of path: 3400 down to the station, 4300 up to the hangar door,
+and 600 inside. That is a little under two and a half minutes at 1.0x, less
+than stage 4's. The three fights are on top of it, and with them the stage
+is nine or ten minutes: about twice any other.
+
+**It uses everything.** A last stage is the place to meet again what the
+others taught, not to learn a new game. So nearly every piece here was built
+for an earlier stage and comes back in a new place: the interceptors, the
+navigation plane, the plate, the ward, the fins and the companion from stage
+4; the level held for a fight, obstacles with a speed of their own and
+enemies flying free in an arena from stage 5; a boss made of parts, wreckage
+that comes down on a marked circle, and the walker's pulse with its lit
+floor and dark shadows from stage 3; the duel and its parry from stage 2.
+Two things are the stage's own: a path that stands on end, and the rival
+fighting on the mech's side. Its last rule, a light that only cover stops,
+is the pulse's. The pulse only puts the power out. This one kills.
+
+**The day ends as the stage does.** Light is set by distance, as on the
+coast. The drop begins in full sun, high over the planet's evening edge, and
+falls into the sunset. The station is fought over at dusk. The climb is by
+night, lit by the asteroid's own burning. The game's days are then whole:
+the afternoon and night of stages 2 and 3, the dawn of stage 4, the noon of
+stage 5, and this evening.
+
+**What is going on** (proposed, and the game need say little of it):
+
+- The shield is the colony's, and is made to stop what is big and fast: a
+  stone, not a mech. The dish feeds it. A column of light stands from the
+  dish to the sky, and the shield is a lattice of pale cells across the
+  whole of it.
+- The rival has been sent to bring the dish down, and has not been told
+  why. The mech is dropped to stop it.
+- Stage 5's train was the enemy getting off the ground, because of what was
+  coming. That is where it was going.
+- The asteroid is steered. The crab is what steers it. The rival changes
+  sides when it sees what its orders were for: the stone is coming down on
+  it too.
+
+### The drop
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 0 | Release | open, 30 x 16 | Full sun, black sky, the planet's evening edge below | Out of the drop ship's bay, nose down. The ship falls away behind. The enemy's pickets come up to meet the mech: flyer waves from ahead, interceptors from behind, the first gunship. |
+| 800 | The burn | open, 22 x 12 | The mech's own fire, orange; the sky going from black to blue | Into the air. The burn (below). Wreckage falling with the mech. Flyers that are burning too, each a streak. |
+| 1800 | The shield | open, 26 x 14 | The lattice, pale, with the sunset under it | The shield's skin comes up and the mech goes through it: light, and a jolt, and no harm. Under it the station's guns have the range: flak, laid as the barrage is. Gunships. A power pickup. |
+| 2300 | Cloud | canyon, 16 x 11 | Red and gold towers of cloud, lightning inside them | Down through a storm front lit from the side. Its towers are the walls. Arches of cloud to go over or under, mines strung between them, gun platforms holding station. A repair near the end. |
+| 2900 | Pull-out | open, 26 x 12 | Dusk, the last light on the peaks | Out of the cloud's floor over high country, and the path levels. Ridges to clear, turrets on the peaks, the last escorts. The column of light from the dish is ahead, and the mech goes in low over the plateau to the gate. |
+
+- **The path stands on end.** From the release to the cloud it points down
+  at 60 degrees, and it levels over the pull-out. Not straight down: at 60
+  degrees the chase camera keeps a strip of sky and the planet's edge along
+  the top of the picture, so up is still up, and the planet's face fills
+  the rest and grows. The controls do not change: left, right, up and down
+  are across the path, as always.
+- **The throttle is the fall.** Forward is a dive and back is the air
+  brakes. Nothing else is different: 0.6x to 1.6x, the setting stays where
+  it is left, and the level never stops. It is the one stage where the
+  level going by is the mech falling.
+- **The burn** is the drop's set piece, and like the others it is about the
+  throttle. In it speed is heat. A gauge fills while the mech is above
+  1.0x: in about six seconds flat out, in three in a boost. It holds at
+  1.0x and empties below it. Full, it costs one hull, the shield's charge
+  first, and falls to half: it is a toll, not a wall. What makes slow
+  dangerous is behind the mech. Wreckage is coming down too, at 1.15x of
+  the level's base speed whatever the throttle, and interceptors at 1.3x.
+  Faster than they are, nothing catches the mech, and it cooks. On the
+  brakes it cools, and everything behind it arrives. The burn is 1000 long:
+  seventeen seconds at 1.0x.
+- **Wreckage** is stage 5's things by the track, coming from the other end:
+  an obstacle with a speed of its own, which overtakes the mech from
+  behind. Each has a line that runs ahead of it down the tube and shows in
+  the edge warnings, and is let by to one side.
+- **Nothing aims well in the burn.** Shots fired through it, the mech's and
+  theirs, scatter a little (proposed). The lasers are not affected, and it
+  is the place for them.
+- **The floor** is the navigation plane stage 4 brings: a faint grid at the
+  tube's floor, drawn as the HUD is, with the drop-line landing on it. The
+  shield's cells and the cloud tops give the speed as well.
+- **The side-on camera** goes with the path, as it always does. So in it
+  the planet is a wall the mech flies at, on the right of the screen.
+- **Nothing new to model.** Interceptors and burning flyers are the flyer,
+  the gun platforms carry the turret, mines are the mine. The drop ship,
+  the planet, the shield, the cloud, the mountains and the flak are made in
+  code.
+
+### The arena: the shield station
+
+A plateau among the peaks, at dusk, with the dish in the middle of it. A
+dome 120 in radius: the station's own shield, a small one of the kind that
+is over the planet. Larger than the carrier's deck (90), because the dish
+takes up the middle. The floor is rock and plating and matters: the rival
+lands and runs here, as on the deck.
+
+- **The dish** is 70 across, tipped back to face the sky, on a mount 24
+  across and 34 high that stands a little off the middle. The mount is the
+  largest cover in the arena. The bowl is solid too: a roof over the middle
+  of the ground, which the fight goes on round and under. The column of
+  light goes up from it through the top of the dome.
+- **The rest of the cover:** two generator blocks, long and low with tops
+  to land on, a control bunker, and two small dishes that stop a shot and
+  not much else.
+
+The mid-boss (settled): **the rival ace, a third and last time.** It is
+standing under the dish with its lance on the mount when the mech comes in,
+and turns round.
+
+**What it comes back with (proposed): a great blade.** The player's blade
+ends as a great blade, and so does the rival's: its two forearm blades lock
+together into one, as long as it is tall. It keeps stage 4's fins. That is
+the part that shows on it, and the attack that goes with it is the cut.
+
+It is fought to be beaten, as on the deck and not as in the hall, and for
+the first time it does not get away. Its hit points are the deck's and a
+fifth more. It fights as the plan has already built it, with two things
+added:
+
+| Its hit points | What it does |
+|---|---|
+| Above half | The lance volley and the rush, as on the deck, and the cut. Fin fire from two fins, as in the hall. |
+| Below half | Its vanes open, as on the deck. Everything quicker, the rush twice, the laser swarm, and fin fire from four. The cut comes twice, the second on the way back. |
+
+- **The cut:** it draws the great blade back, and a fan is marked on the
+  ground in front of it: a third of a circle, 30 deep. Then it cuts through
+  the fan, flat, at the height it stands or flies at. What is in the fan
+  and within 6 of that height loses two hull. Climb over it, drop under it,
+  or be out of its reach; low cover does not stop it, and the mount does.
+  It is slow to recover from, as from a rush, and that is the opening.
+- **The parry** is as it was, against the rush. Against the cut it does not
+  work (proposed): the great blade is too heavy to turn.
+- **The dish is hurt by the fight.** Every lance shot and every rush that
+  the mount or the bowl stops shakes the dish: sparks, and a panel comes
+  off the bowl. A circle on the ground marks where it will land, and it
+  lands 1.6 seconds later and costs one hull to what is under it: the
+  deck guns' circle and stage 3's falling wreckage, with a new look. So
+  hiding behind the dish is seen to cost the dish. The column of light
+  flickers with each.
+- **At half,** as its vanes open, the feed arm over the bowl breaks and
+  comes down across the ground on a marked strip. It lies there as new
+  cover, long and low. The column of light thins and stutters, and cells of
+  the shield overhead begin to go dark.
+- **It is not the dish's hit points that decide.** The dish's ruin is
+  staged by the fight, so that it is the same every time: the panels are
+  for show and for danger, the arm falls at half, and the dish falls at the
+  end.
+
+**The end of the duel.** When its hit points are gone the rival is thrown
+back into the mount, wherever it was: its reel carries it there. The mount
+gives. A shadow marks where the bowl will come down, as under the walker,
+and what is under it loses two hull. The dish falls, the column of light
+goes out, the dome goes out with it, and across the whole sky the shield
+goes dark cell by cell, outward from overhead. Through the hole is the
+asteroid: a second moon with a tail, and growing.
+
+The rival gets up out of the wreck. It looks up, for as long as the player
+is left to, and then it goes: straight up, with its lance slung. It does not
+look at the mech. The mech follows, and above the plateau the level takes
+hold again.
+
+- **What it pays:** as a boss, when it is thrown back. It is the rival, and
+  this is the time it is beaten.
+- **It leaves a repair** in the wreck of the dish, and a power pickup
+  beside it (proposed): the climb is the hardest path in the game.
+- **Threat** gives it more hit points, shortens its rests and lengthens its
+  volleys, as on the deck. Its wind-ups do not shorten.
+- **The camera** is the deck's, with its limit on turning.
+- **On a touch screen** the parry's rule is the deck's.
+- **The autopilot** fights it as on the deck, with the rifle alone and no
+  parry, and climbs over the cut.
+
+### The climb
+
+| From | Section | Tube | Light | What is there |
+|---|---|---|---|---|
+| 3400 | Lift-off | open, 28 x 15 | Dusk below, the shield going out overhead | Up from the plateau, the path on end again. The asteroid is dead ahead all the way and never stops growing. The first of what it carries comes down: flyer waves. The rival is beside the mech and shoots only what is in its own way. |
+| 4300 | Rockfall | open, 26 x 14 | Night. The stones burn as they come | The stones that run ahead of the big one. Some have guns on them: it is being steered, and escorted. Mines among them, gunships, and the split rock (below). A repair. |
+| 5600 | Under it | open, 30 x 15 | The rock's red glow, all across the sky | It fills the view, and it is not all rock: engine bells set into the stone, plating, gun decks, bays. The biggest waves of the game come out of it, and interceptors come up from below. The rival turns its back to the mech (below). A power pickup. |
+| 6600 | The seam | canyon, 15 x 11 | Red lamps down one wall, bare rock down the other | The path levels and runs along the join where the ship is built into the rock. Turrets on every surface, mines, frames across the way, one blast door to race. The rival ahead. A repair before the door. |
+| 7700 | The hangar door | held | The door's lamps, and the planet behind | The door (below). |
+| 7700 | Inside | tunnel, 11 x 8 | White, and still | The bay, and a shaft down to the core. Nothing shoots. A repair and a power pickup. The gate is at 8300. |
+
+- **On end again,** at 60 degrees, from the lift-off until the seam. The
+  planet is behind and falls away; the asteroid is ahead and comes on.
+- **The stones** are fixed to nothing. They come down the tube at a speed
+  of their own on top of the level's, as stage 5's things by the track do,
+  each with a line that runs ahead of it. The big ones are gone round. The
+  small ones have hit points and break to the rifle, and a charged shot
+  goes through a file of them. A stone with guns on it carries the turret.
+- **The throttle up here** is what it is everywhere: speed pays and
+  shortens the time under fire, and the stones arrive faster for it. There
+  is no set piece of its own until the door. The climb is the path at its
+  fullest, and the rival is what is new on it.
+
+**The rival beside the mech.** It flies the climb as it flew stage 4's way
+out: in view, a little to one side and ahead, placed by distance, so it is
+the same every run. This time it fights.
+
+- **It shoots what the mech is not shooting.** Its lance fires on a rhythm
+  of its own, at the enemy nearest to it that the mech's reticle is not on
+  or near. Its shots are real shots.
+- **It is still a rival.** What it brings down pays the mech nothing: no
+  score and no salvage. A mech that wants the stage's worth has to beat it
+  to them. (Proposed, and the first thing to change if it is no fun.)
+- **Some of what comes down is aimed at it,** one wave in three, by the
+  seed. That is fire the mech does not have to take.
+- **It cannot be hurt,** by them or by the mech. The mech's shots and locks
+  take no notice of it. Where it goes and when it leaves are the story's.
+- **It does four things,** and as on the way out their order is the story:
+  it goes the same way, it cuts the way, it trusts the mech, and it is
+  lost.
+  - On the lift-off it does not help. It flies its own line and shoots
+    what is in front of itself.
+  - In the rockfall a stone comes down that fills the tube. The rival goes
+    ahead and cuts it in two with the great blade, and the halves part.
+    The gap between them is the one the mech flies. On stage 4's way out
+    the slot was not cut for the mech. This one is.
+  - Under the asteroid, when the interceptors come up from below, it rolls
+    over to fly backwards, as it did to turn on the mech in stage 4. Now it
+    faces past the mech, and takes what comes from behind. The mech has
+    what is ahead.
+  - In the seam it is ahead, cutting the frames that cross the way, and it
+    is first to the door.
+
+### The hangar door
+
+The stage's last set piece, and the one about the two of them. It is a fight
+on the path, as stage 5's battle car is: the level is held until it is won.
+
+- **To the player nothing stops.** The asteroid is still coming down. The
+  mech and the rival are keeping pace with it, in front of the door, and
+  the planet behind them is nearer every second. That it is held is only
+  how the game counts it. There is no clock to lose by (proposed): the
+  planet is there to be felt.
+- **The door** is a shutter 60 wide and 30 high in a wall of plating, with
+  a battery above it and one below.
+- **The box.** The battle car's sheet, given depth and seen from behind.
+  The mech is free across the tube, 70 wide and 40 high, and the throttle
+  keys move it nearer to the door and further off, between 20 and 140 from
+  it. They are position here and not speed. The camera is the chase camera,
+  and the side-on camera is put away until the door is down.
+- **Aim is by the lock,** as at the battle car. The parts are two
+  projectors, one at each side of the door, and the door itself.
+- **The barrier.** The projectors hold a barrier over the door, and a bar
+  of light joins them through it. Under the barrier the door cannot be
+  hurt. One projector put out alone is lit again by the other, three
+  seconds later. Both out, the barrier is down for six seconds.
+- **One each.** The mech's lock is on one projector, and the rival takes
+  the other. The mech cannot do both in three seconds, and nor can the
+  rival: the door is the first thing in the game that takes two.
+- **The rival's rush is the count.** About every ten seconds it lines up on
+  its projector exactly as it used to line up on the mech: the line follows
+  for 0.6 of a second, locks and blinks for 0.4, and it goes through the
+  projector with the great blade. The mech's projector has to be out within
+  three seconds either side of that. It is sized so that the rifle, begun
+  at the blink, is in time, and one full charge does it alone. The blink
+  that was the count-in to parry the rival is the count-in to strike with
+  it.
+- **The window.** With the barrier down the lock goes to the door by
+  itself. Everything hurts it, and the rival's lance is on it too. The door
+  keeps the damage it has taken. It is sized for three windows with the
+  rifle alone, and two for a mech that brings its charge, its lasers and,
+  close in, its blade. When a window shuts, both projectors are whole
+  again.
+- **The defences** are the door's own, and they are fought off, not
+  destroyed:
+  - *Volleys* from the two batteries, shots alternately led and not, half
+    of them at the rival.
+  - *The bar:* stage 4's broadside beam, across the box. A thin line at one
+    height, or upright at one side, brightens through its count and is then
+    a bar of fire: over, under or round. Two hull, dashing or not.
+  - *Fighters* from the side bays, three at a time: the flyer.
+  - While the rival is lined up for its rush every gun turns on it. So the
+    moment to strike is also the moment the mech is let alone.
+  - After each window the rests shorten by a third. The wind-ups do not.
+- **How the rival is lost** (settled that it is; the rest proposed). In the
+  third window, or whichever breaks the door, the shutter falls away, and
+  behind it is not the bay. It is a lens as wide as the door, white, and
+  already gathering: the first of the ship's eyes. A broad band of light on
+  the navigation plane runs from it to the mech, and follows it. There is
+  nothing in open space to get behind.
+  - The rival's line appears, and for the last time it is not on the mech.
+    It comes across, stops between the mech and the lens, and its four fins
+    go out in front of it and make the ward they made over the relays in
+    stage 4.
+  - The lens fires. The ward holds, and behind the rival there is a shadow
+    in the light, about 10 across at its back and widening. The mech stays
+    in it. A mech that leaves it loses three hull, once.
+  - The beam burns for five seconds. The fins fail one at a time. With the
+    last of them the rival takes the rest itself, and is thrown back past
+    the mech and down, dark, towards the planet.
+  - The lens is spent. The mech flies in past it, and the level takes hold
+    again.
+- **It teaches the last fight's rule.** This light is not dodged and has no
+  gap to dash through. It is hidden from, as the walker's pulse is, and
+  unlike the pulse it does harm. The first time the mech meets it there is
+  no cover, and the rival is the cover. The crab's face is the same light,
+  with the same sound.
+- **What it pays:** each window pays, and the door as a mid-boss when it
+  goes.
+- **Threat** gives the door and the projectors more hit points and
+  lengthens the volleys. It is three parts, and the rival's rhythm does not
+  change.
+- **The HUD** shows the three parts' hit points and the window as a bar
+  that runs down. A note the first time says the door takes two, and names
+  the lock's control, from `controlText()`.
+- **On a touch screen** the rocker is labelled nearer and further, the Lock
+  button is there, and firing is automatic at what is locked.
+- **The autopilot** holds the rifle on its projector from the moment the
+  rival's line appears, goes over or under the bar, and in the rival's
+  shadow stays put.
+
+**Inside** is 600 of bay and shaft, white and quiet, with nothing in it that
+shoots: the only still stretch in the stage, and the place to take in what
+has happened. The music is down to the drone. Then the gate.
+
+### The arena: the core
+
+The room that drives the asteroid. A drum 150 in radius and 80 high, the size
+of stage 1's, so that the game ends in a room the size of the one it began
+in. White and violet, where everything else of the enemy's is charcoal and
+red: this is not the enemy the mech has been fighting.
+
+- **The well:** the middle of the floor is grating 50 across, with the
+  core's light coming up through it. Cables as thick as the mech hang from
+  the roof over it.
+- **Six rods:** pillars 12 across and 34 high, in a ring 85 from the
+  middle. They are the room's cover, and they do not last.
+- **Nothing else.** The floor is bare plating. The mech lands and runs on
+  it.
+
+The boss (settled): **a mechanical crab, and the mind that steers the
+asteroid.** It hangs in the cables over the well when the mech comes in,
+lets go, and lands. Not a rival frame; a machine of its own kind, and the
+last. Its shell is about 44 wide, 30 from front to back and 14 high, and
+stands 6 off the floor on eight legs, with a claw 22 long at each side of
+its face. The shell is solid and turns everything aside, as the walker's
+hull does (`src/body.js`). It is three parts: the two claws, and the face.
+
+**It goes sideways, as a crab does.** Along its width it is quick, a little
+slower than the mech flies; forward and back it is slow, and it takes two
+seconds to turn a quarter of the way round. So it can be got round. Behind
+it nothing of its own can reach the mech, and nothing of the mech's can
+hurt it there either.
+
+**First phase: the claws.** It holds them up in front of its face, and while
+it has either the face is shut behind them and cannot be hurt. The lock
+starts on the nearer claw, the lock control moves it, and it moves on by
+itself when one is destroyed. The claws are solid, as the walker's legs
+are.
+
+- **Claw lasers:** a thin line from a claw follows the mech, locks, and
+  fires along where it locked, as stage 1's beam does. The two claws fire
+  a third of a second apart, one at the mech and one where it will be.
+  Cover stops a line and a dash goes through it.
+- **The scissors:** both claws open wide and fire flat, at the mech's
+  height, far out to each side. Then the two beams close on the mech from
+  left and right. Climb or dive out of their plane; a rod stops the one on
+  its side.
+- **The snap:** for a mech within 25 of a claw. The claw draws back, the
+  space in front of it is marked, and it snaps shut there: two hull. The
+  claw is then stuck shut for a second, which is the blade's opening, as
+  after a rush.
+- **Mites** (below), let out behind it.
+- **One claw gone,** the scissors are a single beam that sweeps across, and
+  what is left rests a third less. Its wind-ups do not shorten.
+- **A claw that is destroyed is not gone.** It is thrown clear and lands
+  on a marked circle, 50 to 70 from the crab and clear of the wall and of
+  the rods, and what is under it loses two hull. It lies there for the rest
+  of the fight: a block about 20 long, 10 wide and 12 high. It leaves a
+  repair.
+
+**Mites** are its small enemies: machines of its own shape and the size of a
+drone, which fly. They come out of hatches along the back of its shell,
+three at a time, and there are never more than six.
+
+- Each is a part while it lives, as the drones of stage 5's engine are, so
+  the lock can be put on one. The lock does not go to them by itself: the
+  crab is the fight.
+- They keep 30 to 50 from the mech and go round it, and fire aimed shots
+  one at a time, no more than one from all of them in any second.
+- They are what the lasers are for here. Locks gather on those near the
+  line to what is locked, by stage 5's rule.
+- They do not have to be destroyed. They pay as drones do.
+
+**Second phase: the face.** With the second claw gone it backs onto the
+well. The cables come down and take hold of its shell, the core's light
+goes into it, and the face opens: a lens the width of its shell, the lens
+that was behind the hangar door. The face is the boss's hit points from
+here, and can be hurt at any time.
+
+**The great laser** is the fight now, and the settled rule is its whole
+design: nothing saves the mech from it but cover.
+
+- **The gathering** takes 3.8 seconds, which is the pulse's time: the two
+  longest wind-ups in the game are the two that are hidden from. The lens
+  brightens, the room's lamps go down, and a broad band of light on the
+  floor runs from the face to the mech and follows it. For this one thing
+  the crab is not slow to turn: it lifts onto the tips of its legs and
+  keeps its face on the mech, wherever the mech goes, up to the instant it
+  fires.
+- **The gathering light casts shadows,** as the pulse's does in the plaza
+  (built: the floor is lit and what cover shadows stays dark). Each rod and
+  each fallen claw throws a hard shadow across the floor, away from the
+  face. Here the light comes from a lens that moves, not from the middle of
+  a ring, so the shadows move as the crab and the mech do. What is dark is
+  safe. The mech sees where to be before the beam, not after it.
+- **The beam** is 26 across, wider than a dash is long. It reaches the
+  wall, it arrives at once, and it is aimed where the mech is, not where
+  it was. It burns for two seconds and follows the mech for all of them.
+  The dash's moment of safety does not count against it, and the energy
+  shield does not take it. A mech it can see loses three hull, once to a
+  beam.
+- **What it cannot see** is a mech with something solid between its middle
+  and the lens: a rod, or a claw. That mech loses nothing. Leaving the
+  shadow while the beam burns is being seen.
+- **Its own shell is no shelter.** Through the gathering and the beam the
+  shell is live: a mech that lands on it is thrown off and loses a hull.
+  Under it there is no room.
+- **A rod stands one beam.** The one the mech hid behind glows white
+  through the beam and falls as it ends. This is cover taken away during a
+  fight, which stage 4 brings. Six rods are six beams.
+- **The claws do not burn.** They are its own armour. When the rods are
+  gone they are the only cover in the room: the mech ends the fight hiding
+  behind what it cut off. Taking the claws first is what makes the second
+  phase possible to live through.
+- **The gathering is also the opening.** While the lens is lit the face
+  takes half as much again from everything. So the best time to hurt it is
+  the time to be running for cover, and the charged shot, let go at the
+  last moment, is made for it. The blade does most of all, from right in
+  front of the face, which is as far from cover as the room allows. The
+  3.8 seconds are sized by this: from in front of the face the nearest
+  cover is reached at the mech's plain speed with time over, and from the
+  far side of the room it takes a boost.
+- **Between beams** it works through three things in turn: a volley from
+  small guns round the lens, shots alternately led and not; a flight of
+  mites; and a scuttle across the room to another place, so that the next
+  beam comes from a new side and the same shadow will not do twice.
+- **The mites change their work.** During the gathering they do not fire.
+  They go round whatever the mech is behind and come at it from the dark
+  side. A hiding place has to be held, not only found.
+- **Below a third,** the beam comes twice. After the first it scuttles for
+  three seconds and gathers again in two, from the new place. The mech
+  goes round its cover, or to other cover. If the first was taken behind a
+  rod, that rod has fallen.
+- The second claw's repair is all the mending the second phase has.
+
+**The end.** With the face destroyed the lens goes dark and the cables let
+go. The shell drops onto the well and through it, into the core.
+
+- **What it pays:** the face is the boss, and pays as one. Each claw pays,
+  and each mite as a drone.
+- **Threat** gives the claws and the face more hit points, shortens the
+  rests, lengthens the volleys and brings the mites more often. No wind-up
+  shortens, the gathering least of all. It is two claws, six rods and
+  three hull at every threat.
+- **The HUD:** the two claws' hit points, as the walker's legs are shown,
+  and then the face's bar. The HUD's box tells each attack as it does the
+  walker's (built): it names it, counts down to it and says what to do, in
+  red, and turns the HUD's blue once the mech is out of its way. For the
+  great laser that is "get behind cover" until the mech is in shadow. It
+  names no control.
+- **The camera** follows the lock. Behind cover the crab is out of sight,
+  and its light round the edges of the cover is what the player watches.
+  The edge-of-screen arrow points at it.
+- **On a touch screen** the lock moves by itself and the Lock button is
+  there, as in stage 3's fight.
+- **The autopilot** fights the claws from range with the rifle and keeps
+  out of their reach. When the lens begins to gather it holds the rifle on
+  the face for as long as it can spare and then goes to the nearest shadow.
+  It leaves the mites alone, so the check proves that can be done.
+
+### The end of the game
+
+With the crab gone into the core the engines stop, and the frame that holds
+the rock together starts to fail along the seam. The mech turns and leaves
+by itself, as it leaves stage 5: out through the shaft and the open door.
+Behind it the asteroid comes apart into stones small enough to burn. The
+last picture is the planet by night with the whole sky full of falling
+stars, over the plateau where the dish lies, and no shield needed. The stage
+is called clear when the mech has gone.
+
+- It is not flown. Stage 4 has the escape; this is the ending.
+- What follows it, a card or credits, is open, and so is whether the rival
+  is seen again.
+
+### A mech lost
+
+The stage is three fights long, and it is the last. A mech lost late is not
+to be sent back to the drop (proposed). Stage 4 brings a run picked up at a
+place, with a choice on the result card. Here there are two such places: the
+lift-off, for a mech lost on the climb or at the door, and the core's gate,
+for a mech lost to the crab. The rules are stage 4's: the mech is as it was
+when it first passed that place, with half its hull at least; half the
+salvage is banked once; a clear won this way is a clear, and the rank counts
+each mech lost. A mech lost in the drop or to the rival starts the stage
+again.
+
+### What it needs built
+
+Stage 3 is built, and stages 4 and 5 come first. Between them they bring
+most of this stage: a boss made of parts with a `core` that ends the fight,
+the lock and its control, a light that only cover stops with the shadows
+drawn from the rules' own functions (`src/art/shock.js`), wreckage that
+comes down on a marked circle, the HUD's box that says what a boss is about
+to do, and a boss that lies where it was destroyed (stage 3, built); an
+arena in the middle of a path, a fight with an aim, the ward, the fins,
+several warning lines at once, the companion on the path, a run
+picked up at a place, the plate, the broadside's beam, the interceptors, the
+edge warning and the navigation plane (stage 4); a fight on the path with
+the level held, aim by the lock on the path, obstacles with a speed of their
+own, parts that join a fight after it has begun, enemies that fly free in an
+arena, the lasers' cone, cover taken away, and the mech leaving by itself
+(stage 5). On top of that:
+
+- **A path that stands on end.** A path is a list of points, so a steep one
+  can be written now. What has only ever been tried nearly level is the
+  frame across it: which way is up for the tube, the camera and the
+  drop-line at 60 degrees, and through the turn where the path levels. The
+  check flies it.
+- **Two arenas in one stage:** stage 4's arena in the middle of a path,
+  made a list. Each has its own place on the path, its own gate, its own
+  boss and its own way on. The stage is clear after the second, when the
+  mech has gone.
+- **Leaving an arena that has no door.** The station's dome goes out, and
+  the mech is handed to the path when it crosses the far rim or climbs
+  above where the dome was (proposed). The path leaves across the arena
+  from its gate, as stage 4's does, and pulls up beyond the rim.
+- **The burn:** heat as a number on the mech that the throttle fills and
+  empties, its toll, its gauge in the HUD, and the scatter. The first thing
+  to leave out if the stage is too much.
+- **Things from behind with a line:** stage 5's obstacles given a speed
+  greater than the mech's, and the autopilot taught to let them by.
+- **The duel at the dish.** The deck's duel (`src/rival.js`) with the fins
+  switched on and the cut added, and an end of its own: the arena's
+  definition says which fight it is. Cover that is off the floor, which the
+  bowl is: cover has only been boxes standing on it. Cover that arrives
+  during a fight, which the feed arm is. The panels, which are the deck
+  guns' circles placed by another rule. A rival that is beaten and then
+  goes on with the mech: `leaves`, with somewhere to go.
+- **The great blade** on the rival's frame, from `tools/rival_model.mjs`:
+  the two forearm blades made to lock into one, and its poses in the
+  gallery.
+- **The companion that fights.** Stage 4's rival on the path, given a gun:
+  a rule for what it shoots, shots that harm enemies and pay nothing, waves
+  that aim at it, and its four acts. It reads the simulation's own seeded
+  numbers, so a run is still the same every time.
+- **The door:** a boss file of its own (`src/door.js`), made of parts, at a
+  place on the path. The box, which is the battle car's sheet with depth
+  and the chase camera. A barrier that needs two parts out together. The
+  rival's rush on a part. The lens and the shadow behind the rival, which
+  is the crab's beam and its cover rule with the rival as the cover.
+- **The crab:** a boss file of its own (`src/crab.js`), listed in `BOSSES`.
+  Its sideways walk and slow turn. The claws, their three attacks, and a
+  part that becomes cover where it falls. The mites. The face, the
+  gathering, the beam, and the one test the phase stands on: whether
+  anything solid is between the lens and the mech. Rods that fall after a
+  beam. Its arena is kept in `ARENAS` and tried with `?arena=core` until
+  the stage can be flown, and the station with `?arena=dish`.
+- **Shadows from a light that moves.** The pulse's shadows are cast from
+  the middle of a ring over the paving. The lens is a point that moves and
+  turns, and the mech may be at any height behind its cover. The drawing
+  and the HUD's box read the same test the beam does, as they do for the
+  pulse.
+- **Models:** the crab, written by a script as the walker's is, at a
+  fraction of its size, with its shell's shape in `src/config.js` beside
+  the walker's; its claws as parts of their own, and its eight legs. The
+  mite. The rest is made in code.
+- **Places,** in code, each a file of its own in `src/art/`: the sky the
+  drop and the climb are flown in (the drop ship, the planet, the shield,
+  the cloud, the high country, the stones, the asteroid from far and from
+  near, the seam); the station and its dish; the core.
+- **Sound:** the burn, the shield's skin, the dish coming down and the
+  shield going out, the great blade, the projectors and the barrier, the
+  lens gathering and firing, the mites, the claws, a rod falling, the
+  asteroid breaking up.
+- **Music** (proposed): the path's tune for the drop and the arena's for
+  the duel, as always. The climb has the path's tune with the arena's
+  drums under it. Nothing but the drone inside. The core has the arena's
+  tune, and whether the last fight should have one of its own is open.
+- **The check's new rules:** the stage's path can be flown on end, down
+  and up; heat costs a mech held flat out through the burn and not one
+  held at 1.0x; the duel can be won with the rifle alone, and the dish
+  falls when it is won and not before; the level is not taken up again
+  until the mech is over the rim; what the rival shoots down pays nothing;
+  the door loses nothing under its barrier; one projector out alone is lit
+  again; the door keeps its damage; the level does not go on until the
+  door is down; a mech in the rival's shadow loses nothing to the lens and
+  a mech out of it loses three hull; the crab's face loses nothing while a
+  claw is left; a fallen claw is cover; a mech in the open loses three
+  hull to the beam, dashing or not, shield or not, and nowhere in the room
+  that is not behind cover is safe from it, on the shell and behind the
+  crab included; a mech behind a rod or a claw loses nothing; a rod stands
+  one beam and a claw every beam; the fight can be won with the rifle
+  alone; doing nothing clears none of the three fights; a run picked up at
+  either place is the same every time, and with the lost run before it
+  never pays more than one clear; the stage is not clear until the mech
+  has gone.
+
+The crab is built first, before the paths, as every boss has been. In this
+order: the core, reached with `?arena=core` as practice that pays nothing,
+with a crab that walks, claws that can be locked and destroyed, and a claw
+that falls and is cover; the claws' attacks and the mites; the face, the
+shadows, the beam and the rods. Then the duel at the dish, most of which the
+deck and the hall have built: the dish as cover, the cut, the arm and the
+fall. Then the door, on a practice path in `PATHS` as stage 3's street was,
+with the rival beside the mech: the box and the barrier first, then the lens and the
+shadow. Then two arenas in a stage and the two places to pick a run up. Then
+a path on end, the companion's shooting and its acts, and the drop and the
+climb as places. The burn comes last, if at all. The stage goes into
+`STAGES` only when it can be flown.
+
+Open: whether "taken out" means the rival is destroyed, and whether it is
+seen again at the end; whether a mech quick enough to break the lens could
+save it, and what that would change; whether the rival's kills should pay
+nothing, half, or as the mech's; whether it should be able to be hurt on
+the climb, and have to be kept alive; whether the dish's ruin should be
+decided by what hits it and not staged; whether the cut should be parried
+after all; whether the door should have a clock, with the planet as its
+face; whether the drop should be steeper, or straight down; whether the
+side-on camera should keep the world's up on a path that stands on end;
+whether the burn earns its place; whether the mites should be the drone
+repainted for a first version, and whether the beam should burn the mites
+it catches; whether a rod should stand two beams; whether a fallen claw can
+be landed on, and whether that is a place the beam can see; whether the
+crab should put out the mech's power, as stage 3's walker does; whether its
+parts should have a range, as the walker's do, so that staying far off is
+slow; whether the crab is what the enemy has been taking orders from all along; whether three
+hull is right for a light that cannot be dodged; whether the stage is too
+long, and which of its fights would go first; whether the mech's leaving
+should be flown, as an escape from the asteroid; what comes after the last
+picture; all the numbers; the names.
 
 ## Art direction
 
@@ -1971,7 +2654,8 @@ hear shots, hits and alarms first.
    clearing stage 1: see Stage 2: Ilmara Coast. Stage 3's path, scenery,
    run and walker are built, to be tuned by hand, and it is earned by clearing
    stage 2: see Stage 3: Veyra by night. Stage 4 is planned: see
-   Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel Flats.
+   Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel Flats. Stage
+   6 is planned: see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
@@ -1979,4 +2663,5 @@ hear shots, hits and alarms first.
 Overdrive, armour that breaks off, enemies from behind
 and their edge warnings, the path picking up again after a boss. The last
 two are planned for stage 4. A mid-boss on the path, which is planned for
-stage 5.
+stage 5. A path that stands on end, an ally that fights beside the mech, and
+a beam that only cover stops, which are planned for stage 6.
