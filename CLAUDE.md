@@ -35,7 +35,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
@@ -76,7 +76,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
-  `wreck.js`). So is an arena that is a place of its
+  `wreck.js`, `desert.js` for stage 5). So is an arena that is a place of its
   own (`plaza.js`, stage 4's relay hall, `hall.js`, and stage 5's storm,
   `storm.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
@@ -97,6 +97,17 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   end. The cars let go are drawn moved back by `loco.shed`, and are a new
   `sim.arenaObstacles` array each step while they go. `locoWarning()` is
   what the HUD's box says of it.
+- A fight on the path: a stage's `holds`, laid with `battlecar()` in
+  `src/stage.js`. Coming up on one the level is held there until its boss is
+  beaten (`src/held.js`): `sim.mode` is `'held'` and `sim.hold` is the one
+  being fought. The mech is kept in its `sheet` (over the centre line, along
+  and up), moved by the stick as the screen shows it, and the boxes standing
+  in the sheet are solid and their tops ground (`hold.boxes`). The boss is in
+  `BOSSES` like an arena's; stage 5's battle car is `src/battlecar.js` (its
+  parts' boxes are the stage's, marked `hold` and `part`, cut to a stump when
+  a part goes), drawn by `src/art/battlecar.js`. `render.js` gives the stage
+  the side-on camera while it lasts; `carWarning()` is what the HUD's box
+  says. It is tried with `?path=train`.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.
@@ -151,6 +162,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   and its gun is made about the point it turns on (`LOCO_TURRET`): after
   changing those, export again. The wheels' size and the hood's hinges are in
   `src/art/loco.js` as well; keep the two in step.
+- The battle car's is too, by `tools/battlecar_model.mjs` (`--export` as
+  above), at an eighth of its size, from the sizes the rules have (`CAR_*` in
+  `src/config.js`): after changing those, export again. Its bogies and
+  wheels are in `src/art/battlecar.js` as well; keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),

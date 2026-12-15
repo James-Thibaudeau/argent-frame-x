@@ -14,6 +14,7 @@ import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import './sim.js';                       // before any boss: they import each other
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
+import { buildBattlecar, restingCar, CAR_MODELS } from './art/battlecar.js';
 import { walker } from './walker.js';
 import { loco as engine } from './loco.js';
 import { createFx } from './art/fx.js';
@@ -138,6 +139,33 @@ SHOWS.engine = async () => {
       L.blown = !!o.boost; L.sand = o.boost ? 0 : 1;
       L.vent = o.pose === 'fly' ? { side: Math.floor(t / 3) % 3 - 1, state: t % 3 > 1.5 ? 'scald' : 'mark', k: (t % 1.5) / 1.5 } : null;
       rig.animate(L, dt, fx, camera.position);
+      fx.update(dt);
+    },
+  };
+};
+// Stage 5's battle car: its towers' guns turning after something going up and
+// down along it, and its mast's head after the same. pose=stand holds it still;
+// pose=fly marks its aft half of the roof and rakes it, over and over;
+// pose=down shows its parts as stumps; &boost=1 makes it the wreck.
+SHOWS.battlecar = async () => {
+  const loaded = await loadModels(CAR_MODELS, PAINT), stage = makeStage(1, { path: 'train' }), h = stage.holds[0];
+  const car = restingCar(h), mid = h.car + CFG.CAR_LONG / 2, floor = h.roof - CFG.CAR_ROOF, fx = createFx(scene);
+  const rig = buildBattlecar(loaded, { up: new THREE.Vector3(0, 1, 0), spot: (s, x, y, out) => out.set(x, y - floor, mid - s) });
+  const mech = { s: mid, x: 0, y: h.roof + 14 };
+  return {
+    object: rig.root, radius: 70, floorY: 0, ground: 5, lookY: 8,
+    update(dt, t, o) {
+      const going = o.pose !== 'stand';
+      mech.s = going ? mid + 70 * Math.sin(t * 0.3) : mid - 40;
+      mech.y = h.roof + 14 + (going ? 9 * Math.sin(t * 0.7) : 0);
+      for (const e of [car.aft, car.fore]) e.look = Math.atan2(mech.y - e.top - 1, mech.s - e.s);
+      for (const e of car.parts) e.gone = o.pose === 'down';
+      car.blown = !!o.boost;
+      const k = t % 3;
+      car.rake = o.pose === 'fly' ? { part: 'aft', s0: h.car, s1: car.mast.s - CFG.CAR_MAST_SIZE[0], y0: h.roof, y1: h.roof + CFG.CAR_RAKE_HIGH, state: k < 1.8 ? 'mark' : 'fire', k: Math.min(1, k / 1.8) } : null;
+      car.aft.lower = car.rake ? 1 : 0;
+      if (car.rake) car.aft.look = 0;
+      rig.animate(car, null, mech, dt, fx);
       fx.update(dt);
     },
   };

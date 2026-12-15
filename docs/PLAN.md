@@ -1666,6 +1666,23 @@ the start (see What throttle does to the design).
   rake, puts a tower between itself and the beam, and sidesteps the volleys.
 - **A mech lost here** starts the stage again, as anywhere.
 
+As built (tried with `?path=train`: a short straight path along the train,
+the car at 520 on it, and on into the storm): the fight is `src/held.js` and
+the car `src/battlecar.js`. The car is 150 long and 8 to its roof; the towers
+stand 10 over it at 26 and 124 along it, the mast 15 at 75. The rake marks
+the whole of its tower's half of the roof, from the car's end to the mast,
+not just from the tower to the mast: with only that, the roof behind a tower
+was a place to stay. The parts have 160 and 170 hit points, and the test
+pilot takes about 48 s over the car (78 s at full threat). Off the car's ends
+the sheet's floor is its bottom edge: there is nothing to stand on. The
+camera stands back as far as the window's shape needs to show 55 either side
+of where it looks, and leans from the mech a third of the way towards the
+car's middle, so that the mast is in the picture from most of the roof; it
+swings round to there, and back, on an arc about the mech. On a touch screen
+the rocker is hidden. The desert under it is `src/art/desert.js`: sand to
+mesas on the horizon, the track and the poles along it going by at the train's
+speed. Its plain cars, the approach and the things by the track are not built.
+
 ### The arena: the engine, in the storm
 
 A stretch of track inside the storm, and the first arena that is going
@@ -1828,7 +1845,7 @@ taken away during a fight (stage 4). On top of that:
   on a roof on the path. The stage taking the side-on camera and giving it
   back. The battle car is a boss file of its own (`src/battlecar.js`), made
   of parts, and the stage's definition says where on the path it stands.
-- **The battle car:** its model, its three parts, the volley, the rake and
+- **The battle car (built, on a trial path):** its model, its three parts, the volley, the rake and
   the beam.
 - **The engine (built):** a boss file of its own (`src/loco.js`), listed in
   `BOSSES`. Its hull is `src/body.js`'s. Parts that join a fight after it

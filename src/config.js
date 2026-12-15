@@ -519,6 +519,49 @@ export const CFG = {
   LOCO_STOP: 5,             // seconds the wreck takes to come to a stop, and the sand with it
   LOCO_AWAY: 30,            // the mech flies off: this far up through the storm's lid, and the stage is clear
 
+  // A fight on the path (held.js): the level held at a place until a boss is
+  // beaten, the mech in a sheet over the train's centre line.
+  SHEET_PULL: 7,            // how quickly it is drawn in to the sheet as the hold begins
+  SHEET_HIGH: 28,           // how high the sheet reaches over the car's roof
+  SHEET_OVER: 20,           // how far it reaches past each end of the car
+  SHEET_BEHIND: 10,         // the level is held this far short of the car's back end
+  // Stage 5's mid-boss (battlecar.js): the battle car, half-way up the train.
+  // Its measures are along the car from its back end, and up from the sand.
+  CAR_LONG: 150,
+  CAR_HALF: 4.8,            // half its width
+  CAR_ROOF: 8,              // how high its roof is: what the mech lands on
+  CAR_TOWERS: [26, 124],    // where its two gun towers stand along it, aft and fore...
+  CAR_TOWER: [5, 4.4, 10],  // ...each this big: half its length, half its width, its height over the roof
+  CAR_MAST: 75,             // where the beam mast stands...
+  CAR_MAST_SIZE: [1.6, 1.6, 15],   // ...and its size, as a tower's; the beam comes from just over its head
+  CAR_STUMP: 2.5,           // what is left of a part once it is destroyed, over the roof
+  CAR_TOWER_RADIUS: 5.6,    // what shots and the blade meet: a tower this thick up the middle of it
+  CAR_MAST_RADIUS: 2.6,
+  CAR_TOWER_HP: 160,
+  CAR_MAST_HP: 170,
+  CAR_PART_SCORE: 900,
+  CAR_SCORE: 2500,          // when the last part goes: more than a gunship, less than a boss
+  CAR_INTRO: 2.2,           // seconds from the hold to its first attack: the view swings round
+  CAR_REST: [1.3, 1.9],     // seconds between attacks, at the least and the most, with all three parts standing...
+  CAR_QUICKER: 1 / 3,       // ...and a third less for each part gone
+  CAR_ATTACKS: ['volley', 'beam', 'rake'],   // in turn, leaving out what has no part left to make it
+  CAR_VOLLEY_AIM: 0.55,     // a tower's guns turn on the mech this long...
+  CAR_VOLLEY: 6,            // ...and fire this many shots, alternately led and not...
+  CAR_VOLLEY_MORE: 0.25,    // ...and this many more for each point of threat over the stage's own
+  CAR_VOLLEY_EVERY: 0.15,   // seconds apart
+  CAR_SHOT_SPEED: 85,
+  CAR_MUZZLE: 3.6,         // from where a tower's guns turn out to their muzzles
+  CAR_RAKE_DROP: 0.5,       // the rake: a tower drops its guns level with the roof...
+  CAR_RAKE_WARN: 1.3,       // ...the roof of its half of the car is marked this long...
+  CAR_RAKE_TIME: 1.0,       // ...and raked this long...
+  CAR_RAKE_HIGH: 5.5,       // ...as high as this over the roof
+  CAR_RAKE_DAMAGE: 1,
+  CAR_BEAM_AIM: 0.9,        // the beam: a line from the mast's head follows the mech this long...
+  CAR_BEAM_LOCK: 0.5,       // ...stands, locked and blinking, this long...
+  CAR_BEAM_SWING: 1.1,      // ...and fires, swinging on through a quarter turn in this long
+  CAR_BEAM_RADIUS: 1.6,
+  CAR_BEAM_DAMAGE: 1,
+
   // Score
   KILL_SCORE: 100,
 
@@ -543,7 +586,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

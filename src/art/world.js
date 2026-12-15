@@ -16,6 +16,7 @@ import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
 import { buildCity } from './city.js';
 import { buildCoast } from './coast.js';
+import { buildDesert } from './desert.js';
 import { buildPlaza } from './plaza.js';
 import { buildSpace } from './space.js';
 import { buildHall } from './hall.js';
@@ -279,7 +280,7 @@ function buildSky() {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity, space: buildSpace }[stage.look], station = !build;
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert }[stage.look], station = !build;
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,

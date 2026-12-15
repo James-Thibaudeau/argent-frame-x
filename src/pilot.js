@@ -6,7 +6,11 @@
 // boss's parts to go where it will by itself.) Against the rival it also
 // gets off the line of a rush, turns back when a shot is coming that it
 // cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
-// circles the ship's guns have marked. Against the walker it leaves the line
+// circles the ship's guns have marked. At the battle car, held over it on the
+// path, it shoots each part from beside the tower it is or the tower nearest
+// it, over the roof's height; it leaves the roof for a rake, gets behind a
+// tower when the beam is following it, dashes through the beam when there is
+// no tower left, and sidesteps the volleys. Against the walker it leaves the line
 // of the sweep, gets behind cover while the pulse gathers, and on foot, if it
 // is caught, jumps the rings and keeps out from under the feet; and when that
 // is down it lands on its back, cuts at the core and gets over the legs that
@@ -26,6 +30,7 @@ import { inFootprint } from './body.js';
 import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 import { flailDue } from './fallen.js';
+import { headOf } from './battlecar.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -260,7 +265,72 @@ function keepClear(sim, input, reaction, boss = sim.boss) {
 // aloof: it keeps its distance from the walker once that is down, and shoots.
 export function slowPilot(reaction, aloof = false) {
   const slow = { reaction, seen: [] };
-  return (sim) => (sim.mode === 'arena' ? arenaPilot(sim, slow, aloof) : pilot(sim));
+  return (sim) => (sim.mode === 'arena' ? arenaPilot(sim, slow, aloof) : sim.mode === 'held' ? heldPilot(sim, slow) : pilot(sim));
+}
+
+// The battle car (held.js, battlecar.js), with the rifle alone. Its input is
+// as the sheet takes it: x along the car, y up.
+function heldPilot(sim, slow) {
+  const p = sim.player, car = sim.boss;
+  const input = { x: 0, y: 0, throttle: 0, fire: false, auto: true, dash: false };
+  if (!car || car.kind !== 'battlecar') return input;
+  const roof = car.roof, mast = car.mast, towers = [car.aft, car.fore].filter((e) => !e.gone);
+  const mark = sim.target || car.parts.find((e) => !e.gone);
+  const out = (e) => Math.sign(e.s - mast.s) || 1;       // from the mast, towards the end of the car it stands at
+  // Beside a tower, on the side away from the mast: over the end of the car, in
+  // its shadow, and out of the reach of the guns on it.
+  const behind = (e) => ({ s: e.s + out(e) * 14, y: roof + 7.5 });
+  // Where it shoots from: behind the tower it is locked on; at the mast, from
+  // behind the tower nearer it, or, with none, off to one side, high.
+  const shelter = towers.slice().sort((a, b) => Math.abs(a.s - p.s) - Math.abs(b.s - p.s))[0];
+  let want = mark.type === 'tower' ? behind(mark) : shelter ? { s: mast.s + out(shelter) * 30, y: roof + 13 } : { s: mast.s + (p.s < mast.s ? -32 : 32), y: roof + 11 };
+  const b = sim.beam && sim.beam.mast ? sim.beam : null;
+  // The beam following it: behind a tower.
+  if (b && b.state !== 'fire' && shelter) want = behind(shelter);
+  // The roof under it about to be raked: up off it.
+  const r = car.rake;
+  let up = false;
+  if (r && r.state !== 'drop' && p.s > r.s0 - 2 && p.s < r.s1 + 2) { want = { s: want.s, y: Math.max(want.y, r.y1 + 3) }; up = p.y < r.y1 + 1.5; }
+  input.x = clamp((want.s - p.s) / 6, -1, 1);
+  input.y = clamp((want.y - p.y) / 3, -1, 1);
+  if (up) input.y = 1;
+
+  // A shot about to arrive: a dash across it, in the sheet.
+  let threat = null;
+  for (const sh of sim.eShots) {
+    if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2) { threat = sh; break; }
+  }
+  // The beam sweeping round onto it, out in the open: a dash through it as it comes.
+  let through = false;
+  if (b && b.state === 'fire') {
+    const h = headOf(car), at = Math.atan2(p.y - h.y, p.s - h.s);
+    const ahead = Math.atan2(Math.sin(at - b.a), Math.cos(at - b.a)) * b.swing;
+    through = (ahead > 0 && ahead < (Math.PI / 2 / CFG.CAR_BEAM_SWING) * 0.16) || beamDistance(b, p) < CFG.CAR_BEAM_RADIUS + CFG.PLAYER_HIT + 1.5;
+  }
+  if (slow) {
+    slow.seen.push([sim.t, threat, through]);
+    while (slow.seen.length > 1 && slow.seen[1][0] <= sim.t - slow.reaction) slow.seen.shift();
+    const seen = slow.seen[0][0] <= sim.t - slow.reaction ? slow.seen[0] : [0, null, false];
+    threat = seen[1] && sim.eShots.includes(seen[1]) ? seen[1] : null;
+    through = seen[2] && !!b && b.state === 'fire';
+  }
+  if ((threat || through) && p.dashCd <= 0 && !p.dashHeld) {
+    // Square to the shot, the way that keeps it in the sheet and off the roof;
+    // through the beam, against its swing.
+    let ds, dy;
+    if (threat) {
+      const l = Math.hypot(threat.vs, threat.vy) || 1;
+      ds = -threat.vy / l; dy = threat.vs / l;
+      if (dy < 0 && p.y < roof + 6) { ds = -ds; dy = -dy; }
+      if ((ds > 0 && p.s > sim.hold.sheet.s1 - 8) || (ds < 0 && p.s < sim.hold.sheet.s0 + 8)) { ds = -ds; dy = -dy; }
+    } else {
+      const h = headOf(car), rs = p.s - h.s, ry = p.y - h.y, l = Math.hypot(rs, ry) || 1;
+      ds = ry / l * b.swing; dy = -rs / l * b.swing;
+    }
+    input.x = ds; input.y = dy;
+    input.dash = true;
+  }
+  return input;
 }
 
 // How far on the mech will be `t` seconds from now, if the throttle is taken
@@ -384,6 +454,7 @@ function clearOfBroadside(sim, wanted) {
 
 export function pilot(sim) {
   if (sim.mode === 'arena') return arenaPilot(sim);
+  if (sim.mode === 'held') return heldPilot(sim);
   if (!sim.player.power) return runPilot(sim);
   const p = sim.player, st = sim.stage;
   // Flat out for the door, back to base speed afterwards; ahead of the fire on

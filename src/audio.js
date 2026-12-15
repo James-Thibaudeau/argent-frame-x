@@ -249,6 +249,7 @@ export function createAudio() {
         for (let i = 1; i < 9; i += 2) after(160 + i * 150, () => { noise(0.3, 0.26, 1300, 120); tone('sine', 130, 42, 0.28, 0.2); });
         after(1600, () => { noise(1.4, 0.6, 1600, 50); tone('sine', 120, 20, 1.6, 0.6); });
       }
+      else if (e.type === 'bossdown' && e.held) { /* the car's own: carblows */ }
       else if (e.type === 'bossdown' && e.beaten) { after(CFG.RIVAL_REEL * 1000, () => { noise(0.9, 0.35, 400, 5000); tone('sawtooth', 110, 660, 0.8, 0.12); }); }
       else if (e.type === 'bossdown') { noise(1.4, 0.6, 1500, 60); tone('sine', 160, 25, 1.4, 0.5); }
       else if (e.type === 'arena') { for (let i = 0; i < 4; i++) after(i * 520, () => { tone('square', 620, 620, 0.2, 0.11); after(240, () => tone('square', 466, 466, 0.22, 0.11)); }); }
@@ -309,6 +310,22 @@ export function createAudio() {
         after(1500, () => { noise(2.2, 0.8, 1200, 35); tone('sine', 70, 16, 2.4, 0.8); after(250, () => noise(1.4, 0.35, 3000, 150)); });
       }
       else if (e.type === 'flyoff') { noise(1.4, 0.3, 300, 4200); tone('sawtooth', 110, 420, 1.2, 0.08); }
+      // Stage 5's battle car, fought on the path. The alarm as the view swings
+      // round to it; its towers' turrets whining round to aim; a tower's guns
+      // dropping to the roof with a clank, the roof marked, and the rake down
+      // it; the mast's head humming up as it aims (its lock and its beam are
+      // the beam's own); a part going up; and its magazines, one after another.
+      else if (e.type === 'hold') [0, 420, 840].forEach((ms) => after(ms, () => { tone('square', 740, 740, 0.18, 0.1); after(200, () => tone('square', 554, 554, 0.18, 0.1)); }));
+      else if (e.type === 'caraim') tone('sawtooth', 140, 300, CFG.CAR_VOLLEY_AIM, 0.06);
+      else if (e.type === 'rakedrop') { tone('sawtooth', 200, 90, CFG.CAR_RAKE_DROP, 0.07); after(CFG.CAR_RAKE_DROP * 900, () => { noise(0.12, 0.3, 2200, 400); tone('sine', 140, 70, 0.15, 0.2); }); }
+      else if (e.type === 'rakemark') { noise(CFG.CAR_RAKE_WARN, 0.07, 1500, 6000); [0, 130, 260].forEach((ms) => after(ms, () => tone('square', 1180, 1180, 0.06, 0.1))); }
+      else if (e.type === 'rake') for (let i = 0; i < CFG.CAR_RAKE_TIME * 18; i++) after(i * 55, () => { noise(0.05, 0.22, 2600, 500); tone('square', 300, 160, 0.04, 0.04); });
+      else if (e.type === 'mastaim') tone('sawtooth', 90, 640, CFG.CAR_BEAM_AIM, 0.1);
+      else if (e.type === 'partdown') { noise(0.8, 0.6, 1400, 70); tone('sine', 140, 30, 0.8, 0.5); after(120, () => noise(0.4, 0.25, 3200, 300)); }
+      else if (e.type === 'carblows') {
+        for (let i = 0; i < 8; i += 2) after(i * 110, () => { noise(0.3, 0.3, 1500, 120); tone('sine', 140, 42, 0.28, 0.25); });
+        after(900, () => { noise(1.8, 0.7, 1300, 40); tone('sine', 64, 18, 2, 0.7); });
+      }
     }
   }
 

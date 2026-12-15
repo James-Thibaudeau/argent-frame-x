@@ -19,7 +19,7 @@ import { harm, nearestOn } from './body.js';
 // nearest point of those.
 const NEAR = {};
 export function inReach(sim, e, lead = 0) {
-  const p = sim.player, vs = sim.mode === 'arena' ? p.vs : p.speed;
+  const p = sim.player, vs = sim.mode === 'path' ? p.speed : p.vs;
   if (e.limbs) {
     const at = { s: p.s + (vs - e.vs) * lead, x: p.x + (p.vx - e.vx) * lead, y: p.y + (p.vy - e.vy) * lead };
     nearestOn(e.limbs, at, NEAR);

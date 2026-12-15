@@ -42,14 +42,16 @@ import { rival } from './rival.js';
 import { walker } from './walker.js';
 import { hall } from './hall.js';
 import { loco } from './loco.js';
+import { battlecar } from './battlecar.js';
 import { leaveArena, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-// The bosses, by the name an arena's definition gives.
-export const BOSSES = { warden, rival, walker, hall, loco };
+// The bosses, by the name an arena's definition gives (or a stage's, for one
+// fought on the path: the battle car, held.js).
+export const BOSSES = { warden, rival, walker, hall, loco, battlecar };
 
 // A boss's own run of random numbers (`seed`), begun from the simulation's, so
 // that a fight is the same every time whatever else has drawn numbers before it.
@@ -84,9 +86,9 @@ export function enterArena(sim) {
 // --- The lock, on a boss made of parts ----------------------------------------
 // The parts still standing are the enemies there are; a boss may say which of
 // those can be locked just now (`lockable`: the hall's).
-const parts = (sim) => (BOSSES[sim.boss.kind].lockable ? BOSSES[sim.boss.kind].lockable(sim, sim.boss) : sim.enemies.filter((e) => sim.boss.parts.includes(e)));
+export const parts = (sim) => (BOSSES[sim.boss.kind].lockable ? BOSSES[sim.boss.kind].lockable(sim, sim.boss) : sim.enemies.filter((e) => sim.boss.parts.includes(e)));
 
-function nearestPart(sim) {
+export function nearestPart(sim) {
   const p = sim.player;
   let best = null, least = Infinity;
   for (const e of parts(sim)) {
@@ -210,47 +212,7 @@ export function stepArena(sim, input, dt) {
   let il = Math.hypot(ws, wx, wy);
   if (il > 1) { ws /= il; wx /= il; wy /= il; il = 1; }
 
-  // --- The dash button: with a direction it dashes, with none it boosts ------
-  // With the power out the dash is a sidestep, from its feet, and there is no
-  // boost.
-  p.inv = Math.max(0, p.inv - dt);
-  p.dashInv = Math.max(0, p.dashInv - dt);
-  p.dashCd = Math.max(0, p.dashCd - dt);
-  const pressed = input.dash && !p.dashHeld;
-  p.dashHeld = !!input.dash;
-  if (pressed && il > 0.2) {
-    if (p.dashCd <= 0 && (p.power || p.grounded)) {
-      p.dashT = CFG.DASH_TIME;
-      p.dashS = ws / il; p.dashX = wx / il; p.dashY = wy / il;
-      p.dashCd = p.dashCooldown;
-      p.dashInv = CFG.DASH_INV;
-      sim.events.push({ type: 'dash' });
-    }
-  } else if (pressed && p.power && p.boost >= CFG.BOOST_MIN_START) {
-    p.boosting = true;
-    sim.events.push({ type: 'boost' });
-  }
-  if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
-  if (p.power) p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
-
-  // --- Velocity ------------------------------------------------------------
-  if (p.dashT > 0) {
-    p.dashT -= dt;
-    const v = p.dashT > 0 ? (p.power ? CFG.ARENA_DASH_SPEED : CFG.POWER_SIDESTEP) : CFG.ARENA_SPEED * (p.power ? 1 : CFG.POWER_RUN);
-    p.vs = p.dashS * v; p.vx = p.dashX * v; p.vy = p.dashY * v;
-  } else if (!p.power) run(p, ws, wx, dt);
-  else {
-    let top = CFG.ARENA_SPEED;
-    if (p.boosting) {
-      top *= CFG.ARENA_BOOST;
-      // A boost with no direction held is a burst straight at the boss.
-      if (il < 0.2) { ws = fs; wx = fx; wy = 0; }
-    }
-    let dvs = ws * top - p.vs, dvx = wx * top - p.vx, dvy = wy * top - p.vy;
-    const dl = Math.hypot(dvs, dvx, dvy), maxDv = (p.grounded ? CFG.ARENA_RUN_ACCEL : CFG.ARENA_ACCEL) * dt;
-    if (dl > maxDv) { dvs *= maxDv / dl; dvx *= maxDv / dl; dvy *= maxDv / dl; }
-    p.vs += dvs; p.vx += dvx; p.vy += dvy;
-  }
+  move(sim, input, ws, wx, wy, dt);
   if (!p.power) drop(p, dt);
   jump(sim, (input.y || 0) > 0.5, dt);
   p.s += p.vs * dt; p.x += p.vx * dt; p.y += p.vy * dt;
@@ -291,21 +253,7 @@ export function stepArena(sim, input, dt) {
   else if (sim.leaving) BOSSES[sim.leaving.kind].leave(sim, sim.leaving, dt);
 
   // --- The mech fires: every shot goes at its mark, led for its movement -------
-  trigger(sim, input, dt, (off, dmg, kind) => {
-    const sh = {
-      s: p.s + fs * 1.5 + rs * off * 0.8, x: p.x + fx * 1.5 + rx * off * 0.8, y: p.y + 0.2,
-      ps: 0, px: 0, py: 0, vs: fs * CFG.SHOT_SPEED, vx: fx * CFG.SHOT_SPEED, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
-    };
-    if (mark) {
-      const t = Math.hypot(mark.s - sh.s, mark.x - sh.x, mark.y - sh.y) / CFG.SHOT_SPEED;
-      const as = mark.s + mark.vs * t - sh.s, ax = mark.x + mark.vx * t - sh.x, ay = mark.y + mark.vy * t - sh.y;
-      const al = Math.hypot(as, ax, ay) || 1;
-      sh.vs = as / al * CFG.SHOT_SPEED; sh.vx = ax / al * CFG.SHOT_SPEED; sh.vy = ay / al * CFG.SHOT_SPEED;
-    }
-    sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
-    sim.pShots.push(sh);
-    return sh;
-  });
+  trigger(sim, input, dt, (off, dmg, kind) => shootAt(sim, mark, off, dmg, kind));
 
   stepLasers(sim, input, dt, sim.arenaObstacles, gapHalfWidth);
   stepBlade(sim, input, dt);
@@ -340,6 +288,71 @@ export function stepArena(sim, input, dt) {
   moveEnemyShots(sim, dt, sim.arenaObstacles, (sh) =>
     Math.hypot(sh.s - a.cs, sh.x - a.cx) > out || sh.y < a.floorY - 2 || sh.y > a.topY + 2);
   stepPickups(sim, dt);
+}
+
+// The dash button, and how the mech moves this step: (ws, wx, wy) is the way
+// the stick asks for, 0..1 long, as a direction in the arena (or the sheet,
+// held.js). With a direction the button dashes; with none it boosts, and a
+// boost with no direction held is a burst straight the way the mech faces, at
+// what it is fighting. With the power out the dash is a sidestep, from its
+// feet, there is no boost, and it runs.
+export function move(sim, input, ws, wx, wy, dt) {
+  const p = sim.player, il = Math.hypot(ws, wx, wy);
+  p.inv = Math.max(0, p.inv - dt);
+  p.dashInv = Math.max(0, p.dashInv - dt);
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  const pressed = input.dash && !p.dashHeld;
+  p.dashHeld = !!input.dash;
+  if (pressed && il > 0.2) {
+    if (p.dashCd <= 0 && (p.power || p.grounded)) {
+      p.dashT = CFG.DASH_TIME;
+      p.dashS = ws / il; p.dashX = wx / il; p.dashY = wy / il;
+      p.dashCd = p.dashCooldown;
+      p.dashInv = CFG.DASH_INV;
+      sim.events.push({ type: 'dash' });
+    }
+  } else if (pressed && p.power && p.boost >= CFG.BOOST_MIN_START) {
+    p.boosting = true;
+    sim.events.push({ type: 'boost' });
+  }
+  if (p.boosting && (!input.dash || p.boost <= 0)) p.boosting = false;
+  if (p.power) p.boost = clamp(p.boost + (p.boosting ? -p.boostDrain : p.boostRecharge) * dt, 0, 1);
+
+  if (p.dashT > 0) {
+    p.dashT -= dt;
+    const v = p.dashT > 0 ? (p.power ? CFG.ARENA_DASH_SPEED : CFG.POWER_SIDESTEP) : CFG.ARENA_SPEED * (p.power ? 1 : CFG.POWER_RUN);
+    p.vs = p.dashS * v; p.vx = p.dashX * v; p.vy = p.dashY * v;
+  } else if (!p.power) run(p, ws, wx, dt);
+  else {
+    let top = CFG.ARENA_SPEED;
+    if (p.boosting) {
+      top *= CFG.ARENA_BOOST;
+      if (il < 0.2) { ws = p.face.s; wx = p.face.x; wy = 0; }
+    }
+    let dvs = ws * top - p.vs, dvx = wx * top - p.vx, dvy = wy * top - p.vy;
+    const dl = Math.hypot(dvs, dvx, dvy), maxDv = (p.grounded ? CFG.ARENA_RUN_ACCEL : CFG.ARENA_ACCEL) * dt;
+    if (dl > maxDv) { dvs *= maxDv / dl; dvx *= maxDv / dl; dvy *= maxDv / dl; }
+    p.vs += dvs; p.vx += dvx; p.vy += dvy;
+  }
+}
+
+// One of the mech's shots, from the hand `off` (one side or the other of it),
+// at `mark` and led for its movement, or straight ahead with none.
+export function shootAt(sim, mark, off, dmg, kind) {
+  const p = sim.player, fs = p.face.s, fx = p.face.x, rs = -fx, rx = fs;
+  const sh = {
+    s: p.s + fs * 1.5 + rs * off * 0.8, x: p.x + fx * 1.5 + rx * off * 0.8, y: p.y + 0.2,
+    ps: 0, px: 0, py: 0, vs: fs * CFG.SHOT_SPEED, vx: fx * CFG.SHOT_SPEED, vy: 0, life: CFG.SHOT_LIFE, dmg, kind, off,
+  };
+  if (mark) {
+    const t = Math.hypot(mark.s - sh.s, mark.x - sh.x, mark.y - sh.y) / CFG.SHOT_SPEED;
+    const as = mark.s + mark.vs * t - sh.s, ax = mark.x + mark.vx * t - sh.x, ay = mark.y + mark.vy * t - sh.y;
+    const al = Math.hypot(as, ax, ay) || 1;
+    sh.vs = as / al * CFG.SHOT_SPEED; sh.vx = ax / al * CFG.SHOT_SPEED; sh.vy = ay / al * CFG.SHOT_SPEED;
+  }
+  sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
+  sim.pShots.push(sh);
+  return sh;
 }
 
 // Turn a flat heading towards a direction, no further than `most` radians.

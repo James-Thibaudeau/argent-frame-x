@@ -23,6 +23,7 @@ import { buildMech } from './art/mech.js';
 import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
+import { buildBattlecar, restingCar, CAR_MODELS } from './art/battlecar.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
@@ -70,6 +71,10 @@ const SMOKE = 0.6;           // ...and a missile's
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
 const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
 const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's camera stands this far to the right, and this much higher
+// Held at a fight on the path, how much of the car the camera shows either side
+// of where it looks (it stands back as far as the window's shape needs, within
+// HELD_SIDE), and how far it leans from the mech towards the car's middle.
+const HELD_WIDE = 55, HELD_SIDE = [58, 95], HELD_LEAN = 0.3;
 const CAM_TURN = [5.5, 8];   // the most the arena's camera swings round, radians a second: boss close by, boss far off.
                              // Quick enough to find the rival again while it is still open after a rush has gone by.
 const VARIANT = {
@@ -98,7 +103,9 @@ export async function createView(canvas, stage, rail) {
   const halled = stage.arena.boss === 'hall', duel = stage.arena.boss === 'rival' || halled;
   const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
   const engined = stage.arena.boss === 'loco';
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : [])], PAINT);
+  // A fight on the path: the battle car, where the stage lays it.
+  const carHold = (stage.holds || []).find((h) => h.boss === 'battlecar') || null;
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(carHold ? CAR_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -124,6 +131,8 @@ export async function createView(canvas, stage, rail) {
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
   if (engine) { engine.root.visible = false; scene.add(engine.root); }
+  const battle = carHold ? buildBattlecar(models, { spot, up: pathUp }) : null, carAtRest = carHold ? restingCar(carHold) : null;
+  if (battle) scene.add(battle.root);
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
@@ -227,7 +236,9 @@ export async function createView(canvas, stage, rail) {
   const dustRand = () => { dustSeed = (dustSeed * 1664525 + 1013904223) >>> 0; return dustSeed / 4294967296; };
 
   // --- State kept between frames ---------------------------------------------
-  const cam = { x: 0, y: 0, k: 0.4, side: 0, shake: 0, roll: 0, arena: 0, ds: -1, dx: 0, boost: 0, title: 0 };
+  const cam = { x: 0, y: 0, k: 0.4, side: 0, shake: 0, roll: 0, arena: 0, ds: -1, dx: 0, boost: 0, title: 0, held: 0, hs: 0 };
+  // The fight on the path last held at, for the camera and the dust as they go back.
+  let heldAt = null, heldDust = 0;
   const cPos = new THREE.Vector3(), cLook = new THREE.Vector3(), sPos = new THREE.Vector3(), sLook = new THREE.Vector3();
   const aPos = new THREE.Vector3(), aLook = new THREE.Vector3(), cUp = new THREE.Vector3();
   let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
@@ -285,7 +296,7 @@ export async function createView(canvas, stage, rail) {
 
   // Events from the simulation that have something to show.
   function consume(events, sim) {
-    const p = sim.player, arena = sim.mode === 'arena';
+    const p = sim.player, arena = sim.mode === 'arena', held = sim.mode === 'held';
     // Something lands or goes off over there: the nearer, the harder the jolt.
     const jolt = (e, most, reach) => { cam.shake = Math.max(cam.shake, most / (1 + Math.hypot(e.s - p.s, e.x - p.x) / reach)); };
     const aside = (e) => (e.x === p.x ? (e.s % 2 < 1 ? 1 : -1) : Math.sign(e.x - p.x));      // which way is out of the mech's way
@@ -429,10 +440,31 @@ export async function createView(canvas, stage, rail) {
         // Its battery: a flare at the muzzle that fired.
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 4.5, PAL.emberHot, 0.14, 1.5);
+      } else if (e.type === 'efire' && held && battle && e.part) {
+        // The battle car's twin guns, by turns.
+        battle.muzzleOf(sim.boss, e.part, V1);
+        fx.flash(V1, null, 2.4, PAL.emberHot, 0.1, 1.5);
       } else if (e.type === 'efire' && arena && sim.boss && sim.boss.kind === 'loco') {
         // One of the engine's drones.
         fx.flash(spot(e.s, e.x, e.y, V1), null, 1.8, PAL.emberHot, 0.1, 1.4);
       } else if (e.type === 'efire' && arena && sim.boss) foes.boss.fired();
+      // --- The battle car: a part going up, and then its magazines, one after
+      // another down its length, and the wreck burning (art/battlecar.js).
+      else if (e.type === 'partdown') {
+        const at = spot(e.s, 0, e.y, new THREE.Vector3());
+        fx.explosion(at, null, 7, PAL.emberHot); fx.ring(at, null, 18, PAL.ember, 0.5, 1.3);
+        later.push({ t: 0.2, run: () => { fx.explosion(V1.copy(at).addScaledVector(pathUp, -3), null, 5, PAL.ember); } });
+        jolt(e, 0.9, 60); flash = Math.max(flash, 0.25);
+      } else if (e.type === 'carblows') {
+        const car = sim.holds.find((q) => q.foe && q.foe.kind === 'battlecar');
+        const at0 = car ? car.foe.at : e.s - CFG.CAR_LONG / 2;
+        for (let i = 0; i < 8; i++) later.push({ t: 0.1 + i * 0.13, run: () => {
+          spot(at0 + (i + 0.5) / 8 * CFG.CAR_LONG, (Math.random() - 0.5) * 6, e.y + 1 + Math.random() * 3, V1);
+          fx.explosion(V1, null, 6 + Math.random() * 5, i % 2 ? PAL.ember : PAL.emberHot);
+          cam.shake = Math.max(cam.shake, 0.7);
+        } });
+        later.push({ t: 1.2, run: () => { const at = spot(e.s, 0, e.y + 3, new THREE.Vector3()); fx.explosion(at, null, 16, PAL.emberHot); fx.ring(at, null, 60, PAL.ember, 1, 1.4); flash = 0.7; cam.shake = Math.max(cam.shake, 1.2); } });
+      } else if (e.type === 'rake') cam.shake = Math.max(cam.shake, 0.25);
       // --- The engine: its gun, its drones, its vents, its couplings, its end.
       else if (e.type === 'gunfire') {
         spot(e.s, e.x, e.y, V1);
@@ -756,6 +788,10 @@ export async function createView(canvas, stage, rail) {
     const title = !!front, hangar = front === 'hangar';
     const p = sim.player;
     const arena = sim.mode === 'arena';
+    // Held at a fight on the path (held.js): the mech is free in the sheet,
+    // as in an arena, but on the path, and the stage has the camera.
+    const held = sim.mode === 'held', loose = arena || held;
+    if (sim.hold) heldAt = sim.hold;
     const boss = sim.boss;
     clock += dt;
     // A boss made of parts is looked at where it is locked on, but a little up
@@ -780,10 +816,10 @@ export async function createView(canvas, stage, rail) {
     placeAt(p.s, p.x, p.y, mech.root.matrix);
     mech.root.matrixWorldNeedsUpdate = true;
     const onFloor = p.grounded;                 // on the path only with its power out, when it runs
-    const sliding = !p.power && !arena && p.slideT > 0;
+    const sliding = !p.power && !loose && p.slideT > 0;
     // In the hangar it hangs upright, to be looked over.
     let side = p.vx, wantYaw = 0, wantPitch = hangar ? -0.1 : -0.6, wantBank = -p.vx * 0.022, wantNod = p.vy * 0.014, ahead = 0, across = 0;
-    if (arena) {
+    if (loose) {
       wantYaw = Math.atan2(-p.face.x, p.face.s);
       ahead = p.face.s * p.vs + p.face.x * p.vx;
       across = -p.face.x * p.vs + p.face.s * p.vx;
@@ -808,7 +844,7 @@ export async function createView(canvas, stage, rail) {
     leanX = lerp(leanX, wantNod, ease(12, dt));
     mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
     const over = Math.hypot(ahead, across);
-    const push = arena ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
+    const push = loose ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
     mech.setLoadout({ weapon: p.weapon, back: p.parts.back, shoulders: p.parts.shoulders, frame: p.parts.frame, blade: p.parts.blade });
     mech.animate({
       dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
@@ -820,8 +856,8 @@ export async function createView(canvas, stage, rail) {
       locked: p.laserMax ? p.locks.length / p.laserMax : 0,
       blade: bladePose(p, bladeNow),
       // With nothing in them the guns are carried low, out of the way of a run.
-      carry: hangar ? 1 : !p.power && !arena ? 0.55 : 0,
-      slide: sliding ? 1 : 0, leap: !p.power && !onFloor ? 1 : 0, sprint: !p.power && !arena ? 1 : 0,
+      carry: hangar ? 1 : !p.power && !loose ? 0.55 : 0,
+      slide: sliding ? 1 : 0, leap: !p.power && !onFloor ? 1 : 0, sprint: !p.power && !loose ? 1 : 0,
     });
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
@@ -861,6 +897,8 @@ export async function createView(canvas, stage, rail) {
     // cover the mech is over.
     let under = arena ? A.floorY : p.power ? floorY(p.s) : Math.max(floorY(p.s), p.groundY);
     if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
+    // Held over the car: its roof, or a tower's top, or the sand off its end.
+    if (held) for (const o of sim.hold.boxes) if (p.s > o.s0 && p.s < o.s1 && p.x >= o.x0 && p.x <= o.x1 && o.y1 < p.y + 0.5) under = Math.max(under, o.y1);
     const giantHull = arena ? hullOf(sim) : null;          // or the back of the walker, when it is over that
     if (giantHull && p.y > giantHull.y && inFootprint(giantHull, p, 0)) under = Math.max(under, giantHull.y + giantHull.half[2]);
     const fy = under + 0.1;
@@ -875,7 +913,7 @@ export async function createView(canvas, stage, rail) {
     shadow.matrixWorldNeedsUpdate = shade.matrixWorldNeedsUpdate = true;
     drop.visible = shadow.visible = shade.visible = shown;
     drop.visible = shown && !onFloor;
-    if (onFloor && !arena) shadow.visible = false;                            // its feet say where it is
+    if (onFloor && !loose) shadow.visible = false;                            // its feet say where it is
     // Sliding, sparks off the leg under it, and spray.
     if (sliding && onFloor && shown && dt > 0) {
       along(p.s, p.x, p.y, p.speed * 0.35);
@@ -887,6 +925,7 @@ export async function createView(canvas, stage, rail) {
     foes.begin();
     spot(p.s, p.x, p.y, V2);
     for (const e of sim.enemies) {
+      if (e.type === 'tower' || e.type === 'mast') continue;            // the battle car's parts: art/battlecar.js
       // Against a bright sky the place asks for them dark, with their lamps up.
       const kind = VARIANT[e.variant], big = kind ? kind.size : 1, lamp = (kind ? kind.lamp : 1) * world.foe.lamp;
       const hot = e.flash > 0, tint = hot ? COL.hot : FOE_TINT.copy(kind ? kind.tint : COL.white).multiplyScalar(world.foe.tint);
@@ -1042,6 +1081,13 @@ export async function createView(canvas, stage, rail) {
     const loco = [boss, sim.leaving].find((b) => b && b.kind === 'loco');
     if (engine) engine.root.visible = !!loco && arena;
     if (loco && engine && arena) engine.animate(loco, dt, fx, camera.position);
+    // --- The battle car: where the stage lays it, as the simulation has it
+    // once it is fought, and its wreck after, rolling on.
+    if (battle) {
+      const car = carHold.state === 'ahead' ? carAtRest : sim.holds[carHold.index].foe || carAtRest;
+      battle.root.visible = !arena;
+      if (!arena) battle.animate(car, sim.beam, p, dt, fx);
+    }
     // What it does to the paving, and what it is preparing. The air shakes as
     // the pulse gathers.
     if (shock) { shock.frame(sim, dt, clock, fx); shock.gather(boss, dt, clock, fx, giant.muzzle, camera.position); }
@@ -1085,9 +1131,10 @@ export async function createView(canvas, stage, rail) {
       spot(beam.s, beam.x, beam.y, V1);
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
       if (beam.sweep) V1.addScaledVector(V2.copy(V3).sub(V1).normalize(), Math.min(boss && boss.core ? 0.5 : 4.6, beam.len * 0.5));
+      if (beam.mast) V1.addScaledVector(V2.copy(V3).sub(V1).normalize(), Math.min(1.4, beam.len * 0.5));
       const fire = beam.state === 'fire';
-      const r = fire ? (beam.sweep ? CFG.WALKER_SWEEP_RADIUS : CFG.BEAM_RADIUS) * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
-      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
+      const r = fire ? (beam.sweep ? CFG.WALKER_SWEEP_RADIUS : beam.mast ? CFG.CAR_BEAM_RADIUS : CFG.BEAM_RADIUS) * (0.92 + 0.08 * Math.sin(clock * 70)) : beam.state === 'lock' ? 0.32 : 0.12;
+      beamMesh.matrix.identity().lookAt(V1, V3, beam.path ? pathUp : upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
       beamCore.matrix.copy(beamMesh.matrix).scale(SC.set(0.42, 0.42, 1));
       beamMesh.matrixWorldNeedsUpdate = beamCore.matrixWorldNeedsUpdate = true;
       beamCore.visible = beamCore.visible && fire;
@@ -1176,7 +1223,7 @@ export async function createView(canvas, stage, rail) {
     done(missiles, n);
     // The lasers' trails. On the path they are carried along with the mech for
     // most of its speed, so the curves are seen as curves and not drawn out.
-    const carry = arena ? 0 : p.speed * 0.75 * dt;
+    const carry = loose ? 0 : p.speed * 0.75 * dt;
     for (const [sh, t] of trails) {
       for (const q of t.pts) { q.age += dt; q.s += t.live && q === t.pts[t.pts.length - 1] ? 0 : carry; }
       const hangs = t.hangs || TRAIL;
@@ -1200,7 +1247,7 @@ export async function createView(canvas, stage, rail) {
       }
       // Danger ring. It tightens and brightens as the shot arrives.
       if (nr >= 96) continue;
-      if (arena) {
+      if (loose) {
         // In the open: where the shot will pass closest to the mech, if that is close.
         if (approach(sim, sh, cross) && cross.t < 0.9 && cross.miss < 4.5) {
           const k = 1 - cross.t / 0.9, size = 0.55 + cross.t * 0.8;
@@ -1225,7 +1272,7 @@ export async function createView(canvas, stage, rail) {
     const tg = sim.target;
     const closed = 1 - 0.62 * charge + (charge >= 1 ? 0.04 * Math.sin(clock * 50) : 0);
     nearRing.material.color.copy(COL.player).lerp(COL.charged, charge);
-    if (arena) {
+    if (loose) {
       // What it is locked on: the boss, or one part of it.
       const on = boss && boss.parts ? part : boss;
       if (on) {
@@ -1307,7 +1354,22 @@ export async function createView(canvas, stage, rail) {
     // with speed. In the arena it hangs in the air around the mech, so there
     // is something to see yourself moving against.
     const da = dustGeo.attributes.position.array;
-    if (arena) {
+    if (held || heldDust > 0) {
+      // Held at the car, what is in the air goes back past at the train's speed.
+      heldDust = held ? 1 : heldDust - dt;
+      const v = CFG.SAND_SPEED * CFG.BASE_SPEED, q = heldAt.sheet;
+      for (let i = 0; i < DUST; i++) {
+        const d = dust[i];
+        d.s -= v * dt * (0.8 + 0.4 * ((i * 0.618) % 1));
+        if (d.s < p.s - 140 || d.s > p.s + 200 || d.y < q.y0 - 12 || d.y > q.y1 + 30) {
+          d.s = p.s + 120 + dustRand() * 80;
+          d.x = (dustRand() * 2 - 1) * 70;
+          d.y = q.y0 - 10 + dustRand() * (q.y1 - q.y0 + 38);
+        }
+        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
+        rail.toWorld(d.s + v * 0.04, d.x, d.y, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
+      }
+    } else if (arena) {
       const ks = -p.vs * 0.05, kx = -p.vx * 0.05, ky = -p.vy * 0.05;
       for (let i = 0; i < DUST; i++) {
         const d = dust[i];
@@ -1343,10 +1405,10 @@ export async function createView(canvas, stage, rail) {
     cam.k = lerp(cam.k, k, ease(3.2, dt));
     cam.x = lerp(cam.x, p.x * 0.62, ease(9, dt));
     cam.y = lerp(cam.y, p.y * 0.62, ease(9, dt));
-    cam.side = lerp(cam.side, sideOn && !arena ? 1 : 0, ease(5, dt));
+    cam.side = lerp(cam.side, sideOn && !loose ? 1 : 0, ease(5, dt));
     // With the power out it goes down with the mech, all the way: that one is
     // on the floor, which is as low as it can be, and has to be seen to run.
-    cam.low = lerp(cam.low || 0, !p.power && !arena ? 1 : 0, ease(3.5, dt));
+    cam.low = lerp(cam.low || 0, !p.power && !loose ? 1 : 0, ease(3.5, dt));
     const camS = p.s - (8.5 + 6 * cam.k + 3.5 * cam.low);
     const top = stage.tubeHH(camS) + FLOOR_MARGIN - 0.7;
     let camX = lerp(cam.x, p.x * 0.9, cam.low), camY = Math.min(lerp(cam.y + 2.9, p.y + 3.4, cam.low), top);
@@ -1374,6 +1436,33 @@ export async function createView(canvas, stage, rail) {
       spot(p.s + 14, 0, 0, sLook);
       cPos.lerp(sPos, cam.side); cLook.lerp(sLook, cam.side);
       fov = lerp(fov, 52, cam.side);
+    }
+    // Held at a fight on the path, the stage has the camera: off to the right
+    // as the side-on camera is, but further back, so that the guns either side
+    // of the mech are in the picture, and following it along the car. It
+    // swings round to there over about a second, and back after.
+    cam.held = lerp(cam.held || 0, held ? 1 : 0, ease(held ? 2.6 : 3.2, dt));
+    if (cam.held > 0.001 && heldAt) {
+      const q = heldAt.sheet, mid = (q.y0 + q.y1) / 2 - 3, middle = (q.s0 + q.s1) / 2;
+      if (cam.held < 0.02 && held) cam.hs = p.s;
+      cam.hs = lerp(cam.hs, held ? clamp(lerp(p.s, middle, HELD_LEAN), q.s0 + 35, q.s1 - 35) : p.s + 14, ease(held ? 4 : 8, dt));
+      const hy = lerp(mid, p.y, 0.3), back = clamp(HELD_WIDE / (Math.tan(25 * Math.PI / 180) * camera.aspect), HELD_SIDE[0], HELD_SIDE[1]);
+      spot(cam.hs, back, hy + 4 * back / HELD_SIDE[0], sPos);
+      spot(cam.hs, 0, hy, sLook);
+      const k = cam.held * cam.held * (3 - 2 * cam.held);
+      if (k > 0.999) { cPos.copy(sPos); cLook.copy(sLook); cUp.copy(pathUp); }
+      else {
+        // On the way round it goes on an arc about the mech, looking at it.
+        spot(p.s, p.x, p.y, V1);
+        V2.copy(cPos).sub(V1); V3.copy(sPos).sub(V1);
+        const r0 = V2.length(), r1 = V3.length();
+        QF.setFromUnitVectors(V2.normalize(), V3.normalize());
+        QS.identity().slerp(QF, k);
+        cPos.copy(V2.applyQuaternion(QS)).multiplyScalar(lerp(r0, r1, k)).add(V1);
+        cLook.lerp(sLook, k).lerp(V1, 4 * k * (1 - k));
+        cUp.lerp(pathUp, k);
+      }
+      fov = lerp(fov, 50, k);
     }
     // Arena: behind the mech on the line from the boss through it, looking
     // between the two, so both stay in frame while you circle.
@@ -1467,7 +1556,7 @@ export async function createView(canvas, stage, rail) {
     // at the part locked, but at the engine's gun whatever is (its line comes
     // from there).
     bossScreen.show = false;
-    if (arena && boss) {
+    if (loose && boss) {
       camera.updateMatrixWorld();
       const on = boss.kind === 'loco' ? boss.gun : part || boss;
       spot(on.s, on.x, on.y, V1).project(camera);

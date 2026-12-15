@@ -6,6 +6,7 @@
 import { CFG } from './config.js';
 import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
+import { heldAt, stepHeld } from './held.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
@@ -49,7 +50,7 @@ export function createSim(stage, opts = {}) {
     stage,
     t: 0,
     state: 'play',            // 'play' | 'dead' | 'clear'
-    mode: 'path',             // 'path' (scrolling) | 'arena' (free movement; see arena.js)
+    mode: 'path',             // 'path' (scrolling) | 'held' (a fight on the path: the level waits; held.js) | 'arena' (free movement; see arena.js)
     score: 0,
     kills: 0,
     salvage: 0,               // gathered this run; parts.js says what the run pays
@@ -115,6 +116,10 @@ export function createSim(stage, opts = {}) {
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
+    // Fights on the path (held.js): each the stage lays, 'ahead', 'on' or
+    // 'won', with its boss once it has begun (`foe`); and the one being fought.
+    holds: (stage.holds || []).map((h) => ({ ...h, state: 'ahead', foe: null, wonAt: -1 })),
+    hold: null,
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
@@ -396,13 +401,13 @@ export function dropPickup(sim, kind, s, x, y, vs) {
 // Pickups drift, are drawn to the mech when it comes near, and are taken on
 // touch. On the path one that falls behind is lost.
 export function stepPickups(sim, dt) {
-  const p = sim.player, arena = sim.mode === 'arena', a = sim.stage.arena;
+  const p = sim.player, arena = sim.mode !== 'path', a = sim.stage.arena;
   for (let i = sim.pickups.length - 1; i >= 0; i--) {
     const k = sim.pickups[i];
     k.ps = k.s; k.px = k.x; k.py = k.y;
     k.t += dt;
     k.s += k.vs * dt;
-    if (arena) k.y = Math.max(restY(sim, k), k.y - 7 * dt);     // settles where a runner can reach it
+    if (sim.mode === 'arena') k.y = Math.max(restY(sim, k), k.y - 7 * dt);     // settles where a runner can reach it
     const ds = p.s - k.s, dx = p.x - k.x, dy = p.y - k.y;
     const d = arena ? Math.hypot(ds, dx, dy) : Math.hypot(dx, dy);
     if (d < CFG.PICKUP_PULL_RANGE && (arena || (ds > -45 && ds < 6)) && d > 0.01) {
@@ -510,6 +515,7 @@ export function stepShield(sim, dt) {
 export function step(sim, input, dt) {
   if (sim.state !== 'play') return;
   if (sim.mode === 'arena') { stepArena(sim, input, dt); return; }
+  if (sim.mode === 'held') { stepHeld(sim, input, dt); return; }
   const p = sim.player, stage = sim.stage;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
@@ -581,6 +587,8 @@ export function step(sim, input, dt) {
   if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
   // On the path it is only ever on its feet with the power out (run.js).
   if (p.grounded && !p.slideT) footfalls(sim, p.speed * dt * Math.min(1, CFG.ARENA_STRIDE / (p.speed * CFG.RUN_BEAT)), p.groundY);
+  // Come up on a fight on the path: the level waits until it is won.
+  if (heldAt(sim)) return;
 
   // --- Closing doors -----------------------------------------------------
   sim.door = null;
@@ -851,7 +859,7 @@ export function reapEnemies(sim) {
     // `beaten`: it was not destroyed (a boss that breaks off and leaves).
     sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
-    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
+    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode !== 'path' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;
   }
 }

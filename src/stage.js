@@ -776,8 +776,48 @@ const STREET = {
     turret(2740, 'floor', 0.5);
   },
 };
-// Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by itself.
-export const PATHS = { street: STREET };
+// Stage 5's battle car, at the end of a short straight run along the train,
+// and then on into the storm. The tube is taller over the car, so the sheet
+// fits in it, and the path is laid to keep the floor level: the train runs on
+// the sand.
+const CAR_AT = 520;
+const TRAIN = {
+  number: 5,
+  name: 'Sorrel Flats',
+  look: 'desert',
+  seed: 31,
+  length: 1300,
+
+  sections: [
+    { from: 0,    kind: 'open', hw: 22, hh: 12, name: 'The tail',       look: 'train' },
+    { from: CAR_AT - 110, kind: 'open', hw: 22, hh: 22, name: 'The battle car', look: 'train' },
+    { from: CAR_AT + CFG.CAR_LONG + 110, kind: 'open', hw: 22, hh: 12, name: 'Armour', look: 'train' },
+  ],
+  get arena() { return STORM; },
+
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 60, y = (s) => hh(s) + FLOOR_MARGIN, points = [];
+    let z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([0, y(s), z]);
+      const dy = y(s + STEP) - y(s);
+      z -= Math.sqrt(STEP * STEP - dy * dy);
+    }
+    return points;
+  },
+
+  layout(tools) {
+    const { flyerWave, battlecar } = tools;
+    flyerWave(120, 3);
+    flyerWave(300, 4, 2);
+    battlecar(CAR_AT);
+    flyerWave(CAR_AT + CFG.CAR_LONG + 120, 4, 1);
+    flyerWave(CAR_AT + CFG.CAR_LONG + 320, 5, -1);
+  },
+};
+// Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by
+// itself, and stage 5's battle car.
+export const PATHS = { street: STREET, train: TRAIN };
 
 // Every stage, in order. A stage's number is its place here, counted from 1.
 const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4];
@@ -1086,8 +1126,28 @@ export function makeStage(number = 1, opts = {}) {
   // so in an event of that type, with the rest (a ship going up, ahead).
   const cues = [];
   const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
+  // A fight on the path (held.js): the level is held where the mech comes up on
+  // it until its boss is beaten. The battle car (battlecar.js) lies from `at`,
+  // its back end, forward along the middle of the tube on its floor: its hull,
+  // and on that its two towers and its mast, each a box (`hold`: which fight it
+  // is part of, `part`: which part of the car). The level is held SHEET_BEHIND
+  // short of it, and the mech is kept in the sheet over its centre line.
+  const holds = [];
+  const battlecar = (at) => {
+    const index = holds.length, floor = -(tubeHH(at) + FLOOR_MARGIN), roof = floor + CFG.CAR_ROOF, w = CFG.CAR_HALF;
+    const put = (part, s0, s1, hx, y0, y1, look) => obstacles.push({ kind: 'box', s0, s1, x0: -hx, x1: hx, y0, y1, look, hold: index, part });
+    put('hull', at, at + CFG.CAR_LONG, w, floor, roof, 'carhull');
+    const [ths, thx, th] = CFG.CAR_TOWER, [mhs, mhx, mh] = CFG.CAR_MAST_SIZE;
+    put('aft', at + CFG.CAR_TOWERS[0] - ths, at + CFG.CAR_TOWERS[0] + ths, thx, roof, roof + th, 'cartower');
+    put('mast', at + CFG.CAR_MAST - mhs, at + CFG.CAR_MAST + mhs, mhx, roof, roof + mh, 'carmast');
+    put('fore', at + CFG.CAR_TOWERS[1] - ths, at + CFG.CAR_TOWERS[1] + ths, thx, roof, roof + th, 'cartower');
+    holds.push({
+      index, s: at - CFG.SHEET_BEHIND, boss: 'battlecar', car: at, roof,
+      sheet: { s0: at - CFG.SHEET_OVER, s1: at + CFG.CAR_LONG + CFG.SHEET_OVER, x0: 0, x1: 0, y0: roof + CFG.ARENA_STAND, y1: roof + CFG.SHEET_HIGH },
+    });
+  };
 
-  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, rand });
+  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1117,6 +1177,6 @@ export function makeStage(number = 1, opts = {}) {
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages, falls, batteries, cues,
+    obstacles, spawns, barrages, falls, batteries, cues, holds,
   };
 }

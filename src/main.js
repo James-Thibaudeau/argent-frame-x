@@ -227,7 +227,8 @@ const input = createInput({
     else pick(cursor);
   },
   gesture() { audio.start(); },
-  camera() { sideOn = !sideOn; },
+  // Held at a fight on the path the stage has the camera, until it is over.
+  camera() { if (sim.mode !== 'held') sideOn = !sideOn; },
   restart,
   pause,
   // A gamepad's start button: pause and carry on, go again from a result, or
@@ -313,8 +314,10 @@ function advance(dt) {
     const raw = input.read();
     while (acc >= CFG.STEP) {
       // Re-mapped every step: the arena can begin part-way through a frame.
-      const held = sim.mode === 'arena' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
-      step(sim, autopilot ? pilot(sim) : held, CFG.STEP);
+      // Held at a fight on the path the controls follow the screen as they
+      // are: along the car and up, and the throttle keys do nothing.
+      const want = sim.mode === 'held' ? raw : sim.mode === 'arena' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
+      step(sim, autopilot ? pilot(sim) : want, CFG.STEP);
       acc -= CFG.STEP;
       if (sim.events.length) {
         view.consume(sim.events, sim);
@@ -331,7 +334,7 @@ function advance(dt) {
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
   input.setRunning(sim.mode === 'path' && !sim.player.power);
-  input.setView(sim.mode === 'arena' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
+  input.setView(sim.mode === 'arena' ? (sim.player.power ? 'arena' : 'foot') : sim.mode === 'held' ? 'held' : sideOn ? 'side' : 'path');
 
   const notes = [];
   const arenaNote = sim.mode === 'arena' && text.arena(arenaSwap);
@@ -339,14 +342,15 @@ function advance(dt) {
   if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   // The first time the hall's rival goes down, what to do about it.
   if (sim.boss && sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.boss.downs === 1) notes.push(text.downNote);
-  if (sideOn && sim.mode !== 'arena') notes.push(text.sideOn);
+  if (sim.mode === 'held') notes.push(text.heldNote);
+  if (sideOn && sim.mode === 'path') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
   const chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth), behind = fireBehind(sim);
   // In the storm the wind blows, until the mech is up out of it.
   const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12)) : 0;
-  audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss, sim.mode === 'path' && sim.blackout,
+  audio.update(sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode !== 'path' && !!sim.boss, sim.mode === 'path' && sim.blackout,
     chase, Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind);
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.

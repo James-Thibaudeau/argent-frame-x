@@ -62,7 +62,7 @@ export function clearLine(obstacles, a, b, gapOf) {
 // `cone` (the engine's wings), every other part as near the line to that as
 // the cone is wide, the nearest the line first.
 function nextLock(sim, obstacles, gapOf) {
-  const p = sim.player, arena = sim.mode === 'arena', hull = hullOf(sim), parts = arena && sim.boss && sim.boss.parts;
+  const p = sim.player, arena = sim.mode !== 'path', hull = hullOf(sim), parts = arena && sim.boss && sim.boss.parts;
   const on = parts && sim.target, cone = on && sim.boss.cone;
   const os = on ? on.s - p.s : 0, ox = on ? on.x - p.x : 0, oy = on ? on.y - p.y : 0, ol = Math.hypot(os, ox, oy) || 1;
   let best = null, bestScore = Infinity;
@@ -85,8 +85,8 @@ function nextLock(sim, obstacles, gapOf) {
     }
     if (have) score += 10;
     // What it is itself does not stand in the way of it: a plate's own
-    // obstacle, a relay's own cover.
-    const own = e.type === 'plate' || e.type === 'relay' ? obstacles.filter((o) => !(e.type === 'plate' ? o.index === e.box : o.relay === e.index)) : obstacles;
+    // obstacle, a relay's own cover, a battle car's tower.
+    const own = e.box !== undefined || e.type === 'relay' ? obstacles.filter((o) => !(e.box !== undefined ? o.index === e.box : o.relay === e.index)) : obstacles;
     if (score < bestScore && clearLine(own, p, e, gapOf) && !hullBetween(hull, p, e)) { bestScore = score; best = e; }
   }
   return best;
@@ -96,7 +96,7 @@ function nextLock(sim, obstacles, gapOf) {
 // and arrive one after another.
 function launch(sim) {
   const p = sim.player, n = p.locks.length, fs = p.face.s, fx = p.face.x;
-  const arena = sim.mode === 'arena';
+  const arena = sim.mode !== 'path';
   const vs = arena ? p.vs : p.speed, perSide = Math.ceil(n / 2);
   p.locks.forEach((e, i) => {
     const side = i % 2 ? -1 : 1;
@@ -133,12 +133,12 @@ function homeIn(sh, e, dt) {
 // Each of the mech's, once a step. One whose target has gone flies straight
 // on and fades.
 function steer(sim, dt) {
-  const arena = sim.mode === 'arena', a = sim.stage.arena, hull = hullOf(sim);
+  const arena = sim.mode === 'arena', held = sim.mode === 'held', a = sim.stage.arena, hull = hullOf(sim);
   for (const sh of sim.pShots) {
     if (sh.kind !== 'laser' || !sh.home) continue;
     const e = sh.home;
     if (!sim.enemies.includes(e)) { sh.home = null; sh.life = Math.min(sh.life, CFG.LASER_COAST); continue; }
-    if (!homeIn(sh, e, dt)) continue;
+    if (!homeIn(sh, e, dt) || held) continue;
     // The fan must not carry it out through the walls or the floor.
     const hw = arena ? Infinity : sim.stage.tubeHW(sh.s), hh = arena ? 0 : sim.stage.tubeHH(sh.s);
     const lo = arena ? a.floorY + 0.5 : -hh;
@@ -177,7 +177,7 @@ export function steerFoes(sim, boss, dt) {
 // Once a step, after the enemies have moved and before the shots do.
 // obstacles: those near enough to matter.
 export function stepLasers(sim, input, dt, obstacles, gapOf) {
-  const p = sim.player, arena = sim.mode === 'arena';
+  const p = sim.player, arena = sim.mode !== 'path';
   const pressed = !!input.lasers && !p.laserHeld;
   p.laserHeld = !!input.lasers;
   p.laserCd = Math.max(0, p.laserCd - dt);

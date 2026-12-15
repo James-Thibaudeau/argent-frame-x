@@ -140,6 +140,7 @@ export function controlText(device) {
       autopilot: 'Autopilot (B key)',
       lock: `${b(PAD.LOCK)} moves it`,
       lockNote: `${b(PAD.LOCK)} moves the lock`,
+      heldNote: `Side-on until the car is beaten · Left stick moves · ${b(PAD.LOCK)} moves the lock`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
       jump: () => `${b(PAD.FASTER)} jumps`,
       run: `${b(PAD.FASTER)} jumps  ·  ${b(PAD.SLOWER)} slides`,
@@ -173,6 +174,7 @@ export function controlText(device) {
       autopilot: 'Autopilot',
       lock: 'The Lock button moves it',
       lockNote: '',                              // its button is there to see
+      heldNote: 'Side-on until the car is beaten · the Lock button moves the lock',
       arena: () => '',                           // the buttons say what they do
       jump: () => '▲ jumps',
       run: 'Left thumb: up jumps, down slides',
@@ -213,6 +215,7 @@ export function controlText(device) {
     autopilot: 'Autopilot (B)',
     lock: 'Tab moves it',
     lockNote: 'Tab moves the lock',
+    heldNote: 'Side-on until the car is beaten · W A S D move · Tab moves the lock',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
     jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
     run: 'W jumps  ·  S slides',
@@ -222,9 +225,10 @@ export function controlText(device) {
 
 // The words on the touch screen's rocker, which does a different job in each
 // view: the throttle on the path, depth in the side-on view, height in the
-// arena, and the jump there while the power is out ('foot').
+// arena, and the jump there while the power is out ('foot'). Held at a fight
+// on the path ('held') it has none, and is not shown.
 export function rockerLabel(view) {
-  return view === 'arena' ? 'Climb' : view === 'foot' ? 'Jump' : view === 'side' ? 'Depth' : 'Speed';
+  return view === 'arena' ? 'Climb' : view === 'foot' ? 'Jump' : view === 'side' ? 'Depth' : view === 'held' ? '' : 'Speed';
 }
 
 // What the touch screen's dash button shows of the mech (sim.player), each
