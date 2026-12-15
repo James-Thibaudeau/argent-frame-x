@@ -265,7 +265,8 @@ for (const [at, st] of LATER) {
   ok('the path comes into the arena level and straight', Math.abs(g.t[1]) < 0.01 && Math.hypot(g.t[0] - f.t[0], g.t[1] - f.t[1], g.t[2] - f.t[2]) < 0.01, `${at}: ${g.t.map((v) => v.toFixed(3))}`);
   ok('spawns, obstacles and barrages in order', [st.spawns.map((sp) => sp.at), st.obstacles.map((o) => o.s0), st.barrages.map((q) => q.at)].every((list) => list.every((v, i) => i === 0 || list[i - 1] <= v)), at);
   for (const o of st.obstacles) {
-    ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < st.length - 100) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
+    // A train's cars (stage 5's) run on up to the arena's gate, and into it.
+    ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < (o.car === undefined ? st.length - 100 : st.arena.entryS + 0.01)) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
     if (o.kind !== 'gate') continue;
     const hw = st.tubeHW(o.s0), hh = st.tubeHH(o.s0);
     const roomX = Math.min(o.gx + o.gw, hw) - Math.max(o.gx - o.gw, -hw), roomY = Math.min(o.gy + o.gh, hh) - Math.max(o.gy - o.gh, -hh);
@@ -276,7 +277,7 @@ for (const [at, st] of LATER) {
     ok('turret inside the tube', Math.abs(sp.x) < st.tubeHW(sp.s) && Math.abs(sp.y) < st.tubeHH(sp.s), `${at}: turret at ${sp.s}`);
     // One may stand on a face of something in the way (the wreck's chunks), its base against it.
     const on = seatOf(st, sp);
-    ok('turret not inside an obstacle', !st.obstacles.some((o) => o !== on && sp.s > o.s0 - 3 && sp.s < o.s1 + 3 && o.kind === 'box' && sp.x > o.x0 - 2 && sp.x < o.x1 + 2 && sp.y > o.y0 - 2 && sp.y < o.y1 + 2), `${at}: turret at ${sp.s}`);
+    ok('turret not inside an obstacle', !st.obstacles.some((o) => o !== on && !(on && on.car !== undefined && o.car === on.car) && sp.s > o.s0 - 3 && sp.s < o.s1 + 3 && o.kind === 'box' && sp.x > o.x0 - 2 && sp.x < o.x1 + 2 && sp.y > o.y0 - 2 && sp.y < o.y1 + 2), `${at}: turret at ${sp.s}`);
     // 'left' and 'right' are walls, and 'roof' a roof: there must be one to bolt it to.
     ok('a turret is bolted to something there', !!on || sp.where === 'floor' || (sp.where === 'roof' ? st.sectionValue(sp.s, 'roof') : st.sectionValue(sp.s, 'wall')) === 1, `${at}: ${sp.where} turret at ${sp.s}`);
   }
@@ -740,6 +741,90 @@ for (const [at, st] of LATER) {
   run(idle, 600, NONE);
   ok('doing nothing does not clear stage 4', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
   console.log(`stage 4 test pilot: ${tries.map((q) => `${q.state}, hull ${q.player.hull}/${CFG.HULL}, ${q.kills} kills, ${q.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${dawn.length}`);
+}
+
+// --- Stage 5: Sorrel Flats ---------------------------------------------------------
+// The approach is the ground, as everywhere; from the tail on, the level is the
+// train: its cars down the middle of the tube, what is on them, and the battle
+// car in the middle of it. Its two fights have blocks of their own, below.
+{
+  const flats = makeStage(5), A = flats.arena, cars = flats.cars, [H] = flats.holds, level = threat(5, baseParts());
+  const sec = (name) => flats.sections.find((q) => q.name === name);
+  const floor = (s) => -(flats.tubeHH(s) + FLOOR_MARGIN), EPS = 1e-6;
+  const track = makeRail(flats.railPoints, 2, A.entryS), w = [0, 0, 0];
+  const drawn = readFileSync(path.join(root, 'src/art/desert.js'), 'utf8'), looks = [...new Set(flats.obstacles.map((o) => o.look))];
+  ok('stage 5 is the fifth in the menu: the desert, ending in the storm with the engine', !flats.trial && STAGE_NAMES[4] === flats.name && flats.number === 5
+    && flats.name === 'Sorrel Flats' && flats.look === 'desert' && A.look === 'storm' && A.boss === 'loco' && A.sand);
+  ok('every section of it says what it looks like', flats.sections.every((q) => typeof q.look === 'string'));
+  ok('everything in its way is something the desert draws', flats.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`)), looks.join());
+  let off = 0;
+  for (let s = 0; s < A.entryS; s += 5) off = Math.max(off, Math.abs(track.toWorld(s, 0, floor(s), w)[1]));
+  // Where the tube grows over the battle car the path tips up, and its floor a little with it.
+  ok('its floor is the sand, level all the way to the storm\'s', off < 0.15 && Math.abs(track.toWorld(A.entryS, 0, A.floorY, w)[1]) < 0.05, `off by ${off.toFixed(3)}`);
+
+  // --- The train
+  const plain = cars.filter((c) => c.name !== 'battle'), boxes = (c) => flats.obstacles.filter((o) => o.look === 'car' && o.car === c.car);
+  ok('the train is its cars end to end down the middle of the tube, from the tail to the gate', cars.length > 100 && cars[0].s0 === sec('The tail').from
+    && cars.at(-1).s1 === A.entryS && cars.every((c, i) => c.car === i && c.s1 > c.s0 && c.hx > 0 && (i === 0 || Math.abs(c.s0 - cars[i - 1].s1 - 3) < EPS)));
+  const theirs = A.train.filter((c) => c.s1 <= A.entryS + EPS).sort((a, b) => a.s0 - b.s0), mine = cars.slice(-theirs.length);
+  ok('...and on into the arena\'s: its last cars are the storm\'s own, outside its gate', theirs.length >= 1 && mine.every((c, i) => c.name === theirs[i].name
+    && Math.abs(c.s0 - theirs[i].s0) < EPS && Math.abs(c.s1 - theirs[i].s1) < EPS && c.h === theirs[i].h && c.hx === theirs[i].hx));
+  ok('each car is solid from end to end, standing on the floor as tall as it is, give or take a little where the tube grows', plain.every((c) => {
+    const b = boxes(c);
+    return b.length >= 1 && b[0].s0 === c.s0 && Math.abs(b.at(-1).s1 - c.s1) < EPS && b.every((o, i) => o.x0 === -c.hx && o.x1 === c.hx && (i === 0 || o.s0 === b[i - 1].s1)
+      && [o.s0, o.s1].every((s) => o.y0 <= floor(s) + EPS && o.y1 >= floor(s) + c.h - EPS && o.y1 < floor(s) + c.h + 0.35));
+  }));
+  ok('...in one piece where the tube is the same size along it', plain.filter((c) => Math.abs(floor(c.s0) - floor(c.s1)) < EPS && Math.abs(floor((c.s0 + c.s1) / 2) - floor(c.s0)) < EPS).every((c) => boxes(c).length === 1));
+  const tall = plain.filter((c) => c.h > 10), low = plain.filter((c) => c.h <= 6);
+  const room = (c) => flats.tubeHH(c.s0) - Math.max(...boxes(c).map((o) => o.y1));
+  ok('low cars leave the tube over them; a tall one only a slot, which the mech fits', low.length > 30 && tall.length > 15
+    && low.every((c) => room(c) > 15) && tall.every((c) => room(c) > 4 * CFG.PLAYER_RADIUS && room(c) < 11), tall.map((c) => room(c).toFixed(1)).join());
+  ok('...and most of the tall ones are in freight', tall.filter((c) => flats.sectionIndex(c.s0) === flats.sections.indexOf(sec('Freight'))).length > tall.length * 0.75);
+  const roofs = flats.spawns.filter((sp) => sp.type === 'turret' && sp.where === 'floor' && sp.s > cars[0].s0), flanks = flats.spawns.filter((sp) => sp.type === 'turret' && (sp.where === 'left' || sp.where === 'right') && sp.s > cars[0].s0);
+  ok('a gun car has its turrets on its roof, and a car marked so one on its flank', plain.every((c) => roofs.filter((sp) => sp.s > c.s0 && sp.s < c.s1).length === (c.guns || 0))
+    && [...roofs, ...flanks].every((sp) => { const o = seatOf(flats, sp); return o && o.look === 'car'; }) && flanks.length === plain.filter((c) => c.side && c.name !== 'crane').length);
+  const jibs = flats.obstacles.filter((o) => o.look === 'jib');
+  ok('a crane car\'s jib reaches out over one side of it, at a height to go under or over', jibs.length === plain.filter((c) => c.name === 'crane').length && jibs.every((o) => {
+    const c = cars[o.car], f = floor(o.s0);
+    return o.s0 > c.s0 && o.s1 < c.s1 && (o.x0 === 0 || o.x1 === 0) && Math.max(Math.abs(o.x0), Math.abs(o.x1)) > c.hx + 8 && o.y0 - f > 4 * CFG.PLAYER_RADIUS && flats.tubeHH(o.s0) - o.y1 > 4 * CFG.PLAYER_RADIUS;
+  }));
+  ok('a carrier car lets drones go as it is come up on', plain.filter((c) => c.name === 'carrier').every((c) => flats.spawns.some((sp) => sp.type === 'flyer' && sp.at < c.s0 && sp.at > c.s0 - 260)));
+
+  // --- The battle car, in the middle of it
+  const battle = cars.find((c) => c.name === 'battle'), hull = flats.obstacles.find((o) => o.hold === H.index && o.part === 'hull'), q = H.sheet;
+  ok('the battle car is in the middle of the train, the only fight on the path', flats.holds.length === 1 && H.boss === 'battlecar' && battle && H.car === battle.s0
+    && hull.s1 === battle.s1 && battle.car > cars.length * 0.4 && battle.car < cars.length * 0.65 && flats.sectionIndex(H.car) === flats.sections.indexOf(sec('The battle car')));
+  ok('...in a tube tall enough for the sheet', [q.s0, (q.s0 + q.s1) / 2, q.s1].every((s) => q.y1 < flats.tubeHH(s) - CFG.PLAYER_RADIUS && Math.abs(floor(s) - floor(H.car)) < EPS));
+  ok('...with nothing tall enough to stand in the sheet but the car itself', flats.obstacles.every((o) => o.hold === H.index || o.s1 < q.s0 - 5 || o.s0 > q.s1 + 5 || o.y1 < q.y0 - CFG.ARENA_STAND - 1));
+  ok('...and nothing laid to come while the level is held there, to come all at once after', flats.spawns.every((sp) => sp.at < H.s || sp.at > q.s1 + 60));
+
+  // --- The ground going by, and the train on the approach
+  const runin = sec('The run-in').from, tail = sec('The tail').from;
+  ok('the ground is still on the approach, picks up the train\'s speed over the run-in, and goes by at it from the tail on', flats.ground(0) === 0 && flats.ground(runin) === 0
+    && flats.ground(tail) === 1 && flats.ground(A.entryS) === 1 && [runin, runin + 100, runin + 200, runin + 300, tail].every((s, i, l) => i === 0 || flats.ground(s) > flats.ground(l[i - 1])));
+  ok('...where nothing stands', flats.obstacles.every((o) => o.s1 < runin - 60 || o.s0 >= tail));
+  let lagging = true;
+  for (let s = 0; s < runin; s += 10) lagging &&= flats.lag(s) > flats.lag(s + 10) && flats.lag(s) - flats.lag(s + 10) < 10;
+  ok('on the approach the train is drawn short of its place, going away along the line slower than the mech', flats.lag(0) > 500 && lagging);
+  ok('...and where it is laid from the run-in on, before any of its guns come', [runin, tail, A.entryS].every((s) => flats.lag(s) === 0)
+    && flats.spawns.every((sp) => sp.s === undefined || sp.s < tail || sp.at >= runin - 30));
+  ok('...and never among what stands on the approach', flats.obstacles.filter((o) => o.s0 < runin).every((o) => o.s1 < tail - flats.lag(0)));
+  ok('the cut is a canyon with a bend in it, and the line straight from the run-in on', sec('The cut').kind === 'canyon' && (() => {
+    const fa = makeFrame(), fb = makeFrame(), fc = makeFrame();
+    track.frame(sec('The cut').from, fa); track.frame(sec('The cut').from + 400, fb); track.frame(runin, fc);
+    let straight = true;
+    for (let s = runin; s < A.entryS; s += 50) { const f = makeFrame(); track.frame(s, f); straight &&= Math.abs(f.t[0]) < 1e-3 && f.t[2] < -0.99; }
+    return Math.abs(fb.t[0] - fa.t[0]) > 0.1 && straight;
+  })());
+
+  // --- The test pilot has to clear it, at the threat a fifth stage brings
+  const tries = [1, 2, 3].map((seed) => { const sim = createSim(flats, { seed, threat: level }); run(sim, 900, pilot); return sim; });
+  ok('the test pilot clears stage 5: the approach, the train, the battle car and the engine', tries.every((q) => q.state === 'clear'), tries.map((q) => `${q.state} at ${q.player.s.toFixed(0)} hull ${q.player.hull}`).join(', '));
+  ok('...shooting things down on the way', tries.every((q) => q.kills >= 60), tries.map((q) => q.kills).join());
+  const idle = createSim(flats, { threat: level });
+  run(idle, 900, NONE);
+  ok('doing nothing does not clear stage 5', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
+  console.log(`stage 5 test pilot: ${tries.map((q) => `${q.state}, hull ${q.player.hull}/${CFG.HULL}, ${q.kills} kills, ${q.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${flats.length}`);
 }
 
 // --- Throttle: a setting that stays where it is left ------------------------
@@ -2790,7 +2875,7 @@ for (const throttle of [-1, 0, 1]) {
   const bare = (g) => { const b = g.boss; b.state = 'window'; b.stateT = 1e9; b.hood = 1; b.gun.proof = false; return b; };
 
   ok('the storm is a drum with the engine in it, as practice', yard.trial === 'arena' && A.shape === 'drum' && A.look === 'storm' && A.boss === 'loco' && A.sand);
-  ok('no stage leads to it yet', STAGE_NAMES.every((_, i) => makeStage(i + 1).arena.look !== 'storm'));
+  ok('stage 5 leads to it, and no other', STAGE_NAMES.every((_, i) => (makeStage(i + 1).arena.look === 'storm') === (i === 4)));
   const back = A.cs + CFG.LOCO_AT - HF;
   ok('the train is in a line behind the engine, each car on the sand', A.train.length >= 4 && A.train.every((c, i) => c.s1 < (i ? A.train[i - 1].s0 : back) && c.y0 === A.floorY && c.y1 > c.y0 && c.hx > 0));
   ok('...and its cover is those cars of it inside the drum, low enough to stand on', A.cover.length === A.train.filter((c) => c.s1 > A.cs - A.radius).length && A.cover.length >= 3
@@ -2988,8 +3073,8 @@ for (const throttle of [-1, 0, 1]) {
 }
 
 // --- A fight on the path, and the battle car (src/held.js, src/battlecar.js) --------------
-// Stage 5 is not built: the car is tried at the end of a short straight path
-// along the train (?path=train), which goes on into the storm.
+// Tried at the end of a short straight path along the train (?path=train),
+// which goes on into the storm, as it is in the middle of stage 5's.
 {
   const train = makeStage(1, { path: 'train' }), [H] = train.holds, q = H.sheet, EPS = 1e-6;
   const box = (part) => train.obstacles.find((o) => o.hold === H.index && o.part === part);
@@ -2997,7 +3082,8 @@ for (const throttle of [-1, 0, 1]) {
   const drawn = readFileSync(path.join(root, 'src/art/desert.js'), 'utf8');
   ok('the battle car is tried at the end of a path along the train, as practice', train.trial === 'path' && train.number === 5 && train.look === 'desert'
     && train.arena.boss === 'loco' && train.holds.length === 1 && H.boss === 'battlecar' && BOSSES.battlecar && typeof BOSSES.battlecar.spawn === 'function');
-  ok('no stage has a fight on the path yet', Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).every((st) => st.holds.length === 0));
+  ok('the only stage with a fight on the path is stage 5, and it is this one', Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).every((st) => st.holds.length === (st.number === 5 ? 1 : 0))
+    && makeStage(5).holds[0].boss === H.boss);
   ok('its hull stands on the floor down the middle of the tube, as long as the plan says', hull && hull.s0 === H.car && hull.s1 - hull.s0 === CFG.CAR_LONG
     && hull.x0 === -CFG.CAR_HALF && hull.x1 === CFG.CAR_HALF && hull.y0 === floor && hull.y1 === H.roof && H.roof === floor + CFG.CAR_ROOF);
   const tops = ['aft', 'mast', 'fore'].map(box);

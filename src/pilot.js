@@ -480,13 +480,14 @@ export function pilot(sim) {
     if (k.s - p.s > 0 && k.s - p.s < 70) { tx = k.x; ty = k.y; break; }
   }
 
-  // Only the next obstacle matters, and whatever begins before it ends: the
-  // piers under a raised line, a bridge over it. A way round one is no way if
-  // it is into another of them.
-  const look = p.speed * 1.5, m = 2.4, ahead = [];
+  // Only the next obstacle matters, whatever begins before it ends (the piers
+  // under a raised line, a bridge over it), and whatever comes too soon after it
+  // to be got round once it is passed (a train's next car). A way round one is
+  // no way if it is into another of them.
+  const look = p.speed * 1.5, m = 2.4, soon = p.speed * 0.6, ahead = [];
   for (const o of sim.obstacles) {
     if (o.s1 < p.s - 2 || o.plate || o.broken) continue;     // a plate is shot, not gone round
-    if (o.s0 > p.s + look || (ahead.length && o.s0 > ahead[0].s1)) break;
+    if (o.s0 > p.s + look || (ahead.length && o.s0 > Math.max(ahead[0].s1, p.s + soon))) break;
     ahead.push(o);
   }
   const blocks = (o, x, y) => o.kind === 'box' && x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m;

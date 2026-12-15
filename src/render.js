@@ -131,7 +131,10 @@ export async function createView(canvas, stage, rail) {
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
   if (engine) { engine.root.visible = false; scene.add(engine.root); }
-  const battle = carHold ? buildBattlecar(models, { spot, up: pathUp }) : null, carAtRest = carHold ? restingCar(carHold) : null;
+  const battle = carHold ? buildBattlecar(models, { spot, up: pathUp }) : null;
+  // The battle car before it is fought, where the stage lays it, or on the
+  // approach as far short of that as the rest of the train is drawn (stage.lag).
+  let carAtRest = carHold ? restingCar(carHold) : null, restLag = 0;
   if (battle) scene.add(battle.root);
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
@@ -1084,6 +1087,8 @@ export async function createView(canvas, stage, rail) {
     // --- The battle car: where the stage lays it, as the simulation has it
     // once it is fought, and its wreck after, rolling on.
     if (battle) {
+      const back = carHold.state === 'ahead' && stage.lag ? stage.lag(p.s) : 0;
+      if (back !== restLag) { restLag = back; carAtRest = restingCar({ ...carHold, car: carHold.car - back }); }
       const car = carHold.state === 'ahead' ? carAtRest : sim.holds[carHold.index].foe || carAtRest;
       battle.root.visible = !arena;
       if (!arena) battle.animate(car, sim.beam, p, dt, fx);

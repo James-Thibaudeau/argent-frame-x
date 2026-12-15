@@ -1586,6 +1586,41 @@ it needs built.
   The plain cars, the track, the desert, the canyon and the storm are
   scenery, made in code. The battle car and the engine are models.
 
+As built: the stage is in the menu, 8108 long, with the gate at 8308. The
+train is 139 cars, laid end to end from the tail at 2400 to the gate by
+`layTrain()` in `src/stage.js`, in five groups (the tail, freight, the
+battle car, armour, and the storm's), 3 apart; the last two are the storm's
+own two outside its wall, so the train runs on into the arena unbroken. The
+sections are as the table says but where the cars put them: freight from
+3562, the battle car's tube (22 x 22, to fit its sheet) from 5144 with the
+car at 5254, armour from 5514, the storm from 7534. A low car is 4 to 10
+high, with room over it; a tall one is 11 to 15, and freight's tube is 10
+high, not 12, so that over a tall car the slot is between 4 and 11 across
+the mech, never more: most of the tall cars are there, and armour carries
+loads under covers instead. Each car is solid boxes, cut into steps where
+the floor is not quite level. A gun car has one turret, two or four on its
+roof (the flak car is the four); a car marked with a side has one on its
+flank, and a crane car a jib out over that side, solid; a carrier lets a
+flyer wave go. That is 52 turrets in all, which is a lot: it may want
+trimming. The pilot had to learn one thing for it: an obstacle that starts
+too soon after the one it is getting round (the next car) is looked at as
+well.
+
+On the approach the train is drawn short of its place by
+`LAG * (1 - s/2000)^2`, with `LAG` 700 (`stage.lag`), so it is going away
+from the mech along the line until the run-in, beside it at 2400 whatever
+the throttle did, and never where the approach has anything standing; the
+ground picks up the train's speed over the run-in (`stage.ground`). From the
+flats the tail is inside the cut and the mesa hides it, so what is seen at
+the end of the line is its dust, hanging high over the canyon behind it.
+The light goes from morning to noon by the train, dims from 1500 before the
+storm, whose wall stands across the horizon (a cylinder about the arena,
+wider across the line than along it), and is the storm's own from just
+inside it, with its wind. A car between the camera and the mech is drawn
+see-through, as the walker's leg is. All of it is `src/art/desert.js`, and
+the cars `src/art/cars.js`, which the storm's arena uses too. There is no
+heat haze yet.
+
 ### The battle car
 
 This stage's set piece, as the blast door, the barrage, the blackout and the
@@ -1681,7 +1716,9 @@ car's middle, so that the mast is in the picture from most of the roof; it
 swings round to there, and back, on an arc about the mech. On a touch screen
 the rocker is hidden. The desert under it is `src/art/desert.js`: sand to
 mesas on the horizon, the track and the poles along it going by at the train's
-speed. Its plain cars, the approach and the things by the track are not built.
+speed. On stage 5 the car stands in its train at 5254, and on the approach it
+is drawn short of its place with the rest. The things by the track are not
+built.
 
 ### The arena: the engine, in the storm
 
@@ -1876,8 +1913,8 @@ taken away during a fight (stage 4). On top of that:
   and open when the last is down; the gun keeps its damage; the blind gun
   does not hit a mech that keeps moving; the mech does not land on the
   sand; the engine's fight ends only with the gun, and can be won with the
-  rifle alone; the stage is not clear until the mech has gone. (The engine's
-  are built; the path's and the battle car's are not.)
+  rifle alone; the stage is not clear until the mech has gone. (All built,
+  with the train's own: see the train's as-built note.)
 
 The engine is built first, before the path, as the duel and the walker are.
 In this order: the arena in the storm with a floor that is not ground, the
@@ -1887,7 +1924,8 @@ flying off. Then the fight on the path, tried on the battle car at the end
 of a short straight path: the sheet and the camera first, then its three
 attacks. Then the train as the level, the approach, and the desert. The
 things by the track come last, if at all. The stage goes into `STAGES` only
-when it can be flown.
+when it can be flown. (All but the things by the track are built, and the
+stage is in `STAGES`.)
 
 Open: whether the level should wait at the battle car at all, or the fight
 should be had while still gaining slowly along a longer car; whether depth

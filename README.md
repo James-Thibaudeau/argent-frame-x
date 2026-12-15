@@ -169,6 +169,17 @@ It plays with the phone either way up, but is laid out for it on its side.
   goes up. Lost on the way out, R takes the way out again from the far door
   (with at least half the hull), and Space the whole stage; the two never pay
   more than one clear, and a loss costs a letter of the rank.
+- **Stage 5, Sorrel Flats** (opened by clearing stage 4): a desert by day, and
+  a war train to catch. Over a dry lake with rock stacks on it, the train's
+  dust rising at the end of the line; through a canyon cut in a mesa, under
+  arches, between spires and under an old trestle; out onto the plain beside
+  its last car. From there the train is the level: its cars go by below as
+  the mech gains on it, flat cars to fly low over, box cars, tankers and
+  stacked containers standing tall with a slot over them, gun cars and guns
+  on the cars' flanks, cranes swinging their jibs out over the side, drone
+  carriers letting their drones go, and the desert going by underneath at the
+  train's own speed. Halfway up the **battle car**, then armour, then into
+  the storm ahead, a brown wall across the sky, and the engine in it.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
   are fixed to the world and arrive sooner at speed.
@@ -228,8 +239,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   last two legs are arms: one comes down on a marked circle, or sweeps across
   its back (jump it). Either can be destroyed. The volley is longer, the beam
   comes twice and the pulse more often.
-- **The engine,** stage 5's boss (by itself: `?arena=storm`, a trial for now:
-  the stage is not in the menu yet). A war train's engine running flat out
+- **The engine,** stage 5's boss (by itself: `?arena=storm`). A war train's engine running flat out
   through a sandstorm, its cars behind it. The sand is no floor: the mech
   hovers over it, and can land only on the train. Only its main gun ends the
   fight, and its hood is shut over the gun while a wing of drones is up: shoot
@@ -239,7 +249,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   points it lets its cars go and fires two lines at a time. Then the mech
   flies up out of the storm.
 - **The battle car,** stage 5's mid-boss, fought on the path (by itself:
-  `?path=train`, a trial for now). Coming up on it the view swings round to
+  `?path=train`). Coming up on it the view swings round to
   side-on and the level is held: the mech stays beside the car, free along it
   and up, while the desert goes by under both, until the car is destroyed. It
   can land on the car's roof and run. Its parts are two gun towers and a beam
@@ -313,7 +323,13 @@ end and the flight out, and that the test pilot beats it; and the fight on
 the path with the battle car: the level held, the mech kept in the sheet and on
 the car's roof, the lock, the volley, the rake, the beam and its cover, the
 parts in any order, the end, and that the test pilot beats it and doing
-nothing does not. It also checks the progression: what each
+nothing does not; and the stage itself: the train laid end to end from its
+tail to the storm's cars at the gate, each car's boxes on a level floor, the
+room over low cars and the slot over tall ones, the guns on gun cars and
+flanks, the cranes' jibs, the battle car in the middle in a tube that fits
+it, the ground going by only from the run-in, the train drawn short of its
+place on the approach and nothing in its way there, and that the test pilot
+clears it and doing nothing does not. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
@@ -364,7 +380,8 @@ hear the sound: look at those in the browser.
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
-| `src/art/desert.js` | Stage 5's place: the sky with the sun and mesas, the sand and the track going by at the train's speed, and the poles along the line |
+| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, and the storm's wall ahead and its sand |
+| `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
 | `src/art/battlecar.js` | The battle car put together from its models: its wheels, its towers' turrets and guns, the mast's head, the stumps, the marked roof and the rake, and the wreck |
 | `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, and the wreck |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |

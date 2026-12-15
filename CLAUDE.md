@@ -108,6 +108,17 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   a part goes), drawn by `src/art/battlecar.js`. `render.js` gives the stage
   the side-on camera while it lasts; `carWarning()` is what the HUD's box
   says. It is tried with `?path=train`.
+- Stage 5's path is laid along its train: `layTrain()` in `src/stage.js` makes
+  the list of cars end to end, `train()` in the layout makes each car's boxes
+  (cut into steps where the floor is not level), its turrets and a crane's
+  jib, and `stage.cars` is the list, which `src/art/desert.js` draws with
+  `src/art/cars.js` (as `src/art/storm.js` draws the storm's last cars, which
+  are the same cars). The train runs on into the storm's arena: its cars may
+  go up to the gate, and the last of them are the storm's. `stage.ground(s)`
+  is how much of the train's speed the ground goes by at (0 on the approach,
+  1 on the train), and `stage.lag(s)` how far short of its place the train is
+  drawn on the approach. Both are drawing only. Rock and other things that
+  lie on the ground are laid with `lies()`.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.

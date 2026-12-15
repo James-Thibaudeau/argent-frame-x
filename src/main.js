@@ -47,6 +47,7 @@ try { storage = window.localStorage; } catch { /* not allowed */ }
 const save = loadSave(storage);
 const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : trialArena || trialPath ? 1 : furthest(save, STAGE_COUNT);
 const stage = makeStage(STAGE_NUMBER, Object.hasOwn(PATHS, trialPath || '') ? { path: trialPath } : Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
+const intoStorm = stage.sections.find((q) => q.look === 'storm');   // where the path goes into a storm, if it does
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
 const hud = createHud(stage);
 hud.card('loading');
@@ -348,8 +349,10 @@ function advance(dt) {
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
   const chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth), behind = fireBehind(sim);
-  // In the storm the wind blows, until the mech is up out of it.
-  const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12)) : 0;
+  // In the storm the wind blows, until the mech is up out of it; and on the
+  // way into it (a section whose look is 'storm'), rising as it goes in.
+  const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12))
+    : intoStorm && sim.mode === 'path' ? 0.8 * Math.max(0, Math.min(1, (sim.player.s - intoStorm.from + 150) / 250)) : 0;
   audio.update(sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode !== 'path' && !!sim.boss, sim.mode === 'path' && sim.blackout,
     chase, Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind);
   // Behind the start screen and the launch briefing the level drifts by.

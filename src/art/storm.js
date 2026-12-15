@@ -18,14 +18,12 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { buildCar } from './cars.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-// Colours, linear: metal and paint well under 1, lights over it.
-const CHAR = [0.24, 0.23, 0.25], DARK = [0.1, 0.095, 0.105], RUST = [0.44, 0.13, 0.08], STEEL = [0.4, 0.39, 0.4];
-const TARP = [0.3, 0.25, 0.17], AMBER = [2.2, 1.0, 0.25], RED = [2.4, 0.25, 0.12];
 const SAND = '#7a4127', SAND_DARK = '#4b2416', SAND_LIGHT = '#9a5a36';
 const TRACK_HW = 3.4;          // half the width of the track's bed
 const SLEEPER = 2.4;           // from one sleeper to the next
@@ -212,60 +210,18 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   air.frustumCulled = false; air.renderOrder = 4;
   root.add(air);
 
-  // --- The train: its cars behind the engine, made in code --------------------------
+  // --- The train: its cars behind the engine (art/cars.js) ----------------------------
   // Each car is a group of its own, about its middle, so that it can drop back.
   const cars = [], wheelSpots = [];
   // The world's panelled plating, without the station's lights in it.
   const carMat = solidMat.clone();
   carMat.emissiveIntensity = 0;
   for (const c of A.train) {
-    const solid = new Mass(60 + c.car), glow = new Mass(70 + c.car), len = c.s1 - c.s0, h = c.h, hx = c.hx, half = len / 2;
-    // Corners of a block, along the car (a..b) and across it (x0..x1), y up from the sand.
-    const box = (a, b, x0, x1, y0, y1, col, heap = solid) => heap.box([L(a, x0, Y + y0), L(b, x0, Y + y0), L(a, x1, Y + y0), L(b, x1, Y + y0), L(a, x0, Y + y1), L(b, x0, Y + y1), L(a, x1, Y + y1), L(b, x1, Y + y1)], col);
-    // The underframe, bogies at each end, and the coupling ahead.
-    const deck = c.name === 'box' || c.name === 'tender' ? 3 : 3.2;
-    box(-half + 1, half - 1, -hx + 0.6, hx - 0.6, 1.6, deck, DARK);
-    for (const e of [-1, 1]) {
-      box(e * (half - 6) - 3.4, e * (half - 6) + 3.4, -hx + 1.4, hx - 1.4, 0.6, 1.8, STEEL);
-      for (const k of [-1.7, 1.7]) for (const side of [-1, 1]) wheelSpots.push({ car: cars.length, s: e * (half - 6) + k, x: side * (hx - 1.3) });
-    }
-    box(half - 0.4, half + 1.6, -0.6, 0.6, 2.1, 2.9, STEEL);
-    // Its body, by kind. The cover is the whole of the box from the sand to its
-    // top (stage.js), and the body fills it.
-    if (c.name === 'tender') {
-      box(-half + 0.4, half - 0.4, -hx, hx, deck, h - 1.2, CHAR);
-      box(-half + 1.2, half - 1.2, -hx + 0.8, hx - 0.8, h - 1.2, h, RUST);
-      box(-half + 0.2, half - 0.2, -hx - 0.1, hx + 0.1, deck + 1.4, deck + 2.0, RUST);
-      for (const k of [-1, 1]) box(k * half * 0.45 - 2, k * half * 0.45 + 2, -2, 2, h, h + 0.3, STEEL);
-    } else if (c.name === 'flat') {
-      box(-half + 0.3, half - 0.3, -hx, hx, deck, deck + 0.7, RUST);
-      // What it carries, under a tarpaulin lashed down over it.
-      box(-half + 1.2, half - 1.2, -hx + 0.4, hx - 0.4, deck + 0.7, h, TARP);
-      for (let k = -half + 4; k < half - 2; k += 5) box(k - 0.15, k + 0.15, -hx + 0.3, hx - 0.3, deck + 0.6, h + 0.08, DARK);
-    } else if (c.name === 'box') {
-      box(-half + 0.3, half - 0.3, -hx, hx, deck, h - 0.6, CHAR);
-      box(-half + 0.1, half - 0.1, -hx - 0.05, hx + 0.05, h - 0.6, h, DARK);
-      // Ribs down its sides, a door in each, and a red band.
-      for (let k = -half + 2; k <= half - 2; k += 4) box(k - 0.25, k + 0.25, -hx - 0.2, hx + 0.2, deck, h - 0.6, DARK);
-      box(-4, 4, -hx - 0.3, hx + 0.3, deck + 0.4, h - 1.6, STEEL);
-      box(-half + 0.3, half - 0.3, -hx - 0.12, hx + 0.12, h - 3.2, h - 2.4, RUST);
-    } else {
-      // A tanker: a long round tank on its deck, as near as boxes go.
-      box(-half + 0.3, half - 0.3, -hx, hx, deck, deck + 0.6, DARK);
-      const r = (h - deck - 0.6) / 2, mid = deck + 0.6 + r;
-      for (let i = 0; i < 8; i++) {
-        const a0 = (i / 8) * Math.PI - Math.PI / 2, a1 = ((i + 1) / 8) * Math.PI - Math.PI / 2;
-        const x0 = Math.sin(a0) * r * 1.05, x1 = Math.sin(a1) * r * 1.05;
-        box(-half + 1.5, half - 1.5, Math.min(x0, x1) - 0.1, Math.max(x0, x1) + 0.1, mid - Math.cos(Math.min(Math.abs(a0), Math.abs(a1))) * r, mid + Math.cos(Math.min(Math.abs(a0), Math.abs(a1))) * r, i % 2 ? CHAR : [0.13, 0.12, 0.13]);
-      }
-      box(-2, 2, -1.2, 1.2, h - 0.3, h, STEEL);
-      box(-half + 1.5, half - 1.5, -0.25, 0.25, h - 0.05, h + 0.1, RUST);
-    }
-    // Lamps at its corners, red, and a white one at each end.
-    for (const e of [-1, 1]) for (const side of [-1, 1]) box(e * (half - 0.6) - 0.3, e * (half - 0.6) + 0.3, side * hx - 0.12, side * hx + 0.12, h - 1.2, h - 0.8, RED, glow);
+    const solid = new Mass(60 + c.car), glow = new Mass(70 + c.car);
+    for (const w of buildCar(c, solid, glow)) wheelSpots.push({ car: cars.length, s: w.s, x: w.x });
     const g = new THREE.Group();
     g.add(solid.mesh(carMat), glow.mesh(glowMat));
-    g.position.set(0, 0, -((c.s0 + c.s1) / 2 - A.cs));
+    g.position.set(0, Y, -((c.s0 + c.s1) / 2 - A.cs));
     root.add(g);
     cars.push({ g, c, at: g.position.z });
   }
