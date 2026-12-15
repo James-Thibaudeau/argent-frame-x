@@ -21,10 +21,17 @@
 // is destroyed, and the lock comes back to it. It may also have a `hull`, which
 // is solid and turns shots aside (body.js).
 //
+// A boss may also say where the lock goes when the part it was on has gone
+// (`relock`: the engine's, to the nearest drone, and only then to its gun),
+// and fly the mech itself once the fight is over (`flown`: what it asks for,
+// as input does, or nothing yet).
+//
 // The mech hovers where it is left. Fly down onto the floor, or onto a piece
 // of cover, and it lands and runs; climb and it takes off again. With its
 // power out (power.js) it cannot hover: it falls, and runs, until that is back,
-// and the climb control is a jump.
+// and the climb control is a jump. A floor of sand going by (the storm's,
+// `sand`) is not ground: it holds a little over it, and lands only on what
+// stands there.
 
 import { CFG } from './config.js';
 import { footfalls, gapHalfWidth, movePlayerShots, moveEnemyShots, reapEnemies, trigger, stepPickups, stepShield } from './sim.js';
@@ -33,7 +40,8 @@ import { stepBlade } from './blade.js';
 import { warden } from './warden.js';
 import { rival } from './rival.js';
 import { walker } from './walker.js';
-import { hall, toDoor } from './hall.js';
+import { hall } from './hall.js';
+import { loco } from './loco.js';
 import { leaveArena, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
@@ -41,7 +49,7 @@ import { drop, jump, run, stepPower } from './power.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives.
-export const BOSSES = { warden, rival, walker, hall };
+export const BOSSES = { warden, rival, walker, hall, loco };
 
 // A boss's own run of random numbers (`seed`), begun from the simulation's, so
 // that a fight is the same every time whatever else has drawn numbers before it.
@@ -123,8 +131,9 @@ export function lockOn(sim, e) {
 // middle stops ARENA_STAND above it. A drum has a round wall and a flat roof;
 // a dome is a half ball standing on the floor. The same for anything else
 // that moves as the mech does. through: the far door is open, and what is in
-// its frame goes on through the wall.
-export function confine(p, a, through = false) {
+// its frame goes on through the wall. lid: the roof is open (the storm's, as
+// the mech flies off), and nothing stops it going up.
+export function confine(p, a, through = false, lid = false) {
   const R = CFG.PLAYER_RADIUS;
   if (a.shape === 'dome') {
     const stand = a.floorY + CFG.ARENA_STAND;
@@ -148,9 +157,9 @@ export function confine(p, a, through = false) {
     const out = p.vs * ns + p.vx * nx;
     if (out > 0) { p.vs -= out * ns; p.vx -= out * nx; }
   }
-  const stand = a.floorY + CFG.ARENA_STAND;
+  const stand = a.floorY + (a.sand ? CFG.SAND_HOVER : CFG.ARENA_STAND);
   if (p.y < stand) { p.y = stand; if (p.vy < 0) p.vy = 0; }
-  if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
+  if (p.y > a.topY - R && !lid) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
 }
 
 // input: { x: strafe right, y: climb (with the power out, jump), throttle: towards the boss, fire, lasers, blade, dash, auto, autoBlade,
@@ -172,8 +181,10 @@ export function stepArena(sim, input, dt) {
     sim.clearT -= dt;
     if (sim.clearT <= 0) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); return; }
   }
-  // The hall's fight is over: the mech is flown out after the rival (hall.js).
-  if (!sim.boss && sim.leaving && sim.leaving.kind === 'hall') input = toDoor(sim, sim.leaving);
+  // The fight is over and the boss flies the mech: out after the rival
+  // (hall.js), or off, up through the storm (loco.js).
+  const flies = !sim.boss && sim.leaving && BOSSES[sim.leaving.kind].flown;
+  if (flies) input = flies(sim, sim.leaving) || input;
 
   // --- Facing: the mech keeps turned towards the boss ------------------------
   // `mark` is what it faces and fires at: the boss, or the part it is locked
@@ -254,13 +265,13 @@ export function stepArena(sim, input, dt) {
   let back = null;                          // how high the hull's top is, if it is standing on that
   if (hull) {
     back = pushFromHull(hull, p, a.floorY, dt);
-    for (const e of (boss || sim.leaving).parts) if (!e.gone && !e.through) pushFromLimbs(e.limbs, p, dt);
+    for (const e of (boss || sim.leaving).parts) if (e.limbs && !e.gone && !e.through) pushFromLimbs(e.limbs, p, dt);
   } else if (boss && !(boss.ace || boss).rushing) {
     const body = boss.ace || boss;
     const ds = p.s - body.s, dx = p.x - body.x, dy = p.y - body.y, d = Math.hypot(ds, dx, dy), min = body.radius + R;
     if (d < min && d > 0.001) { p.s = body.s + ds / d * min; p.x = body.x + dx / d * min; p.y = body.y + dy / d * min; }
   }
-  confine(p, a, !!(sim.exit && sim.exit.open >= 1));
+  confine(p, a, !!(sim.exit && sim.exit.open >= 1), !!(sim.leaving && sim.leaving.away));
   // Out through the far door: the path takes hold again (escape.js).
   if (a.exitS && p.s >= a.exitS) { leaveArena(sim); return; }
   const ground = solid(p, a, sim.arenaObstacles) ?? back;
@@ -302,8 +313,12 @@ export function stepArena(sim, input, dt) {
   reapEnemies(sim);
   const core = sim.boss && sim.boss.core;
   if (core && core.hp <= 0) sim.boss.hp = 0;
-  // The part it was on has gone: on to the core, or the nearest of the rest.
-  else if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) lockOn(sim, core || nearestPart(sim));
+  // The part it was on has gone: on to the core, or the nearest of the rest,
+  // or where the boss says.
+  else if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) {
+    const B = BOSSES[sim.boss.kind];
+    lockOn(sim, B.relock ? B.relock(sim, sim.boss) : core || nearestPart(sim));
+  }
   if (sim.boss && sim.boss.hp <= 0) {
     // The boss is down: its shots, its beam and the guns on its side go with
     // it, and so does what is left of its parts. One that only breaks off is
@@ -344,7 +359,7 @@ export function turn(face, s, x, most) {
 // if it is in the air.
 export function solid(body, a, obstacles) {
   const R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, EPS = 1e-9;
-  let ground = body.y <= a.floorY + STAND + EPS ? a.floorY : null;
+  let ground = !a.sand && body.y <= a.floorY + STAND + EPS ? a.floorY : null;
   for (const o of obstacles) {
     const toS0 = body.s - (o.s0 - R), toS1 = (o.s1 + R) - body.s, toX0 = body.x - (o.x0 - R), toX1 = (o.x1 + R) - body.x;
     if (toS0 <= 0 || toS1 <= 0 || toX0 <= 0 || toX1 <= 0) continue;

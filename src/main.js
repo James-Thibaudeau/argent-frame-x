@@ -344,8 +344,10 @@ function advance(dt) {
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
   const chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth), behind = fireBehind(sim);
+  // In the storm the wind blows, until the mech is up out of it.
+  const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12)) : 0;
   audio.update(sim.mode === 'arena' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode === 'arena' && !!sim.boss, sim.mode === 'path' && sim.blackout,
-    chase, Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0);
+    chase, Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind);
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
   const front = mode === 'splash' || mode === 'title' || mode === 'stages';

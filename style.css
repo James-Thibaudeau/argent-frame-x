@@ -259,6 +259,10 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #foeParts .ward i { background: repeating-linear-gradient(90deg, rgba(255, 90, 60, 0.55) 0 4px, rgba(255, 90, 60, 0.2) 4px 7px); }
 #foeParts .window { background: rgba(87, 230, 255, 0.2); }
 #foeParts .window i { background: var(--line); box-shadow: 0 0 10px var(--line); }
+/* The engine (stage 5): the gun's bar is striped while the hood is shut over it;
+   open, a thin bar under it runs down. */
+#foeParts b { display: none; position: absolute; left: 0; bottom: -5px; height: 2px; background: var(--line); box-shadow: 0 0 8px var(--line); }
+#foeParts .running b { display: block; }
 /* The fire behind on the way out: how near, and the bottom edge alight. */
 #fire { height: 3px; margin: 8px auto 0; width: 60%; background: rgba(255, 140, 40, 0.18); }
 #fire[hidden] { display: none; }

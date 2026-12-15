@@ -2,7 +2,8 @@
 // pickups, mines, damage, dash, the rifle's charge, the lasers, the blade, the
 // mech's power going and coming back, the walker's tread and its attacks, stage
 // 4's broadside, plates, relay hall and fire (whose roar is a sound that lasts,
-// louder as it nears), and the alarms. Starts on the first key press
+// louder as it nears), stage 5's engine and the storm's wind (which lasts too),
+// and the alarms. Starts on the first key press
 // (browsers require that), and is silent while the page is hidden. The music,
 // which is what follows the throttle, is music.js.
 
@@ -288,6 +289,26 @@ export function createAudio() {
         for (let i = 0; i < 6; i++) after(780 + i * 230, () => noise(0.5, 0.32 - i * 0.04, 1500, 90));
       }
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
+      // Stage 5's engine. Its klaxon as a wing leaves the racks, and each drone
+      // going; its hood (hydraulics, and a clank as it is right open); its main
+      // gun aiming, locking, firing, and the shell bursting; its vents marked,
+      // hissing louder, and scalding; the couplings letting go; and the end of it.
+      else if (e.type === 'klaxon') [0, 520, 1040].forEach((ms) => after(ms, () => { tone('sawtooth', 280, 560, 0.42, 0.09); tone('square', 140, 280, 0.42, 0.04); }));
+      else if (e.type === 'droneout') noise(0.3, 0.16, 500, 3200);
+      else if (e.type === 'hoodopen') { noise(0.8, 0.2, 260, 900); tone('sawtooth', 62, 96, 0.8, 0.1); }
+      else if (e.type === 'gunbare') { noise(0.14, 0.34, 2000, 400); tone('sine', 120, 70, 0.3, 0.25); }
+      else if (e.type === 'gunaim') tone('triangle', 520, 560, 0.08, 0.07);
+      else if (e.type === 'gunlock') [0, 110].forEach((ms) => after(ms, () => tone('square', 980, 980, 0.07, 0.12)));
+      else if (e.type === 'gunfire') { noise(0.9, 0.8, 700, 45); tone('sine', 90, 20, 0.9, 0.75); after(50, () => noise(0.5, 0.3, 3200, 300)); }
+      else if (e.type === 'shellburst') { noise(0.5, 0.5, 1600, 80); tone('sine', 150, 34, 0.45, 0.4); tone('sawtooth', 1300, 420, 0.3, 0.04); }
+      else if (e.type === 'ventmark') { noise(CFG.LOCO_VENT_WARN, 0.09, 1800, 7000); [0, 130].forEach((ms) => after(ms, () => tone('square', 1250, 1250, 0.06, 0.1))); }
+      else if (e.type === 'vent') { noise(CFG.LOCO_VENT_TIME, 0.6, 6500, 1400); tone('sawtooth', 210, 80, 0.5, 0.06); }
+      else if (e.type === 'uncouple') { noise(0.22, 0.5, 2200, 300); tone('square', 320, 110, 0.25, 0.12); after(240, () => { noise(0.4, 0.25, 600, 90); tone('sine', 110, 38, 0.5, 0.3); }); }
+      else if (e.type === 'enginegoes') {
+        for (let i = 0; i < 12; i += 2) after(i * 120, () => { noise(0.35, 0.3, 1400, 110); tone('sine', 130, 40, 0.3, 0.25); });
+        after(1500, () => { noise(2.2, 0.8, 1200, 35); tone('sine', 70, 16, 2.4, 0.8); after(250, () => noise(1.4, 0.35, 3000, 150)); });
+      }
+      else if (e.type === 'flyoff') { noise(1.4, 0.3, 300, 4200); tone('sawtooth', 110, 420, 1.2, 0.08); }
     }
   }
 
@@ -310,14 +331,36 @@ export function createAudio() {
     if (k <= 0.01) { try { roar.src.stop(t + 0.6); } catch { /* already */ } roar = null; }
   }
 
+  // The storm's wind: a noise that lasts, with a slow swell in it, gone as the
+  // mech comes up out of the top.
+  let gale = null;
+  function blowing(k) {
+    if (!gale) {
+      if (k <= 0.01) return;
+      const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), swell = ctx.createGain();
+      src.buffer = noiseBuf; src.loop = true;
+      flt.type = 'bandpass'; flt.frequency.value = 500; flt.Q.value = 0.7;
+      lfo.frequency.value = 0.13; swell.gain.value = 260;
+      lfo.connect(swell).connect(flt.frequency);
+      g.gain.value = 0;
+      src.connect(flt).connect(g).connect(master);
+      src.start(); lfo.start();
+      gale = { src, lfo, g };
+    }
+    const t = ctx.currentTime;
+    gale.g.gain.setTargetAtTime(0.3 * k, t, 0.4);
+    if (k <= 0.01) { try { gale.src.stop(t + 1.5); gale.lfo.stop(t + 1.5); } catch { /* already */ } gale = null; }
+  }
+
   // Called every frame: mult is the throttle multiplier, running is false when
   // paused or over, tense is true in the boss's arena.
   // noPower is true while the path is run with the power out; chase on stage
-  // 4's way out; fire, 0..1, how near the fire is.
-  function update(mult, running, tense, noPower, chase = false, fire = 0) {
+  // 4's way out; fire, 0..1, how near the fire is; wind, 0..1, the storm's.
+  function update(mult, running, tense, noPower, chase = false, fire = 0, wind = 0) {
     if (!ctx) return;
     if (!running) gatherEnd();
     roaring(running ? fire : 0);
+    blowing(running ? wind : 0);
     music.update(mult, running, tense || chase, noPower, chase);
   }
 

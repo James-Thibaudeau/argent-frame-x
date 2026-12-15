@@ -34,7 +34,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
-  `src/escape.js`, `src/plate.js`, `src/broadside.js`,
+  `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
   `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
@@ -77,7 +77,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
   `wreck.js`). So is an arena that is a place of its
-  own (`plaza.js`, and stage 4's relay hall, `hall.js`). Every obstacle a
+  own (`plaza.js`, stage 4's relay hall, `hall.js`, and stage 5's storm,
+  `storm.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
   Something that happens in the scenery as the mech passes a point is a cue,
   laid with `cue()`: the simulation makes it an event in `sim.events`.
@@ -85,6 +86,17 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
   stage 3's practice street). `STAGES` is what puts a stage in the menu.
+- Stage 5's boss is the engine (`src/loco.js`, `kind: 'loco'`), fought in the
+  storm (`ARENAS.storm` in `src/stage.js`, drawn by `src/art/storm.js`; the
+  engine itself by `src/art/loco.js`). Its arena has `sand`: no floor to land
+  on, the mech hovers `SAND_HOVER` over it (`confine()` in `src/arena.js`);
+  only the train can be stood on. Its hull is `still` (what is dropped on it
+  stays). Only its `gun` ends the fight, and it is `proof` while the hood is
+  shut. The gun's lines are `sim.lines` with `gun` set; its shells are
+  `sim.eShots` of `kind` `'shell'` that `bursts` into a ring at the line's
+  end. The cars let go are drawn moved back by `loco.shed`, and are a new
+  `sim.arenaObstacles` array each step while they go. `locoWarning()` is
+  what the HUD's box says of it.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.
@@ -134,6 +146,11 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
   in `src/config.js`: after changing those, export again. The turret under its
   chin is a part of its own, made about the point it turns on (`WALKER_CHIN`).
+- The engine's is too, by `tools/loco_model.mjs` (`--export` as above), at an
+  eighth of its size. Its hull has the shape in `LOCO_HULL` and `LOCO_CUTS`,
+  and its gun is made about the point it turns on (`LOCO_TURRET`): after
+  changing those, export again. The wheels' size and the hood's hinges are in
+  `src/art/loco.js` as well; keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),

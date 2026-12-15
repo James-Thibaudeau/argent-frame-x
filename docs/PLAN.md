@@ -1490,7 +1490,7 @@ side is anything more than scenery; all the numbers; the names. (What the
 dawn means for stage 5 is taken up there: it is the first stage in full
 daylight.)
 
-## Stage 5: Sorrel Flats (planned, not built)
+## Stage 5: Sorrel Flats (the engine's fight built; the path planned)
 
 The desert, by day, on the morning stage 4 ends in. What the enemy has left
 on the ground is pulling out across the flats by rail (proposed), on an
@@ -1704,6 +1704,13 @@ other bosses' shots are. A car stops the line, and so does the engine's own
 bulk. The gun cannot be brought down onto its own back or flanks: within
 about 20 of the turret, or low beside the hull, a mech is inside its reach.
 
+As built: the line runs on 6 past where it aims (`LOCO_PAST`), so a shell that
+misses a mech still bursts beyond it, and the gun dips no more than
+`LOCO_GUN_DOWN` below level. With the gun 21 over the sand, the cars low and
+in line behind the engine, it is the engine's own bulk that hides a mech low
+beside or behind it from the gun; the box car is 13 high so that it stands
+out of that shadow, and the cars are cover chiefly from the drones' shots.
+
 **The hood.** The gun fights from under an armoured hood. While the hood is
 shut the gun cannot be hurt by anything.
 
@@ -1823,16 +1830,17 @@ taken away during a fight (stage 4). On top of that:
   of parts, and the stage's definition says where on the path it stands.
 - **The battle car:** its model, its three parts, the volley, the rake and
   the beam.
-- **The engine:** a boss file of its own (`src/loco.js`), listed in
+- **The engine (built):** a boss file of its own (`src/loco.js`), listed in
   `BOSSES`. Its hull is `src/body.js`'s. Parts that join a fight after it
   has begun, which the wings are: `boss.parts` has only been a fixed list.
   Enemies that fly free in an arena. The hood and the window, the blind
   gun, the lasers' cone, the vents, the uncoupling.
-- **An arena that travels:** a floor that is not ground, and a place of its
+- **An arena that travels (built):** a floor that is not ground, and a place of its
   own in `src/art/` that draws the storm and the sand going by. Kept in
   `ARENAS` and tried with `?arena=storm` until the stage can be flown.
-- **The mech leaving** at the end of a stage, by itself.
-- **Models:** the engine and the battle car, written by scripts as the
+- **The mech leaving** at the end of a stage, by itself (built: the boss's
+  `flown` in `src/arena.js`).
+- **Models:** the engine (built: `tools/loco_model.mjs`) and the battle car, written by scripts as the
   walker's is, at a fraction of their size, with the engine's hull shape in
   `src/config.js` beside the walker's. The plain cars are made in code.
 - **The desert,** in code, in a file of its own in `src/art/`: the lake
@@ -1840,7 +1848,8 @@ taken away during a fight (stage 4). On top of that:
   raises, the heat haze, and the storm from outside and from in it.
 - **Sound:** the wheels on the rail joints (proposed: in time with the
   path's tune, since the tempo never changes), the main gun, the klaxon,
-  the hood, the vents, the couplings going, the storm's wind.
+  the hood, the vents, the couplings going, the storm's wind (all built but
+  the wheels).
 - **The check's new rules:** along the train the stage can be cleared and
   doing nothing does not clear it; the level does not go on past the battle
   car until its last part is gone; in that fight the mech stays in the
@@ -1850,7 +1859,8 @@ taken away during a fight (stage 4). On top of that:
   and open when the last is down; the gun keeps its damage; the blind gun
   does not hit a mech that keeps moving; the mech does not land on the
   sand; the engine's fight ends only with the gun, and can be won with the
-  rifle alone; the stage is not clear until the mech has gone.
+  rifle alone; the stage is not clear until the mech has gone. (The engine's
+  are built; the path's and the battle car's are not.)
 
 The engine is built first, before the path, as the duel and the walker are.
 In this order: the arena in the storm with a floor that is not ground, the

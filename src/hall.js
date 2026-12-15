@@ -475,7 +475,7 @@ export function toDoor(sim, hall) {
   return { throttle: open ? 1 : clamp(flat / 14, 0, 1), x: 0, y: clamp((DOOR.y - p.y) / 4, -1, 1) };
 }
 
-export const hall = { spawn, step, leave, lockable };
+export const hall = { spawn, step, leave, lockable, flown: toDoor };
 
 // What the HUD's box says of the hall's dangers, most pressing first, or null:
 // { what: 'out' (the fight is over: m to the far door) | 'fins' (a line locked on the mech) | 'aim' (lines following it) |

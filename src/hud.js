@@ -10,6 +10,7 @@ import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
 import { hallWarning } from './hall.js';
+import { locoWarning } from './loco.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { tooFar } from './body.js';
@@ -27,6 +28,9 @@ const FOES = {
   // Stage 4's: the rival, guarding the flagship's relays. The fight ends with
   // the third, and the stage at the end of the way out (`clear`).
   hall: { name: 'Rival ace', short: 'Rival', end: 'outrun', where: 'the relay hall', down: 'Last relay gone: get out', clear: 'Out of the flagship, ahead of the fire', parts: true },
+  // Stage 5's: the engine, fought for its main gun; the stage is clear once the
+  // mech is up out of the storm.
+  loco: { name: 'Engine', short: 'Engine', end: 'destroyed', where: 'the storm', down: 'Main gun destroyed', clear: 'Engine destroyed, and out of the storm', parts: true },
 };
 
 // What the box says of the hall's dangers (hall.js, hallWarning()) and of those
@@ -36,6 +40,13 @@ const HALL = {
   aim: ['Fins aiming', 'keep moving'],
   arc: ['Arc coming down', 'leave the circle'],
   out: ['Get out', 'through the far door, ahead of the fire'],
+};
+// And of the engine's (loco.js, locoWarning()).
+const ENGINE = {
+  vent: ['Vents', 'get off that side of it'],
+  gun: ['Main gun locked on', 'dash off the line', 'clear of the line'],
+  wing: ['Klaxon', 'drones coming: the hood is shutting'],
+  aim: ['Main gun aiming', 'keep moving', 'clear of the line'],
 };
 // What the HUD's box calls a way that is closing, by its look: a door, or
 // something coming down across it (stage 1's door has no look).
@@ -78,6 +89,7 @@ const TRIALS = {
   path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. ${names.cuts} down lancers, and a way through roadblocks. Get out of the circles: wreckage is coming down. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
   hall: (names) => ['Relay hall', `A trial of the fight in the flagship. The rival guards three relays, and while it stands they are warded. Break its guard to put it down, then break a relay before it gets up. ${names.lock}. Then out through the far door, ahead of the fire. It pays nothing.`],
+  loco: (names) => ['Sorrel Flats', `A trial of the fight with the engine, in the storm. Only its main gun ends it, and the hood over the gun is shut while its drones are up: shoot down the wing, and it opens for a while. The lock is on one part at a time. ${names.lock}. The gun leads you: change course once its line locks. Its shells burst in a ring at the line's end. Its vents scald what is close to its hull. The sand is no floor: there is nowhere to land but the train. It pays nothing.`],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
 
@@ -165,7 +177,12 @@ export function createHud(stage) {
       el.foeParts.hidden = !v; $('progress').hidden = !!v;
       el.foeParts.textContent = '';
       forgetParts();
-      if (v) for (const name of v.split(' ')) { const bar = el.foeParts.appendChild(document.createElement('span')); bar.className = name; bar.appendChild(document.createElement('i')); }
+      if (v) for (const name of v.split(' ')) {
+        const bar = el.foeParts.appendChild(document.createElement('span'));
+        bar.className = name;
+        bar.appendChild(document.createElement('i'));
+        if (name === 'main') bar.appendChild(document.createElement('b'));        // the engine's window, running down
+      }
     });
     // The hall's: the rival's guard, and while it is down the window, running
     // down; and the relays, dim under their ward.
@@ -175,8 +192,11 @@ export function createHud(stage) {
       const k = e === boss.ace && down ? boss.windowT / CFG.HALL_DOWN : e.gone ? 0 : e.hp / e.maxHp;
       set(`part${i}`, Math.round(Math.max(0, k) * 100), (v) => { bar.firstChild.style.width = `${v}%`; bar.classList.toggle('gone', v <= 0 && !(e === boss.ace && down)); });
       set(`partOn${i}`, sim.target === e, (v) => { bar.classList.toggle('on', v); });
-      set(`partWard${i}`, !!e.proof && e.type === 'relay', (v) => { bar.classList.toggle('ward', v); });
+      set(`partWard${i}`, !!e.proof && (e.type === 'relay' || e.type === 'gun'), (v) => { bar.classList.toggle('ward', v); });
       set(`partWindow${i}`, e === boss.ace && down, (v) => { bar.classList.toggle('window', v); });
+      // The engine's hood is open: under the gun's bar, how long for.
+      const open = e.type === 'gun' && boss.state === 'window';
+      set(`partRun${i}`, open ? Math.round(Math.max(0, boss.stateT / CFG.LOCO_WINDOW) * 100) : -1, (v) => { bar.classList.toggle('running', v >= 0); if (v >= 0) bar.lastChild.style.width = `${v}%`; });
     });
     const on = parts && sim.target && sim.target.name;
     const name = on ? `${foe.short} · ${sim.target.type === 'leg' ? `${on} leg` : sim.target.type === 'relay' ? on : on.toLowerCase()}` : foe.short;
@@ -197,8 +217,9 @@ export function createHud(stage) {
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
     const hallDanger = arena && ((boss && boss.kind === 'hall') || (!boss && sim.leaving && sim.leaving.kind === 'hall')) ? hallWarning(sim) : null;
+    const engineDanger = arena && boss && boss.kind === 'loco' ? locoWarning(sim) : null;
     const outside = !arena && stage.out ? pathWarning(sim) : null;
-    const danger = arena && (hallDanger || warning(sim)) || (!door && !shells && outside);
+    const danger = arena && (hallDanger || engineDanger || warning(sim)) || (!door && !shells && outside);
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -227,7 +248,7 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === outside ? OUTSIDE : DANGERS)[danger.what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === outside ? OUTSIDE : DANGERS)[danger.what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
@@ -285,6 +306,9 @@ export function createHud(stage) {
       else if (e.type === 'parry') toast('Parried', 'shield');
       else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
       else if (e.type === 'coreopen' && foe.core) toast(foe.core, 'phase');
+      else if (e.type === 'hoodopen' && e.first) toast('The hood is open: hit the gun', 'phase');
+      else if (e.type === 'uncouple') toast('It lets its cars go', 'phase');
+      else if (e.type === 'outofstorm') toast('Out of the storm', 'phase');
       else if (e.type === 'acedown') toast('Rival down', 'phase');
       else if (e.type === 'aceup') toast(e.last ? 'It is going: follow it' : 'Rival up', 'phase');
       else if (e.type === 'relay') toast(`${e.name} destroyed`, 'phase');
@@ -310,7 +334,7 @@ export function createHud(stage) {
     forgetParts();
     delete last.parts;
   }
-  function forgetParts() { for (let i = 0; i < 8; i++) { delete last[`part${i}`]; delete last[`partOn${i}`]; } }
+  function forgetParts() { for (let i = 0; i < 12; i++) for (const k of ['part', 'partOn', 'partWard', 'partWindow', 'partRun']) delete last[`${k}${i}`]; }
 
   function flash() {
     el.flash.classList.add('on');

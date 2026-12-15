@@ -458,6 +458,67 @@ export const CFG = {
   INTERCEPT_FIRE: 0.7,      // seconds between its shots
   INTERCEPT_SHOT: 34,       // their speed across the tube
 
+  // Stage 5's boss (loco.js): the engine of the enemy's train, in the storm. The
+  // arena travels with it, and the sand going by under it is not ground.
+  SAND_HOVER: 3.4,          // the mech holds this high over sand going by: it will not come down onto it
+  SAND_SPEED: 1.0,          // how fast the sand goes by, of BASE_SPEED (drawing only)
+  // Its hull, as the walker's is measured: half sizes from its middle,
+  // [forward, right, up], and the edges taken off. tools/loco_model.mjs has the
+  // same shape. It stands on the floor, its middle LOCO_AT past the arena's.
+  LOCO_HULL: [40, 7, 8],
+  LOCO_CUTS: [
+    [1, 0, 1, [40, 0, 3]],      // the nose, sloping back to the cab
+    [1, 1, 0, [40, 3.5, 0]],    // its corners, seen from above
+    [0, 3, 2, [0, 7, 5]],       // the shoulders along its back
+    [-1, 0, 1, [-40, 0, 6]],    // the back end, over the coupling
+  ],
+  LOCO_AT: 10,
+  LOCO_TURRET: [12, 0, 12.5],       // where the main gun turns, from the hull's middle [forward, right, up]
+  LOCO_GUN_DOWN: 0.55,      // it can be turned no further down than this, radians: not into its own back
+  LOCO_BARREL: 7.5,         // from there to the muzzle
+  LOCO_GUN_RADIUS: 3.2,     // what shots and the blade meet
+  LOCO_GUN_HP: 300,         // four windows for the rifle alone; two or three with the charge and the blade
+  LOCO_GUN_SCORE: 9000,
+  LOCO_GUN_NEAR: 20,        // within this far of the turret, flat, and not well over it...
+  LOCO_GUN_OVER: 7,         // ...(this far over the muzzle), the gun cannot be brought to bear: inside its reach
+  LOCO_AIM: 0.8,            // seconds its line follows the mech...
+  LOCO_LOCK: 0.5,           // ...and then stands, locked and blinking, before the shell goes down it
+  LOCO_GUN_REST: [1.3, 2.1],        // seconds from one shell to the next line, at the least and the most
+  LOCO_TWICE: 0.6,          // second phase: the second line this long behind the first
+  LOCO_SHELL_SPEED: 150,
+  LOCO_PAST: 6,             // its line ends this far past what it is aimed at, unless something stops it first
+  LOCO_SHELL_RADIUS: 1.2,
+  LOCO_RING: 12,            // where a shell ends it bursts into a flat ring of this many shots...
+  LOCO_RING_SPEED: 26,      // ...going out this fast...
+  LOCO_RING_LIFE: 1.5,      // ...for this long
+  LOCO_BLIND: 1.0,          // blind, it fires at where the mech was this long ago
+  LOCO_WINGS: [4, 6, 8],    // drones in each wing, and the last for every one after
+  LOCO_LAUNCH: 2,           // seconds a wing takes to leave the racks
+  LOCO_WINDOW: 9,           // seconds from the last drone down to the next wing: the hood is open
+  LOCO_HOOD: 0.6,           // seconds the hood takes to open or shut
+  LOCO_DRONE_RANGE: [30, 50],       // drones keep this far from the mech...
+  LOCO_DRONE_HIGH: 21,      // ...and at least this high over the sand: over everything on the train
+  LOCO_DRONE_SPEED: 58,      // faster than the mech, so a wing keeps up with it
+  LOCO_DRONE_WEAVE: [3, 4],         // and weaves across that, this far each way, this fast (radians a second)
+  LOCO_DRONE_HP: 8,         // more than the path's drone has: a wing is a part of the fight, not a moment of it
+  LOCO_DRONE_ROUND: 0.3,    // how fast a wing goes round the mech, radians a second
+  LOCO_DRONE_EVERY: 0.5,    // seconds from one drone's shot to the next's, across the whole wing
+  LOCO_DRONE_SHOT: 80,
+  LOCO_CONE: 0.44,          // the lasers' locks gather on drones this near the line to the one locked, radians (25 degrees)
+  LOCO_VENT_AFTER: 1.2,     // seconds a mech is inside the gun's reach before the vents answer
+  LOCO_VENT_WARN: 1.5,      // seconds a strip is marked...
+  LOCO_VENT_TIME: 0.9,      // ...and scalded
+  LOCO_VENT_EVERY: 6,       // seconds at the least from one to the next
+  LOCO_VENT_REACH: 9,       // how far the scald reaches off the back, or out from a flank
+  LOCO_VENT_DAMAGE: 1,
+  LOCO_PHASE_REST: 0.6,     // second phase: the gun's rests and the vents' wait take this much of their time
+  LOCO_SHED_ACCEL: 7,       // the cars it sheds drop back faster by this, units/s each second...
+  LOCO_SHED_SPEED: 26,      // ...up to this
+  LOCO_INTRO: 2.5,          // seconds before the first wing, once the mech is through the gate
+  LOCO_BLOW: 1.6,           // seconds from the gun destroyed to the engine going up with it
+  LOCO_STOP: 5,             // seconds the wreck takes to come to a stop, and the sand with it
+  LOCO_AWAY: 30,            // the mech flies off: this far up through the storm's lid, and the stage is clear
+
   // Score
   KILL_SCORE: 100,
 
@@ -482,7 +543,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

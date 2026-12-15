@@ -869,7 +869,34 @@ const HALL = {
     { s: -74, x: 52, hs: 9, hx: 5, h: 15, name: 'gantry' },
   ],
 };
-export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL };
+// The storm, stage 5's: a stretch of track inside the sandstorm, and an arena
+// that travels with the engine. A drum: its wall is the storm, sand going round
+// too thick to see or fly into, and its roof is the storm's lid. Its floor is
+// the sand going by under the train, too fast to land on (`sand`: the mech
+// holds a little over it). The engine stands at the middle, heading away from
+// the gate: its hull is the boss's own (loco.js), not cover. Its tender and
+// the last of its cars lie along the floor behind it, back to the gate and out
+// through the wall (`train`, from the engine back, each `car` long and `h`
+// tall, with a gap between): those inside are the cover, long low boxes with
+// tops to land on, which it sheds in its second phase.
+const STORM_CARS = [
+  { name: 'tender', len: 28, h: 8 },
+  { name: 'flat', len: 40, h: 6 },
+  { name: 'box', len: 40, h: 13 },
+  { name: 'tanker', len: 40, h: 7.5 },
+  { name: 'flat', len: 40, h: 5 },
+];
+const CAR_GAP = 3, CAR_HALF = 4.5;
+const STORM_TRAIN = (() => {
+  let s1 = CFG.LOCO_AT - CFG.LOCO_HULL[0] - CAR_GAP;
+  return STORM_CARS.map((c, car) => { const q = { ...c, car, s0: s1 - c.len, s1, hx: CAR_HALF }; s1 -= c.len + CAR_GAP; return q; });
+})();
+const STORM = {
+  lead: 200, radius: 150, floorY: -11.5, topY: 58.5, look: 'storm', boss: 'loco', sand: true,
+  train: STORM_TRAIN,
+  cover: STORM_TRAIN.filter((c) => c.s1 > -150).map((c) => ({ s: (c.s0 + c.s1) / 2, x: 0, hs: c.len / 2, hx: CAR_HALF, h: c.h, name: c.name, car: c.car })),
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM };
 
 // Cover for an arena, as its definition gives it: a list of boxes standing on
 // the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from
@@ -914,7 +941,12 @@ export function makeArena(length, def) {
       y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
       ...(c.name ? { name: c.name } : {}),
       ...(c.relay === undefined ? {} : { relay: c.relay }),
+      ...(c.car === undefined ? {} : { car: c.car }),
     })),
+    // A floor that is not ground (the storm's sand, going by): nothing lands on it.
+    ...(def.sand ? { sand: true } : {}),
+    // The whole of a train lying in it, cars outside the wall too: { name, car, s0, s1, hx, h }, in the arena's own coordinates.
+    ...(def.train ? { train: def.train.map((c) => ({ ...c, s0: cs + c.s0, s1: cs + c.s1, y0: def.floorY, y1: def.floorY + c.h })) } : {}),
     // The far door, if it has one: in the wall straight across from the gate,
     // where the path goes on (exitS), as wide and as tall as the tube there.
     ...(def.far ? { exitS: cs + def.radius, door: { hw: def.far.hw, hh: def.far.hh } } : {}),

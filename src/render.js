@@ -22,6 +22,7 @@ import { PAINT, PAL } from './art/materials.js';
 import { buildMech } from './art/mech.js';
 import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
+import { buildLoco, LOCO_MODELS } from './art/loco.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
@@ -57,6 +58,7 @@ const COL = {
   white: new THREE.Color(1, 1, 1),
   hot: new THREE.Color(7, 7, 7),
   dust: new THREE.Color(0.35, 0.6, 0.7),
+  sandSmoke: new THREE.Color(0.32, 0.2, 0.13),
   wet: new THREE.Color(0.16, 0.2, 0.24),
   trail: new THREE.Color(0.1, 0.55, 0.85),
 };
@@ -95,7 +97,8 @@ export async function createView(canvas, stage, rail) {
   // The relay hall's fight is the rival's too, and its fins are its vanes.
   const halled = stage.arena.boss === 'hall', duel = stage.arena.boss === 'rival' || halled;
   const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : [])], PAINT);
+  const engined = stage.arena.boss === 'loco';
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -119,6 +122,8 @@ export async function createView(canvas, stage, rail) {
   if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
   const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
+  const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
+  if (engine) { engine.root.visible = false; scene.add(engine.root); }
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
@@ -179,12 +184,28 @@ export async function createView(canvas, stage, rail) {
   const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const beamMesh = new THREE.Mesh(beamGeo, beamMat()), beamCore = new THREE.Mesh(beamGeo, beamMat());
   for (const m of [beamMesh, beamCore]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
-  // The fins' lines (sim.lines): the same, one each, and a core for when they fire.
-  const finLines = halled ? [0, 1, 2, 3].map(() => {
+  // The fins' lines (sim.lines): the same, one each, and a core for when they
+  // fire. The engine's gun has two at most, in its second phase.
+  const finLines = halled || engined ? [0, 1, 2, 3].slice(0, halled ? 4 : 2).map(() => {
     const line = new THREE.Mesh(beamGeo, beamMat()), core = new THREE.Mesh(beamGeo, beamMat());
     for (const m of [line, core]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
     return { line, core };
   }) : [];
+  // The engine's gun's lines: thin while it follows the mech, blinking once
+  // locked, and once it has fired the shell's way, fading. Where it ends is
+  // where the shell will burst, if it meets nothing first: that is marked.
+  // V1 and V3 are its two ends.
+  function gunLine(L, line, core) {
+    const shell = L.state === 'shell', k = shell ? Math.max(0, 1 - L.t / 0.5) : 0, blink = Math.floor(clock * 20) % 2 ? 1 : 0.4;
+    const r = shell ? 0.05 + 0.1 * k : L.state === 'lock' ? 0.14 : 0.06;
+    line.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
+    line.matrixWorldNeedsUpdate = true;
+    core.visible = false;
+    if (shell) line.material.color.setRGB(1.8, 0.7, 0.3).multiplyScalar(k);
+    else if (L.state === 'lock') line.material.color.setRGB(2.4, 0.45, 0.15).multiplyScalar(blink);
+    else line.material.color.setRGB(0.9, 0.18, 0.06);
+    if (!shell) fx.glow(V3, L.state === 'lock' ? 1.4 : 0.8, PAL.ember, L.state === 'lock' ? 0.35 * blink : 0.12);
+  }
 
   // --- Reticle --------------------------------------------------------------
   const reticleMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
@@ -408,7 +429,58 @@ export async function createView(canvas, stage, rail) {
         // Its battery: a flare at the muzzle that fired.
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 4.5, PAL.emberHot, 0.14, 1.5);
+      } else if (e.type === 'efire' && arena && sim.boss && sim.boss.kind === 'loco') {
+        // One of the engine's drones.
+        fx.flash(spot(e.s, e.x, e.y, V1), null, 1.8, PAL.emberHot, 0.1, 1.4);
       } else if (e.type === 'efire' && arena && sim.boss) foes.boss.fired();
+      // --- The engine: its gun, its drones, its vents, its couplings, its end.
+      else if (e.type === 'gunfire') {
+        spot(e.s, e.x, e.y, V1);
+        spot(e.s + e.ds, e.x + e.dx, e.y + e.dy, V2).sub(V1).multiplyScalar(14);
+        fx.flash(V1, null, 7, PAL.emberHot, 0.16, 1.6); fx.ring(V1, null, 6, PAL.ember, 0.3, 1.2);
+        fx.dust(V1, V2.normalize(), 16, COL.sandSmoke, 18, 1.4);
+        jolt(e, 0.5, 60); flash = Math.max(flash, 0.08);
+      } else if (e.type === 'shellburst') {
+        spot(e.s, e.x, e.y, V1);
+        fx.explosion(V1, null, 5.5, PAL.emberHot); fx.flash(V1, null, 9, PAL.ember, 0.2, 1.3);
+        fx.ring(V1, null, CFG.LOCO_RING_SPEED * CFG.LOCO_RING_LIFE * 0.5, PAL.ember, 0.5, 0.9);
+        if (e.sand) { fx.dust(V1, upV, 30, COL.sandSmoke, 30, 2); fx.ring(V1, null, 14, COL.sandSmoke, 0.6, 0.9); }
+        jolt(e, 0.7, 50);
+      } else if (e.type === 'droneout') {
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 2.6, PAL.ember, 0.14, 1.2); fx.sparks(V1, null, 8, PAL.amber, 18, 0.1, 0.4);
+      } else if (e.type === 'hoodopen' || e.type === 'gunbare') {
+        spot(e.s, e.x, e.y + 1.5, V1);
+        fx.sparks(V1, null, e.type === 'gunbare' ? 24 : 14, PAL.amber, 22, 0.12, 0.6);
+        if (e.type === 'gunbare') { fx.flash(V1, null, 6, PAL.emberHot, 0.25, 1.4); jolt(e, 0.3, 80); }
+      } else if (e.type === 'vent') {
+        jolt(e, 0.35, 60);
+      } else if (e.type === 'uncouple') {
+        spot(e.s, e.x, e.y, V1);
+        fx.sparks(V1, null, 34, PAL.amber, 30, 0.16, 0.9); fx.flash(V1, null, 5, PAL.emberHot, 0.2, 1.3);
+        jolt(e, 0.8, 80);
+      } else if (e.type === 'kill' && e.enemy === 'gun') {
+        // The main gun goes up; the engine under it goes after (enginegoes).
+        spot(e.s, e.x, e.y, V1);
+        fx.explosion(V1, null, 9, PAL.emberHot); fx.ring(V1, null, 30, PAL.ember, 0.6, 1.4);
+        fx.sparks(V1, null, 40, PAL.amber, 40, 0.2, 0.9);
+        jolt(e, 1, 90); flash = Math.max(flash, 0.45);
+      } else if (e.type === 'enginegoes') {
+        // From one end to the other, and then all of it.
+        const h = hullOf(sim), [f0, r0, u0] = h.half;
+        for (let i = 0; i < 12; i++) later.push({ t: i * 0.12, run: () => {
+          const f = f0 * (0.9 - 1.8 * i / 11), r = (Math.random() - 0.5) * 1.6 * r0;
+          spot(h.s + h.hs * f - h.hx * r, h.x + h.hx * f + h.hs * r, h.y + u0 * (0.2 + 0.8 * Math.random()), V1);
+          fx.explosion(V1, null, 5 + Math.random() * 5, i % 2 ? PAL.ember : PAL.emberHot);
+          jolt(e, 0.7, 90);
+        } });
+        later.push({ t: 1.5, run: () => {
+          spot(h.s, h.x, h.y + u0, V1);
+          fx.explosion(V1, null, 22, PAL.emberHot); fx.ring(V1, null, 80, PAL.ember, 1.2, 1.4);
+          fx.dust(V1, upV, 60, COL.sandSmoke, 70, 3.4);
+          flash = 0.8; jolt(e, 1.4, 140);
+        } });
+      }
       else if (e.type === 'burst' || e.type === 'mineburst') {
         spot(e.s, e.x, e.y, V1);
         const big = e.type === 'burst';
@@ -790,7 +862,7 @@ export async function createView(canvas, stage, rail) {
     let under = arena ? A.floorY : p.power ? floorY(p.s) : Math.max(floorY(p.s), p.groundY);
     if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
     const giantHull = arena ? hullOf(sim) : null;          // or the back of the walker, when it is over that
-    if (giantHull && p.y > giantHull.y && inFootprint(giantHull, p, 0)) under = Math.max(under, giantHull.y + CFG.WALKER_HULL[2]);
+    if (giantHull && p.y > giantHull.y && inFootprint(giantHull, p, 0)) under = Math.max(under, giantHull.y + giantHull.half[2]);
     const fy = under + 0.1;
     const dp = dropGeo.attributes.position.array;
     rail.toWorld(p.s, p.x, p.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
@@ -948,6 +1020,7 @@ export async function createView(canvas, stage, rail) {
       line.visible = core.visible = !!L && L.len > 0.05 && arena;
       if (!line.visible) continue;
       spot(L.s, L.x, L.y, V1); spot(L.s + L.ds * L.len, L.x + L.dx * L.len, L.y + L.dy * L.len, V3);
+      if (L.gun) { gunLine(L, line, core); continue; }
       const firing = L.state === 'fire', k = firing ? Math.max(0, L.t / CFG.FIN_FLASH) : 0;
       const r = firing ? CFG.FIN_RADIUS * (0.5 + 0.6 * k) : L.state === 'lock' ? 0.14 : 0.06;
       line.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
@@ -965,6 +1038,10 @@ export async function createView(canvas, stage, rail) {
     const beast = [boss, sim.leaving].find((b) => b && b.kind === 'walker');
     if (giant) giant.root.visible = !!beast;
     if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
+    // --- The engine: where the simulation has it, and its gun.
+    const loco = [boss, sim.leaving].find((b) => b && b.kind === 'loco');
+    if (engine) engine.root.visible = !!loco && arena;
+    if (loco && engine && arena) engine.animate(loco, dt, fx, camera.position);
     // What it does to the paving, and what it is preparing. The air shakes as
     // the pulse gathers.
     if (shock) { shock.frame(sim, dt, clock, fx); shock.gather(boss, dt, clock, fx, giant.muzzle, camera.position); }
@@ -1074,17 +1151,19 @@ export async function createView(canvas, stage, rail) {
       if (!sh.kind) continue;
       // The rival's lasers, and the walker's missiles: one that has lost the
       // mech goes dull.
-      const missile = sh.kind === 'missile';
+      const missile = sh.kind === 'missile', shell = sh.kind === 'shell';
       let t = trails.get(sh);
       if (!t) {
-        trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true, hangs: missile ? SMOKE : TRAIL });
+        trails.set(sh, t = { pts: [{ s: sh.ps, x: sh.px, y: sh.py, age: 0 }], live: true, hangs: missile || shell ? SMOKE : TRAIL });
         // One leaves its tube: a flash and a puff.
         if (missile) { fx.flash(spot(sh.ps, sh.px, sh.py, V1), null, 3.4, PAL.emberHot, 0.22, 1.3); fx.dust(V1, upV, 5, COL.dust, 12, 1.2); }
       }
       t.live = true;
-      t.color = missile ? (sh.home ? COL.missile : COL.missileLost) : sh.home ? COL.foeLaser : COL.foeLaserLost;
+      t.color = missile ? (sh.home ? COL.missile : COL.missileLost) : shell ? COL.missile : sh.home ? COL.foeLaser : COL.foeLaserLost;
       if (dt > 0) t.pts.push({ s: sh.s, x: sh.x, y: sh.y, age: 0 });
       spot(sh.s, sh.x, sh.y, V1);
+      // The engine's shell: a big hot slug, flickering.
+      if (shell) { fx.glow(V1, 3.2 + 0.4 * Math.sin(clock * 50), PAL.emberHot, 0.9); fx.glow(V1, 1.4, COL.white, 0.6); continue; }
       if (missile && n < 64) {
         // The thing itself, with its flame behind it.
         spot(sh.s + sh.vs * 0.01, sh.x + sh.vx * 0.01, sh.y + sh.vy * 0.01, V3).sub(V1).normalize();
@@ -1326,11 +1405,13 @@ export async function createView(canvas, stage, rail) {
       let cs = p.s + cam.ds * back + cam.dx * SHOULDER[0] * off, cx = p.x + cam.dx * back - cam.ds * SHOULDER[0] * off;
       const cr = Math.hypot(cs - A.cs, cx - A.cx), maxR = A.radius + 1;
       if (cr > maxR) { cs = A.cs + (cs - A.cs) / cr * maxR; cx = A.cx + (cx - A.cx) / cr * maxR; }
-      let cy = Math.min(p.y + 3.2 - cam.ground + SHOULDER[1] * off, A.topY - 1);
+      // Under the lid, unless the mech is on its way out through it.
+      const lid = sim.leaving && sim.leaving.kind === 'loco' && sim.leaving.away ? Infinity : A.topY - 1;
+      let cy = Math.min(p.y + 3.2 - cam.ground + SHOULDER[1] * off, lid);
       // Not from inside a hull: it goes over the top of one, or under it.
       let clear = 0;
       if (giantHull && inFootprint(giantHull, { s: cs, x: cx }, 1.5)) {
-        const over = giantHull.y + CFG.WALKER_HULL[2] + 1.6 - cy, below = giantHull.y - CFG.WALKER_HULL[2] - 1.2 - cy;
+        const over = giantHull.y + giantHull.half[2] + 1.6 - cy, below = giantHull.y - giantHull.half[2] - 1.2 - cy;
         if (over > 0 && below < 0) clear = over < -below ? over : below;
       }
       cam.clear = lerp(cam.clear || 0, clear, ease(7, dt));
@@ -1382,11 +1463,13 @@ export async function createView(canvas, stage, rail) {
     // The place's own light and weather, and whatever in it moves.
     world.frame(sim, dt, camera, fx);
 
-    // Where the boss is on screen. If it is out of view the HUD points at it.
+    // Where the boss is on screen. If it is out of view the HUD points at it:
+    // at the part locked, but at the engine's gun whatever is (its line comes
+    // from there).
     bossScreen.show = false;
     if (arena && boss) {
       camera.updateMatrixWorld();
-      const on = part || boss;
+      const on = boss.kind === 'loco' ? boss.gun : part || boss;
       spot(on.s, on.x, on.y, V1).project(camera);
       const behind = V1.z > 1;
       if (behind || Math.abs(V1.x) > 0.95 || Math.abs(V1.y) > 0.95) {

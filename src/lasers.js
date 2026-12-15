@@ -58,15 +58,26 @@ export function clearLine(obstacles, a, b, gapOf) {
 // The enemy the next lock would go to: one under the reticle that can take
 // another, those with none first, then the nearest the aim line. In the arena
 // the mech always faces the boss, so that is always under the reticle; of a
-// boss made of parts, the part it is locked on.
+// boss made of parts, the part it is locked on, and, where the boss has a
+// `cone` (the engine's wings), every other part as near the line to that as
+// the cone is wide, the nearest the line first.
 function nextLock(sim, obstacles, gapOf) {
   const p = sim.player, arena = sim.mode === 'arena', hull = hullOf(sim), parts = arena && sim.boss && sim.boss.parts;
+  const on = parts && sim.target, cone = on && sim.boss.cone;
+  const os = on ? on.s - p.s : 0, ox = on ? on.x - p.x : 0, oy = on ? on.y - p.y : 0, ol = Math.hypot(os, ox, oy) || 1;
   let best = null, bestScore = Infinity;
   for (const e of sim.enemies) {
-    if ((parts && e !== sim.target) || e.proof) continue;
+    if (e.proof) continue;
+    let score = 0;
+    if (parts && e !== sim.target) {
+      if (!cone || !parts.includes(e)) continue;
+      const es = e.s - p.s, ex = e.x - p.x, ey = e.y - p.y, el = Math.hypot(es, ex, ey) || 1;
+      const off = Math.acos(clamp((es * os + ex * ox + ey * oy) / (el * ol), -1, 1));
+      if (off > cone) continue;
+      score = off / cone;
+    }
     const ds = e.s - p.s, have = locksOn(p, e);
     if (have * CFG.LASER_DAMAGE >= e.hp) continue;
-    let score = 0;
     if (!arena) {
       if (ds < CFG.ASSIST_NEAR || ds > (e.type === 'plate' ? CFG.PLATE_FAR : CFG.ASSIST_FAR)) continue;
       score = Math.hypot(e.x - p.x, e.y - p.y) / ((CFG.ASSIST_BASE + ds * CFG.ASSIST_SPREAD) * CFG.LOCK_WIDER);

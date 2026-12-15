@@ -11,7 +11,7 @@ import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
 import { makeLancer, stepLancer } from './lancer.js';
-import { bite, harm, hullOf, meetsHull, meetsLimb } from './body.js';
+import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
 import { stepBatteries } from './broadside.js';
 import { pickUp, stepEscort, stepFire } from './escape.js';
@@ -304,24 +304,27 @@ export function spawn(sim, sp) {
   if (sp.drop) e.drop = sp.drop;
   e.salvage = CFG.SALVAGE[e.wall ? 'shield' : e.type];
   e.pace = sim.pace;
-  // With threat, some grunts arrive as variants: armoured ones take more to
-  // bring down; elites also fire sooner and lead the mech fully. (Not a
-  // roadblock's: any of those falls to any blade.)
-  if (e.type !== 'mine' && !e.wall && sim.threat > 0) {
-    const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
-    const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
-    const r = roll(sim.seed, e.id);
-    const v = r < elite ? 'elite' : r < elite + armoured ? 'armoured' : null;
-    if (v) {
-      const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
-      e.variant = v;
-      e.hp = Math.ceil(e.hp * K.hp);
-      if (e.was) e.was = e.hp;
-      e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
-      e.salvage = Math.round(e.salvage * K.salvage);
-      if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
-    }
-  }
+  // Not a roadblock's: any of those falls to any blade.
+  if (e.type !== 'mine' && !e.wall) variant(sim, e);
+}
+
+// With threat, some grunts arrive as variants: armoured ones take more to bring
+// down; elites also fire sooner and lead the mech fully. Which turns out what is
+// fixed by the seed and the enemy's id. (The engine's drones are made so too: loco.js.)
+export function variant(sim, e) {
+  if (sim.threat <= 0) return;
+  const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
+  const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
+  const r = roll(sim.seed, e.id);
+  const v = r < elite ? 'elite' : r < elite + armoured ? 'armoured' : null;
+  if (!v) return;
+  const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
+  e.variant = v;
+  e.hp = Math.ceil(e.hp * K.hp);
+  if (e.was) e.was = e.hp;
+  e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
+  e.salvage = Math.round(e.salvage * K.salvage);
+  if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
 }
 
 // What one pull of the trigger fires at each weapon level, as
@@ -399,7 +402,7 @@ export function stepPickups(sim, dt) {
     k.ps = k.s; k.px = k.x; k.py = k.y;
     k.t += dt;
     k.s += k.vs * dt;
-    if (arena) k.y = Math.max(a.floorY + 4, k.y - 7 * dt);      // settles where a runner can reach it
+    if (arena) k.y = Math.max(restY(sim, k), k.y - 7 * dt);     // settles where a runner can reach it
     const ds = p.s - k.s, dx = p.x - k.x, dy = p.y - k.y;
     const d = arena ? Math.hypot(ds, dx, dy) : Math.hypot(dx, dy);
     if (d < CFG.PICKUP_PULL_RANGE && (arena || (ds > -45 && ds < 6)) && d > 0.01) {
@@ -421,6 +424,16 @@ export function stepPickups(sim, dt) {
       sim.events.push({ type: 'pickuplost', kind: k.kind });
     }
   }
+}
+
+// How high a pickup in the arena settles: over the floor, or over the top of
+// what it is above, cover or a hull that stays where it is (the engine's).
+function restY(sim, k) {
+  const a = sim.stage.arena, h = hullOf(sim);
+  let y = a.floorY + 4;
+  for (const o of sim.arenaObstacles) if (k.s > o.s0 && k.s < o.s1 && k.x > o.x0 && k.x < o.x1 && k.y >= o.y1 - 0.5) y = Math.max(y, o.y1 + 2);
+  if (h && h.still && k.y >= h.y + h.half[2] - 0.5 && inFootprint(h, k)) y = Math.max(y, h.y + h.half[2] + 2);
+  return y;
 }
 
 // An enemy fires a shot aimed at where the mech will be when it arrives.
@@ -853,10 +866,12 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     sh.s += sh.vs * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
     sh.life -= dt;
     let dead = sh.life <= 0 || gone(sh);
-    if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + CFG.ENEMY_SHOT_RADIUS)) {
+    if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + (sh.radius || CFG.ENEMY_SHOT_RADIUS))) {
       if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind || 'shot'); dead = true; }
     }
-    if (!dead) {
+    // One that bursts where its line ends (the engine's shells) is not stopped
+    // by cover: what fired it sees to that (loco.js).
+    if (!dead && !sh.bursts) {
       for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }
     }
     if (dead) sim.eShots.splice(i, 1);
