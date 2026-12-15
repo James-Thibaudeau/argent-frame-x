@@ -567,6 +567,44 @@ for (const [at, st] of LATER) {
     ok('the stage is clear at the end of the way out, and no sooner', sim.state === 'clear' && mode === 'path' && clearAt >= out.to && clearAt < out.to + 5, `${sim.state} at ${clearAt.toFixed(0)}`);
   }
 
+  // --- The window is not quiet: a relay under fire arcs back, and the fins fly
+  {
+    const sim = createSim(dawn, { startArena: true, seed: 3, threat: level }), h = sim.boss, p = sim.player;
+    h.ace.hp = 0; step(sim, NONE, DT); sim.events.length = 0;
+    const [r0] = h.relays;
+    ok('in the window the wards go down, and the fins not warding go home to fly again', h.state === 'down' && h.fins.filter((f) => f.relay >= 0).every((f) => f.state === 'fall' || f.state === 'lie') && h.fins.filter((f) => f.relay < 0).every((f) => f.state === 'home'));
+    p.s = r0.s - 25; p.x = r0.x; p.vs = p.vx = 0;
+    harm(sim, r0, 5); step(sim, NONE, DT);
+    const mark = sim.guns.find((m) => m.arc === r0.index);
+    ok('a relay under fire arcs back at the mech: a circle on it', !!mark && underGun(mark, p.s, p.x) && sim.events.some((e) => e.type === 'surge'));
+    const n = sim.guns.length;
+    harm(sim, r0, 5); step(sim, NONE, DT);
+    ok('...and not again until HALL_SURGE has gone by', sim.guns.length === n);
+    sim.events.length = 0;
+    let flew = false;
+    for (let t = 0; t < CFG.HALL_DOWN - 0.2 && h.state === 'down'; t += DT) { step(sim, NONE, DT); sim.events.length = 0; if (sim.lines.length) flew = true; }
+    ok('...and the fins not warding fly at the mech while the rival is down', flew);
+  }
+
+  // --- The fight over, the mech is flown out after the rival, with nothing held
+  {
+    const sim = createSim(dawn, { startArena: true, seed: 4, threat: level }), h = sim.boss, p = sim.player;
+    for (const r of h.relays) { h.ace.hp = 0; step(sim, NONE, DT); harm(sim, r, r.hp); run(sim, 2 * DT, NONE); if (!r.gone) break; if (h.state !== 'end') run(sim, CFG.HALL_RISE + 0.1, NONE); }
+    // From the far side of the hall from the door, low behind the cover.
+    const a = dawn.arena;
+    p.s = a.cs - a.radius + 10; p.x = a.cx; p.y = a.floorY + CFG.ARENA_STAND; p.vs = p.vx = p.vy = 0; p.face.s = -1; p.face.x = 0;
+    sim.events.length = 0;
+    let said = false, burnt = false, t = 0;
+    while (sim.mode === 'arena' && sim.state === 'play' && t < 20) {
+      if (hallWarning(sim)?.what === 'out') said = true;
+      step(sim, NONE, DT); t += DT;
+      for (const e of sim.events) if (e.type === 'burn' || (e.type === 'hurt' && e.kind === 'fire')) burnt = true;
+      sim.events.length = 0;
+    }
+    ok('the fight over, the mech is flown out through the far door with nothing held, ahead of the fire', h.state === 'end' && sim.mode === 'path' && !burnt && p.s > a.exitS, `${sim.mode} after ${t.toFixed(1)} s`);
+    ok('...and the box says where it is going', said);
+  }
+
   // --- The fins: their lines follow the mech, lock, and are said
   {
     const sim = createSim(dawn, { startArena: true, seed: 5, threat: level });
