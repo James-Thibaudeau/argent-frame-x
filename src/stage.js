@@ -16,6 +16,7 @@
 // A section with foot: true is gone through on foot, with the power out (run.js).
 
 import { CFG } from './config.js';
+import { fitTrack } from './track.js';
 
 // How far the floor, walls and roof sit outside the flyable tube.
 export const FLOOR_MARGIN = 1.5;
@@ -1055,7 +1056,7 @@ const STAGE_5 = {
   },
 
   layout(tools) {
-    const { lies, flyerWave, gunship, mines, turret, train } = tools;
+    const { lies, flyerWave, gunship, mines, turret, train, bytrack } = tools;
     // --- The flats: rock stacks on the lake bed, off the line.
     const butte = (s, x, r, h) => lies(s - r, 2 * r, x - r, x + r, 0, h, 'butte');
     flyerWave(140, 3);
@@ -1109,8 +1110,16 @@ const STAGE_5 = {
     mines(F + 900, [[10, 3], [-11, 0], [10, -3]], 30);
     flyerWave(F + 1050, 4, 2);
     gunship(BATTLE_5 - 300, 6, 3, 'repair');
-    // Armour: gunships, and a repair.
+    // Armour: gunships, and a repair; and the things by the track, coming down
+    // the train (track.js), each met about 500 on at 1.0x: a gantry sweeping the
+    // roofs, a water tower to the right, the bridge, a gantry over the tall stack
+    // car, and a tower to the left.
     const A = TRAIN_5.from.armour;
+    bytrack(A - 500, 'gantry');
+    bytrack(A - 170, 'tower', 1);
+    bytrack(A + 150, 'bridge');
+    bytrack(A + 480, 'gantry');
+    bytrack(A + 820, 'tower', -1);
     flyerWave(A + 60, 4, 2);
     gunship(A + 300, -8, 4);
     flyerWave(A + 620, 5, 1);
@@ -1123,6 +1132,22 @@ const STAGE_5 = {
     flyerWave(S + 420, 4, -1);
   },
 };
+
+// What stands still on a train, for what goes over it (track.js): each car's
+// boxes, a jib, a turret, as { s0, s1, x0, x1, y0, y1 } with y up from the sand.
+export function carThings(stage) {
+  const floor = (s) => -(stage.tubeHH(s) + FLOOR_MARGIN), r = CFG.TURRET_RADIUS;
+  return [
+    ...stage.obstacles.filter((o) => o.car !== undefined || o.hold !== undefined).map((o) => {
+      const f = floor((o.s0 + o.s1) / 2);
+      return { s0: o.s0, s1: o.s1, x0: o.x0, x1: o.x1, y0: o.y0 - f, y1: o.y1 - f };
+    }),
+    ...stage.spawns.filter((q) => q.type === 'turret').map((q) => {
+      const f = floor(q.s);
+      return { s0: q.s - r, s1: q.s + r, x0: q.x - r, x1: q.x + r, y0: q.y - r - f, y1: q.y + r - f };
+    }),
+  ];
+}
 
 // Every stage, in order. A stage's number is its place here, counted from 1.
 const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5];
@@ -1317,6 +1342,11 @@ export function makeStage(number = 1, opts = {}) {
   // so in an event of that type, with the rest (a ship going up, ahead).
   const cues = [];
   const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
+  // Something by the track (track.js), fixed to the ground, that comes down the
+  // level at the train's speed: as the mech passes `at` it comes in ahead. kind:
+  // 'gantry', 'tower' or 'bridge'; side: which side a tower stands on, 1 the right.
+  const track = [];
+  const bytrack = (at, kind, side = 1) => track.push({ at, kind, side });
   // A fight on the path (held.js): the level is held where the mech comes up on
   // it until its boss is beaten. The battle car (battlecar.js) lies from `at`,
   // its back end, forward along the middle of the tube on its floor: its hull,
@@ -1373,7 +1403,7 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, train, rand });
+  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, train, bytrack, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1381,6 +1411,12 @@ export function makeStage(number = 1, opts = {}) {
   falls.sort((a, b) => a.s - b.s);
   batteries.sort((a, b) => a.s - b.s);
   cues.sort((a, b) => a.at - b.at);
+  track.sort((a, b) => a.at - b.at);
+  // How high each thing by the track must be to clear the cars it goes over.
+  if (track.length) {
+    const things = carThings({ obstacles, spawns, tubeHH });
+    for (const t of track) t.h = fitTrack(t, things);
+  }
 
   // An arena with a far door is in the middle of the path, which goes on past
   // it: the way out, `way` long (a short straight one, for an arena tried by
@@ -1407,6 +1443,6 @@ export function makeStage(number = 1, opts = {}) {
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages, falls, batteries, cues, holds,
+    obstacles, spawns, barrages, falls, batteries, cues, holds, track,
   };
 }

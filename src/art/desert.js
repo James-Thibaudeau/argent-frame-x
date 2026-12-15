@@ -10,7 +10,9 @@
 // built by art/cars.js, a crane car's jib ('jib') with it, and placed where
 // the stage lays them ('car'), all but the battle car, whose hull ('carhull'),
 // towers ('cartower') and mast ('carmast') are the model art/battlecar.js
-// draws, which render.js places. On the approach the train is drawn short of
+// draws, which render.js places. The things by the track (track.js) are
+// built by art/trackside.js and placed where the simulation has them, each
+// with its line on the sand ahead of it. On the approach the train is drawn short of
 // its place by stage.lag, going away along the line, its dust over it; and the
 // ground goes by under the level at stage.ground of the train's speed
 // (SAND_SPEED of BASE_SPEED), the fight on the path included. That is drawing
@@ -27,6 +29,8 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { buildCar } from './cars.js';
+import { buildTrackside } from './trackside.js';
+import { partsOf } from '../track.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -501,6 +505,54 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     wheels.instanceMatrix.needsUpdate = true;
   }
 
+  // --- The things by the track (track.js), built by trackside.js: one of each
+  // the stage lays, shown while the simulation has it, where it has it, and
+  // seen through near the line to the mech as the cars are. Ahead of each, its
+  // line on the sand, as wide as it is across the line, with a low glow standing
+  // on it so that it is seen from low down; and faint between.
+  const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), upright = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const fadeUp = (() => {
+    const g = canvas(4, 64), grad = g.createLinearGradient(0, 64, 0, 0);
+    grad.addColorStop(0, '#fff'); grad.addColorStop(0.25, '#888'); grad.addColorStop(1, '#000');
+    g.fillStyle = grad; g.fillRect(0, 0, 4, 64);
+    return new THREE.CanvasTexture(g.canvas);
+  })();
+  const glowOn = (extra) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...extra });
+  const paint = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+  const LINE = new THREE.Color(0.85, 0.03, 0.02), GLOW = new THREE.Color(3, 0.35, 0.08), T = new THREE.Matrix4(), S = new THREE.Matrix4();
+  const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  const byTrack = (stage.track || []).map((t, i) => {
+    const solid = new Mass(300 + i), glow = new Mass(400 + i), rough = new Mass(500 + i);
+    buildTrackside(t, solid, glow, rough);
+    const body = solid.mesh(carMat), lamps = glow.pos.length ? glow.mesh(lampMat) : null;
+    if (rough.pos.length) body.add(rough.mesh(stoneMat));
+    const line = new THREE.Mesh(flat, paint(LINE, 0.9)), lane = new THREE.Mesh(flat, paint(new THREE.Color(0.25, 0.02, 0.01), 0.22));
+    const sheet = new THREE.Mesh(upright, glowOn({ map: fadeUp }));
+    line.renderOrder = lane.renderOrder = sheet.renderOrder = 2;
+    const parts = partsOf(t);
+    const q = { body, lamps, line, lane, sheet, x0: Math.min(...parts.map((b) => b.x0)), x1: Math.max(...parts.map((b) => b.x1)) };
+    for (const m of [body, lamps, line, lane, sheet]) if (m) { m.matrixAutoUpdate = false; m.visible = false; group.add(m); }
+    return q;
+  });
+  function placeTrackside(sim) {
+    for (const q of byTrack) q.on = false;
+    if (sim.mode === 'path') {
+      for (const m of sim.movers) {
+        const q = byTrack[m.index];
+        if (!q) continue;
+        q.on = true;
+        level(m.s, q.body.matrix);
+        if (q.lamps) q.lamps.matrix.copy(q.body.matrix);
+        const at = m.s - CFG.TRACK_LINE, hw = stage.tubeHW(at) + 3, x0 = Math.max(q.x0, -hw), x1 = Math.min(q.x1, hw);
+        level(at, q.line.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.16, 0)).multiply(S.makeScale(x1 - x0, 1, 4));
+        level(at, q.sheet.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.1, 0)).multiply(S.makeScale(x1 - x0, 3.2, 1));
+        level(at + CFG.TRACK_LINE / 2, q.lane.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.12, 0)).multiply(S.makeScale(x1 - x0, 1, CFG.TRACK_LINE));
+        q.sheet.material.color.copy(GLOW).multiplyScalar(0.7 + 0.3 * Math.sin(clock * 9));
+      }
+    }
+    for (const q of byTrack) { q.body.visible = q.line.visible = q.lane.visible = q.sheet.visible = q.on; if (q.lamps) q.lamps.visible = q.on; }
+  }
+
   // --- The dust the train raises, streaming back off it: low along the cars,
   // faint near the mech; and, left hanging over the line behind its last car,
   // a plume, high enough to be seen over the mesa from the flats, that is not
@@ -655,6 +707,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     // The train, and what is seen through of it.
     const shift = lag(p.s);
     placeCars(shift, slid - shift);
+    placeTrackside(sim);
     see.uCam.value.copy(camera.position);
     tools.world(p.s, p.x, p.y, see.uMech.value);
     const storm = into ? smooth((p.s - into.from + 120) / 260) : 0;

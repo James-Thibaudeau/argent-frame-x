@@ -461,7 +461,11 @@ export const CFG = {
   // Stage 5's boss (loco.js): the engine of the enemy's train, in the storm. The
   // arena travels with it, and the sand going by under it is not ground.
   SAND_HOVER: 3.4,          // the mech holds this high over sand going by: it will not come down onto it
-  SAND_SPEED: 1.0,          // how fast the sand goes by, of BASE_SPEED (drawing only)
+  SAND_SPEED: 1.0,          // how fast the sand goes by, of BASE_SPEED (and the things by the track)
+  // The things by the track (track.js).
+  TRACK_AHEAD: 1000,        // how far ahead of the mech one comes in
+  TRACK_BEHIND: 40,         // and how far behind it is let go
+  TRACK_LINE: 300,          // how far its line on the sand runs on ahead of it
   // Its hull, as the walker's is measured: half sizes from its middle,
   // [forward, right, up], and the edges taken off. tools/loco_model.mjs has the
   // same shape. It stands on the floor, its middle LOCO_AT past the arena's.
