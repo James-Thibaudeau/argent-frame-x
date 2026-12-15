@@ -1,6 +1,7 @@
 // pilot.js — a simple autopilot: aims at the nearest enemy, threads gates, goes
 // round boxes, sidesteps shots about to hit, opens the throttle for a
-// closing door, and picks a speed or a side that takes it clear of a barrage.
+// closing door, picks a speed or a side that takes it clear of a barrage, and
+// goes over, under or round what comes down the train at it by the track.
 // In the arena it circles the boss at a distance, firing, and dashes when a
 // shot is about to arrive or the beam has locked. (It leaves the lock on a
 // boss's parts to go where it will by itself.) Against the rival it also
@@ -31,6 +32,7 @@ import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 import { flailDue } from './fallen.js';
 import { headOf } from './battlecar.js';
+import { trackAhead } from './track.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -490,6 +492,9 @@ export function pilot(sim) {
     if (o.s0 > p.s + look || (ahead.length && o.s0 > Math.max(ahead[0].s1, p.s + soon))) break;
     ahead.push(o);
   }
+  // The things by the track, which come at it, where they will be as it meets
+  // them: all of them that it will meet within the look.
+  const moving = sim.movers.length ? trackAhead(sim).filter((o) => o.s1 >= p.s - 2 && o.s0 <= p.s + look) : [];
   const blocks = (o, x, y) => o.kind === 'box' && x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m;
   const framed = (o, x, y) => Math.abs(x - o.gx) > gapHalfWidth(o) - 1.2 || Math.abs(y - gapMidY(o)) > gapHalfHeight(o) - 1.2;
   if (ahead.length && ahead[0].kind === 'gate') {
@@ -497,26 +502,38 @@ export function pilot(sim) {
     if (o.tilt) { tx = o.gx; ty = gy; }                       // a slot cut at a slant: through the middle of it
     else { tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh); }
   }
-  // Where on the way to (tx, ty) it will be after t seconds, a little slower than it can move.
-  const go = [tx - p.x, ty - p.y], far = Math.hypot(go[0], go[1]) || 1;
-  const rate = CFG.MOVE_SPEED * 0.6, there = far / rate;
-  const after = (t) => { const k = Math.min(far, rate * t) / far; return [p.x + go[0] * k, p.y + go[1] * k]; };
-  const crosses = (o) => {
+  // Whether on the way to (gx, gy), a little slower than it can move, it will
+  // be in o while it is going by.
+  const rate = CFG.MOVE_SPEED * 0.6;
+  const crosses = (o, gx, gy) => {
+    const go = [gx - p.x, gy - p.y], far = Math.hypot(go[0], go[1]) || 1, there = far / rate;
+    const after = (t) => { const k = Math.min(far, rate * t) / far; return [p.x + go[0] * k, p.y + go[1] * k]; };
     const t0 = Math.max(0, o.s0 - p.s) / Math.max(1, p.speed), t1 = Math.min(there, Math.max(0, o.s1 - p.s) / Math.max(1, p.speed));
     for (let i = 0, n = Math.min(12, Math.ceil(Math.max(0, t1 - t0) / 0.1)); i <= n; i++) if (blocks(o, ...after(t0 + (n ? (t1 - t0) * i / n : 0)))) return true;
     return false;
   };
-  for (const o of ahead) {
-    // In it where it is headed, or on the way there while it is going by.
-    if (!blocks(o, tx, ty) && !crosses(o)) continue;
-    const hw = st.tubeHW(o.s0) - 1.2, hh = st.tubeHH(o.s0) - 1.2;
-    const ways = [[o.x0 - m, ty], [o.x1 + m, ty], [tx, o.y0 - m], [tx, o.y1 + m]]
-      .map(([x, y]) => [clamp(x, -hw, hw), clamp(y, -hh, hh)])
-      .filter(([x, y]) => !ahead.some((q) => blocks(q, x, y)))
-      .sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
-    if (ways.length) [tx, ty] = ways[0];
-    break;
-  }
+  // In it where it is headed, or on the way there while it is going by: the
+  // nearest way round it that is clear of the rest of `all`, and better, one
+  // it can get to without going through any of them; failing that, one that
+  // keeps to its own height or its own line across, as under a jib.
+  const around = (list, all) => {
+    for (const o of list) {
+      if (!blocks(o, tx, ty) && !crosses(o, tx, ty)) continue;
+      const hw = st.tubeHW(o.s0) - 1.2, hh = st.tubeHH(o.s0) - 1.2;
+      const fit = (spots) => spots.map(([x, y]) => [clamp(x, -hw, hw), clamp(y, -hh, hh)])
+        .filter(([x, y]) => !all.some((q) => blocks(q, x, y)))
+        .sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
+      const clean = (spots) => spots.find(([x, y]) => !all.some((q) => crosses(q, x, y)));
+      const ways = fit([[o.x0 - m, ty], [o.x1 + m, ty], [tx, o.y0 - m], [tx, o.y1 + m]]);
+      const way = clean(ways) || clean(fit([[o.x0 - m, p.y], [o.x1 + m, p.y], [p.x, o.y0 - m], [p.x, o.y1 + m]])) || ways[0];
+      if (way) [tx, ty] = way;
+      return;
+    }
+  };
+  around(ahead, ahead);
+  // Then what is coming at it by the track, which it would rather meet nothing
+  // of: the way round that is nearest, and not into a car.
+  if (moving.length) around(moving, ahead.concat(moving));
 
   // The clear side of a line of shells comes before anything to shoot at.
   if (shells && shells.x !== undefined) tx = shells.x;
@@ -531,7 +548,7 @@ export function pilot(sim) {
     // Away from it, or else square to that if that is into what is about to be
     // in the way, and not at all if all of them are: a crash costs as much as a hit.
     // A dash goes a long way: all of it clear of whatever it will be level with by then.
-    const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = sim.obstacles.filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
+    const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = sim.obstacles.concat(moving).filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
     const clear = (x, y) => !soon.some((o) => (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y)));
     const free = [[ux, uy], [-uy, ux], [uy, -ux]].find(([a, b]) => clear(p.x + a * 6, p.y + b * 6) && clear(p.x + a * reach, p.y + b * reach));
     if (!free) continue;

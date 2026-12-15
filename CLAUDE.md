@@ -35,7 +35,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
@@ -119,6 +119,13 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   1 on the train), and `stage.lag(s)` how far short of its place the train is
   drawn on the approach. Both are drawing only. Rock and other things that
   lie on the ground are laid with `lies()`.
+- What stands by stage 5's track and comes down the train at its speed (a
+  gantry, a water tower, the bridge) is `src/track.js`, laid with
+  `bytrack()`: `stage.track`, and `sim.movers` while one is in play. It goes
+  over the cars, so its height comes from them (`fitTrack()`, `h`), and the
+  check holds it clear of every car, jib and turret it passes. The autopilot
+  sees it where it will be met (`trackAhead()`); `trackWarning()` is what the
+  HUD's box says. Its looks are `src/art/trackside.js`.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.

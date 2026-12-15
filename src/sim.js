@@ -11,6 +11,7 @@ import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
+import { crashes, stepTrack, trackBoxes } from './track.js';
 import { makeLancer, stepLancer } from './lancer.js';
 import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
@@ -113,6 +114,8 @@ export function createSim(stage, opts = {}) {
     barrageIdx: 0,
     falls: [],                // wreckage coming down on the street, and lying where it fell: { id, kind, s, x, r, t: seconds left, down } (see run.js)
     fallIdx: 0,
+    movers: [],               // the things by the track while they are in play (track.js)
+    trackIdx: 0,
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
@@ -148,6 +151,7 @@ export function createSim(stage, opts = {}) {
   while (sim.barrageIdx < stage.barrages.length && stage.barrages[sim.barrageIdx].at < startS) sim.barrageIdx++;
   while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at < startS) sim.cueIdx++;
+  while (sim.trackIdx < stage.track.length && stage.track[sim.trackIdx].at < startS) sim.trackIdx++;
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
   if (opts.door) pickUp(sim, opts.door);
@@ -608,6 +612,7 @@ export function step(sim, input, dt) {
   }
   stepBarrage(sim, dt);
   stepFalls(sim, dt);
+  stepTrack(sim, dt);
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at <= p.s) sim.events.push({ ...stage.cues[sim.cueIdx++] });
   if (sim.state !== 'play') return;
 
@@ -728,22 +733,24 @@ export function step(sim, input, dt) {
 
   stepLasers(sim, input, dt, near, gapHalfWidth);
   stepBlade(sim, input, dt);
-  movePlayerShots(sim, dt, near);
+  // The things by the track stop shots as anything solid does.
+  const solid = sim.movers.length ? near.concat(trackBoxes(sim)) : near;
+  movePlayerShots(sim, dt, solid);
   reapEnemies(sim);
-  moveEnemyShots(sim, dt, near, (sh) => sh.s < p.s - 15);
+  moveEnemyShots(sim, dt, solid, (sh) => sh.s < p.s - 15);
   stepPickups(sim, dt);
 
   // --- Flying into things ---------------------------------------------------
   // The level never stops, so a crash costs hull and speed and you carry on.
   if (sim.state === 'play' && p.inv <= 0) {
-    for (const o of near) {
-      // A ball in flight; on its feet, as tall as it is.
-      if (p.power || o.kind !== 'box' ? !inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8) : !strikes(p, o)) continue;
-      if (o.plate) crashThrough(sim, o);
-      hurt(sim, o.plate ? CFG.PLATE_CRASH : o.closing ? 2 : 1, 'crash');
+    // A ball in flight; on its feet, as tall as it is. And the things by the
+    // track, which move (track.js).
+    const o = near.find((q) => (p.power || q.kind !== 'box' ? inObstacle(q, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8) : strikes(p, q)));
+    if (o || sim.movers.some((m) => crashes(sim, m))) {
+      if (o && o.plate) crashThrough(sim, o);
+      hurt(sim, o && o.plate ? CFG.PLATE_CRASH : o && o.closing ? 2 : 1, 'crash');
       p.mult = slowest(p);            // the setting is untouched, so speed builds back
       p.boosting = false;
-      break;
     }
   }
 

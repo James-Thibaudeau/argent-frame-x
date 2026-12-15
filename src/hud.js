@@ -14,6 +14,7 @@ import { locoWarning } from './loco.js';
 import { carWarning } from './battlecar.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
+import { trackWarning } from './track.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
 import { SLOTS, nextMark, rank } from './parts.js';
@@ -57,6 +58,12 @@ const CAR = {
   beam: ['Mast beam', 'behind a tower, or dash through it', 'in cover: stay there'],
   aim: ['Mast aiming', 'keep moving: it swings the way you go', 'in cover'],
   volley: ['Guns turning', 'be ready to dash'],
+};
+// And of what comes down stage 5's train by the track (track.js, trackWarning()).
+const TRACK = {
+  gantry: ['Signal gantry', 'over the beam or under it', 'clear of it'],
+  tower: ['Water tower', 'round the tank, over or under the spout', 'clear of it'],
+  bridge: ['Bridge', 'under the deck, beside the train, or over it', 'clear of it'],
 };
 // What the HUD's box calls a way that is closing, by its look: a door, or
 // something coming down across it (stage 1's door has no look).
@@ -234,7 +241,8 @@ export function createHud(stage) {
     const engineDanger = arena && boss && boss.kind === 'loco' ? locoWarning(sim) : null;
     const outside = !fight && stage.out ? pathWarning(sim) : null;
     const carDanger = held ? carWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || warning(sim)) || carDanger || (!door && !shells && outside);
+    const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
+    const danger = arena && (hallDanger || engineDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -263,7 +271,7 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === carDanger ? CAR : danger === outside ? OUTSIDE : DANGERS)[danger.what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });

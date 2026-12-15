@@ -1625,6 +1625,35 @@ see-through, as the walker's leg is. All of it is `src/art/desert.js`, and
 the cars `src/art/cars.js`, which the storm's arena uses too. There is no
 heat haze yet.
 
+The things by the track are `src/track.js`, laid with `bytrack(at, kind,
+side)`: five in armour, a signal gantry, a water tower on the right, the
+bridge, a gantry and a tower on the left. As the mech passes `at` one comes in
+1000 ahead (`TRACK_AHEAD`), standing on the sand, and goes by at the train's
+speed (`SAND_SPEED` of the base speed, whatever the ground is doing there),
+so it is met 375 to 615 on, by the throttle; it is let go 40 behind. On its
+way it goes over every car between, so it is made to clear them: the stage
+works out how tall the tallest thing it passes over is, a car, a jib or a
+turret (`fitTrack()`), and a gantry's beam is 1.2 over that and the bridge's
+deck 2.6. That is how a gantry sweeps the roofs: the first is 12.7 up, just
+over the jib and the loaded flat cars, and a mech flying a little over the
+train is in its way. The second goes over the stack car and is higher. A
+tower stands to one side, its tank past the train with room between, and its
+spout reaches in over the sand beside the cars at about a tender's height,
+nothing lower than 9.5: a mech beside the train goes over or under the spout,
+and round the tank. The bridge's deck is 60 across, beyond the tube's walls,
+on piers past the jibs: under it, beside the train or over it. Flying into
+any of it is a crash, as into anything else. Each has a red line on the sand
+300 ahead of it (`TRACK_LINE`), as wide as it is across the line, with a low
+glow standing on it so that it is seen from low down, and a faint band from
+the line back to it; once the line reaches the mech the HUD's box names it,
+with how long until it is met and whether the mech is clear where it is
+(`trackWarning()`). None comes while the level is held at the battle car, and
+none goes into the storm's fight. The models are made in code
+(`src/art/trackside.js`). The autopilot sees each where it will be when they
+meet, and goes round it as it goes round anything, after the cars; it had to
+learn for it to take a way round that it can get to without going through
+something, or failing that to keep its height or its line, as under a jib.
+
 ### The battle car
 
 This stage's set piece, as the blast door, the barrage, the blackout and the
@@ -1721,8 +1750,7 @@ swings round to there, and back, on an arc about the mech. On a touch screen
 the rocker is hidden. The desert under it is `src/art/desert.js`: sand to
 mesas on the horizon, the track and the poles along it going by at the train's
 speed. On stage 5 the car stands in its train at 5254, and on the approach it
-is drawn short of its place with the rest. The things by the track are not
-built.
+is drawn short of its place with the rest.
 
 ### The arena: the engine, in the storm
 
@@ -1928,8 +1956,7 @@ flying off. Then the fight on the path, tried on the battle car at the end
 of a short straight path: the sheet and the camera first, then its three
 attacks. Then the train as the level, the approach, and the desert. The
 things by the track come last, if at all. The stage goes into `STAGES` only
-when it can be flown. (All but the things by the track are built, and the
-stage is in `STAGES`.)
+when it can be flown. (All built, and the stage is in `STAGES`.)
 
 Open: whether the level should wait at the battle car at all, or the fight
 should be had while still gaining slowly along a longer car; whether depth

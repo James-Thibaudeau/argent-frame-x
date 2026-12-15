@@ -178,8 +178,12 @@ It plays with the phone either way up, but is laid out for it on its side.
   stacked containers standing tall with a slot over them, gun cars and guns
   on the cars' flanks, cranes swinging their jibs out over the side, drone
   carriers letting their drones go, and the desert going by underneath at the
-  train's own speed. Halfway up the **battle car**, then armour, then into
-  the storm ahead, a brown wall across the sky, and the engine in it.
+  train's own speed. Halfway up the **battle car**, then armour, where the
+  line's own furniture comes down the train at it at the train's speed:
+  signal gantries just over the roofs, water towers reaching their spouts in
+  beside it, and a bridge, each with a red line on the sand running ahead of
+  it. Then into the storm ahead, a brown wall across the sky, and the engine
+  in it.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
   are fixed to the world and arrive sooner at speed.
@@ -328,8 +332,11 @@ tail to the storm's cars at the gate, each car's boxes on a level floor, the
 room over low cars and the slot over tall ones, the guns on gun cars and
 flanks, the cranes' jibs, the battle car in the middle in a tube that fits
 it, the ground going by only from the run-in, the train drawn short of its
-place on the approach and nothing in its way there, and that the test pilot
-clears it and doing nothing does not. It also checks the progression: what each
+place on the approach and nothing in its way there, the things by the track
+(clear of every car they go over and no higher, room past each, coming at the
+train's speed whatever the throttle, a crash to fly into, their lines and what
+the HUD says, and the test pilot past them all untouched), and that the test
+pilot clears it and doing nothing does not. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
@@ -357,6 +364,7 @@ hear the sound: look at those in the browser.
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
+| `src/track.js` | Stage 5's things by the track: what each is made of, how high each must be to clear the cars it goes over, laying them, moving them at the train's speed, flying into them, where the autopilot will meet them, and what the HUD says of them; no three.js |
 | `src/run.js` | Running on the path with the power out: where the power goes and comes back, the jump, the slide and the sidestep, what can be landed on, and what the mech's body is on its feet; no three.js |
 | `src/lancer.js` | What stands in the street while the power is out: the lancers (the wind-up, the strip, the thrust, what a cut or a crash does to one), the roadblocks, and what the HUD says of them; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm and the walker's missiles are steered by it too); no three.js |
@@ -380,7 +388,8 @@ hear the sound: look at those in the browser.
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
-| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, and the storm's wall ahead and its sand |
+| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, and the storm's wall ahead and its sand |
+| `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
 | `src/art/battlecar.js` | The battle car put together from its models: its wheels, its towers' turrets and guns, the mast's head, the stumps, the marked roof and the rake, and the wreck |
 | `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, and the wreck |

@@ -13,7 +13,8 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES, FLOOR_MARGIN } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES, FLOOR_MARGIN, carThings } from '../src/stage.js';
+import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower, online } from '../src/power.js';
@@ -263,7 +264,7 @@ for (const [at, st] of LATER) {
   // The arena's coordinates are plain x, y, z only if the path comes in level and straight.
   track.frame(st.arena.entryS - 60, f); track.frame(st.arena.entryS, g);
   ok('the path comes into the arena level and straight', Math.abs(g.t[1]) < 0.01 && Math.hypot(g.t[0] - f.t[0], g.t[1] - f.t[1], g.t[2] - f.t[2]) < 0.01, `${at}: ${g.t.map((v) => v.toFixed(3))}`);
-  ok('spawns, obstacles and barrages in order', [st.spawns.map((sp) => sp.at), st.obstacles.map((o) => o.s0), st.barrages.map((q) => q.at)].every((list) => list.every((v, i) => i === 0 || list[i - 1] <= v)), at);
+  ok('spawns, obstacles, barrages and things by the track in order', [st.spawns.map((sp) => sp.at), st.obstacles.map((o) => o.s0), st.barrages.map((q) => q.at), st.track.map((q) => q.at)].every((list) => list.every((v, i) => i === 0 || list[i - 1] <= v)), at);
   for (const o of st.obstacles) {
     // A train's cars (stage 5's) run on up to the arena's gate, and into it.
     ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < (o.car === undefined ? st.length - 100 : st.arena.entryS + 0.01)) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
@@ -816,6 +817,85 @@ for (const [at, st] of LATER) {
     for (let s = runin; s < A.entryS; s += 50) { const f = makeFrame(); track.frame(s, f); straight &&= Math.abs(f.t[0]) < 1e-3 && f.t[2] < -0.99; }
     return Math.abs(fb.t[0] - fa.t[0]) > 0.1 && straight;
   })());
+
+  // --- The things by the track (track.js): fixed to the ground, so they come
+  // down the train at its speed on top of the level's, each with a line ahead of it.
+  const T5 = flats.track, things = carThings(flats), armour = sec('Armour'), drawnSide = readFileSync(path.join(root, 'src/art/trackside.js'), 'utf8');
+  const STAGES_TRACKLESS = [1, 2, 3, 4], CARS_LOW = Math.min(...plain.map((c) => c.h)), WIDE = Math.max(...cars.map((c) => c.hx));
+  const kinds = (k) => T5.filter((q) => q.kind === k);
+  ok('stage 5 has things by its track in the armour: signal gantries, water towers either side, and one bridge', kinds('gantry').length >= 2 && kinds('tower').length >= 2
+    && kinds('bridge').length === 1 && new Set(kinds('tower').map((q) => q.side)).size === 2 && T5.every((q) => TRACK_KINDS.includes(q.kind) && q.at >= armour.from && q.at < sec('Into the storm').from)
+    && STAGES_TRACKLESS.every((n) => makeStage(n).track.length === 0));
+  ok('...each a thing trackside.js draws', TRACK_KINDS.every((k) => drawnSide.includes(`'${k}'`)));
+  ok('...none come while the level is held at the battle car, or into the storm\'s fight', T5.every((q) => q.at > H.sheet.s1 + 60 && sweepOf(q.at, partsOf(q))[1] < A.entryS - 100));
+  ok('...each clear of every car, and what is on one, anywhere it goes', T5.every((q) => !trackClash(q, things)), T5.map((q) => { const c = trackClash(q, things); return c ? `${q.kind} at ${q.at}: ${c.s0.toFixed(0)}` : ''; }).filter(Boolean).join());
+  ok('...and no higher than that: a gantry\'s beam and the bridge\'s deck just clear the tallest roof they go over, so that a gantry sweeps the roofs', T5.every((q) => q.h === fitTrack(q, things))
+    && T5.filter((q) => q.kind !== 'tower').every((q) => Math.abs(partsOf(q)[0].y0 - q.h - CLEARANCE[q.kind]) < EPS) && kinds('gantry').some((q) => partsOf(q)[0].y0 < 13));
+  // Room past each, for the mech, wherever it is met: over it under the top of the tube, and under it over a low car.
+  const span = (q) => { const [lo, hi] = sweepOf(q.at, partsOf(q)); return [Math.max(lo, armour.from), hi]; };
+  const over = (q) => { const [lo, hi] = span(q); let room = Infinity; for (let s = lo; s < hi; s += 5) room = Math.min(room, flats.tubeHH(s) - (floor(s) + partsOf(q)[0].y1)); return room; };
+  ok('...with room for the mech over a gantry and the bridge, and under them over a low car', T5.filter((q) => q.kind !== 'tower').every((q) => over(q) > 4 * CFG.PLAYER_RADIUS && partsOf(q)[0].y0 - CARS_LOW > 4 * CFG.PLAYER_RADIUS),
+    T5.map((q) => `${q.kind} ${over(q).toFixed(1)}`).join());
+  ok('...and beside the train past a tower, over or under its spout, and the bridge between its piers', kinds('tower').every((q) => {
+    const [spout, tank] = partsOf({ ...q, side: 1 });
+    return tank.x0 - WIDE > 4 * CFG.PLAYER_RADIUS && spout.y0 > 4 * CFG.PLAYER_RADIUS + FLOOR_MARGIN && spout.y1 < 2 * flats.tubeHH(q.at) + FLOOR_MARGIN - 4 * CFG.PLAYER_RADIUS;
+  }) && kinds('bridge').every((q) => partsOf(q).slice(1).every((b) => Math.min(Math.abs(b.x0), Math.abs(b.x1)) > 17)));
+
+  // In play: one laid with the mech on the train, at any throttle.
+  const lay = (k, inputs, x = 0, y = 0) => {
+    const q = T5.find((u) => u.kind === k), sim = createSim(flats, { seed: 1, startS: q.at - 1, noEnemies: true });
+    for (const hh of sim.holds) hh.state = 'won';
+    const p = sim.player, seen = { warned: null, met: null, hurt: 0, mult: null, vs: new Set() };
+    p.x = x; p.y = y;
+    for (let i = 0; i < 20 * 120 && sim.state === 'play'; i++) {
+      const m = sim.movers[0];
+      if (m && seen.warned === null) { const w = trackWarning(sim); if (w) seen.warned = m.s - p.s; }
+      if (m && seen.met === null && m.s <= p.s) seen.met = sim.t;
+      if (m) seen.vs.add(+m.vs.toFixed(6));
+      const h = p.hull;
+      step(sim, typeof inputs === 'function' ? inputs(sim) : inputs, DT);
+      p.x = x; p.y = y;
+      if (sim.movers.length) sim.trackIdx = T5.length;          // this one only
+      if (p.hull < h) { seen.hurt++; seen.mult ??= p.mult; }
+      sim.events.length = 0;
+      if (!sim.movers.length && seen.met !== null) break;
+    }
+    return { sim, ...seen };
+  };
+  const g = kinds('gantry')[0], beam = partsOf(g)[0], fg = floor(g.at + 500), mid = fg + (beam.y0 + beam.y1) / 2;
+  const slow = lay('gantry', { ...NONE, throttle: -1 }, 8, fg + beam.y0 - 2), fast = lay('gantry', { ...NONE, throttle: 1 }, 8, fg + beam.y0 - 2);
+  ok('it comes in ahead as the mech passes where it is laid, and down the train at the train\'s speed whatever the throttle', slow.vs.size === 1 && fast.vs.size === 1
+    && [...slow.vs][0] === -trainSpeed(flats, g.at) && [...fast.vs][0] === -CFG.SAND_SPEED * CFG.BASE_SPEED && slow.met > fast.met + 1);
+  ok('...and is let go once it is behind', slow.sim.movers.length === 0 && fast.sim.movers.length === 0);
+  ok('flying under a gantry\'s beam is clear of it', slow.hurt === 0 && fast.hurt === 0, `${slow.hurt}, ${fast.hurt}`);
+  const into = lay('gantry', NONE, 8, mid);
+  ok('...and into it is a crash, once, as into anything: down to the slowest', into.hurt === 1 && into.mult === CFG.THROTTLE_MIN, `${into.hurt}`);
+  const t1 = kinds('tower')[0], tank = partsOf(t1)[1], ft = floor(t1.at + 500);
+  ok('...as into a water tower\'s tank', lay('tower', NONE, t1.side * 20, ft + (tank.y0 + tank.y1) / 2).hurt === 1 && lay('tower', NONE, -t1.side * 10, ft + 14).hurt === 0);
+  ok('its line reaches the mech TRACK_LINE ahead of it, and the HUD\'s box names it then', Math.abs(slow.warned - CFG.TRACK_LINE) < 3 && Math.abs(fast.warned - CFG.TRACK_LINE) < 3, `${slow.warned}, ${fast.warned}`);
+  const told = (() => { const sim = createSim(flats, { seed: 1, startS: g.at - 1, noEnemies: true }); for (const hh of sim.holds) hh.state = 'won';
+    while (!sim.movers.length) step(sim, NONE, DT);
+    const m = sim.movers[0], p = sim.player; m.s = p.s + 120;
+    p.x = 0; p.y = mid; const a = trackWarning(sim); p.y = fg + beam.y1 + 3; const b = trackWarning(sim); return [a, b]; })();
+  ok('...saying how long until it is met, and whether the mech is clear of it where it is', told[0] && told[0].what === 'gantry' && !told[0].safe && told[1].safe && Math.abs(told[0].t - 120 / (60 + CFG.SAND_SPEED * CFG.BASE_SPEED)) < 0.05);
+  const track5 = makeStage(5), once = lay('bridge', { ...NONE, throttle: 0.5 }, 0, 3), twice = lay('bridge', { ...NONE, throttle: 0.5 }, 0, 3);
+  ok('...the same every time', once.met === twice.met && once.hurt === twice.hurt && track5.track.every((q, i) => q.h === T5[i].h));
+  // The autopilot goes over, under or round each, from the armour on.
+  const passes = [1, 2, 3].map((seed) => {
+    const sim = createSim(flats, { seed, threat: level, startS: armour.from + 1 }), p = sim.player;
+    for (const hh of sim.holds) hh.state = 'won';
+    let hit = 0, met = 0;
+    const gone = new Set();
+    for (let i = 0; i < 70 * 120 && sim.state === 'play' && p.s < sec('Into the storm').from + 200; i++) {
+      const h = p.hull;
+      step(sim, pilot(sim), DT);
+      if (p.hull < h && sim.movers.some((m) => crashes(sim, m))) hit++;
+      for (const m of sim.movers) if (m.s < p.s && !gone.has(m.id)) { gone.add(m.id); met++; }
+      sim.events.length = 0;
+    }
+    return { hit, met };
+  });
+  ok('the test pilot gets past every thing by the track without touching one', passes.every((q) => q.hit === 0 && q.met === T5.length), passes.map((q) => `${q.met} met, ${q.hit} hit`).join('; '));
 
   // --- The test pilot has to clear it, at the threat a fifth stage brings
   const tries = [1, 2, 3].map((seed) => { const sim = createSim(flats, { seed, threat: level }); run(sim, 900, pilot); return sim; });
