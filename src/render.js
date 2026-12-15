@@ -70,6 +70,9 @@ const TRAIL = 0.36;          // seconds a laser's trail hangs in the air...
 const SMOKE = 0.6;           // ...and a missile's
 const SLASH_FADE = 0.16;     // ...and the blade's cut, once it is through
 const MARKS = 48;            // wedges at once: the lasers' locks, and what the blade would cut
+// What is drawn over everything (the reticle, locks, danger rings) still writes
+// its depth, so the heat haze (src/art/post.js) knows it is near and leaves it be.
+const ON_TOP = { depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true };
 const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's camera stands this far to the right, and this much higher
 // Held at a fight on the path, how much of the car the camera shows either side
 // of where it looks (it stands back as far as the window's shape needs, within
@@ -182,11 +185,11 @@ export async function createView(canvas, stage, rail) {
   const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, SPLINTER), glowMat(), 160);
   const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
   const missiles = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.3, 0.3, 1.5), new THREE.MeshBasicMaterial({ color: 0xd9d2c8, fog: false }), 64);
-  const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
+  const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, ...ON_TOP, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
   rings.renderOrder = 5;
   // Laser locks: round each target a run of small wedges pointing in, one for each lock.
   const wedge = new THREE.CircleGeometry(0.34, 3).scale(1, 0.8, 1).rotateZ(Math.PI);
-  const lockMarks = instanced(wedge, glowMat({ transparent: true, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), MARKS);
+  const lockMarks = instanced(wedge, glowMat({ transparent: true, ...ON_TOP, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), MARKS);
   lockMarks.renderOrder = 6;
   const TMP = new THREE.Color(), FOE_TINT = new THREE.Color();
   const done = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; };
@@ -220,7 +223,7 @@ export async function createView(canvas, stage, rail) {
   }
 
   // --- Reticle --------------------------------------------------------------
-  const reticleMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
+  const reticleMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, ...ON_TOP, side: THREE.DoubleSide });
   const nearRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40), reticleMat(COL.player));
   const farRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), reticleMat(COL.player));
   const lockMark = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.42, 4), reticleMat(new THREE.Color(2.4, 2.0, 0.5)));
@@ -1581,7 +1584,7 @@ export async function createView(canvas, stage, rail) {
     post.grade.uHurt.value = hurt * hurt;
     post.grade.uFlash.value = flash * flash * 0.5;
     fx.update(dt);
-    post.render(dt);
+    post.render(dt, title ? 0 : world.haze);
   }
 
   return { render, consume, resize, camera, scene, renderer, bossScreen, post };

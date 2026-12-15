@@ -149,6 +149,9 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   inside the arena the same three numbers are plain x, y, z.
 - The simulation is deterministic: fixed step, seeded randomness, no
   `Math.random` or clock reads.
+- The heat haze (stage 5) is in `src/art/post.js`, and tells what is near by
+  the picture's depth: anything drawn over everything uses `ON_TOP` in
+  `src/render.js`, not `depthTest: false`, and the check says so.
 - Rendering reads the simulation and never changes it. One-off effects and
   sounds come from `sim.events`.
 

@@ -1622,8 +1622,19 @@ storm, whose wall stands across the horizon (a cylinder about the arena,
 wider across the line than along it), and is the storm's own from just
 inside it, with its wind. A car between the camera and the mech is drawn
 see-through, as the walker's leg is. All of it is `src/art/desert.js`, and
-the cars `src/art/cars.js`, which the storm's arena uses too. There is no
-heat haze yet.
+the cars `src/art/cars.js`, which the storm's arena uses too.
+
+The heat haze is in the picture's last pass (`src/art/post.js`), as strong as
+the desert's light says where the mech is (`haze` in `lightAlong()`): some
+over the lake bed in the morning, more on the plain, all of it at noon along
+the train, little as the light dims, and none in the storm. What is far off
+and low by the horizon wavers, rising, and in a thin band just under the
+horizon the sky over it shows on the sand, as a mirage. How far off each
+pixel is comes from the picture's depth, so the mech, the train near it and
+the shots stay still; for that, what is drawn over everything (the reticle,
+the locks, danger rings) still writes its depth (`ON_TOP` in
+`src/render.js`). Where the horizon is comes from the camera, so the haze
+stays on it in the side-on view too.
 
 The things by the track are `src/track.js`, laid with `bytrack(at, kind,
 side)`: five in armour, a signal gantry, a water tower on the right, the

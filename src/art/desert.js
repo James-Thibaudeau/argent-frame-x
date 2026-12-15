@@ -158,14 +158,16 @@ function buildSky() {
 // degrees, and how far round from straight ahead, to the right), key (its
 // colour and strength), fog (its colour, near and far), the sky overhead and at
 // the horizon, the hemisphere's sky and ground colours and strength, exposure,
-// and how much the surroundings light things (env). Each eases into the next.
+// how much the surroundings light things (env), and how strong the heat haze
+// is (post.js): some over the lake bed in the morning, most at noon along the
+// train, none in the storm. Each eases into the next.
 function lightAlong(sections) {
   const at = (look) => (sections.find((q) => q.look === look) || { from: NaN }).from;
-  const MORNING = { sun: [13, -38], key: [1, 0.76, 0.52, 2.5], fog: [0.74, 0.56, 0.44, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.42, 0.5, 0.66], hemi: [0.55, 0.62, 0.86, 0.5, 0.3, 0.18, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1 };
-  const DAY = { sun: [52, -22], key: [1, 0.94, 0.86, 2.8], fog: [0.72, 0.6, 0.5, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.4, 0.52, 0.7], hemi: [0.6, 0.7, 0.95, 0.52, 0.34, 0.2, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1 };
-  const NOON = { sun: [72, -12], key: [1, 0.97, 0.92, 3.0], fog: [0.76, 0.66, 0.56, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.44, 0.56, 0.72], hemi: [0.62, 0.72, 0.96, 0.55, 0.36, 0.22, 1.05], expo: 1.06, env: 0.8, clear: 1, glow: 1 };
-  const DIM = { sun: [64, -6], key: [1, 0.84, 0.62, 2.0], fog: [0.5, 0.34, 0.24, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.42, 0.26, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.6 };
-  const STORM = { sun: [60, -6], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.09, 0.055, 0.05], hor: [0.085, 0.05, 0.045], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12 };
+  const MORNING = { sun: [13, -38], key: [1, 0.76, 0.52, 2.5], fog: [0.74, 0.56, 0.44, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.42, 0.5, 0.66], hemi: [0.55, 0.62, 0.86, 0.5, 0.3, 0.18, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1, haze: 0.35 };
+  const DAY = { sun: [52, -22], key: [1, 0.94, 0.86, 2.8], fog: [0.72, 0.6, 0.5, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.4, 0.52, 0.7], hemi: [0.6, 0.7, 0.95, 0.52, 0.34, 0.2, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1, haze: 0.7 };
+  const NOON = { sun: [72, -12], key: [1, 0.97, 0.92, 3.0], fog: [0.76, 0.66, 0.56, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.44, 0.56, 0.72], hemi: [0.62, 0.72, 0.96, 0.55, 0.36, 0.22, 1.05], expo: 1.06, env: 0.8, clear: 1, glow: 1, haze: 1 };
+  const DIM = { sun: [64, -6], key: [1, 0.84, 0.62, 2.0], fog: [0.5, 0.34, 0.24, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.42, 0.26, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.6, haze: 0.2 };
+  const STORM = { sun: [60, -6], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.09, 0.055, 0.05], hor: [0.085, 0.05, 0.045], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12, haze: 0 };
   const storm = at('storm');
   const keys = [[0, MORNING], [at('cut') + 700, MORNING], [at('train'), DAY], [at('train') + 1300, NOON], [storm - 1500, NOON], [storm - 300, DIM], [storm + 40, STORM]]
     .filter(([s]) => Number.isFinite(s)).sort((a, b) => a[0] - b[0]);
@@ -651,6 +653,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
 
   // --- The light.
   const FOG = new THREE.Color(), SUN = new THREE.Vector3();
+  let haze = 0;
   function light(s) {
     const L = along(s), el = L.sun[0] * Math.PI / 180, az = L.sun[1] * Math.PI / 180;
     SUN.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
@@ -667,13 +670,14 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     skyU.uTop.value.setRGB(L.top[0], L.top[1], L.top[2]); skyU.uHor.value.setRGB(L.hor[0], L.hor[1], L.hor[2]);
     skyU.uClear.value = L.clear; skyU.uGlow.value = L.glow;
     stormU.uFog.value.copy(FOG);
+    haze = L.haze;
   }
   light(0);
 
   let slid = 0, clock = 0;
   // Once a picture.
   function frame(sim, dt, camera) {
-    if (sim.mode === 'arena' && sim.player.s > A.entryS - 60) return;    // storm.js has it
+    if (sim.mode === 'arena' && sim.player.s > A.entryS - 60) { haze = 0; return; }    // storm.js has it
     dt = Math.max(0, dt);            // the first picture's can be a little under nothing
     const p = sim.player, go = ground(p.s), v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     light(p.s);
@@ -746,7 +750,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     }
   }
 
-  return { sky, frame, foe: { tint: 0.9, lamp: 1.2 } };
+  return { sky, frame, foe: { tint: 0.9, lamp: 1.2 }, get haze() { return haze; } };
 }
 
 // For the check: every look the stage lays here is one of these.

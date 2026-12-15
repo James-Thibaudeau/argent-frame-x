@@ -730,5 +730,6 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // dusty: whether dust hangs in the arena's air; the plaza has rain instead, and the storm its sand.
   // consume(e): a one-off event the place shows (the flagship going up).
   const consume = (e) => { if (place && place.consume) place.consume(e); };
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 } };
+  // haze: how strong the heat haze is (post.js), where the place has one.
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; } };
 }
