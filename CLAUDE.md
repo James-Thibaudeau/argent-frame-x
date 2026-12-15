@@ -78,8 +78,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
-  stage 3's practice street). Stage 3 is not in `STAGES` until it can be flown:
-  that list puts it in the menu.
+  stage 3's practice street). `STAGES` is what puts a stage in the menu.
+- A stage's `above` is how far the tube's floor is over the ground the city is
+  drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
+  The city's towers and their lit windows are `src/art/towers.js`.
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to

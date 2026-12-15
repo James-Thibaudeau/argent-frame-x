@@ -307,24 +307,40 @@ export function pilot(sim) {
     if (k.s - p.s > 0 && k.s - p.s < 70) { tx = k.x; ty = k.y; break; }
   }
 
-  const look = p.speed * 1.5;
+  // Only the next obstacle matters, and whatever begins before it ends: the
+  // piers under a raised line, a bridge over it. A way round one is no way if
+  // it is into another of them.
+  const look = p.speed * 1.5, m = 2.4, ahead = [];
   for (const o of sim.obstacles) {
     if (o.s1 < p.s - 2) continue;
-    if (o.s0 > p.s + look) break;
-    if (o.kind === 'gate') {
-      const gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, gapHalfHeight(o) - 1.6), gy = gapMidY(o);
-      tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh);
-    } else {
-      const m = 2.4;
-      if (tx > o.x0 - m && tx < o.x1 + m && ty > o.y0 - m && ty < o.y1 + m) {
-        const hw = st.tubeHW(o.s0) - 1.2, hh = st.tubeHH(o.s0) - 1.2;
-        const ways = [[o.x0 - m, ty], [o.x1 + m, ty], [tx, o.y0 - m], [tx, o.y1 + m]]
-          .filter(([x, y]) => Math.abs(x) < hw && Math.abs(y) < hh)
-          .sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
-        if (ways.length) [tx, ty] = ways[0];
-      }
-    }
-    break;                                    // only the next obstacle matters
+    if (o.s0 > p.s + look || (ahead.length && o.s0 > ahead[0].s1)) break;
+    ahead.push(o);
+  }
+  const blocks = (o, x, y) => o.kind === 'box' && x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m;
+  const framed = (o, x, y) => Math.abs(x - o.gx) > gapHalfWidth(o) - 1.2 || Math.abs(y - gapMidY(o)) > gapHalfHeight(o) - 1.2;
+  if (ahead.length && ahead[0].kind === 'gate') {
+    const o = ahead[0], gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, gapHalfHeight(o) - 1.6), gy = gapMidY(o);
+    tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh);
+  }
+  // Where on the way to (tx, ty) it will be after t seconds, a little slower than it can move.
+  const go = [tx - p.x, ty - p.y], far = Math.hypot(go[0], go[1]) || 1;
+  const rate = CFG.MOVE_SPEED * 0.6, there = far / rate;
+  const after = (t) => { const k = Math.min(far, rate * t) / far; return [p.x + go[0] * k, p.y + go[1] * k]; };
+  const crosses = (o) => {
+    const t0 = Math.max(0, o.s0 - p.s) / Math.max(1, p.speed), t1 = Math.min(there, Math.max(0, o.s1 - p.s) / Math.max(1, p.speed));
+    for (let i = 0, n = Math.min(12, Math.ceil(Math.max(0, t1 - t0) / 0.1)); i <= n; i++) if (blocks(o, ...after(t0 + (n ? (t1 - t0) * i / n : 0)))) return true;
+    return false;
+  };
+  for (const o of ahead) {
+    // In it where it is headed, or on the way there while it is going by.
+    if (!blocks(o, tx, ty) && !crosses(o)) continue;
+    const hw = st.tubeHW(o.s0) - 1.2, hh = st.tubeHH(o.s0) - 1.2;
+    const ways = [[o.x0 - m, ty], [o.x1 + m, ty], [tx, o.y0 - m], [tx, o.y1 + m]]
+      .map(([x, y]) => [clamp(x, -hw, hw), clamp(y, -hh, hh)])
+      .filter(([x, y]) => !ahead.some((q) => blocks(q, x, y)))
+      .sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y));
+    if (ways.length) [tx, ty] = ways[0];
+    break;
   }
 
   // The clear side of a line of shells comes before anything to shoot at.
@@ -337,7 +353,12 @@ export function pilot(sim) {
     const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
     if (d > 2.6) continue;
     const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
-    tx = p.x + ux * 6; ty = p.y + uy * 6;
+    // Away from it, or else square to that if that is into what is about to be
+    // in the way, and not at all if all of them are: a crash costs as much as a hit.
+    const ways = [[ux, uy], [-uy, ux], [uy, -ux]].map(([a, b]) => [p.x + a * 6, p.y + b * 6]);
+    const free = ways.find(([x, y]) => !ahead.some((o) => o.s0 < p.s + p.speed * 0.7 && (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y))));
+    if (!free) continue;
+    [tx, ty] = free;
     dodging = true;
   }
   input.x = clamp((tx - p.x) / 1.5, -1, 1);
