@@ -138,9 +138,11 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   // it. Their inner sides are lined with guns; a battery (stage.batteries) is a
   // bigger one, or a column of them for a curtain, on one ship, firing across
   // at the ship opposite: ours and theirs by turns. One ship ends and the next
-  // begins only where no battery is.
-  const XF = { x: 0, w: 22, h: 30, y: -6 };
-  { const [ca, cb] = (spans.crossfire || [[0, 0]])[0]; XF.x = wallX((ca + cb) / 2) + 46; }
+  // begins only where no battery is. The two lines stand well off, a long
+  // shot apart, and are big enough to be capital ships at that distance; ours
+  // stands out past the flagship's bow coming in at the end (the flank, below).
+  const XF = { x: 0, w: 40, h: 45, y: -8 };
+  { const [ca, cb] = (spans.crossfire || [[0, 0]])[0]; XF.x = wallX((ca + cb) / 2) + 230; }
   const batteryGuns = (q, i) => {
     const from = i % 2 ? 1 : -1, hh = stage.tubeHH(q.s);
     const y0 = q.curtain ? -hh - 1.5 : q.y0, y1 = q.curtain ? hh + 1.5 : q.y1, n = q.curtain ? 4 : 1;
@@ -173,7 +175,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
         // Its broadside: guns down its inner face, two rows, clear of the batteries'.
         for (let g = s + 20; g < e - 12; g += 34 + rnd() * 10) {
           if (B.some((q) => Math.abs(q.s - g) < 24)) continue;
-          for (const y of [XF.y - XF.h * 0.45, XF.y + XF.h * 0.4]) if (rnd() < 0.8) sideGun(g, side, y, 1.4);
+          for (const y of [XF.y - XF.h * 0.55, XF.y - XF.h * 0.1, XF.y + XF.h * 0.4]) if (rnd() < 0.8) sideGun(g, side, y, 2.2);
         }
         s = e + 3 * prow + gap;
       }
@@ -184,7 +186,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       // The mounting the column stands on.
       if (g.n > 1) block(q.s - g.size * 1.9, q.s + g.size * 1.9, Math.min(g.face, g.face - g.from * 0.8), Math.max(g.face, g.face - g.from * 0.8), g.y0 - 2, g.y1 + 2, STEEL.map((v) => v * 0.6));
     });
-    for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) ships.push(ship(s, 50 + rnd() * 60, side * (200 + rnd() * 300), -90 + rnd() * 200, 4, 3, side < 0 ? 'ours' : 'theirs'));
+    for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) ships.push(ship(s, 50 + rnd() * 60, side * (360 + rnd() * 300), -90 + rnd() * 200, 4, 3, side < 0 ? 'ours' : 'theirs'));
   });
 
   // --- The cruiser in the wreck, whole and then not (wreck.js).
@@ -268,7 +270,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
 
   // The bow: its point, then its side all along the flank.
   each('flank', (a, b) => {
-    // Its point is clear of our own ship of the line's prow, which ends at a - 170 (crossfire, above).
+    // Its point comes in between the way and our own ship of the line, whose prow ends at a - 206 out past it
+    // (crossfire, above), and after the last battery fires across (stage.js).
     const x0 = (s) => -wallX(s), point = a - 320, mid = a - 140, full = a + 100, end = b + 20;
     const top = (s) => FLAGSHIP.top - 200 * smooth((s - (end - 320)) / 320);
     shape(point, rect(-180, -120, -50, 50), mid, rect(-250, -90, -190, 170), FLAG.map((v) => v * 1.15));
