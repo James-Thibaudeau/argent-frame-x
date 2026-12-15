@@ -36,6 +36,9 @@ const HALL = {
   aim: ['Fins aiming', 'keep moving'],
   arc: ['Arc coming down', 'leave the circle'],
 };
+// What the HUD's box calls a way that is closing, by its look: a door, or
+// something coming down across it (stage 1's door has no look).
+const CLOSING = { tree: 'Tree coming down', frame: 'Frame coming down', gantry: 'Gantry coming down', blastdoor: 'Blast door closing', baydoor: 'Bay door closing' };
 const OUTSIDE = {
   rush: ['Rival rushing', 'dash off the line', 'clear of the line'],
   fire: ['Fire behind', 'throttle up'],
@@ -207,11 +210,10 @@ export function createHud(stage) {
     set('doorOn', !!door || !!shells || !!circle || homing || !!danger || !!street || dark || !!far, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
-      const obstacle = sim.obstacles.find((o) => o.closing);
-      const left = obstacle.closing.time * (1 - door.k) * (1 - (CFG.PLAYER_RADIUS + 0.5) / (door.drop ? obstacle.gh : obstacle.gw));
+      const left = door.time * (1 - door.k) * (1 - (CFG.PLAYER_RADIUS + 0.5) / door.open);
       const eta = door.distance / p.speed;
       const text = `${Math.round(door.distance)} m  ·  ${eta < left ? 'on course' : 'too slow: throttle up'}`;
-      set('doorTitle', door.drop ? 'Tree coming down' : 'Blast door closing', (v) => { el.doorTitle.textContent = v; });
+      set('doorTitle', CLOSING[door.look] || (door.drop ? 'Tree coming down' : 'Blast door closing'), (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', text, (v) => { el.doorInfo.textContent = v; });
     } else if (shells) {
       // Is the mech flying into them, at this speed and where it is across the tube?

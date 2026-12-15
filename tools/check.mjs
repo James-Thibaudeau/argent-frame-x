@@ -485,6 +485,10 @@ for (const [at, st] of LATER) {
   const looks = [...new Set(dawn.obstacles.map((o) => o.look))];
   ok('everything in its way is something the scenery draws', dawn.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`) || drawn.includes(` ${l}: [`)), looks.join());
   ok('...and every place it goes through', dawn.sections.every((q) => new RegExp(`\\b${q.look}: \\{ fog`).test(drawn)));
+  // The HUD's box names a closing way by its look (src/hud.js, CLOSING): a door, or what comes down across it.
+  const hudText = readFileSync(path.join(root, 'src/hud.js'), 'utf8');
+  const closing = [...new Set(Array.from({ length: STAGE_COUNT }, (_, i) => i + 1).filter((n) => STAGE_NAMES[n - 1]).flatMap((n) => { try { return makeStage(n).obstacles; } catch { return []; } }).filter((o) => o.closing && o.look).map((o) => o.look))];
+  ok('every closing door, and what comes down across a way, has its own name in the HUD', closing.length >= 5 && closing.every((l) => new RegExp(`\\b${l}: '`).test(hudText.slice(hudText.indexOf('const CLOSING')))), closing.join());
   ok('its plates stand across the whole tube: the breach, and a bulkhead on the way out', dawn.obstacles.filter((o) => o.plate).map((o) => o.look).join() === 'breach,bulkhead'
     && dawn.obstacles.filter((o) => o.plate).every((o) => o.x0 < -dawn.tubeHW(o.s0) && o.x1 > dawn.tubeHW(o.s0) && o.y0 < -dawn.tubeHH(o.s0) && o.y1 > dawn.tubeHH(o.s0))
     && dawn.spawns.filter((q) => q.type === 'plate').length === 2);
@@ -589,6 +593,21 @@ for (const [at, st] of LATER) {
     ok('...and pulls away from it again', p.s - sim.fire.s > lead + 10, `${lead.toFixed(1)} then ${(p.s - sim.fire.s).toFixed(1)}`);
     sim.fire.s = p.s - 40;
     ok('the fire close behind is what the box says, ahead of what is in front', fireBehind(sim) === 40 && pathWarning(sim).what === 'fire', JSON.stringify(pathWarning(sim)));
+  }
+
+  // --- Each door and frame on the way is the one the HUD's box tells of, not the first in the stage
+  {
+    const sim = createSim(dawn, { door: { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 }, seed: 4, threat: level, noEnemies: true });
+    const told = [], ahead = [];
+    run(sim, 60, (s) => {
+      if (s.door && s.door.distance > 0) {
+        const g = s.obstacles.find((o) => o.closing && o.closing.t0 >= 0 && s.player.s < o.s1 && Math.abs(o.s0 - s.player.s - s.door.distance) < 1e-6);
+        if (!told.length || told[told.length - 1] !== s.door.look) { told.push(s.door.look); ahead.push(g && g.look === s.door.look && s.door.time === g.closing.time && s.door.open === (g.closing.drop ? g.gh : g.gw)); }
+      }
+      return pilot(s);
+    });
+    // The bay door starts to close before the gantry starts down, and is told of until then.
+    ok('on the way out the box tells of each closing way in turn, the nearest ahead', told.join() === 'frame,blastdoor,baydoor,gantry,baydoor' && ahead.every(Boolean), told.join());
   }
 
   // --- The rival's rush on the way out: two hull on the line, nothing off it
