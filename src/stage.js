@@ -605,8 +605,10 @@ const STAGE_4 = {
     flyerWave(3880, 4, 2);
     broadside(4040, { period: 2.3, on: 0.65, phase: 1.1 });
     interceptor(4150, -1);
-    broadside(4330, { period: 2.5, on: 0.7, phase: 0.3 });
-    broadside(4400, { period: 2.5, on: 0.7, phase: 1.55 });
+    // The last two before the flagship's bow comes in at 4380, between the way
+    // and our line: nothing fires across past it.
+    broadside(4300, { period: 2.5, on: 0.7, phase: 0.3 });
+    broadside(4370, { period: 2.5, on: 0.7, phase: 1.55 });
     flyerWave(4520, 4, 0);
 
     // --- The flank: along the flagship's side, its hull a wall down the left.
