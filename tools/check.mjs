@@ -897,6 +897,14 @@ for (const [at, st] of LATER) {
   });
   ok('the test pilot gets past every thing by the track without touching one', passes.every((q) => q.hit === 0 && q.met === T5.length), passes.map((q) => `${q.met} met, ${q.hit} hit`).join('; '));
 
+  // --- The heat haze (src/art/post.js): as strong as the desert's light says
+  // where the mech is, and nothing is drawn so that the haze cannot tell it is near.
+  const hazes = Object.fromEntries([...drawn.matchAll(/const (MORNING|DAY|NOON|DIM|STORM) = \{[^\n]*\bhaze: ([\d.]+) \};/g)].map((m) => [m[1], Number(m[2])]));
+  ok('every light along the desert says how strong its heat haze is, between none and all', ['MORNING', 'DAY', 'NOON', 'DIM', 'STORM'].every((k) => hazes[k] >= 0 && hazes[k] <= 1), JSON.stringify(hazes));
+  ok('...most at noon along the train, some in the morning, and none in the storm', hazes.NOON === 1 && hazes.MORNING > 0 && hazes.MORNING < hazes.DAY && hazes.DAY < hazes.NOON && hazes.STORM === 0);
+  const blind = readdirSync(path.join(root, 'src'), { recursive: true }).filter((f) => f.endsWith('.js') && /depthTest\s*[:=]\s*false/.test(readFileSync(path.join(root, 'src', f), 'utf8')));
+  ok('nothing is drawn without its depth (what goes over everything is ON_TOP in render.js), so the haze leaves what is near still', blind.length === 0, blind.join());
+
   // --- The test pilot has to clear it, at the threat a fifth stage brings
   const tries = [1, 2, 3].map((seed) => { const sim = createSim(flats, { seed, threat: level }); run(sim, 900, pilot); return sim; });
   ok('the test pilot clears stage 5: the approach, the train, the battle car and the engine', tries.every((q) => q.state === 'clear'), tries.map((q) => `${q.state} at ${q.player.s.toFixed(0)} hull ${q.player.hull}`).join(', '));

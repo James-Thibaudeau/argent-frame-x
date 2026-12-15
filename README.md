@@ -173,7 +173,8 @@ It plays with the phone either way up, but is laid out for it on its side.
   a war train to catch. Over a dry lake with rock stacks on it, the train's
   dust rising at the end of the line; through a canyon cut in a mesa, under
   arches, between spires and under an old trestle; out onto the plain beside
-  its last car. From there the train is the level: its cars go by below as
+  its last car, with the far end of the desert wavering in the noon heat. From
+  there the train is the level: its cars go by below as
   the mech gains on it, flat cars to fly low over, box cars, tankers and
   stacked containers standing tall with a slot over them, gun cars and guns
   on the cars' flanks, cranes swinging their jibs out over the side, drone
@@ -335,8 +336,9 @@ it, the ground going by only from the run-in, the train drawn short of its
 place on the approach and nothing in its way there, the things by the track
 (clear of every car they go over and no higher, room past each, coming at the
 train's speed whatever the throttle, a crash to fly into, their lines and what
-the HUD says, and the test pilot past them all untouched), and that the test
-pilot clears it and doing nothing does not. It also checks the progression: what each
+the HUD says, and the test pilot past them all untouched), the heat haze
+(strongest at noon, none in the storm, and nothing drawn without its depth),
+and that the test pilot clears it and doing nothing does not. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
@@ -388,7 +390,7 @@ hear the sound: look at those in the browser.
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
-| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, and the storm's wall ahead and its sand |
+| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, how strong the heat haze is, and the storm's wall ahead and its sand |
 | `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
 | `src/art/battlecar.js` | The battle car put together from its models: its wheels, its towers' turrets and guns, the mast's head, the stumps, the marked roof and the rake, and the wreck |
@@ -401,7 +403,7 @@ hear the sound: look at those in the browser.
 | `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
-| `src/art/post.js` | Bloom, speed blur, colour grade |
+| `src/art/post.js` | Bloom, speed blur, colour grade, and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth |
 | `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
