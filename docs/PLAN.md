@@ -1152,10 +1152,12 @@ and the biggest dangers on the way in are other people's fire.
   plate cover it.
 - **What stands in for a floor.** Space has none, and the game reads height
   from one: the drop-line, the shadow, the lines that make speed visible.
-  Only the wreck and the decks have a floor of their own. Proposed for the
-  rest: the mech's own navigation plane, a faint grid of vector lines at the
-  tube's floor, drawn as the HUD is. The drop-line lands on it and its lines
-  go by at the level's speed. Dust and debris streaking past do the rest.
+  Only the wreck and the decks have a floor of their own. A navigation
+  plane was tried for the rest, a grid of lines at the tube's floor: it made
+  the open places feel like a rail, and is gone. What there is now is an edge
+  shown only where the mech comes near one that nothing stands at, a patch of
+  grid on that side or under it that fades as the mech goes back; and dust
+  and debris streaking past, ships alongside and fighters round the way.
 - **Nothing new to model for the path.** Interceptors are the flyer; turrets
   on the wreck and the flagship are the turret; mines are the mine. The
   ships of both fleets, their beams and flak, the fighters that are only
@@ -1199,7 +1201,7 @@ way: slowly by the rifle, properly in the openings after a rush, best after a
 parry. But its hit points here are a guard, about two fifths of what it had
 on the deck, and when they are gone it is not beaten. It is down. It drops
 where it is, onto the floor or the cover under it, and kneels there dark. Its
-fins fall and the barriers go out, for 7 seconds.
+barriers go out, and the fins that held them fall, for 6 seconds.
 
 **The window.** While it is down:
 
@@ -1209,9 +1211,15 @@ fins fall and the barriers go out, for 7 seconds.
 - A boost with no direction held is a burst straight at what is locked, as
   it always is in an arena. So the dash button takes the mech to the relay.
 - A relay takes everything: the rifle, the charge, several of the lasers'
-  locks, and the blade most of all. It is sized so that the rifle alone,
-  held on it for the whole window, just breaks it, and a mech that spends
-  its charge, lasers and blade has time over.
+  locks, and the blade most of all. It is sized so that the third gun,
+  firing as it dodges, needs most of the window, and the rifle alone two
+  windows. (Weapon levels are never lost, and the stage drops three power
+  pickups before the hall.)
+- The window is not quiet. A relay under fire surges, and arcs back at the
+  mech every 2 seconds while it is being hit: a circle under it, struck 1.6
+  seconds later. Standing still to shoot one costs hull; circling it does
+  not. And the fins not holding a ward fight on without the rival, a moment
+  into the window: one in the first, three in the last.
 - A relay keeps the damage it has taken, so a window that falls short is not
   wasted.
 - The window ends when its time runs out or when a relay goes, whichever is
@@ -1255,7 +1263,11 @@ reactor's light comes up white through the floor and the hall starts to break
 up. Nothing in it is a target any more, and the fire has begun its count (see
 The way out). The rival gets up. It looks across the hall at the mech, then
 at the far door, which it opens with its lance and its blades, and goes
-through. The mech follows, and through that door the level takes hold again.
+through. The mech is flown after it (`toDoor()` in `src/hall.js`): turned to
+face the door, across the hall high over the cover, to wait to one side while
+the door is cut, and through. Nothing held does anything until then; the box
+says to get out, and how far the door is. Through that door the level takes
+hold again.
 
 - **What it pays:** the rival's score and salvage are earned at the last
   relay, as a boss's are when it falls. Each relay pays as well, and so does
@@ -1433,9 +1445,14 @@ locked). The marked circle is the deck's. On top of that:
 - **Interceptors and the edge warning:** enemies from behind. The first
   thing to leave out if the stage is too much.
 - **Space,** in code, in a file of its own in `src/art/`: the ships of both
-  fleets, their beams and flak, fighters as scenery, the wreck, the
-  flagship's flank and its inside, the planet's dark side and the sunrise,
-  and the navigation plane.
+  fleets, their beams and flak, fighters as scenery (wingmen with the mech
+  as it sets out, breaking away one by one, and pairs round the way, one on
+  the other's tail), the wreck, the flagship's flank and its inside, the
+  planet's dark side and the sunrise, and the edge where the mech nears it.
+  In the crossfire the two lines of battle are ship after ship, each built in
+  pieces that follow the path, so that nothing of them crosses the way where
+  it bends; a battery is a gun on one of them, or a column of guns for a
+  curtain, firing across at the ship opposite, ours and theirs by turns.
 - **Sound:** the broadside, the plate going, the rival going down and
   getting up, a relay, the fire.
 - **The check's new rules:** a relay under a ward loses nothing; the rival
@@ -1466,7 +1483,7 @@ should cost the rank; whether a mech lost in the hall should get the same
 choice, from the first gate; whether a second relay should be allowed in one window for a loadout
 that can do it; whether three rounds is one too many; whether a relay should
 leave a repair; whether the flagship's hull should be the floor of the flank,
-not a wall; the navigation plane, which has to be seen before it is believed;
+not a wall;
 whether the interceptors earn their place; whether the fleet on the mech's
 side is anything more than scenery; all the numbers; the names. (What the
 dawn means for stage 5 is taken up there: it is the first stage in full

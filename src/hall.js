@@ -24,13 +24,19 @@
 //     out the rival begins nothing of its own (`hold`).
 //   The arcs — a broken relay's stump arcs to the plating: circles marked round
 //     it (sim.guns, marked `arc`) that are struck 1.6 seconds later, the deck
-//     guns' rule. They do not hurt the rival.
+//     guns' rule. They do not hurt the rival. A relay under fire in the window
+//     surges, and arcs back at the mech the same way, every HALL_SURGE seconds
+//     while it is being hit: it cannot be shot from one place for long.
+//   In the window the wards go out, but the fins not warding fight on without
+//     it: the more relays have gone, the more of them there are.
 // Rounds, by relays standing: three, it fights as in the deck's first phase
 // with one fin; two, as in its second, with two; one, the same, with three.
 //
 // When the last relay goes it is down, as it always is then. It gets up, looks
 // at the mech, cuts the far door open and goes through (leave); the fire has
-// begun its count behind them (escape.js).
+// begun its count behind them (escape.js). The mech is flown after it, to wait
+// at the door while it is cut and then through (toDoor): there is nothing left
+// to fight, and the way out is not to be looked for.
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
@@ -116,8 +122,14 @@ function goDown(sim, hall) {
   if (sim.beam && sim.beam.rush) sim.beam = null;
   sim.lines.length = 0;
   hall.finsOut = false;
-  for (const f of hall.fins) if (f.state !== 'gone') { f.state = 'fall'; f.docked = false; }
-  for (const r of standing(hall)) r.proof = false;
+  // The wards drop with it; its own fins come home, and fly again in the window.
+  for (const f of hall.fins) {
+    if (f.state === 'gone') continue;
+    f.line = null; f.docked = false;
+    f.state = f.relay >= 0 ? 'fall' : 'home';
+  }
+  hall.finT = CFG.HALL_FINS_DOWN * sim.pace;
+  for (const r of standing(hall)) { r.proof = false; r.seenHp = r.hp; r.surgeT = 0; }
   sim.score += Math.round(CFG.HALL_DOWN_SCORE * Math.max(1, p.mult));
   sim.events.push({ type: 'acedown', s: ace.s, x: ace.x, y: ace.y, first: hall.downs === 1 });
   lockOn(sim, nearestRelay(sim, hall));
@@ -131,10 +143,12 @@ function wake(sim, hall) {
   hall.riseT = CFG.HALL_RISE;
   Object.assign(ace, { ai: 'rise', hp: ace.maxHp, proof: true, phase: hall.lost >= 1 ? 2 : 1 });
   for (const r of standing(hall)) r.proof = true;
+  // The wards go back over what is left; a fin of its own in flight finishes
+  // what it began, and one lying where it fell gets up.
   for (const f of hall.fins) {
     if (f.state === 'gone') continue;
-    f.state = f.relay >= 0 ? 'ward' : 'home';
-    f.docked = false;
+    if (f.relay >= 0) { if (f.line) sim.lines.splice(sim.lines.indexOf(f.line), 1); f.line = null; f.state = 'ward'; f.docked = false; }
+    else if (f.state === 'fall' || f.state === 'lie') { f.state = 'home'; f.docked = false; }
   }
   sim.events.push({ type: 'aceup', s: ace.s, x: ace.x, y: ace.y, phase: ace.phase });
   lockOn(sim, ace);
@@ -147,7 +161,10 @@ function end(sim, hall) {
   hall.hp = 0;
   hall.endT = 0;
   Object.assign(ace, { ai: 'down', proof: true, hp: 0, rushing: false, hold: false, charge: 0 });
-  for (const f of hall.fins) if (f.state !== 'gone') { f.state = 'fall'; f.docked = false; }
+  for (const f of hall.fins) if (f.state !== 'gone') { f.state = 'fall'; f.docked = false; f.line = null; }
+  hall.finsOut = false;
+  hall.arcs.length = 0;
+  sim.guns.length = 0;
   sim.lines.length = 0;
   sim.score += Math.round(CFG.RIVAL_SCORE * Math.max(1, p.mult));
   sim.salvage += CFG.SALVAGE.rival;
@@ -307,6 +324,17 @@ function stepFins(sim, hall, dt) {
 // --- The arcs ------------------------------------------------------------------------
 function stepArcs(sim, hall, dt) {
   const p = sim.player, a = sim.stage.arena;
+  // A relay under fire in the window surges back at the mech.
+  for (const r of hall.relays) {
+    if (r.gone || r.proof) continue;
+    r.surgeT = Math.max(0, (r.surgeT || 0) - dt);
+    const hit = r.seenHp !== undefined && r.hp < r.seenHp;
+    r.seenHp = r.hp;
+    if (!hit || r.surgeT > 0 || r.hp <= 0) continue;
+    r.surgeT = CFG.HALL_SURGE * sim.pace;
+    hall.arcs.push({ relay: r.index, t: 0, onMech: true, reach: CFG.HALL_SURGE_REACH });
+    sim.events.push({ type: 'surge', s: r.s, x: r.x, y: r.top });
+  }
   for (const r of hall.relays) {
     if (!r.gone) continue;
     r.arcT -= dt;
@@ -321,7 +349,7 @@ function stepArcs(sim, hall, dt) {
     hall.arcs.splice(i, 1);
     const r = hall.relays[q.relay];
     let s, x;
-    if (q.onMech && Math.hypot(p.s - r.s, p.x - r.x) < CFG.ARC_REACH) { s = p.s; x = p.x; }
+    if (q.onMech && Math.hypot(p.s - r.s, p.x - r.x) < (q.reach || CFG.ARC_REACH)) { s = p.s; x = p.x; }
     else {
       const turn = draw(hall) * 2 * Math.PI, far = CFG.ARC_REACH * Math.sqrt(draw(hall));
       s = r.s + Math.cos(turn) * far; x = r.x + Math.sin(turn) * far;
@@ -366,6 +394,11 @@ function step(sim, hall, dt) {
     hall.windowT -= dt;
     ace.flash = 0;
     lie(sim, ace, a, dt);
+    if (!hall.finsOut) {
+      hall.finT -= dt;
+      const ready = free(hall);
+      if (hall.finT <= 0 && ready.length && ready.every((f) => f.state === 'home' && f.docked)) launchFins(sim, hall);
+    }
     if (hall.windowT <= 0) wake(sim, hall);
   } else if (hall.state === 'rise') {
     hall.riseT -= dt;
@@ -426,13 +459,30 @@ function leave(sim, hall, dt) {
   void p;
 }
 
+// The fight is over: the mech is flown to wait off the far door while the rival
+// cuts it, then through after it. High over the floor's cover while it is far
+// off, level with the door near it. What it asks for, as input does, and where
+// it faces (the door).
+const DOOR = { s: 0, x: 0, y: 0 };
+export function toDoor(sim, hall) {
+  const p = sim.player, a = sim.stage.arena, open = sim.exit && sim.exit.open >= 1;
+  DOOR.s = open ? a.exitS + 30 : a.exitS - CFG.HALL_OUT_WAIT;
+  DOOR.x = a.cx + (open ? 0 : CFG.HALL_OUT_ASIDE);
+  const ds = DOOR.s - p.s, dx = DOOR.x - p.x, flat = Math.hypot(ds, dx);
+  DOOR.y = flat > 50 ? CFG.HALL_OUT_HIGH : 0;
+  if (flat > 0.5) { p.face.s = ds / flat; p.face.x = dx / flat; }
+  else { p.face.s = 1; p.face.x = 0; }
+  return { throttle: open ? 1 : clamp(flat / 14, 0, 1), x: 0, y: clamp((DOOR.y - p.y) / 4, -1, 1) };
+}
+
 export const hall = { spawn, step, leave, lockable };
 
 // What the HUD's box says of the hall's dangers, most pressing first, or null:
-// { what: 'fins' (a line locked on the mech) | 'aim' (lines following it) |
+// { what: 'out' (the fight is over: m to the far door) | 'fins' (a line locked on the mech) | 'aim' (lines following it) |
 // 'arc' (a circle it is in), t: seconds until it comes, safe: clear of it }.
 export function hallWarning(sim) {
   const p = sim.player, R = CFG.FIN_RADIUS + CFG.PLAYER_HIT;
+  if (!sim.boss && sim.leaving && sim.leaving.kind === 'hall') return { what: 'out', m: Math.max(0, sim.stage.arena.exitS - p.s), safe: false };
   const locked = sim.lines.filter((L) => L.state === 'lock');
   if (locked.length) return { what: 'fins', t: 0, safe: !locked.some((L) => beamDistance(L, p) < R + 0.5) };
   const arc = sim.guns.filter((m) => m.arc !== undefined && underGun(m, p.s, p.x)).sort((u, v) => u.t - v.t)[0];

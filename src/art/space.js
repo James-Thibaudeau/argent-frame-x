@@ -10,11 +10,15 @@
 // in tiers up to its bridge, with wings, guns, engines and running lights.
 // world.js calls buildSpace for a stage whose `look` is 'space'.
 //
-// In open space nothing walls the tube in: the navigation plane does, a grid
-// of faint lines under the way with its edges marked by beacons, as a pilot's
-// display would put it there. The broadside's batteries draw what they are
-// about to do (a thin line across the tube, brightening through their count)
-// and the fire itself; the plates are drawn until they break, their cracks
+// In open space nothing walls the tube in, and nothing is drawn to: where the
+// mech comes near an edge of the way that nothing stands at, a patch of grid
+// shows there and fades as it goes back, as a pilot's display would show it.
+// Fighters of both sides fly round the way: wingmen with the mech as it sets
+// out, who break off one by one into the fight, and pairs, one on the other's
+// tail, firing. The broadside's batteries are guns on the two
+// lines of battle either side of the crossfire, hotter at the mouth through
+// their count, then firing across at the ship opposite; the plates are drawn
+// until they break, their cracks
 // brighter the less there is left of them. The sky is one sphere: stars, the
 // planet's dark limb below with its cities' lights, and the sun coming up
 // over the limb ahead, a little more the further the path has gone.
@@ -38,7 +42,6 @@ const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const OURS = [0.24, 0.26, 0.3], THEIRS = [0.15, 0.12, 0.13], FLAG = [0.13, 0.115, 0.125], WRECK = [0.12, 0.115, 0.115], CHAR = [0.05, 0.045, 0.045];
 const STEEL = [0.28, 0.28, 0.32], RIB = [0.2, 0.2, 0.24], DECK = [0.16, 0.16, 0.19], HAZARD = [0.5, 0.36, 0.06];
 const COOL = [0.3, 1.1, 1.6], RED = [2.2, 0.25, 0.12], AMBER = [2.0, 0.95, 0.22], HOT = [2.6, 0.8, 0.15], WHITE = [1.8, 1.8, 1.9], ENGINE = [0.5, 1.2, 2.6], FOE_ENGINE = [2.4, 0.5, 0.2];
-const NAV = [0.03, 0.18, 0.24], NAV_EDGE = [0.12, 0.6, 0.8];
 
 // The light of each kind of place: fog, exposure and the scene's lamps.
 const LIGHT = {
@@ -80,42 +83,29 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       pa = a; pb = b;
     }
   };
+  // Something long along the path, in pieces short enough to follow it round
+  // its curves: one box from end to end would cut across the way where it bends.
+  const along = (s0, s1, fn, ds = 16) => { for (let s = s0; s < s1 - 1e-6; s += ds) fn(s, Math.min(s + ds, s1)); };
   // A long ship lying along the path: hull, stepped prow (three steps, each
   // `prow` long), a tower, guns and engines; its lamps in its side's colour.
   // team: 'ours' | 'theirs'.
   const ship = (s0, len, x, y, w, h, team, prow = len * 0.07) => {
     const col = team === 'ours' ? OURS : THEIRS, lit = team === 'ours' ? COOL : RED, burn = team === 'ours' ? ENGINE : FOE_ENGINE;
-    block(s0, s0 + len, x - w, x + w, y - h, y + h, col);
+    along(s0, s0 + len, (a, b) => block(a, b, x - w, x + w, y - h, y + h, col));
     for (let k = 1; k <= 3; k++) {
       const f = 1 - k * 0.22;
       block(s0 + len + (k - 1) * prow, s0 + len + k * prow, x - w * f, x + w * f, y - h * f, y + h * f * 0.9, col);
     }
-    block(s0 + len * 0.18, s0 + len * 0.42, x - w * 0.35, x + w * 0.35, y + h, y + h * 2.1, col.map((v) => v * 1.15));
+    along(s0 + len * 0.18, s0 + len * 0.42, (a, b) => block(a, b, x - w * 0.35, x + w * 0.35, y + h, y + h * 2.1, col.map((v) => v * 1.15)));
     lamp(s0 + len * 0.36, s0 + len * 0.42, x - w * 0.36, x + w * 0.36, y + h * 1.8, y + h * 1.9, lit);
     for (let s = s0 + len * 0.5; s < s0 + len * 0.95; s += len * 0.12) block(s, s + len * 0.05, x - w * 0.25, x + w * 0.25, y + h, y + h * 1.4, STEEL);
     for (const side of [-1, 1]) {
-      lamp(s0 + len * 0.05, s0 + len * 0.95, x + side * (w + 0.05) - 0.03, x + side * (w + 0.05) + 0.03, y + h * 0.3, y + h * 0.34, lit.map((v) => v * 0.6));
+      along(s0 + len * 0.05, s0 + len * 0.95, (a, b) => lamp(a, b, x + side * (w + 0.05) - 0.03, x + side * (w + 0.05) + 0.03, y + h * 0.3, y + h * 0.34, lit.map((v) => v * 0.6)));
       for (let s = s0 + 4; s < s0 + len - 4; s += 7) if (rnd() < 0.6) lamp(s, s + 2.2, x + side * (w + 0.02) - 0.02, x + side * (w + 0.02) + 0.02, y - h * 0.3, y - h * 0.2, [1.0, 0.8, 0.5]);
       glow.box(corners(s0 - 1.2, s0, x + side * w * 0.45 - w * 0.25, x + side * w * 0.45 + w * 0.25, y - h * 0.45, y + h * 0.45), burn);
     }
     return { s: s0 + len / 2, x, y, len, w, h, team };
   };
-
-  // --- The navigation plane: under the open places, a grid of faint lines,
-  // brighter at the edges of the way, and a beacon at each edge every so often.
-  const navY = (s) => floorY(s) - 4;
-  for (const look of ['line', 'crossfire', 'breach', 'out', 'flank']) each(look, (a, b) => {
-    for (let s = Math.ceil(a / 20) * 20; s < b; s += 20) {
-      const hw = wallX(s) + 4, n = s + 20, y = navY(s);
-      for (const side of [-1, 1]) {
-        seg(P(s, side * hw, y), P(n, side * wallX(n) + side * 4, navY(n)), NAV_EDGE);
-        if (look !== 'flank' || side > 0) seg(P(s, side * (wallX(s) + 0.5), roofY(s) + 2), P(n, side * (wallX(n) + 0.5), roofY(n) + 2), NAV.map((v) => v * 1.5));
-      }
-      for (let x = -hw; x <= hw + 1e-6; x += hw / 4) seg(P(s, x, y), P(n, x, navY(n)), NAV);
-      if (Math.round(s / 20) % 2 === 0) seg(P(s, -hw, y), P(s, hw, y), NAV);
-      if (Math.round(s / 20) % 6 === 0) for (const side of look === 'flank' ? [1] : [-1, 1]) for (const yy of [navY(s), roofY(s) + 2]) lamp(s - 0.25, s + 0.25, side * (wallX(s) + 0.5) - 0.25, side * (wallX(s) + 0.5) + 0.25, yy - 0.25, yy + 0.25, NAV_EDGE.map((v) => v * 1.4));
-    }
-  });
 
   // --- The battle line: our ships round the start, theirs far ahead, and both
   // fleets standing off along the way, under and over it.
@@ -129,19 +119,57 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       }
     }
   });
+  // --- Crossfire: two lines of battle either side of the way, ours on the
+  // left and theirs on the right, ship after ship, trading broadsides across
+  // it. Their inner sides are lined with guns; a battery (stage.batteries) is a
+  // bigger one, or a column of them for a curtain, on one ship, firing across
+  // at the ship opposite: ours and theirs by turns. One ship ends and the next
+  // begins only where no battery is.
+  const XF = { x: 0, w: 22, h: 30, y: -6 };
+  { const [ca, cb] = (spans.crossfire || [[0, 0]])[0]; XF.x = wallX((ca + cb) / 2) + 46; }
+  const batteryGuns = (q, i) => {
+    const from = i % 2 ? 1 : -1, hh = stage.tubeHH(q.s);
+    const y0 = q.curtain ? -hh - 1.5 : q.y0, y1 = q.curtain ? hh + 1.5 : q.y1, n = q.curtain ? 4 : 1;
+    const band = (y1 - y0) / n, size = clamp(band * 0.42, 2, 3.4);
+    const face = from * (XF.x - XF.w), muzzle = face - from * size * 4.6, target = -face;
+    return { from, y0, y1, n, band, size, face, muzzle, target, guns: Array.from({ length: n }, (_, k) => y0 + (k + 0.5) * band) };
+  };
+  // A gun on a ship's inner face at side * (XF.x - XF.w), its barrel across the
+  // way: a housing out from the hull, the barrel, and a collar at its mouth.
+  const sideGun = (s, side, y, size, col = STEEL) => {
+    const face = side * (XF.x - XF.w), out = -side, X = (k) => face + out * k * size;
+    const box = (s0, s1, xa, xb, y0, y1, c) => block(s0, s1, Math.min(xa, xb), Math.max(xa, xb), y0, y1, c);
+    box(s - size * 1.5, s + size * 1.5, X(0), X(1.7), y - size * 0.95, y + size * 0.95, col.map((v) => v * 0.8));
+    box(s - size * 1.1, s + size * 1.1, X(1.7), X(2.1), y - size * 0.7, y + size * 0.7, col);
+    box(s - size * 0.42, s + size * 0.42, X(2.1), X(4.3), y - size * 0.42, y + size * 0.42, col.map((v) => v * 1.2));
+    box(s - size * 0.55, s + size * 0.55, X(4.0), X(4.6), y - size * 0.55, y + size * 0.55, col.map((v) => v * 0.7));
+  };
   each('crossfire', (a, b) => {
-    // The two ships of the line, the whole way along, either side of the tube,
-    // their gun ports where the batteries fire from.
+    const B = stage.batteries || [];
     for (const side of [-1, 1]) {
-      const x = side * (wallX(a) + 46), hw = 22, hh = 30;
-      // They end short of the flagship's bow (the flank's, below).
-      ships.push(ship(a - 120, b - a - 140, x, -6, hw, hh, side < 0 ? 'ours' : 'theirs', 30));
-      for (const q of stage.batteries || []) {
-        const y0 = q.curtain ? -stage.tubeHH(q.s) : q.y0, y1 = q.curtain ? stage.tubeHH(q.s) : q.y1;
-        block(q.s - 6, q.s + 6, x - side * hw - side * 3, x - side * hw, y0 - 3, y1 + 3, STEEL);
-        lamp(q.s - 4, q.s + 4, x - side * hw - side * 3.1, x - side * hw - side * 3, y0 - 1, y1 + 1, side < 0 ? COOL : RED);
+      const team = side < 0 ? 'ours' : 'theirs', X = side * XF.x, end = b - (side < 0 ? 260 : 240), prow = 18;
+      let s = a - (side < 0 ? 120 : 50);
+      while (s < end - 120) {
+        // Its prow and the gap after it clear of every battery: a battery fires from one hull at another.
+        const gap = 40 + rnd() * 40, open = (e) => B.every((q) => q.s < e - 30 || q.s > e + 3 * prow + gap + 30);
+        let e = Math.min(end, s + 360 + rnd() * 200);
+        while (e < end && !open(e)) e += 10;
+        e = Math.min(e, end);
+        ships.push(ship(s, e - s, X, XF.y, XF.w, XF.h, team, prow));
+        // Its broadside: guns down its inner face, two rows, clear of the batteries'.
+        for (let g = s + 20; g < e - 12; g += 34 + rnd() * 10) {
+          if (B.some((q) => Math.abs(q.s - g) < 24)) continue;
+          for (const y of [XF.y - XF.h * 0.45, XF.y + XF.h * 0.4]) if (rnd() < 0.8) sideGun(g, side, y, 1.4);
+        }
+        s = e + 3 * prow + gap;
       }
     }
+    B.forEach((q, i) => {
+      const g = batteryGuns(q, i);
+      for (const y of g.guns) sideGun(q.s, g.from, y, g.size, STEEL.map((v) => v * 1.1));
+      // The mounting the column stands on.
+      if (g.n > 1) block(q.s - g.size * 1.9, q.s + g.size * 1.9, Math.min(g.face, g.face - g.from * 0.8), Math.max(g.face, g.face - g.from * 0.8), g.y0 - 2, g.y1 + 2, STEEL.map((v) => v * 0.6));
+    });
     for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) ships.push(ship(s, 50 + rnd() * 60, side * (200 + rnd() * 300), -90 + rnd() * 200, 4, 3, side < 0 ? 'ours' : 'theirs'));
   });
 
@@ -612,41 +640,57 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     return { index, s, group, crack, cx, cy };
   });
 
-  // --- The broadside's batteries: their warning lines, and their fire.
-  const fireMat = () => new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uGain: { value: 0 }, uTeam: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime, uGain; varying vec2 vUv;
+  // --- The broadside's batteries: their guns' mouths, hotter through the count;
+  // for a beam at one height, two faint sights along its edges; and their fire,
+  // a beam from each mouth across to the hull opposite. The fire of ours is
+  // blue-white, theirs orange.
+  const beamMat = (core, edge, sharp) => new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uGain: { value: 0 }, uCore: { value: new THREE.Color(...core) }, uEdge: { value: new THREE.Color(...edge) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: 'varying vec3 vN, vV; varying float vX; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; vX = position.x; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: `uniform float uTime, uGain; uniform vec3 uCore, uEdge; varying vec3 vN, vV; varying float vX;
       void main() {
-        float core = pow(max(0.0, 1.0 - abs(vUv.y * 2.0 - 1.0)), 0.6);
-        float ripple = 0.75 + 0.25 * sin(vUv.x * 90.0 - uTime * 80.0);
-        vec3 col = mix(vec3(1.3, 0.25, 0.1), vec3(1.8, 1.4, 1.1), core * core * core);
+        float f = abs(dot(normalize(vN), normalize(vV)));
+        float core = pow(f, ${sharp.toFixed(1)});
+        float ripple = 0.82 + 0.18 * sin(vX * 160.0 - uTime * 90.0);
+        vec3 col = mix(uEdge, uCore, core * core);
         gl_FragColor = vec4(col * core * ripple * uGain, 1.0);
       }`,
   });
+  const BEAM = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).rotateZ(-Math.PI / 2);
+  const MOUTH = new THREE.BoxGeometry(1, 1, 1);
+  const TEAM = {
+    [-1]: { core: [1.1, 1.3, 1.6], edge: [0.08, 0.35, 1.0], hot: new THREE.Color(0.6, 1.4, 2.6), spark: new THREE.Color(0.5, 1.0, 1.9) },
+    [1]: { core: [1.6, 1.15, 0.8], edge: [0.9, 0.16, 0.05], hot: new THREE.Color(2.6, 0.9, 0.3), spark: new THREE.Color(1.9, 0.8, 0.3) },
+  };
   const lineMat = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.2, 0.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  const batteries = (stage.batteries || []).map((q) => {
-    const hw = wallX(q.s) + 46, hh = stage.tubeHH(q.s);
-    const y0 = q.curtain ? -hh - 1.5 : q.y0, y1 = q.curtain ? hh + 1.5 : q.y1;
-    // The fire: a slab of light across, as deep as what it hurts, seen from the side and from ahead.
-    const blast = new THREE.Group();
-    blast.matrixAutoUpdate = false;
-    placeAt(q.s, 0, (y0 + y1) / 2, blast.matrix);
-    // Across the tube in x, its height in y, as deep along s as what it hurts.
-    const D = CFG.BROADSIDE_DEPTH * 2, H = y1 - y0;
-    const box = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, H, D), fireMat());
-    blast.add(box);
-    // The warning: a thin frame across the tube where it will be.
-    const warn = new THREE.Group();
-    warn.matrixAutoUpdate = false;
-    placeAt(q.s, 0, 0, warn.matrix);
-    const bar = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lineMat()); m.position.set(x, y, 0); warn.add(m); return m; };
-    const tw = wallX(q.s);
-    const bars = [bar(2 * tw, 0.18, 0, y0), bar(2 * tw, 0.18, 0, y1), bar(0.18, H, -tw, (y0 + y1) / 2), bar(0.18, H, tw, (y0 + y1) / 2)];
-    blast.visible = warn.visible = false;
-    blast.renderOrder = warn.renderOrder = 5;
-    scene.add(blast, warn);
-    return { q, blast, box, warn, bars, y0, y1, hw, was: false };
+  const batteries = (stage.batteries || []).map((q, i) => {
+    const g = batteryGuns(q, i), team = TEAM[g.from];
+    const group = new THREE.Group();
+    group.matrixAutoUpdate = false;
+    placeAt(q.s, 0, 0, group.matrix);
+    const mouthMat = new THREE.MeshBasicMaterial({ color: team.hot.clone(), fog: false });
+    const core = beamMat(team.core, team.edge, 1.6), halo = beamMat(team.core, team.edge, 5.0);
+    const beams = new THREE.Group(), L = Math.abs(g.target - g.muzzle), mid = (g.target + g.muzzle) / 2;
+    for (const y of g.guns) {
+      const m = new THREE.Mesh(MOUTH, mouthMat);
+      m.position.set(g.muzzle + g.from * 0.25, y, 0); m.scale.set(0.3, g.size * 0.75, g.size * 0.75);
+      group.add(m);
+      // As deep along the path as what it hurts; as tall as its share of the band, and a little over.
+      const ry = g.band / 2, rs = CFG.BROADSIDE_DEPTH;
+      const c = new THREE.Mesh(BEAM, core); c.position.set(mid, y, 0); c.scale.set(L, ry, rs);
+      const h = new THREE.Mesh(BEAM, halo); h.position.set(mid, y, 0); h.scale.set(L, ry * 1.5, rs * 1.5);
+      beams.add(c, h);
+    }
+    // The sights: from the mouth to the hull opposite, along the band's edges.
+    const sights = new THREE.Group(), sightMat = lineMat();
+    if (g.n === 1) for (const y of [g.y0, g.y1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(L, 0.12), sightMat); m.position.set(mid, y, 0); sights.add(m); }
+    beams.visible = sights.visible = false;
+    beams.renderOrder = sights.renderOrder = 5;
+    group.add(beams, sights);
+    group.visible = false;
+    scene.add(group);
+    return { q, g, team, group, beams, sights, sightMat, mouthMat, core, halo, was: false };
   });
 
   // --- The sky: stars, the planet's dark limb below with cities lit on it, and
@@ -710,10 +754,57 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     beams.push({ m, a, b, phase: rnd() * 10, period: 3 + rnd() * 4 });
   }
 
+  // --- Fighters: a small craft, nose forward (+z), as one instanced mesh for
+  // each side. Wingmen fly with the mech from the start and break away into the
+  // fight where the path says; pairs loop round the way, one on the other's
+  // tail, firing, and now and then one of them goes up. All outside the way.
+  const craft = (col) => {
+    const m = new Mass(4500), B = (c, k = 1) => m.box(c, col.map((v) => v * k));
+    // A box between two cross-sections, each [z, x0, x1, y0, y1].
+    const span = ([za, ax0, ax1, ay0, ay1], [zb, bx0, bx1, by0, by1], k) => B([[ax0, ay0, za], [bx0, by0, zb], [ax1, ay0, za], [bx1, by0, zb], [ax0, ay1, za], [bx0, by1, zb], [ax1, ay1, za], [bx1, by1, zb]], k);
+    span([-2.4, -0.4, 0.4, -0.3, 0.3], [1.6, -0.45, 0.45, -0.3, 0.36]);
+    span([1.6, -0.45, 0.45, -0.3, 0.36], [3.1, -0.1, 0.1, -0.08, 0.1], 1.15);
+    span([0.2, -0.26, 0.26, 0.36, 0.36], [1.5, -0.2, 0.2, 0.36, 0.6], 0.35);
+    for (const side of [-1, 1]) {
+      // A swept wing, and a fin canted out.
+      const r = side * 0.45, tip = side * 2.7;
+      B([[r, -0.06, -1.3], [r, -0.06, 0.7], [tip, -0.04, -2.0], [tip, -0.04, -1.2], [r, 0.06, -1.3], [r, 0.06, 0.7], [tip, 0.04, -2.0], [tip, 0.04, -1.2]], 0.9);
+      B([[side * 0.25, 0.3, -2.3], [side * 0.25, 0.3, -1.3], [side * 0.33, 0.3, -2.3], [side * 0.33, 0.3, -1.3], [side * 0.5, 1.25, -2.5], [side * 0.5, 1.25, -1.9], [side * 0.58, 1.25, -2.5], [side * 0.58, 1.25, -1.9]], 0.8);
+    }
+    return m.mesh(solidMat).geometry;
+  };
+  const FLEET = 12;
+  const fleets = { ours: new THREE.InstancedMesh(craft([0.42, 0.45, 0.52]), solidMat, FLEET), theirs: new THREE.InstancedMesh(craft([0.3, 0.16, 0.15]), solidMat, FLEET) };
+  for (const f of Object.values(fleets)) { f.count = 0; f.frustumCulled = false; f.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(f); }
+  const BURN = { ours: new THREE.Color(...ENGINE), theirs: new THREE.Color(...FOE_ENGINE) };
+  const TRACER = { ours: new THREE.Color(0.6, 1.4, 2.4), theirs: new THREE.Color(2.4, 0.8, 0.3) };
+  // Wingmen: where they fly with the mech ([ds, x, y]: a little ahead, just
+  // outside the way, where the camera has them at the sides of the picture),
+  // and where along the path each breaks away.
+  const WINGMEN = [[34, -32, 3, 260], [40, 33, -2, 340], [58, -36, -6, 450], [66, 38, 8, 560], [84, -34, 12, 700], [92, 40, -9, 820]];
+  // Pairs looping round the way: when each comes round (s), its phase, which side chases, and whether the chased goes up.
+  const PAIRS = [{ t0: 0, turn: 0.4, chaser: 'ours', kill: true }, { t0: 3.1, turn: 2.6, chaser: 'theirs', kill: false }, { t0: 5.7, turn: 4.4, chaser: 'ours', kill: true }];
+  const skies = ['line', 'out'];
+  // The edge of the way where nothing stands: a patch of grid that shows as the mech nears it.
+  const edgeMat = new THREE.ShaderMaterial({
+    uniforms: { uAlpha: { value: 0 }, uShift: { value: new THREE.Vector2() }, uColor: { value: new THREE.Color(0.2, 0.9, 1.3) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uAlpha; uniform vec2 uShift; uniform vec3 uColor; varying vec2 vP;
+      void main() {
+        vec2 g = abs(fract((vP + uShift) / 2.5) - 0.5) * 2.5;
+        float line = 1.0 - smoothstep(0.0, 0.09, min(g.x, g.y));
+        float fade = 1.0 - smoothstep(3.0, 13.0, length(vP));
+        gl_FragColor = vec4(uColor * (line * 0.55 + 0.04) * fade * uAlpha, 1.0);
+      }`,
+  });
+  const EDGE = new THREE.PlaneGeometry(28, 28);
+  const rims = [0, 1].map(() => { const g = new THREE.Group(), m = new THREE.Mesh(EDGE, edgeMat.clone()); g.matrixAutoUpdate = false; g.add(m); g.visible = false; g.renderOrder = 6; scene.add(g); return { g, m }; });
+
   // --- Light ------------------------------------------------------------------------------
   const blaze = new THREE.PointLight(0xff8a3c, 0, 70, 1.6);
   scene.add(blaze);
-  const here = { fog: [0, 0, 0] }, TINT = new THREE.Color(), V = new THREE.Vector3(), V2 = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
+  const here = { fog: [0, 0, 0] }, TINT = new THREE.Color(), V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), X = new THREE.Vector3(), X2 = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
   const FLAME = new THREE.Color(1.5, 0.5, 0.11), SPARK = new THREE.Color(2.2, 1.0, 0.3), FLAK = new THREE.Color(2.4, 1.4, 0.6), ORANGE = new THREE.Color(0.16, 0.05, 0.01), SUN = new THREE.Vector3();
   function lightAt(s) {
     const i = stage.sectionIndex(s), q = stage.sections[i], after = stage.sections[i + 1], before = stage.sections[i - 1];
@@ -750,23 +841,37 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     strobeLights.forEach((m, i) => { const t = (clock + i * 0.6) % 1.2; m.visible = lit && t < 0.09; });
     skyU.uFlash.value = flash * flash * 0.6;
 
-    // Batteries: their lines brighten through the count; then their fire.
+    // Batteries: their mouths hotter through the count, and the sights; then
+    // the fire across, a flash at the mouth and where it strikes.
     sim.batteries.forEach((b, i) => {
-      const g = batteries[i];
-      if (!g) return;
-      const d = b.s - p.s, near = d > -60 && d < CFG.BROADSIDE_SHOWN + 200 && !arena;
-      g.warn.visible = near && b.t0 >= 0 && !b.firing;
-      g.blast.visible = near && b.firing;
-      if (g.warn.visible) {
-        const beat = b.k > 0.75 && Math.floor(clock * 16) % 2 ? 1.6 : 1;
-        for (const m of g.bars) m.material.color.setRGB(1.6, 0.3, 0.12).multiplyScalar((0.1 + 0.9 * b.k * b.k) * beat);
+      const B = batteries[i];
+      if (!B) return;
+      const d = b.s - p.s, near = d > -80 && d < CFG.BROADSIDE_SHOWN + 400 && !arena, { g, team } = B;
+      B.group.visible = near;
+      if (!near) { B.was = b.firing; return; }
+      const k = b.t0 >= 0 ? (b.firing ? 1 : b.k) : 0, beat = !b.firing && b.k > 0.75 && Math.floor(clock * 16) % 2 ? 1.6 : 1;
+      B.mouthMat.color.copy(team.hot).multiplyScalar((0.05 + 0.85 * k * k) * beat);
+      B.sights.visible = b.t0 >= 0 && !b.firing;
+      if (B.sights.visible) B.sightMat.color.copy(team.hot).multiplyScalar((0.05 + 0.6 * b.k * b.k) * beat);
+      B.beams.visible = b.firing;
+      if (b.firing) {
+        // Seen end on from close by it would fill the picture: dimmer the nearer the mech is to it.
+        // A column of them side by side would add up to a white wall: each the dimmer.
+        const gain = (0.22 + 0.38 * clamp(Math.abs(d) / 80, 0, 1)) * (g.n > 1 ? 0.5 : 1);
+        B.core.uniforms.uTime.value = B.halo.uniforms.uTime.value = clock;
+        B.core.uniforms.uGain.value = gain; B.halo.uniforms.uGain.value = gain * 0.3;
+        for (const y of g.guns) {
+          const flick = 0.85 + 0.15 * Math.sin(clock * 47 + y);
+          fx.glow(world(b.s, g.muzzle, y, V), g.size * 1.8, team.spark, 0.3 * flick);
+          fx.glow(world(b.s, g.target, y, V), g.size * 2.6, team.spark, 0.35 * flick);
+          if (!B.was && dt > 0) {
+            fx.flash(world(b.s, g.muzzle, y, V), null, g.size * 2.4, team.spark, 0.22, 1.2);
+            fx.flash(world(b.s, g.target, y, V), null, g.size * 3, team.spark, 0.3, 1.1);
+            fx.sparks(V, null, 16, team.spark, 22, 0.18, 0.6);
+          }
+        }
       }
-      if (g.blast.visible) {
-        // Seen edge on from close by it would fill the picture: dimmer the nearer the mech is to it.
-        g.box.material.uniforms.uTime.value = clock; g.box.material.uniforms.uGain.value = 0.35 + 0.45 * clamp(Math.abs(d) / 60, 0, 1);
-        if (!g.was && dt > 0) for (let k = 0; k < 6; k++) fx.flash(world(b.s, (k / 5 - 0.5) * 2 * wallX(b.s), lerp(g.y0, g.y1, Math.random()), V), null, 4 + Math.random() * 3, FLAK, 0.25, 1.2);
-      }
-      g.was = b.firing;
+      B.was = b.firing;
     });
 
     // Plates: there until broken, their cracks hotter the less there is left.
@@ -806,6 +911,76 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
         world(s, side * 160, -10 + Math.random() * 50, V); world(s + 40, -side * 160, -10 + Math.random() * 50, V2);
         fx.spawn({ p: V, v: V2.sub(V).multiplyScalar(0.9), size: 0.35, color: Math.random() < 0.5 ? new THREE.Color(0.6, 1.4, 2.4) : new THREE.Color(2.4, 0.8, 0.3), life: 1.2, kind: fx.STREAK, stretch: 0.03 });
       }
+    }
+
+    // Fighters: wingmen, then the pairs; each placed by where it is round the
+    // way, its nose along where it is going, banked towards the way's middle.
+    const count = { ours: 0, theirs: 0 }, sky = !arena && skies.includes(lookAt(p.s));
+    const place = (team, at, s, x, y, s2, x2, y2, bank) => {
+      if (count[team] >= FLEET) return;
+      world(s, x, y, V); world(s2, x2, y2, V2);
+      Z.copy(V2).sub(V).normalize();
+      placeAt(s, 0, 0, M); M.extractBasis(X, Y, X2);          // the way's right, up and along, here
+      X2.copy(X).multiplyScalar(-x).addScaledVector(Y, -y).normalize();   // towards its middle
+      Y.multiplyScalar(1 - bank).addScaledVector(X2, bank).normalize();
+      X.crossVectors(Y, Z).normalize(); Y.crossVectors(Z, X);
+      M.makeBasis(X.multiplyScalar(1.3), Y.multiplyScalar(1.3), Z.multiplyScalar(1.3)).setPosition(V);
+      Z.normalize();
+      fleets[team].setMatrixAt(count[team]++, M);
+      if (dt > 0) fx.glow(V2.copy(V).addScaledVector(Z, -2.5), 1.6, BURN[team], 0.7);
+      at.copy(V);
+    };
+    if (sky) {
+      const go = p.speed;
+      // Wingmen: beside the mech, bobbing, until their point on the path; then up and away ahead.
+      WINGMEN.forEach(([ds, x, y, leave], i) => {
+        const u = Math.max(0, (p.s - leave) / 140);
+        if (u > 1 || p.s > 1300) return;
+        const w = clock * 0.6 + i * 1.7;
+        const at = (k) => [p.s + ds + 2 * Math.sin(w + k * 0.6) + 420 * (u + k * go / 140) ** 2, x + 2 * Math.sin(w * 0.7 + k * 0.42) + Math.sign(x) * 40 * (u + k * go / 140) ** 2, y + 1.5 * Math.sin(w * 1.3 + k * 0.8) + 70 * (u + k * go / 140) ** 2];
+        const [s, xx, yy] = at(0), [s2, x2, y2] = at(0.1);
+        place('ours', V3, s, xx, yy, s2 + go * 0.1, x2, y2, 0.15 + 0.4 * Math.min(1, u * 3));
+      });
+      // The pairs: round and along the way, from behind the mech to far ahead, again and again.
+      for (const q of PAIRS) {
+        const T = 9, k = (((clock - q.t0) % T) + T) % T / T;
+        const track = (lag) => {
+          const kk = k - lag / T, a = q.turn + kk * 5.2, R = 48 + 8 * Math.sin(kk * 9 + q.turn);
+          return [p.s - 70 + kk * 520, R * Math.cos(a), R * 0.7 * Math.sin(a) + 6];
+        };
+        const lead = track(0), lead2 = track(-0.06), tail = track(0.45), tail2 = track(0.39);
+        lead2[0] += go * 0.06; tail2[0] += go * 0.06;
+        const gone = q.kill && k > 0.62;
+        const chased = q.chaser === 'ours' ? 'theirs' : 'ours';
+        if (!gone) place(chased, V3, lead[0], lead[1], lead[2], lead2[0], lead2[1], lead2[2], 0.55);
+        const hunter = new THREE.Vector3(); place(q.chaser, hunter, tail[0], tail[1], tail[2], tail2[0], tail2[1], tail2[2], 0.55);
+        if (dt > 0 && !gone && k > 0.12 && Math.random() < dt * 9) {
+          world(lead[0], lead[1], lead[2], V2);
+          fx.spawn({ p: hunter.clone(), v: V2.sub(hunter).normalize().multiplyScalar(260), size: 0.25, color: TRACER[q.chaser], life: 0.35, kind: fx.STREAK, stretch: 0.02 });
+        }
+        if (dt > 0 && q.kill && !q.boom && k > 0.62 && k < 0.7) { q.boom = true; world(lead[0], lead[1], lead[2], V2); fx.explosion(V2.clone(), null, 2.4, TRACER[chased]); }
+        if (k < 0.5) q.boom = false;
+      }
+    }
+    fleets.ours.count = count.ours; fleets.theirs.count = count.theirs;
+    fleets.ours.instanceMatrix.needsUpdate = fleets.theirs.instanceMatrix.needsUpdate = true;
+
+    // The edge of the way, where nothing stands at it and the mech is near:
+    // the side it is nearest, and the floor or roof.
+    {
+      const look = lookAt(p.s), bare = !arena && ['line', 'crossfire', 'breach', 'flank', 'out'].includes(look);
+      const hw = stage.tubeHW(p.s), hh = stage.tubeHH(p.s), side = p.x < 0 ? -1 : 1, up = p.y < 0 ? -1 : 1;
+      const near = (gap) => clamp(1 - gap / 7, 0, 1);
+      const wallOn = bare && !(look === 'flank' && side < 0) ? near(hw - Math.abs(p.x)) : 0;
+      const floorOn = bare && !(look === 'breach' && up < 0) ? near(hh - Math.abs(p.y)) : 0;
+      [[wallOn, 0], [floorOn, 1]].forEach(([on, k]) => {
+        const e = rims[k];
+        e.g.visible = on > 0.01;
+        if (!e.g.visible) return;
+        if (k === 0) { placeAt(p.s, side * hw, p.y, e.g.matrix); e.m.rotation.set(0, Math.PI / 2, 0); e.m.material.uniforms.uShift.value.set(-p.s * side, p.y); }
+        else { placeAt(p.s, p.x, up * hh, e.g.matrix); e.m.rotation.set(Math.PI / 2, 0, 0); e.m.material.uniforms.uShift.value.set(p.x, p.s); }
+        e.m.material.uniforms.uAlpha.value = on * on;
+      });
     }
 
     // Fires in the bay and the wreckage on the way out.

@@ -35,6 +35,7 @@ const HALL = {
   fins: ['Fins locked on', 'dash off the line', 'clear of the lines'],
   aim: ['Fins aiming', 'keep moving'],
   arc: ['Arc coming down', 'leave the circle'],
+  out: ['Get out', 'through the far door, ahead of the fire'],
 };
 // What the HUD's box calls a way that is closing, by its look: a door, or
 // something coming down across it (stage 1's door has no look).
@@ -195,7 +196,7 @@ export function createHud(stage) {
     // and of what the walker is about to do.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
-    const hallDanger = arena && boss && boss.kind === 'hall' ? hallWarning(sim) : null;
+    const hallDanger = arena && ((boss && boss.kind === 'hall') || (!boss && sim.leaving && sim.leaving.kind === 'hall')) ? hallWarning(sim) : null;
     const outside = !arena && stage.out ? pathWarning(sim) : null;
     const danger = arena && (hallDanger || warning(sim)) || (!door && !shells && outside);
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);

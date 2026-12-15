@@ -381,16 +381,19 @@ export const CFG = {
 
   // Stage 4's fight in the relay hall (hall.js): the rival again, made to be
   // put down, not beaten. Its hit points are a guard, a share of the deck's.
-  HALL_GUARD: 0.4,          // of RIVAL_HP
-  HALL_DOWN: 7,             // seconds it is down, the window: threat does not shorten it
+  HALL_GUARD: 0.5,          // of RIVAL_HP
+  HALL_DOWN: 6,             // seconds it is down, the window: threat does not shorten it
   HALL_RISE: 1.0,           // seconds it stands as it gets up again
   HALL_PARRY_GUARD: 0.25,   // of its guard that a parry takes off
   HALL_DOWN_SCORE: 1500,    // each time it is put down
-  HALL_RELAY_HP: 64,        // the rifle alone, held on one through the whole window, just breaks it
+  HALL_RELAY_HP: 130,       // most of a window for the third gun, firing as it dodges; two for the rifle alone
   HALL_RELAY_RADIUS: 4.4,   // what shots and the blade meet: a pillar this thick up the middle of it
   HALL_RELAY_SCORE: 3000,
   HALL_BLAST: 32,           // a relay going up throws back what is this near...
   HALL_BLAST_PUSH: 70,      // ...at this speed, and harms nothing
+  HALL_SURGE: 2,            // seconds between a relay under fire arcing back at the mech...
+  HALL_SURGE_REACH: 90,     // ...on it, from this far off; further, round the relay
+  HALL_FINS_DOWN: 1.2,      // seconds into the window before the fins not warding fly again
   // The fins, flown off its back: one hangs over each relay with a ward round
   // it, and the rest fight. Each takes station round the mech and fires down a
   // line it shows first, as the rush's line is shown.
@@ -402,7 +405,7 @@ export const CFG = {
   FIN_FLASH: 0.15,          // how long a line shows once it has fired
   FIN_RADIUS: 0.9,          // it hurts what it passes this near
   FIN_DAMAGE: 1,
-  FIN_REST: [4.5, 6.5],     // seconds between one flight of them and the next (least, most)
+  FIN_REST: [3.4, 5],       // seconds between one flight of them and the next (least, most)
   FIN_WARD: 9,              // how high over a relay's top its fin hangs
   // The arcs: circles marked round a broken relay's stump, by the deck guns' rule
   ARC_EVERY: 3.2,           // seconds between strikes round one stump
@@ -415,6 +418,11 @@ export const CFG = {
   HALL_END_LOOK: 0.6,
   HALL_END_SPEED: 150,
   HALL_END_CUT: 0.5,        // seconds it takes to cut the far door open
+  // The mech, flown out after it (hall.js, toDoor): it waits this far short of
+  // the door and to one side while the door is cut, crossing the hall this high.
+  HALL_OUT_WAIT: 26,
+  HALL_OUT_ASIDE: 7,
+  HALL_OUT_HIGH: 10,
 
   // The way out (escape.js). The fire comes up the spine at a steady speed,
   // from the moment the last relay goes, and reaches the far door so long after.

@@ -48,7 +48,7 @@ function arenaPilot(sim, slow, aloof) {
   // The hall's rival is fought as the deck's was; while it is down, to the relay.
   const boss = sim.boss && sim.boss.kind === 'hall' ? sim.boss.ace : sim.boss;
   if (!boss) return input;
-  if (sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.target && sim.target.type === 'relay') return atTheRelay(sim, input);
+  if (sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.target && sim.target.type === 'relay') return atTheRelay(sim, input, slow);
   input.auto = true;
   // Circle one way, then the other, at about 70 units (less where the arena
   // is small), bobbing with the boss. One made of parts it circles by the part
@@ -119,15 +119,18 @@ function offTheLines(sim, input, slow) {
 }
 
 // The hall's rival is down: to the relay the lock is on, with a boost while it
-// is far, and the rifle held on it; keeping out of the arcs.
-function atTheRelay(sim, input) {
+// is far, and the rifle held on it; round it, not standing still, since it arcs
+// back at what shoots it; off the fins' lines, and out of the arcs.
+function atTheRelay(sim, input, slow) {
   const p = sim.player, r = sim.target, d = Math.hypot(r.s - p.s, r.x - p.x);
   input.auto = true;
-  input.throttle = clamp((d - 16) / 8, -1, 1);
+  input.throttle = clamp((d - 18) / 8, -1, 1);
   input.y = clamp((sim.stage.arena.floorY + 10 - p.y) / 3, -1, 1);
+  input.x = Math.sin(sim.t * 0.35) > -0.3 ? 1 : -1;
   // A boost with no direction is a burst at what is locked.
   if (d > 30) { input.dash = p.boosting || (!p.dashHeld && p.boost >= CFG.BOOST_MIN_START); if (input.dash) { input.throttle = 0; input.x = 0; input.y = 0; } }
-  if (sim.guns.length) keepClear(sim, input, 0);
+  if (sim.lines.length) offTheLines(sim, input, slow);
+  if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0, r);
   return input;
 }
 
@@ -230,8 +233,9 @@ function hiding(sim, pulse) {
 // The ship's guns: if flying on as `input` has it would leave the mech in a
 // marked circle as its shell lands, fly the first way that would not. Each way
 // is played forward, round the boss as the arena's controls go.
-function keepClear(sim, input, reaction) {
-  const p = sim.player, boss = sim.boss, H = 1 / 30;
+// (Moving as the stick moves it: round `boss`, what the mech is facing.)
+function keepClear(sim, input, reaction, boss = sim.boss) {
+  const p = sim.player, H = 1 / 30;
   const marks = sim.guns.filter((m) => CFG.RIVAL_GUN_FUSE - m.t >= reaction);
   if (!marks.length) return;
   const last = Math.max(...marks.map((m) => m.t));

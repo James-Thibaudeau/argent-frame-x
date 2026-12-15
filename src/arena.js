@@ -33,7 +33,7 @@ import { stepBlade } from './blade.js';
 import { warden } from './warden.js';
 import { rival } from './rival.js';
 import { walker } from './walker.js';
-import { hall } from './hall.js';
+import { hall, toDoor } from './hall.js';
 import { leaveArena, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
@@ -172,6 +172,8 @@ export function stepArena(sim, input, dt) {
     sim.clearT -= dt;
     if (sim.clearT <= 0) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); return; }
   }
+  // The hall's fight is over: the mech is flown out after the rival (hall.js).
+  if (!sim.boss && sim.leaving && sim.leaving.kind === 'hall') input = toDoor(sim, sim.leaving);
 
   // --- Facing: the mech keeps turned towards the boss ------------------------
   // `mark` is what it faces and fires at: the boss, or the part it is locked
