@@ -603,7 +603,7 @@ the sea beyond the deck's edge should be lower ground the fight can
 drop to, rather than the deck filling the dome; a tune of its own for the
 path; the names.
 
-## Stage 3: Veyra by night (being built: the walker, then the run)
+## Stage 3: Veyra by night (built, to be tuned by hand)
 
 The colony's capital, held by the enemy, on the same night stage 2 ends in.
 Rain, searchlights, lit towers. The stage runs over the rooftops, down into
@@ -614,13 +614,15 @@ blade, until the power comes back. Then it flies again, to the plaza where
 the machine that made the shockwave stands: a walker on four legs, as tall as
 the buildings round it. The names are working names.
 
-**Built so far:** the first five steps of the order at the end of this section,
-to be tuned by hand. Power as a state of the mech; the whole fight with the
+**Built so far:** all seven steps of the order at the end of this section, to
+be tuned by hand. Power as a state of the mech; the whole fight with the
 walker in its plaza: on its feet, its fall, and down, until its core is
-destroyed; and running on the path, on a practice street that leads to that
-plaza. The fight is tried with `?arena=plaza` (key 8 on stage 1) and the run
-with `?path=street` (key 0), as practice that pays nothing. The stage itself is
-not in the game: nothing of it shows in the stage menu. See Built so far, below.
+destroyed; running on the path, with lancers, roadblocks and falling wreckage;
+and the city, the whole of the stage's path, from the roofs to the plaza. It is
+in the stage menu, opened by clearing stage 2, and flown with `?stage=3`
+whether it is open or not. The fight alone is tried with `?arena=plaza` (key 8 on stage 1)
+and the run alone with `?path=street` (key 0), as practice that pays nothing.
+See Built so far, below.
 
 About 8800 long. A little under three minutes at 1.0x, because the stretch on
 foot goes by more slowly than the rest.
@@ -792,10 +794,10 @@ path. On top of that:
 - **The lancer (built):** a model, its wind-up and thrust, its armoured and
   elite kinds, and the roadblock. A tool for layouts that drops wreckage on a
   marked circle (the same marker as the guns on stage 2's deck).
-- **The city**, in code: towers with lit windows, signs, street lamps, rain,
-  searchlights, the raised rail line and skybridges. Every lamp belongs to
-  the grid, so the scenery can put a block out and bring it back. One plain
-  street of it is built (`src/art/city.js`), with that grid; the rest is to come.
+- **The city (built)**, in code: towers with lit windows, signs, street lamps,
+  rain, searchlights, the raised rail line and skybridges. Every lamp belongs
+  to the grid, so the scenery can put a block out and bring it back
+  (`src/art/city.js`, with the towers and their windows in `src/art/towers.js`).
 - **A boss made of parts (built):** several targets in one fight, a lock that
   moves between them from the keyboard, a gamepad and a touch screen, and
   their hit points in the HUD. A boss whose body is solid and moves, with a
@@ -972,6 +974,41 @@ And what is in the way of the run, step 6:
   that takes in two lancers side by side. The autopilot runs all of it without a
   scratch, at every pace and threat tried.
 
+And the city, step 7:
+
+- **The path is the table's,** 8800 long, in `STAGE_3` in `src/stage.js`, the
+  third in `STAGES`. Each section's `look` says what
+  kind of place it is: `roofs`, `avenue`, `underpass`, `street` or `boulevard`.
+- **The roofs are a long way up.** The stage's `above` says how far the tube's
+  floor is over the street: 46 over the roofs, coming down to the street
+  between 1380 and 1900, at the head of the avenue. The city is drawn from the
+  street, so the cross streets glow far below between the blocks.
+- **Seven towers stand up through the roofs** and are in the way, drawn from the
+  street to 70 to 160 over the roofline, each with a lit band at the height the
+  mech flies, to be seen in time.
+- **The avenue** has five skybridges across it, each with room over and under,
+  and the rail line down its middle from 2150 to 2900: a deck on piers 64
+  apart, with a train standing on it, and room to either side. Mines hang on
+  cables from the fronts.
+- **The underpass** has five barriers, each a wall with a gap that moves round,
+  framed in amber, and four columns between them. Its turrets are on the floor,
+  the roof and both walls in turn. Its strip lights fail over its last 250.
+- **The run is the practice street's,** the same layout moved to 4200: one
+  function, `blackout()`, lays both.
+- **The searchlights** sweep the cloud over the roofs and the avenue. Down the
+  boulevard they swing onto the mech as it comes near and stay on it, and the
+  mech is lit the brighter for each one.
+- **The light is set by the kind of place,** and eased across each edge: far fog
+  over the roofs, dark in the tunnel. The blackout takes it from any of them.
+- **It is drawn in stretches of 400,** and only those from 300 behind the mech to
+  1300 ahead are drawn, which the fog hides the edge of.
+- **The test pilot** had to learn to see past the next obstacle, to go round a
+  box to its target, and not to dodge into a tower. It clears the stage at
+  threat 3 on every seed tried, in about three and a half minutes with the
+  walker, and it now crashes less on stages 1 and 2 as well.
+- **The practice street** is drawn the same way, so it now starts in a whole
+  tunnel rather than at the end of one.
+
 The order:
 
 1. Power going out in the arena, where landing and running already exist.
@@ -984,12 +1021,10 @@ The order:
 5. Running on the path. **Built**, on a practice street.
 6. The lancers, the roadblocks, and wreckage that comes down on a marked circle.
    **Built**, on the same practice street.
-7. The city.
+7. The city: the whole of the stage's path, and all of it drawn. **Built**,
+   and the stage is in the menu, opened by clearing stage 2.
 
-The walker comes before the city, as the duel did before stage 2's coast.
-Until stage 3's path exists it is reached as the duel is, or at the end of the
-practice street, as practice that pays nothing. The stage goes into `STAGES` only when it can be flown: that
-list is what puts it in the menu.
+The walker came before the city, as the duel did before stage 2's coast.
 
 Open: whether the walker makes the shockwave, or something else does;
 whether anything should shoot in the blackout after all, which goes with
@@ -1878,7 +1913,7 @@ hear shots, hits and alarms first.
   also says what the stage looks like (`look`, and a `look` for each section
   and obstacle): the station is drawn by `src/art/world.js`, and any other
   look by a file of its own that `world.js` hands over to (the coast is
-  `src/art/coast.js`). A place that changes as it goes, as the coast's light
+  `src/art/coast.js`, the city `src/art/city.js`). A place that changes as it goes, as the coast's light
   does, is given a `frame` step that the renderer calls once a picture.
 - The stage menu comes up after the start screen and opens from any card. It
   has a place for all six stages (`CFG.STAGE_SLOTS`). Stage 1 is always open,
@@ -1933,9 +1968,9 @@ hear shots, hits and alarms first.
 5. **Content:** stages 2 to 6, bosses, the rival ace in stages 2, 4 and 6,
    speed set pieces. See The six stages. Stage 2's
    path, scenery and duel are built, to be tuned by hand, and it is earned by
-   clearing stage 1: see Stage 2: Ilmara Coast. Stage 3 is
-   begun, with its boss and the run through the blackout: see Stage 3: Veyra
-   by night. Stage 4 is planned: see
+   clearing stage 1: see Stage 2: Ilmara Coast. Stage 3's path, scenery,
+   run and walker are built, to be tuned by hand, and it is earned by clearing
+   stage 2: see Stage 3: Veyra by night. Stage 4 is planned: see
    Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel Flats.
 6. **Polish:** options, performance (phones included), deploy.
 

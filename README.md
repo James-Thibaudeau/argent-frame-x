@@ -58,7 +58,7 @@ pause and result cards and in the HUD's notes.
 | T | Open the stage menu, from any card |
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
-| 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stage 2) |
+| 1 – 7 | Jump to a section (the last is the boss arena: 6 on stage 1, 7 on stages 2 and 3) |
 | Tab or U | Against the walker: move the lock on to its next leg, or its core |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
@@ -138,6 +138,13 @@ It plays with the phone either way up, but is laid out for it on its side.
   barrage, and up its wake at night onto the flight deck. A barrage is a
   line of shells laid where the mech will be at the speed it is flying:
   change speed, or use the gap.
+- **Stage 3, Veyra by night** (opened by clearing stage 2): over a city's roofs
+  at night in the rain, between towers that stand up through them; down into
+  an avenue under skybridges, either side of a raised rail line; through a
+  road tunnel with barriers to thread; out into the shockwave that puts out
+  the city's lights and the mech's power, and a run through the dark street
+  on foot with only the blade; then the lights back, the boulevard under
+  searchlights, and the walker in its plaza.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
   are fixed to the world and arrive sooner at speed.
@@ -178,8 +185,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   of blades: an aimed volley, a cross of two shot rings, and a beam that
   tracks, locks, then fires. Pillars are cover. Below half hit points it turns
   red and everything is quicker.
-- **The walker, in practice only so far** (`?arena=plaza`): the end of stage
-  3, whose path is not built. A four-legged machine as tall as the buildings
+- **The walker,** stage 3's boss (by itself: `?arena=plaza`). A four-legged machine as tall as the buildings
   round it walks a circuit of a city plaza, at night in the rain. Its hull
   turns every shot aside, and is solid: fly under it, or land on its back and
   ride. Each leg has hit points of its own and the lock is on one at a time.
@@ -275,7 +281,7 @@ hear the sound: look at those in the browser.
 | `src/lancer.js` | What stands in the street while the power is out: the lancers (the wind-up, the strip, the thrust, what a cut or a crash does to one), the roadblocks, and what the HUD says of them; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm and the walker's missiles are steered by it too); no three.js |
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
-| `src/pilot.js` | The autopilot used by the check and the B key |
+| `src/pilot.js` | The autopilot used by the check and the B key. It finds its way round what is in the way, to its target |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
 | `src/save.js` | What is kept between visits, its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
@@ -286,7 +292,8 @@ hear the sound: look at those in the browser.
 | `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
-| `src/art/city.js` | Stage 3's streets, so far one: the tunnel's end, the fronts, the wet road, street lamps and signs, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
+| `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
+| `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |

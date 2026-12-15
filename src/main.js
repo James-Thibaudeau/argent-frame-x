@@ -221,7 +221,7 @@ const input = createInput({
     if (sim.player.power) cutPower(sim, CFG.POWER_OUT); else restorePower(sim);
   },
   // Number keys start at the beginning of a section (a little before it).
-  // On stage 1 the ones after the last section load the arenas that can be
+  // On stage 1, or a trial, the ones after the last section load the arenas that can be
   // tried by themselves, the carrier's deck and then the plaza, or leave the
   // one that is up; and 0 does the same for the street. 9 is the next stage
   // that is open, round to the first.
@@ -231,7 +231,7 @@ const input = createInput({
       do n = n % STAGE_COUNT + 1; while (!stageOpen(save, n));
       if (n !== STAGE_NUMBER) loadStage(n);
     } else if (mode === 'stages' || mode === 'hangar') return;      // a list is up: nothing to jump about in
-    else if ((stage.trial || STAGE_NUMBER === 1) && Object.keys(ARENAS)[i - 6]) {
+    else if ((stage.trial || STAGE_NUMBER === 1) && !stage.sections[i] && Object.keys(ARENAS)[i - 6]) {
       const to = Object.keys(ARENAS)[i - 6];
       window.location.search = to === trialArena ? '' : `?arena=${to}`;
     }

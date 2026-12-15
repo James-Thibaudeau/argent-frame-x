@@ -7,7 +7,7 @@
 // do, salvage, the save, and threat.
 
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -206,8 +206,9 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
       && st.tubeHW(0) === st.sections[0].hw && st.tubeHH(0) === st.sections[0].hh && st.sectionValue(0, 'hw') === st.tubeHW(0), at);
     ok('the arena is past the end of the stage', A.entryS > st.length + 100 && A.cs === A.entryS + A.radius && A.topY > A.floorY, at);
     ok('the path reaches the arena gate', Math.abs(makeRail(st.railPoints, 2, A.entryS).length - A.entryS) < 2.01, at);
+    // Its middle is inside: the podium of a building on the plaza's edge stands against the wall, and into it.
     ok('cover stands inside the arena, on its floor', A.cover.length > 0 && A.cover.every((p) =>
-      Math.hypot(Math.max(Math.abs(p.s0 - A.cs), Math.abs(p.s1 - A.cs)), Math.max(Math.abs(p.x0 - A.cx), Math.abs(p.x1 - A.cx))) < A.radius
+      Math.hypot((p.s0 + p.s1) / 2 - A.cs, (p.x0 + p.x1) / 2 - A.cx) < A.radius
       && p.kind === 'box' && p.s1 > p.s0 && p.x1 > p.x0 && p.y0 === A.floorY && p.y1 > p.y0 && p.y1 <= A.topY), at);
     ok('the arena names a boss there is', typeof A.boss === 'string' && Object.hasOwn(BOSSES, A.boss)
       && typeof BOSSES[A.boss].spawn === 'function' && typeof BOSSES[A.boss].step === 'function', `${at}: ${A.boss}`);
@@ -216,9 +217,11 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
 }
 
 // --- Every later stage: its path and its data ----------------------------------
-// The same rules the two blocks above hold stage 1 to.
-for (let n = 2; n <= STAGE_COUNT; n++) {
-  const st = makeStage(n), at = `stage ${n}`, track = makeRail(st.railPoints, 2, st.arena.entryS);
+// The same rules the two blocks above hold stage 1 to; and every path that has
+// no stage yet (PATHS), since it will be one or part of one.
+const LATER = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => [`stage ${i + 2}`, makeStage(i + 2)]), ...Object.keys(PATHS).map((name) => [`?path=${name}`, makeStage(1, { path: name })])];
+for (const [at, st] of LATER) {
+  const track = makeRail(st.railPoints, 2, st.arena.entryS);
   const f = makeFrame(), g = makeFrame(), a = [0, 0, 0], b = [0, 0, 0];
   const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   let worstFrame = 0, worstStep = 0, worstBend = 0, jump = 0;
@@ -399,6 +402,61 @@ for (let n = 2; n <= STAGE_COUNT; n++) {
   run(idle, 600, NONE);
   ok('doing nothing does not clear stage 2', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
   console.log(`stage 2 test pilot: ${a.sim.state}, hull ${a.sim.player.hull}/${CFG.HULL}, ${a.sim.kills} kills, score ${Math.round(a.sim.score)}, ${a.sim.t.toFixed(1)}s;  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${coast.length}`);
+}
+
+// --- Stage 3: Veyra by night -------------------------------------------------------
+// The third in the menu, opened by clearing stage 2. Its floor is the roofs, then
+// the street; its run is the practice street's; everything in its way is drawn.
+{
+  const city = makeStage(3), street = makeStage(1, { path: 'street' }), A = city.arena;
+  const track = makeRail(city.railPoints, 2, A.entryS), w = [0, 0, 0];
+  ok('stage 3 is the third in the menu, and is a stage, not a trial', !city.trial && STAGE_NAMES[2] === city.name && city.number === 3 && city.name === 'Veyra by night' && city.look === 'city'
+    && typeof city.brief === 'string' && A.boss === 'walker' && A.look === 'plaza' && city.length === 8800);
+  ok('its sections are the plan\'s', city.sections.map((q) => q.name).join() === 'Rooftops,Avenue,Underpass,High street,Blackout,Power back,Boulevard'
+    && city.sections.map((q) => q.look).join() === 'roofs,avenue,underpass,street,street,street,boulevard');
+  let up = true, prev = Infinity;
+  for (let s = 0; s <= A.entryS; s += 10) { const h = city.above(s); up = up && h >= 0 && h <= prev + 1e-9 && (s >= 1300 || h > 40) && (s < 1900 || h < 1e-6); prev = h; }
+  ok('its floor is the roofs, and comes down between the towers to the street', up);
+  let lo = Infinity, hi = -Infinity;
+  for (let s = 1900; s < A.entryS; s += 10) { track.toWorld(s, 0, streetY(city, s), w); lo = Math.min(lo, w[1]); hi = Math.max(hi, w[1]); }
+  ok('...which lies level from the avenue to the plaza, and meets its paving', hi - lo < 0.4 && Math.abs(streetY(city, city.length) - A.floorY) < 0.01, `${lo.toFixed(2)} to ${hi.toFixed(2)}`);
+
+  // The run: the practice street's, moved to where the power goes here.
+  const span = (st) => { const i = st.sections.findIndex((q) => q.foot); return [st.sections[i].from, st.sections[i + 1].from]; };
+  const [F, T] = span(city), [f, t] = span(street);
+  const moved = (st, [a, b]) => JSON.stringify({
+    obstacles: st.obstacles.filter((o) => o.s0 >= a && o.s0 < b).map((o) => ({ ...o, s0: o.s0 - a, s1: o.s1 - a })),
+    spawns: st.spawns.filter((q) => q.s >= a && q.s < b).map((q) => ({ ...q, s: q.s - a, at: q.at - a })),
+    falls: st.falls.map((q) => ({ ...q, s: q.s - a })),
+  });
+  ok('its run is the practice street\'s, where the power goes', T - F === t - f && city.sections.filter((q) => q.foot).length === 1 && moved(city, [F, T]) === moved(street, [f, t]));
+
+  // What is in the way, and how it stands.
+  const drawn = readFileSync(path.join(root, 'src/art/city.js'), 'utf8');
+  const looks = [...new Set(city.obstacles.map((o) => o.look))];
+  ok('everything in its way is something the city draws', city.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`)), looks.join());
+  const roofs = city.sections[1].from, sec = (s) => city.sections[city.sectionIndex(s)].look;
+  ok('towers stand over the roofs only, from the roofs up out of the tube', city.obstacles.filter((o) => o.look === 'tower').every((o) => o.s1 < roofs && o.y0 === -(city.tubeHH(o.s0) + FLOOR_MARGIN) && o.y1 > city.tubeHH(o.s0))
+    && city.obstacles.filter((o) => o.look === 'tower').length >= 5);
+  const room = CFG.PLAYER_RADIUS * 2 + 1.5;
+  ok('a skybridge reaches from wall to wall, with room over it and under it', city.obstacles.filter((o) => o.look === 'skybridge').every((o) => {
+    const hw = city.tubeHW(o.s0), hh = city.tubeHH(o.s0);
+    return o.x0 <= -hw && o.x1 >= hw && o.y0 + hh > room && hh - o.y1 > room;
+  }));
+  const rail = city.obstacles.find((o) => o.look === 'rail'), piers = city.obstacles.filter((o) => o.look === 'pier');
+  ok('the raised line runs down the middle of the avenue, on piers, with room either side', !!rail && sec(rail.s0) === 'avenue' && sec(rail.s1) === 'avenue'
+    && city.tubeHW(rail.s0) + rail.x0 > room * 2 && city.tubeHW(rail.s0) - rail.x1 > room * 2 && piers.length > 5
+    && piers.every((q) => q.s0 > rail.s0 && q.s1 < rail.s1 && q.x0 > rail.x0 && q.x1 < rail.x1 && q.y1 === rail.y0));
+  ok('barriers and columns stand in the underpass', city.obstacles.filter((o) => o.look === 'barrier' || o.look === 'column').every((o) => sec(o.s0) === 'underpass' && sec(o.s1) === 'underpass'));
+
+  // The test pilot has to clear it, at the threat a third stage brings.
+  const level = threat(3, baseParts()), tries = [1, 2, 3].map((seed) => { const sim = createSim(city, { seed, threat: level }); run(sim, 600, pilot); return sim; });
+  ok('the test pilot clears stage 3 and its walker', tries.every((q) => q.state === 'clear'), tries.map((q) => `${q.state} at ${q.player.s.toFixed(0)} hull ${q.player.hull}`).join(', '));
+  ok('...shooting things down on the way', tries.every((q) => q.kills >= 100), tries.map((q) => q.kills).join());
+  const idle = createSim(city, { threat: level });
+  run(idle, 600, NONE);
+  ok('doing nothing does not clear stage 3', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
+  console.log(`stage 3 test pilot: ${tries.map((q) => `${q.state}, hull ${q.player.hull}/${CFG.HULL}, ${q.kills} kills, ${q.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${city.length}`);
 }
 
 // --- Throttle: a setting that stays where it is left ------------------------
@@ -1294,7 +1352,7 @@ for (const throttle of [-1, 0, 1]) {
 {
   const street = makeStage(1, { path: 'street' }), foot = street.sections.filter((q) => q.foot);
   const FROM = foot[0].from, TO = street.sections[street.sections.indexOf(foot[0]) + 1].from;
-  ok('a path with no stage yet can be tried, and is not in the menu', street.trial === 'path' && street.number === 3 && street.arena.boss === 'walker' && STAGE_COUNT === 2 && !STAGE_NAMES.includes(street.name)
+  ok('a path with no stage of its own can be tried, as practice', street.trial === 'path' && street.number === 3 && street.arena.boss === 'walker'
     && Object.keys(PATHS).every((name) => makeStage(1, { path: name }).sections.length > 0));
   let threw = false; try { makeStage(1, { path: 'nowhere' }); } catch (e) { threw = e instanceof RangeError; }
   ok('...and one that does not exist is refused', threw);
@@ -1605,7 +1663,7 @@ for (const throttle of [-1, 0, 1]) {
   const put = (g, s, x, y) => Object.assign(g.player, { s: A.cs + s, x: A.cx + x, y: A.floorY + y, vs: 0, vx: 0, vy: 0 });
 
   ok('the plaza is a drum with the walker in it, as practice', yard.trial && A.shape === 'drum' && A.look === 'plaza' && A.boss === 'walker' && A.radius > stage.arena.radius);
-  ok('no stage leads to it yet', STAGE_COUNT === 2 && STAGE_NAMES.every((_, i) => makeStage(i + 1).arena.boss !== 'walker'));
+  ok('stage 3 leads to it, and no other stage', STAGE_NAMES.map((_, i) => makeStage(i + 1).arena.look === 'plaza').join() === 'false,false,true');
   ok('its cover is low, but for the column: all of it can be stood on', A.cover.every((o) => o.y0 === A.floorY && o.y1 + STAND < A.topY - R) && A.cover.filter((o) => o.y1 - A.floorY > 10).length === 3);
   ok('the way in from the gate is clear', A.cover.every((o) => !(o.x0 < 6 && o.x1 > -6 && o.s0 < A.cs - 40)));
 

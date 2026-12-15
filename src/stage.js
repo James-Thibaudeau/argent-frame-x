@@ -310,6 +310,210 @@ const STAGE_2 = {
   },
 };
 
+// --- Stage 3: Veyra by night ---------------------------------------------------------
+// The capital at night, in the rain. Over its roofs, down into an avenue between
+// its towers, under the centre by a road tunnel, and out into the shockwave
+// that puts out the city's lights and the mech's power together: the mech runs
+// the street until they are back (blackout, below). Then it flies the last of
+// the avenue and the boulevard to the plaza, where the walker stands.
+// The city's streets are its ground, and the path is laid over them: its floor
+// is the roofs at first, and comes down between the towers to the street.
+const STAGE_3 = {
+  number: 3,
+  name: 'Veyra by night',
+  brief: 'Take back the capital. Bring down the walker in its plaza.',
+  look: 'city',
+  seed: 31,
+  length: 8800,
+
+  // look: what the scenery makes of each section.
+  sections: [
+    { from: 0,    kind: 'open',   hw: 26, hh: 13, name: 'Rooftops',    look: 'roofs' },
+    { from: 1300, kind: 'canyon', hw: 16, hh: 12, name: 'Avenue',      look: 'avenue' },
+    { from: 3000, kind: 'tunnel', hw: 11, hh: 8,  name: 'Underpass',   look: 'underpass' },
+    { from: 3900, kind: 'canyon', hw: 13, hh: 9,  name: 'High street', look: 'street' },
+    { from: 4200, kind: 'canyon', hw: 13, hh: 9,  name: 'Blackout',    look: 'street', foot: true },
+    { from: 5600, kind: 'canyon', hw: 16, hh: 12, name: 'Power back',  look: 'street' },
+    { from: 7400, kind: 'open',   hw: 26, hh: 13, name: 'Boulevard',   look: 'boulevard' },
+  ],
+  get arena() { return PLAZA; },
+
+  // How far the tube's floor is above the street: over the roofs, and then down
+  // into the avenue. From there on the floor is the street.
+  above(s) { return 46 * (1 - smooth((s - 1380) / 520)); },
+  // Which way the path heads, as stage 2's does. It weaves over the roofs,
+  // bends once in the avenue, turns under the centre, bends in the run as the
+  // practice street does, and runs dead straight down the boulevard.
+  heading(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    const weave = 0.16 * Math.sin(s / 240) * (1 - ease(1100, 1500));
+    return weave + 0.35 * ease(2150, 2650) - 0.55 * ease(3250, 3750) + 0.3 * ease(4790, 5140) - 0.45 * ease(6100, 6800);
+  },
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 60, y = (s) => this.above(s) + hh(s) + FLOOR_MARGIN;
+    const points = [];
+    let x = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([x, y(s), z]);
+      const dy = y(s + STEP) - y(s), flat = Math.sqrt(STEP * STEP - dy * dy), a = this.heading(s + STEP / 2);
+      x += Math.sin(a) * flat; z -= Math.cos(a) * flat;
+    }
+    return points;
+  },
+
+  layout(tools) {
+    const { box, gate, flyerWave, gunship, mines, turret } = tools;
+    // A box across the tube from wall to wall, to go over or under: a skybridge.
+    const across = (s, hw, y0, y1) => box(s, 7, -hw, hw, y0, y1, 'skybridge');
+
+    // --- Rooftops: flyers up out of the streets, towers standing in the way,
+    // turrets on the roofs, and the first gunship.
+    {
+      const lo = -(13 + FLOOR_MARGIN), hi = 13 + 3;
+      const tower = (s, cx, half = 5, len = 10) => box(s, len, cx - half, cx + half, lo, hi, 'tower');
+      flyerWave(140, 3);
+      flyerWave(380, 3, 2);
+      for (const [s, cx, half, len] of [[460, -11], [570, 10, 6, 12], [690, -1, 4, 9], [800, 15], [905, -15, 5, 11], [1010, 4], [1150, -8, 6]]) tower(s, cx, half, len);
+      flyerWave(620, 4, -2);
+      turret(720, 'floor', 0.6);
+      turret(860, 'floor', -0.5);
+      flyerWave(920, 3, 3);
+      gunship(980, 0, 1, 'power');
+      turret(1100, 'floor', 0.3);
+      flyerWave(1230, 3, 0);
+    }
+
+    // --- Avenue: down between the towers. Skybridges to go over or under, the
+    // raised line down the middle to pick a side of, turrets on the fronts,
+    // mines strung across, and a repair near the end.
+    {
+      const hh = 12, lo = -(hh + FLOOR_MARGIN), hw = 16 + WALL_MARGIN;
+      flyerWave(1420, 4, 1);
+      turret(1600, 'left', 0.4);
+      turret(1720, 'right', 0.2);
+      flyerWave(1800, 3, -1);
+      across(1960, hw, 2, 6.5);
+      turret(2010, 'left', -0.3);
+      across(2070, hw, -4, 0.5);
+      // The line: its deck on piers, and a train stood on it.
+      const RAIL = [2150, 2900], DECK = [-5.5, -4];
+      box(RAIL[0], RAIL[1] - RAIL[0], -3.2, 3.2, DECK[0], DECK[1], 'rail');
+      for (let s = RAIL[0] + 18; s < RAIL[1] - 6; s += 64) box(s, 3, -1.4, 1.4, lo, DECK[0], 'pier');
+      box(2420, 44, -2.6, 2.6, DECK[1], DECK[1] + 4.2, 'train');
+      flyerWave(2200, 4, 2);
+      turret(2250, 'right', 0.3);
+      mines(2300, [[10, -2], [12.5, 3.5]]);
+      across(2340, hw, 3, 7.5);
+      turret(2480, 'left', 0.5);
+      mines(2530, [[-10, 1], [-7, -7]]);
+      across(2580, hw, -1.5, 3);
+      flyerWave(2620, 4, -2);
+      turret(2680, 'right', -0.4);
+      mines(2720, [[8, -8], [11, 0], [-10, 5]]);
+      across(2780, hw, 3.5, 8);
+      gunship(2840, -7, 2, 'repair');
+    }
+
+    // --- Underpass: barriers with a gap to thread, the columns that hold up
+    // the centre between them, and turrets on every surface.
+    {
+      const gaps = [[-4, 1.5], [3.5, -2], [0, 2.5], [-4.5, -2.5], [4, 2]];
+      const where = ['floor', 'roof', 'left', 'right'];
+      gaps.forEach(([gx, gy], i) => {
+        const s = 3170 + i * 150;
+        gate(s, gx, gy, 3.7, 2.9, null, 'barrier');
+        turret(s + 80, where[i % 4], (i % 3 - 1) * 0.5);
+      });
+      for (const [s, cx] of [[3245, 5], [3395, -5.5], [3545, 4.5], [3695, -3]]) box(s, 3, cx - 1.6, cx + 1.6, -(8 + FLOOR_MARGIN), 8 + FLOOR_MARGIN, 'column');
+      mines(3470, [[4, -3]]);
+    }
+
+    // --- Out into a lit street, and the shockwave.
+    flyerWave(3950, 4, 1);
+    turret(3990, 'left', 0.2);
+    turret(4130, 'right', 0.2);
+    blackout(tools, 4200);
+
+    // --- The power back: everything the enemy kept on the ground through the
+    // dark goes up at once.
+    {
+      const hw = 16 + WALL_MARGIN;
+      flyerWave(5660, 4, 1);
+      gunship(5710, 0, 2, 'power');
+      flyerWave(5850, 6, -1);
+      turret(5900, 'left', 0);
+      turret(5960, 'right', 0.1);
+      flyerWave(6050, 6, 2);
+      gunship(6150, -6, 1);
+      turret(6250, 'floor', -0.5);
+      flyerWave(6350, 5, -2);
+      across(6480, hw, 2.5, 7);
+      mines(6600, [[-9, -3], [0, 5], [9, -1]]);
+      flyerWave(6700, 6, 0);
+      gunship(6780, 5, 2, 'repair');
+      turret(6850, 'left', 0.3);
+      across(6920, hw, -2, 2.5);
+      turret(7000, 'right', -0.3);
+      flyerWave(7100, 5, 1);
+      turret(7250, 'floor', 0.5);
+    }
+
+    // --- Boulevard: the last straight to the plaza, under the searchlights.
+    flyerWave(7480, 5, 2);
+    turret(7600, 'floor', -0.85);
+    turret(7640, 'floor', 0.85);
+    gunship(7750, -8, 2);
+    flyerWave(7850, 6, -1);
+    turret(8000, 'floor', 0.85);
+    turret(8060, 'floor', -0.85);
+    flyerWave(8200, 5, 1);
+    gunship(8300, 6, 1, 'repair');
+    turret(8450, 'floor', -0.6);
+    flyerWave(8550, 4, 0);
+  },
+};
+
+// --- The run through the blackout --------------------------------------------------
+// Stage 3's, laid out from where the power goes, `from`: what was in the air
+// comes down, then wreckage of the three kinds, lancers and roadblocks, and the
+// enemy's turrets dead at the kerbs. The practice street (below) is the same.
+// The street is 13 wide, and lies level.
+function blackout({ turret, low, over, tall, lancer, roadblock, fall }, from) {
+  const W = 13 + WALL_MARGIN;                    // from wall to wall
+  const at = (d) => from + d;
+  // First what was in the air comes down, the last of it on the mech.
+  fall(at(78), -7);
+  fall(at(108), 7);
+  fall(at(140), undefined, 'gunship');
+  // Then each kind of wreck by itself, with time to see it, and a lancer.
+  low(at(185), 5, -W, W, 'girder');
+  over(at(252), 5, -W, W, 'gantry');
+  tall(at(318), 9, -W, 1, 'hulk');
+  lancer(at(385), 5);
+  tall(at(440), 9, -2, W, 'hulk');
+  lancer(at(505), -6); lancer(at(530), 3);
+  low(at(578), 5, -W, W, 'girder');
+  over(at(628), 5, -W, W, 'gantry');
+  roadblock(at(692));
+  // Closer together, and side by side. Whichever way round, there is one waiting.
+  tall(at(752), 8, -6, 6, 'hulk');
+  lancer(at(800), -9); lancer(at(800), 9);
+  tall(at(848), 8, -W, 3, 'tram'); low(at(850), 5, 3, W, 'car');
+  tall(at(908), 8, 0, W, 'tram'); over(at(909), 5, -W, 0, 'gantry');
+  low(at(968), 16, -5, 3, 'tramcar');            // long enough to run along
+  lancer(at(1012), -1);
+  tall(at(1056), 8, -W, -4.5, 'hulk'); tall(at(1056), 8, 4.5, W, 'hulk');
+  lancer(at(1088), 0);
+  roadblock(at(1140));
+  // Over one side, or under the other.
+  over(at(1192), 5, -W, 0, 'gantry'); low(at(1192), 5, 0, W, 'car');
+  low(at(1240), 5, -W, W, 'girder');
+  lancer(at(1290), -9.5); lancer(at(1290), 0); lancer(at(1290), 9.5);
+  roadblock(at(1348));
+  // Its turrets, dead where they stand, at the kerbs. One has a repair in it.
+  for (const [d, along, drop] of [[120, -1], [225, 1], [460, -1], [600, 1], [655, 1], [825, -1], [1030, 1, 'repair'], [1105, 1], [1215, 1], [1320, -1]]) turret(at(d), 'floor', along, drop);
+}
+
 // --- Paths waiting for their stage ------------------------------------------------
 // A stretch written before the stage it will be part of. makeStage(n, { path:
 // 'street' }) builds that and nothing of stage n. It is laid out as a stage is,
@@ -332,7 +536,7 @@ const STREET = {
     { from: 260,  kind: 'canyon', hw: 13, hh: 9,  name: 'Avenue' },
     { from: RUN,  kind: 'canyon', hw: 13, hh: 9,  name: 'Blackout', foot: true },
     { from: BACK, kind: 'canyon', hw: 16, hh: 13, name: 'Power back' },
-    { from: 2500, kind: 'canyon', hw: 20, hh: 13, name: 'Boulevard' },
+    { from: 2500, kind: 'canyon', hw: 20, hh: 13, name: 'Boulevard', look: 'boulevard' },
   ],
   get arena() { return PLAZA; },
 
@@ -353,45 +557,13 @@ const STREET = {
     return points;
   },
 
-  layout({ flyerWave, gunship, turret, low, over, tall, lancer, roadblock, fall }) {
-    const W = 13 + WALL_MARGIN;                    // from wall to wall
+  layout(tools) {
+    const { flyerWave, gunship, turret } = tools;
     flyerWave(60, 3);
     turret(330, 'left', 0.2);
     flyerWave(300, 4, 1);
     turret(470, 'right', 0.2);
-
-    // --- The run. First what was in the air comes down, the last of it on the mech.
-    const at = (d) => RUN + d;
-    fall(at(78), -7);
-    fall(at(108), 7);
-    fall(at(140), undefined, 'gunship');
-    // Then each kind of wreck by itself, with time to see it, and a lancer.
-    low(at(185), 5, -W, W, 'girder');
-    over(at(252), 5, -W, W, 'gantry');
-    tall(at(318), 9, -W, 1, 'hulk');
-    lancer(at(385), 5);
-    tall(at(440), 9, -2, W, 'hulk');
-    lancer(at(505), -6); lancer(at(530), 3);
-    low(at(578), 5, -W, W, 'girder');
-    over(at(628), 5, -W, W, 'gantry');
-    roadblock(at(692));
-    // Closer together, and side by side. Whichever way round, there is one waiting.
-    tall(at(752), 8, -6, 6, 'hulk');
-    lancer(at(800), -9); lancer(at(800), 9);
-    tall(at(848), 8, -W, 3, 'tram'); low(at(850), 5, 3, W, 'car');
-    tall(at(908), 8, 0, W, 'tram'); over(at(909), 5, -W, 0, 'gantry');
-    low(at(968), 16, -5, 3, 'tramcar');            // long enough to run along
-    lancer(at(1012), -1);
-    tall(at(1056), 8, -W, -4.5, 'hulk'); tall(at(1056), 8, 4.5, W, 'hulk');
-    lancer(at(1088), 0);
-    roadblock(at(1140));
-    // Over one side, or under the other.
-    over(at(1192), 5, -W, 0, 'gantry'); low(at(1192), 5, 0, W, 'car');
-    low(at(1240), 5, -W, W, 'girder');
-    lancer(at(1290), -9.5); lancer(at(1290), 0); lancer(at(1290), 9.5);
-    roadblock(at(1348));
-    // Its turrets, dead where they stand, at the kerbs. One has a repair in it.
-    for (const [d, along, drop] of [[120, -1], [225, 1], [460, -1], [600, 1], [655, 1], [825, -1], [1030, 1, 'repair'], [1105, 1], [1215, 1], [1320, -1]]) turret(at(d), 'floor', along, drop);
+    blackout(tools, RUN);
 
     // --- The power is back, for everyone.
     flyerWave(BACK + 60, 4, 1);
@@ -405,10 +577,11 @@ const STREET = {
     turret(2740, 'floor', 0.5);
   },
 };
+// Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by itself.
 export const PATHS = { street: STREET };
 
 // Every stage, in order. A stage's number is its place here, counted from 1.
-const STAGES = [STAGE_1, STAGE_2];
+const STAGES = [STAGE_1, STAGE_2, STAGE_3];
 export const STAGE_COUNT = STAGES.length;
 export const STAGE_NAMES = STAGES.map((def) => def.name);
 
@@ -639,6 +812,7 @@ export function makeStage(number = 1, opts = {}) {
     number: def.number || number, name: def.name, brief: def.brief, look: def.look,
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
+    ...(def.above ? { above: (s) => def.above(s) } : {}),   // how far its floor is above the ground there, if not on it
     arena: makeArena(def.length, arenaDef),
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
