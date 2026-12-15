@@ -1452,8 +1452,12 @@ locked). The marked circle is the deck's. On top of that:
   planet's dark side and the sunrise, and the edge where the mech nears it.
   In the crossfire the two lines of battle are ship after ship, each built in
   pieces that follow the path, so that nothing of them crosses the way where
-  it bends; a battery is a gun on one of them, or a column of guns for a
-  curtain, firing across at the ship opposite, ours and theirs by turns.
+  it bends. The two lines stand well off, some 440 apart hull to hull, as
+  capital ships trading fire at long range would, with the way open between
+  them; ours stands out past the flagship's bow as it comes in at the end, and
+  the last battery fires before it. A battery is a gun on one of them, or a
+  column of guns for a curtain, firing across at the ship opposite, ours and
+  theirs by turns.
 - **Sound:** the broadside, the plate going, the rival going down and
   getting up, a relay, the fire.
 - **The check's new rules:** a relay under a ward loses nothing; the rival
