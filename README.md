@@ -290,7 +290,7 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena (its boss and its cover), obstacles, spawns |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena (its boss and its cover), obstacles, spawns, and cues (something that happens in the scenery as the mech passes a point, `cue()`, which the simulation turns into an event) |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
@@ -320,7 +320,8 @@ hear the sound: look at those in the browser.
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
-| `src/art/space.js` | Stage 4's place: the sky (stars, the planet's night side, the sun coming up), the fleets and what flies between them, fighters round the way, the edge shown where the mech nears it, the wreck, the ships of the line and their batteries' guns and fire, the flagship's flank, its breach and its plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
+| `src/art/space.js` | Stage 4's place: the sky (stars, the planet's night side, the sun coming up), the fleets and what flies between them, fighters round the way, the edge shown where the mech nears it, the ships of the line and their batteries' guns and fire, the flagship's flank, its breach and its plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
+| `src/art/wreck.js` | Stage 4's cruiser, blown apart ahead of the mech: our beams on it, its middle going up section by section from stern to bow, its two sides drifting off torn open, the fragments, and what was its middle in the way (keel beams, chunks of hull, plates of armour) |
 | `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |

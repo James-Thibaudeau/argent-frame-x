@@ -46,6 +46,18 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DT = CFG.STEP;
 const NONE = { x: 0, y: 0, throttle: 0, fire: false, auto: false, lasers: false, blade: false, autoBlade: false, dash: false, lock: false };
 
+// The box a turret stands on, if it stands on one: its base against the face
+// its `where` says (a 'floor' one on top, a 'right' one on the left face, its
+// base reaching right), within that face.
+function seatOf(st, sp) {
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  return st.obstacles.find((o) => o.kind === 'box' && sp.s >= o.s0 && sp.s <= o.s1 && (
+    sp.where === 'floor' ? near(sp.y, o.y1 + 0.6) && sp.x > o.x0 && sp.x < o.x1
+      : sp.where === 'roof' ? near(sp.y, o.y0 - 0.6) && sp.x > o.x0 && sp.x < o.x1
+        : sp.where === 'right' ? near(sp.x, o.x0 - 0.6) && sp.y > o.y0 && sp.y < o.y1
+          : near(sp.x, o.x1 + 0.6) && sp.y > o.y0 && sp.y < o.y1)) || null;
+}
+
 function run(sim, seconds, input) {
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n && sim.state === 'play'; i++) {
@@ -262,9 +274,11 @@ for (const [at, st] of LATER) {
   for (const sp of st.spawns) {
     if (sp.type !== 'turret') continue;
     ok('turret inside the tube', Math.abs(sp.x) < st.tubeHW(sp.s) && Math.abs(sp.y) < st.tubeHH(sp.s), `${at}: turret at ${sp.s}`);
-    ok('turret not inside an obstacle', !st.obstacles.some((o) => sp.s > o.s0 - 3 && sp.s < o.s1 + 3 && o.kind === 'box' && sp.x > o.x0 - 2 && sp.x < o.x1 + 2 && sp.y > o.y0 - 2 && sp.y < o.y1 + 2), `${at}: turret at ${sp.s}`);
+    // One may stand on a face of something in the way (the wreck's chunks), its base against it.
+    const on = seatOf(st, sp);
+    ok('turret not inside an obstacle', !st.obstacles.some((o) => o !== on && sp.s > o.s0 - 3 && sp.s < o.s1 + 3 && o.kind === 'box' && sp.x > o.x0 - 2 && sp.x < o.x1 + 2 && sp.y > o.y0 - 2 && sp.y < o.y1 + 2), `${at}: turret at ${sp.s}`);
     // 'left' and 'right' are walls, and 'roof' a roof: there must be one to bolt it to.
-    ok('a turret is bolted to something there', sp.where === 'floor' || (sp.where === 'roof' ? st.sectionValue(sp.s, 'roof') : st.sectionValue(sp.s, 'wall')) === 1, `${at}: ${sp.where} turret at ${sp.s}`);
+    ok('a turret is bolted to something there', !!on || sp.where === 'floor' || (sp.where === 'roof' ? st.sectionValue(sp.s, 'roof') : st.sectionValue(sp.s, 'wall')) === 1, `${at}: ${sp.where} turret at ${sp.s}`);
   }
 }
 
@@ -481,7 +495,7 @@ for (const [at, st] of LATER) {
     && dawn.sections.filter((q) => q.out).map((q) => q.look).join() === 'spine,bay,out');
   ok('the way out is from the far door to past the ship\'s end, which is where the fire stops', out.from === A.exitS && out.mouth > out.from + 1000 && out.to > out.mouth
     && dawn.sections.find((q) => q.from === out.mouth).look === 'out' && !!dawn.escort && dawn.escort.cut > out.from && dawn.escort.away < out.to);
-  const drawn = readFileSync(path.join(root, 'src/art/space.js'), 'utf8');
+  const drawn = ['space', 'wreck'].map((f) => readFileSync(path.join(root, `src/art/${f}.js`), 'utf8')).join('\n');
   const looks = [...new Set(dawn.obstacles.map((o) => o.look))];
   ok('everything in its way is something the scenery draws', dawn.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`) || drawn.includes(` ${l}: [`)), looks.join());
   ok('...and every place it goes through', dawn.sections.every((q) => new RegExp(`\\b${q.look}: \\{ fog`).test(drawn)));
@@ -489,6 +503,36 @@ for (const [at, st] of LATER) {
   const hudText = readFileSync(path.join(root, 'src/hud.js'), 'utf8');
   const closing = [...new Set(Array.from({ length: STAGE_COUNT }, (_, i) => i + 1).filter((n) => STAGE_NAMES[n - 1]).flatMap((n) => { try { return makeStage(n).obstacles; } catch { return []; } }).filter((o) => o.closing && o.look).map((o) => o.look))];
   ok('every closing door, and what comes down across a way, has its own name in the HUD', closing.length >= 5 && closing.every((l) => new RegExp(`\\b${l}: '`).test(hudText.slice(hudText.indexOf('const CLOSING')))), closing.join());
+  // --- The wreck: a cruiser our ships blow apart ahead of the mech, and what is left of it in the way.
+  {
+    const wreck = dawn.sections.find((q) => q.look === 'wreck'), next = dawn.sections[dawn.sections.indexOf(wreck) + 1];
+    const cruiser = dawn.cues.filter((c) => c.type === 'cruiser'), c = cruiser[0], fastest = (CFG.THROTTLE_MAX + CFG.BOOST_ADD) * CFG.BASE_SPEED;
+    ok('the wreck is open: nothing walls the way in, and the cruiser\'s sides drift off', wreck.kind === 'open' && wreck.hw >= 22);
+    ok('one cruiser lies along the wreck, its stern to the mech, and goes up while the mech is still well short of it', cruiser.length === 1 && c.s < wreck.from && c.to < next.from - 60 && c.s > dawn.sections[0].from + 600
+      && (c.s - c.at) / fastest > 2.5, c && `${((c.s - c.at) / fastest).toFixed(2)} s at the fastest`);
+    const heard = (startS) => { const sim = createSim(dawn, { startS, seed: 2, noEnemies: true }), got = []; for (let i = 0; i < 4 / DT && sim.state === 'play'; i++) { step(sim, NONE, DT); got.push(...sim.events.filter((e) => e.type === 'cruiser')); sim.events.length = 0; } return got; };
+    const once = heard(c.at - 60), late = heard(c.at + 5);
+    ok('...as the mech passes the cue, once, saying where it lies; a run begun past it hears nothing of it', once.length === 1 && once[0].s === c.s && once[0].to === c.to && late.length === 0, `${once.length}, ${late.length}`);
+    // What was its middle, adrift in the way: three kinds, inside where it lay, and a way through every row.
+    const bits = dawn.obstacles.filter((o) => o.s0 < next.from && o.s1 > wreck.from), r = CFG.PLAYER_RADIUS * 0.8 + 1;
+    ok('what is in the wreck\'s way is its keel beams, chunks of its hull and plates of its armour, all of it between its stern and bow',
+      bits.length >= 20 && bits.every((o) => o.kind === 'box' && ['girder', 'hulk', 'debris'].includes(o.look) && o.s0 > c.s + 100 && o.s1 < c.to - 30) && ['girder', 'hulk', 'debris'].every((l) => bits.filter((o) => o.look === l).length >= 6), bits.map((o) => o.look).join());
+    const shut = [];
+    for (let s = wreck.from; s < next.from; s += 0.5) {
+      const here = bits.filter((o) => s > o.s0 - r && s < o.s1 + r);
+      if (!here.length) continue;
+      const hw = dawn.tubeHW(s) - r, hh = dawn.tubeHH(s) - r;
+      let way = false;
+      for (let x = -hw; x <= hw && !way; x += 0.5) for (let y = -hh; y <= hh && !way; y += 0.5) way = here.every((o) => x < o.x0 - r || x > o.x1 + r || y < o.y0 - r || y > o.y1 + r);
+      if (!way) shut.push(s);
+    }
+    ok('...and there is always a way through it, with room to spare', shut.length === 0, shut.slice(0, 5).join());
+    ok('...and as long as a row of it is, its pieces start together, so that each row is seen as one', bits.every((o) => bits.every((q) => q === o || q.s0 > o.s1 + 30 || o.s0 > q.s1 + 30 || (q.s0 <= o.s1 && o.s0 <= q.s1))));
+    const sown = dawn.spawns.filter((q) => q.type === 'mine' && q.s > wreck.from && q.s < next.from);
+    ok('no mine is sown in it', sown.length >= 6 && sown.every((q) => bits.every((o) => q.s < o.s0 - 4 || q.s > o.s1 + 4 || q.x < o.x0 - 4 || q.x > o.x1 + 4 || q.y < o.y0 - 4 || q.y > o.y1 + 4)));
+    ok('its turrets still work, on chunks of it, and one of them leaves a repair', dawn.spawns.filter((q) => q.type === 'turret' && q.s > wreck.from && q.s < next.from).every((q) => !!seatOf(dawn, q))
+      && dawn.spawns.some((q) => q.type === 'turret' && q.drop === 'repair' && q.s > wreck.from && q.s < next.from));
+  }
   ok('its plates stand across the whole tube: the breach, and a bulkhead on the way out', dawn.obstacles.filter((o) => o.plate).map((o) => o.look).join() === 'breach,bulkhead'
     && dawn.obstacles.filter((o) => o.plate).every((o) => o.x0 < -dawn.tubeHW(o.s0) && o.x1 > dawn.tubeHW(o.s0) && o.y0 < -dawn.tubeHH(o.s0) && o.y1 > dawn.tubeHH(o.s0))
     && dawn.spawns.filter((q) => q.type === 'plate').length === 2);

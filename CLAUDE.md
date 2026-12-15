@@ -75,9 +75,12 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   the next: `src/save.js`). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
-  for stage 3, `space.js` for stage 4). So is an arena that is a place of its
+  for stage 3, `space.js` for stage 4, whose cruiser blown apart is
+  `wreck.js`). So is an arena that is a place of its
   own (`plaza.js`, and stage 4's relay hall, `hall.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
+  Something that happens in the scenery as the mech passes a point is a cue,
+  laid with `cue()`: the simulation makes it an event in `sim.events`.
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for

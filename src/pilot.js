@@ -458,14 +458,18 @@ export function pilot(sim) {
     const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
     // Away from it, or else square to that if that is into what is about to be
     // in the way, and not at all if all of them are: a crash costs as much as a hit.
-    const ways = [[ux, uy], [-uy, ux], [uy, -ux]].map(([a, b]) => [p.x + a * 6, p.y + b * 6]);
-    const free = ways.find(([x, y]) => !ahead.some((o) => o.s0 < p.s + p.speed * 0.7 && (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y))));
+    // A dash goes a long way: all of it clear of whatever it will be level with by then.
+    const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = sim.obstacles.filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
+    const clear = (x, y) => !soon.some((o) => (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y)));
+    const free = [[ux, uy], [-uy, ux], [uy, -ux]].find(([a, b]) => clear(p.x + a * 6, p.y + b * 6) && clear(p.x + a * reach, p.y + b * reach));
     if (!free) continue;
-    [tx, ty] = free;
+    [tx, ty] = [p.x + free[0] * 6, p.y + free[1] * 6];
     dodging = true;
   }
-  input.x = clamp((tx - p.x) / 1.5, -1, 1);
-  input.y = clamp((ty - p.y) / 1.5, -1, 1);
+  // Dodging, straight the way it looked; otherwise each way as fast as it will go.
+  const k = dodging ? Math.max(1, Math.abs(tx - p.x) / 1.5, Math.abs(ty - p.y) / 1.5) : 1;
+  input.x = clamp((tx - p.x) / 1.5 / k, -1, 1);
+  input.y = clamp((ty - p.y) / 1.5 / k, -1, 1);
   input.dash = dodging && p.dashCd <= 0 && !p.dashHeld;
   // The rival's rush on the way out: once its line has locked, a dash across
   // the passage, off it. It never parries.

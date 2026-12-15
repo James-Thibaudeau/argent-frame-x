@@ -1,7 +1,8 @@
 // space.js — stage 4, Dawn Line: a battle in orbit over a planet's dark side,
 // and what the path runs through. Out from among our own ships, with theirs
-// ahead, flak bursting and fighters crossing far off; through a cruiser broken
-// in two, its frames across the way; between two ships of the line trading
+// ahead, flak bursting and fighters crossing far off; through an enemy cruiser
+// that our ships blow apart as the mech comes up to it, its two sides drifting
+// off and its middle adrift in the way (wreck.js); between two ships of the line trading
 // broadsides across the tube; along the enemy flagship's flank, a wall of
 // armour with its bays lit; at a cracked plate in its hull; through its decks
 // to the relay hall (hall.js); and from the hall's far door down its spine,
@@ -31,6 +32,7 @@ import { CFG } from '../config.js';
 import { gapHalfWidth, gapHalfHeight, gapMidY } from '../sim.js';
 import { batteryAt } from '../broadside.js';
 import { fireBehind } from '../escape.js';
+import { buildWreck, WRECK_LOOKS } from './wreck.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -46,7 +48,7 @@ const COOL = [0.3, 1.1, 1.6], RED = [2.2, 0.25, 0.12], AMBER = [2.0, 0.95, 0.22]
 // The light of each kind of place: fog, exposure and the scene's lamps.
 const LIGHT = {
   line: { fog: [0.004, 0.007, 0.016], near: 400, far: 3200, hemi: 0.85, key: 1.3, rim: 1.2, fill: 0.3, env: 0.7 },
-  wreck: { fog: [0.006, 0.005, 0.01], near: 160, far: 1800, hemi: 0.65, key: 1.0, rim: 1.4, fill: 0.25, env: 0.55 },
+  wreck: { fog: [0.006, 0.006, 0.014], near: 350, far: 3000, hemi: 0.8, key: 1.25, rim: 1.3, fill: 0.3, env: 0.65 },
   crossfire: { fog: [0.008, 0.006, 0.016], near: 400, far: 3200, hemi: 0.85, key: 1.3, rim: 1.3, fill: 0.3, env: 0.7 },
   flank: { fog: [0.006, 0.008, 0.016], near: 700, far: 5200, hemi: 0.8, key: 1.4, rim: 1.1, fill: 0.3, env: 0.65 },
   breach: { fog: [0.008, 0.008, 0.016], near: 600, far: 4600, hemi: 0.8, key: 1.4, rim: 1.1, fill: 0.3, env: 0.65 },
@@ -109,13 +111,25 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
 
   // --- The battle line: our ships round the start, theirs far ahead, and both
   // fleets standing off along the way, under and over it.
-  const ships = [];
+  const ships = [], cruiser = (stage.cues || []).find((c) => c.type === 'cruiser');
   each('line', (a, b) => {
     for (let s = a - 200; s < b + 400; s += 140 + rnd() * 120) {
       for (const side of [-1, 1]) {
         if (rnd() < 0.3) continue;
         const big = rnd() < 0.3, len = big ? 160 + rnd() * 80 : 60 + rnd() * 50, w = len * 0.08, h = len * 0.06;
-        ships.push(ship(s, len, side * (110 + rnd() * 260), -70 + rnd() * 150, w, h, s < 700 ? 'ours' : rnd() < 0.5 ? 'ours' : 'theirs'));
+        // Alongside the cruiser, out past where its sides drift to.
+        const off = cruiser && s + len > cruiser.s - 40 ? 360 : 110;
+        ships.push(ship(s, len, side * (off + rnd() * 260), -70 + rnd() * 150, w, h, s < 700 ? 'ours' : rnd() < 0.5 ? 'ours' : 'theirs'));
+      }
+    }
+  });
+  // Both fleets round the wreck too, standing well off: its sides drift out a long way.
+  each('wreck', (a, b) => {
+    for (let s = a; s < b + 200; s += 150 + rnd() * 130) {
+      for (const side of [-1, 1]) {
+        if (rnd() < 0.35) continue;
+        const big = rnd() < 0.25, len = big ? 160 + rnd() * 80 : 60 + rnd() * 50;
+        ships.push(ship(s, len, side * (360 + rnd() * 240), -80 + rnd() * 170, len * 0.08, len * 0.06, rnd() < 0.55 ? 'ours' : 'theirs'));
       }
     }
   });
@@ -173,25 +187,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) ships.push(ship(s, 50 + rnd() * 60, side * (200 + rnd() * 300), -90 + rnd() * 200, 4, 3, side < 0 ? 'ours' : 'theirs'));
   });
 
-  // --- The wreck: a cruiser broken in two. Its hull down both sides and
-  // under the way, torn open in places with the edges still hot; its frames
-  // are what lies across the way (the layout's boxes).
-  each('wreck', (a, b) => {
-    for (const side of [-1, 1]) {
-      strip(solid, a, b, (s) => [side * wallX(s), floorY(s)], (s) => [side * wallX(s), roofY(s) + 10], [0, 0], WRECK);
-      strip(solid, a, b, (s) => [side * (wallX(s) + 14), floorY(s) - 6], (s) => [side * wallX(s), floorY(s)], [0, 1e4], CHAR);
-    }
-    strip(solid, a, b, (s) => [-wallX(s), floorY(s)], (s) => [wallX(s), floorY(s)], [0, 0], WRECK.map((v) => v * 1.2));
-    for (let s = a; s < b; s += 14) {
-      const w = wallX(s), f = floorY(s), r = roofY(s) + 10;
-      // Ribs of the hull, standing up the walls; some bent over the way.
-      for (const side of [-1, 1]) block(s, s + 1.6, side > 0 ? w - 1.4 : -w, side > 0 ? w : -w + 1.4, f, r, RIB);
-      if (rnd() < 0.25) block(s, s + 1.6, -w, w, r - 1.6, r, RIB);
-      // Tears: hot edges, and a fire behind some.
-      if (rnd() < 0.3) { const side = rnd() < 0.5 ? -1 : 1, y = f + 2 + rnd() * (r - f - 6); lamp(s + 2, s + 9, side * (w - 0.1) - 0.05, side * (w - 0.1) + 0.05, y, y + 0.25, HOT); }
-      if (rnd() < 0.3) { const x = (rnd() * 2 - 1) * (w - 3); lamp(s + 3, s + 3 + 4 + rnd() * 6, x - 0.12, x + 0.12, f + 0.04, f + 0.1, HOT.map((v) => v * 0.5)); }
-    }
-  });
+  // --- The cruiser in the wreck, whole and then not (wreck.js).
+  const wreck = buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, ships });
 
   // --- The flagship, from its bow to its stern. All of it but its face looks
   // back down the way, so what is drawn is what faces the mech: fronts,
@@ -499,24 +496,14 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     }
   });
   // --- What stands in the way, as the stage's layout has it ---------------------------
-  const DOORS = [], fires = [];     // fires: wreckage burning, { s, x, y, size }
+  const DOORS = [], fires = wreck ? [...wreck.fires] : [];     // fires: wreckage burning, { s, x, y, size }
   stage.obstacles.forEach((o, index) => {
     const ms = (o.s0 + o.s1) / 2;
     if (o.kind === 'box' && o.plate) return;                     // the plates are drawn each picture
+    if (WRECK_LOOKS.includes(o.look)) return;                      // and the wreck's, which drift (wreck.js)
     if (o.kind === 'box') {
       const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
-      if (o.look === 'frame') {
-        // A girder of the broken hull, lattice-sided, its edges hot.
-        block(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1, RIB);
-        const yEdge = o.y0 < 0 && o.y1 < 0 ? o.y1 : o.y0;
-        lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0, o.x1, yEdge - 0.15, yEdge + 0.15, HOT);
-        for (let x = o.x0 + 2; x < o.x1 - 2; x += 4) lamp(o.s0 - 0.1, o.s0, x, x + 0.25, Math.max(o.y0, -16), Math.min(o.y1, 16), [0.35, 0.1, 0.03]);
-      } else if (o.look === 'debris') {
-        // A drifting plate of armour, scorched, with a hot torn edge.
-        block(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1, CHAR.map((v) => v * 2.4));
-        lamp(o.s0 - 0.06, o.s1 + 0.06, o.x0, o.x1, o.y1 - 0.25, o.y1, HOT);
-        lamp(o.s0 - 0.06, o.s1 + 0.06, o.x0, o.x0 + 0.25, o.y0, o.y1, HOT.map((v) => v * 0.6));
-      } else if (o.look === 'craft') {
+      if (o.look === 'craft') {
         // Parked craft, one burning: a hull, stub wings, a tail lamp.
         const h = o.y1 - o.y0, mx = (o.x0 + o.x1) / 2;
         block(o.s0 + 1, o.s1 - 1, o.x0 + 1.5, o.x1 - 1.5, o.y0, o.y0 + h * 0.7, [0.14, 0.13, 0.15]);
@@ -824,6 +811,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   function frame(sim, dt, camera, fx) {
     clock += dt;
     const p = sim.player, arena = sim.mode === 'arena';
+    // The cruiser, whole, going up, or gone; and how much its going lights everything.
+    const glare = wreck ? wreck.frame(sim, dt, fx, clock) : 0;
     skyU.uInside.value = lerp(skyU.uInside.value, arena ? 1 : 0, ease(4, dt || 1));
     // The sun: ahead along the way, low over the limb.
     placeAt(Math.min(p.s, A.entryS - 1), 0, 0, M); M.extractBasis(X, Y, Z);
@@ -839,7 +828,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     runningLights.visible = sunlit.visible = lit;
     sunlit.material.color.setRGB(0.95, 0.58, 0.32).multiplyScalar(0.18 + 0.55 * dawn);
     strobeLights.forEach((m, i) => { const t = (clock + i * 0.6) % 1.2; m.visible = lit && t < 0.09; });
-    skyU.uFlash.value = flash * flash * 0.6;
+    skyU.uFlash.value = flash * flash * 0.6 + glare * 0.06;
 
     // Batteries: their mouths hotter through the count, and the sights; then
     // the fire across, a flash at the mouth and where it strikes.
@@ -898,7 +887,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       world(q.a.s, q.a.x, q.a.y + q.a.h, V); world(q.b.s, q.b.x, q.b.y, V2);
       q.m.position.copy(V); q.m.lookAt(V2); q.m.scale.set(1, 1, V.distanceTo(V2));
     }
-    if (open && dt > 0 && ['line', 'crossfire', 'flank', 'out'].includes(lookAt(p.s))) {
+    if (open && dt > 0 && ['line', 'wreck', 'crossfire', 'flank', 'out'].includes(lookAt(p.s))) {
       if (Math.random() < dt * 6) {
         const side = Math.random() < 0.5 ? -1 : 1;
         world(p.s + 80 + Math.random() * 400, side * (50 + Math.random() * 200), -30 + Math.random() * 90, V);
@@ -949,6 +938,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
           return [p.s - 70 + kk * 520, R * Math.cos(a), R * 0.7 * Math.sin(a) + 6];
         };
         const lead = track(0), lead2 = track(-0.06), tail = track(0.45), tail2 = track(0.39);
+        if (wreck && (wreck.there(lead[0]) || wreck.there(tail[0]))) continue;     // not through the cruiser
         lead2[0] += go * 0.06; tail2[0] += go * 0.06;
         const gone = q.kill && k > 0.62;
         const chased = q.chaser === 'ours' ? 'theirs' : 'ours';
@@ -968,7 +958,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     // The edge of the way, where nothing stands at it and the mech is near:
     // the side it is nearest, and the floor or roof.
     {
-      const look = lookAt(p.s), bare = !arena && ['line', 'crossfire', 'breach', 'flank', 'out'].includes(look);
+      const look = lookAt(p.s), bare = !arena && ['line', 'wreck', 'crossfire', 'breach', 'flank', 'out'].includes(look);
       const hw = stage.tubeHW(p.s), hh = stage.tubeHH(p.s), side = p.x < 0 ? -1 : 1, up = p.y < 0 ? -1 : 1;
       const near = (gap) => clamp(1 - gap / 7, 0, 1);
       const wallOn = bare && !(look === 'flank' && side < 0) ? near(hw - Math.abs(p.x)) : 0;
@@ -1009,10 +999,10 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     lights.key.position.copy(SUN).addScaledVector(Y, 0.4);
     lights.key.color.setRGB(0.75, 0.82, 1).lerp(TINT.setRGB(1.0, 0.8, 0.6), dawn);
     lights.rim.color.setRGB(0.5, 0.75, 1); lights.rim.position.set(0, 0, 0).addScaledVector(X, -0.5).addScaledVector(Y, -0.2).addScaledVector(Z, 0.8);
-    lights.key.intensity = L.key * (0.8 + 0.6 * dawn) + 3 * flash; lights.rim.intensity = L.rim; lights.fill.intensity = L.fill;
+    lights.key.intensity = L.key * (0.8 + 0.6 * dawn) + 3 * flash + 1.5 * glare; lights.rim.intensity = L.rim; lights.fill.intensity = L.fill;
   }
 
   // One-off things that light the whole sky.
-  function consume(e) { if (e.type === 'flagship') flash = 1; }
+  function consume(e) { if (e.type === 'flagship') flash = 1; if (wreck) wreck.consume(e, clock); }
   return { sky, frame, consume, foe: { tint: 1, lamp: 1 } };
 }
