@@ -1053,7 +1053,13 @@ fire and the rival (`src/escape.js`, `src/art/fire.js`). The check holds it to
 the rules below, and the test pilot clears it. What is left is judging it by
 hand: the numbers in `config.js` (`HALL_`, `FIN_`, `ARC_`, `FIRE_`, `ESCORT_`,
 `PLATE_`, `BROADSIDE_`), and the look of each place. The fins are the rival's
-own vanes, drawn off its rig; they have no model of their own.
+own vanes, drawn off its rig; they have no model of their own. The flagship is
+drawn whole, in `src/art/space.js`: its bow down the flank, the well over its
+back at the breach, and ahead of both the main hull. That hull has a cut-back
+face with lines of lit ports along its decks, tiers stepping up and back to a
+wide, low bridge with masts, wings with guns and engines, and red running
+lights and strobes, with the sunrise on its edges. Its doors, the falling frame
+and the gantry each have a name of their own in the HUD's box.
 
 The battle over the planet, at the end of the night that stages 2 and 3 were
 fought in. Two fleets are at it in orbit, and the mech goes up through the

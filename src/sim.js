@@ -575,7 +575,12 @@ export function step(sim, input, dt) {
     if (c.t0 < 0 && p.s >= c.trigger) { c.t0 = sim.t; sim.events.push({ type: 'door' }); }
     if (c.t0 >= 0) {
       c.k = clamp((sim.t - c.t0) / c.time, 0, 1);
-      if (p.s < o.s1) sim.door = { distance: o.s0 - p.s, gap: c.drop ? gapHalfHeight(o) : gapHalfWidth(o), k: c.k, drop: !!c.drop };
+      // The nearest not yet reached (or, with none, the one gone through): what it
+      // is (`look`), how long it takes to close, and how big its gap is open.
+      const d = o.s0 - p.s, was = sim.door;
+      if (p.s < o.s1 && (!was || (d > 0 && (was.distance <= 0 || d < was.distance)))) {
+        sim.door = { distance: d, gap: c.drop ? gapHalfHeight(o) : gapHalfWidth(o), k: c.k, drop: !!c.drop, look: o.look, time: c.time, open: c.drop ? o.gh : o.gw };
+      }
     }
   }
   stepBarrage(sim, dt);
