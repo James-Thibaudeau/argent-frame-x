@@ -1198,10 +1198,10 @@ and it has two uses.
 
 **Putting it down.** It fights as it did on the deck, and is hurt the same
 way: slowly by the rifle, properly in the openings after a rush, best after a
-parry. But its hit points here are a guard, about two fifths of what it had
+parry. But its hit points here are a guard, a little under half of what it had
 on the deck, and when they are gone it is not beaten. It is down. It drops
 where it is, onto the floor or the cover under it, and kneels there dark. Its
-barriers go out, and the fins that held them fall, for 6 seconds.
+barriers go out, and the fins that held them fall, for 6.5 seconds.
 
 **The window.** While it is down:
 
@@ -1211,15 +1211,15 @@ barriers go out, and the fins that held them fall, for 6 seconds.
 - A boost with no direction held is a burst straight at what is locked, as
   it always is in an arena. So the dash button takes the mech to the relay.
 - A relay takes everything: the rifle, the charge, several of the lasers'
-  locks, and the blade most of all. It is sized so that the third gun,
-  firing as it dodges, needs most of the window, and the rifle alone two
+  locks, and the blade most of all. It is sized so that two rifles,
+  firing as they dodge, need most of the window, and the rifle alone two
   windows. (Weapon levels are never lost, and the stage drops three power
   pickups before the hall.)
 - The window is not quiet. A relay under fire surges, and arcs back at the
-  mech every 2 seconds while it is being hit: a circle under it, struck 1.6
+  mech every 3 seconds while it is being hit: a circle under it, struck 1.6
   seconds later. Standing still to shoot one costs hull; circling it does
-  not. And the fins not holding a ward fight on without the rival, a moment
-  into the window: one in the first, three in the last.
+  not. And the fins not holding a ward fight on without the rival, a few
+  seconds into the window: one in the first, three in the last.
 - A relay keeps the damage it has taken, so a window that falls short is not
   wasted.
 - The window ends when its time runs out or when a relay goes, whichever is
