@@ -654,6 +654,10 @@ export async function createView(canvas, stage, rail) {
         spot(p.s, p.x, p.y, V1);
         fx.explosion(V1, along(p.s, p.x, p.y, p.speed), 4, PAL.ember);
         cam.shake = Math.max(cam.shake, e.type === 'caught' ? 1 : 0.5); hurt = 1;
+      } else if (e.type === 'cruiser') {
+        // Ahead, our ships' beams find the cruiser, and it goes up: the picture shakes as it does.
+        world.consume(e);
+        later.push({ t: 0.6, run: () => { cam.shake = Math.max(cam.shake, 0.75); flash = Math.max(flash, 0.12); } });
       } else if (e.type === 'flagship') {
         // Behind, the whole ship goes up: the sky lights, and the picture shakes.
         world.consume(e);

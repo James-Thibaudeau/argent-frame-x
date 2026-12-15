@@ -1108,7 +1108,7 @@ and the biggest dangers on the way in are other people's fire.
 | From | Section | Tube | Light | What is there |
 |---|---|---|---|---|
 | 0 | The line | open, 28 x 15 | Dark, flashes ahead | Out from among our own ships, which fall behind. Their fighters and the enemy's are at each other all round, as scenery. Flyer waves from ahead, and the first interceptors from behind (below). The first gunship. |
-| 1300 | The wreck | canyon, 15 x 11 | Fires inside the hull, sparks | A cruiser broken in two lies across the way. Between its halves, then in through its open ribs: frames to go over or under, drifting plates to go round, mines sown through it, turrets that still work. A repair near the end. |
+| 1300 | The wreck | open, 24 x 14 | Fires inside the hull, sparks, fragments tumbling | A cruiser of theirs lies ahead along the way. As the mech comes up on it, our ships' beams cut into it and it goes up from stern to bow: its middle is blown out, and its two sides, torn open with their decks and rooms showing, drift apart in pieces, rolling and turning, further off with every second. What was its middle is in the way: keel beams rolling over to go over or under, chunks of its hull to go round (turrets on some still work), plates of its armour, mines sown between. A repair near the end. |
 | 2700 | Crossfire | open, 30 x 15 | Every salvo lights it | Out between two ships of the line, one of ours and one of theirs, trading fire across the tube. The broadside (below). Gunships, flyer waves, interceptors. |
 | 4700 | The flank | open, 26 x 12 | The flagship's own lamps, red | Along the flagship's side. Its hull is a wall down one side of the tube, as the tree line is on stage 2's beach, and the planet is beyond the other. Point-defence turrets all over the hull, gunships dropping out of its bays, mines. A power pickup. |
 | 6300 | The breach | open, 20 x 11 | The cracked plate, glowing ahead | The path turns in at the hull. The breach (below). |
@@ -1152,7 +1152,7 @@ and the biggest dangers on the way in are other people's fire.
   plate cover it.
 - **What stands in for a floor.** Space has none, and the game reads height
   from one: the drop-line, the shadow, the lines that make speed visible.
-  Only the wreck and the decks have a floor of their own. A navigation
+  Only the decks have a floor of their own. A navigation
   plane was tried for the rest, a grid of lines at the tube's floor: it made
   the open places feel like a rail, and is gone. What there is now is an edge
   shown only where the mech comes near one that nothing stands at, a patch of
@@ -1447,7 +1447,8 @@ locked). The marked circle is the deck's. On top of that:
 - **Space,** in code, in a file of its own in `src/art/`: the ships of both
   fleets, their beams and flak, fighters as scenery (wingmen with the mech
   as it sets out, breaking away one by one, and pairs round the way, one on
-  the other's tail), the wreck, the flagship's flank and its inside, the
+  the other's tail), the cruiser blown apart ahead of the mech (its own
+  file, `src/art/wreck.js`), the flagship's flank and its inside, the
   planet's dark side and the sunrise, and the edge where the mech nears it.
   In the crossfire the two lines of battle are ship after ship, each built in
   pieces that follow the path, so that nothing of them crosses the way where

@@ -112,6 +112,7 @@ export function createSim(stage, opts = {}) {
     barrageIdx: 0,
     falls: [],                // wreckage coming down on the street, and lying where it fell: { id, kind, s, x, r, t: seconds left, down } (see run.js)
     fallIdx: 0,
+    cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
     boss: null,               // the arena's boss while it lives
@@ -141,6 +142,7 @@ export function createSim(stage, opts = {}) {
   while (sim.spawnIdx < stage.spawns.length && stage.spawns[sim.spawnIdx].at < startS) sim.spawnIdx++;
   while (sim.barrageIdx < stage.barrages.length && stage.barrages[sim.barrageIdx].at < startS) sim.barrageIdx++;
   while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
+  while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at < startS) sim.cueIdx++;
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
   if (opts.door) pickUp(sim, opts.door);
@@ -585,6 +587,7 @@ export function step(sim, input, dt) {
   }
   stepBarrage(sim, dt);
   stepFalls(sim, dt);
+  while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at <= p.s) sim.events.push({ ...stage.cues[sim.cueIdx++] });
   if (sim.state !== 'play') return;
 
   // --- Spawns and enemies --------------------------------------------------

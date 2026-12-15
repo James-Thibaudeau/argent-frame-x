@@ -497,7 +497,7 @@ const STAGE_4 = {
   // (side), the planet beyond the other.
   sections: [
     { from: 0,          kind: 'open',   hw: 28, hh: 15, name: 'The line',          look: 'line' },
-    { from: 1300,       kind: 'canyon', hw: 15, hh: 11, name: 'The wreck',         look: 'wreck' },
+    { from: 1300,       kind: 'open',   hw: 24, hh: 14, name: 'The wreck',         look: 'wreck' },
     { from: 2700,       kind: 'open',   hw: 30, hh: 15, name: 'Crossfire',         look: 'crossfire' },
     { from: 4700,       kind: 'canyon', hw: 26, hh: 12, name: 'The flank',         look: 'flank', side: -1 },
     { from: 6300,       kind: 'open',   hw: 20, hh: 11, name: 'The breach',        look: 'breach' },
@@ -535,7 +535,7 @@ const STAGE_4 = {
   },
 
   layout(tools) {
-    const { box, gate, flyerWave, gunship, mines, turret, plate, broadside, interceptor } = tools;
+    const { box, gate, flyerWave, gunship, mines, turret, plate, broadside, interceptor, cue } = tools;
 
     // --- The line: out from among our own ships. Flyers from ahead, the first
     // interceptors from behind, the first gunship.
@@ -548,30 +548,43 @@ const STAGE_4 = {
     interceptor(1060, -1, 2);
     flyerWave(1160, 3, 2);
 
-    // --- The wreck: a cruiser broken in two lies across the way. Its frames to
-    // go over or under, plates of it drifting, mines sown through it, turrets
-    // that still work, and a repair near the end.
+    // --- The wreck: an enemy cruiser lying along the way, its stern to the
+    // mech. Our ships' beams find it as the mech comes up, and it goes up from
+    // stern to bow (the cue; the scenery has the rest): its middle blown out
+    // into what drifts in the way, its two sides apart and drifting off. Keel
+    // beams to go over, under or round the end of; chunks of the hull to go
+    // round, some with turrets that still work on them; plates of armour; mines
+    // sown among them; a repair near the end.
     {
-      const hh = 11, lo = -(hh + FLOOR_MARGIN), hi = hh + 3, hw = 15 + WALL_MARGIN;
-      const pattern = [['low'], ['plate', -6, 3], ['high'], ['plate', 7, -2], ['low'], ['plate', 0, 4], ['high'], ['plate', -8, -4], ['low'], ['plate', 5, 1], ['high']];
-      pattern.forEach(([kind, cx, cy], i) => {
-        const s = 1440 + i * 112;
-        if (kind === 'low') box(s, 6, -hw, hw, lo, -2.5, 'frame');
-        else if (kind === 'high') box(s, 6, -hw, hw, 2.5, hi, 'frame');
-        else box(s, 3, cx - 4, cx + 4, cy - 3, cy + 3, 'debris');
-      });
+      const STERN = 1240, BOW = 2560, edge = 24 + WALL_MARGIN + 4;     // a beam out past the way's edge is torn off there
+      cue(STERN - 380, 'cruiser', { s: STERN, to: BOW });
+      const beam = (s, y, x0, x1) => box(s, 4, Math.max(x0, -edge), Math.min(x1, edge), y - 1.6, y + 1.6, 'girder');
+      const chunk = (s, x, y, w, h, len) => { box(s, len, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 'hulk'); return { s: s + len / 2, x, y, x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }; };
+      const shard = (s, x, y) => box(s, 3, x - 4, x + 4, y - 3, y + 3, 'debris');
+      // A turret on a chunk: on its top ('floor'), or on its left or right face
+      // (on a face to its right it is a 'right' one: its base reaches that way).
+      const gunOn = (c, where, drop) => turret(c.s, where, where === 'floor' ? [c.x, c.y1 + 0.6] : where === 'right' ? [c.x0 - 0.6, c.y] : [c.x1 + 0.6, c.y], drop);
       flyerWave(1360, 3, 1);
-      turret(1520, 'floor', 0.5);
-      turret(1690, 'left', 0.3);
-      mines(1610, [[6, 3], [-7, -3]]);
-      turret(1910, 'right', -0.2);
+      beam(1420, -2, -edge, 7);
+      chunk(1490, -11, 5, 12, 10, 10); shard(1494, 11, -6);
+      beam(1560, 6, -6, edge);
+      mines(1600, [[6, 3], [-7, -3]]);
+      gunOn(chunk(1630, 9, -5, 14, 10, 12), 'floor'); shard(1636, -12, 7);
+      chunk(1700, -15, -2, 10, 14, 8); shard(1702, -3, -9); shard(1704, 7, 8);
+      beam(1780, -6, -edge, edge); chunk(1778, -12, 8, 12, 8, 8);
+      gunOn(chunk(1860, 10, 6, 12, 12, 10), 'right'); shard(1864, -8, -7);
+      mines(1905, [[-9, 4], [0, -5], [8, 2]]);
+      beam(1940, 2, -edge, -2); beam(1942, -8, 4, edge);
       flyerWave(2000, 3, -1);
-      mines(1960, [[-9, 4], [0, -5], [8, 2]]);
-      turret(2130, 'floor', -0.6);
-      turret(2340, 'left', 0);
+      gunOn(chunk(2020, -2, -6, 16, 10, 14), 'floor'); shard(2026, 14, 8);
+      beam(2100, 9, -edge, 12); shard(2102, -10, -4);
+      gunOn(chunk(2180, -12, 0, 12, 18, 10), 'left'); chunk(2184, 13, -7, 10, 8, 8);
+      beam(2260, -1, -10, edge); gunOn(chunk(2256, -16, 9, 10, 8, 8), 'floor');
       mines(2300, [[-3, 5], [9, -3]]);
-      mines(2520, [[-9, 0], [7, -5]]);
-      turret(2580, 'floor', 0.1, 'repair');
+      shard(2338, -14, -8); shard(2339, -6, 5); shard(2340, 8, -3); shard(2341, 16, 9);
+      beam(2420, 4, -edge, edge); beam(2424, -9, -edge, 0);
+      mines(2465, [[-9, 0], [7, -5]]);
+      gunOn(chunk(2500, 4, 4, 14, 12, 12), 'floor', 'repair'); shard(2504, -12, -6);
     }
 
     // --- Crossfire: between two ships of the line, trading fire across the
@@ -1005,11 +1018,14 @@ export function makeStage(number = 1, opts = {}) {
   const mines = (s, spots, gap = 0) => {
     spots.forEach(([x, y], i) => spawns.push({ at: s + i * gap - 420, type: 'mine', s: s + i * gap, x, y }));
   };
-  // where: 'floor' | 'roof' | 'left' | 'right'; along: position across that surface, -1..1
+  // where: 'floor' | 'roof' | 'left' | 'right': the surface it sits on, and
+  // which way its base reaches. along: where across that surface, -1..1; or
+  // [x, y], for one on something standing in the way (a chunk of the wreck).
   const turret = (s, where, along = 0, drop) => {
     const hw = tubeHW(s), hh = tubeHH(s);
     let x, y;
-    if (where === 'floor') { x = along * (hw - 2); y = -hh + 0.6; }
+    if (Array.isArray(along)) [x, y] = along;
+    else if (where === 'floor') { x = along * (hw - 2); y = -hh + 0.6; }
     else if (where === 'roof') { x = along * (hw - 2); y = hh - 0.6; }
     else if (where === 'left') { x = -hw + 0.6; y = along * (hh - 2); }
     else { x = hw - 0.6; y = along * (hh - 2); }
@@ -1034,14 +1050,19 @@ export function makeStage(number = 1, opts = {}) {
   // or a 'gunship', at x across it, or where the mech is if that is left out.
   const falls = [];
   const fall = (s, x, kind = 'flyer') => falls.push({ s, x, kind });
+  // Something that happens once, as the mech passes `at`: the simulation says
+  // so in an event of that type, with the rest (a ship going up, ahead).
+  const cues = [];
+  const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
 
-  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, rand });
+  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
   barrages.sort((a, b) => a.at - b.at);
   falls.sort((a, b) => a.s - b.s);
   batteries.sort((a, b) => a.s - b.s);
+  cues.sort((a, b) => a.at - b.at);
 
   // An arena with a far door is in the middle of the path, which goes on past
   // it: the way out, `way` long (a short straight one, for an arena tried by
@@ -1064,6 +1085,6 @@ export function makeStage(number = 1, opts = {}) {
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages, falls, batteries,
+    obstacles, spawns, barrages, falls, batteries, cues,
   };
 }

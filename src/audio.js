@@ -281,6 +281,12 @@ export function createAudio() {
       else if (e.type === 'behind') { tone('square', 740, 740, 0.08, 0.07); after(120, () => tone('square', 990, 990, 0.08, 0.07)); }
       else if (e.type === 'turn') { tone('sawtooth', 260, 130, 0.4, 0.08); noise(0.3, 0.16, 600, 3000); }
       else if (e.type === 'away') { noise(0.9, 0.3, 300, 5000); tone('sawtooth', 120, 400, 0.8, 0.09); }
+      else if (e.type === 'cruiser') {
+        // Our ships' beams, then the cruiser going up, stern to bow.
+        tone('sawtooth', 240, 960, 0.55, 0.06); noise(0.6, 0.14, 2600, 6000);
+        after(600, () => { noise(2.8, 0.8, 800, 35); tone('sine', 52, 16, 3, 0.8); });
+        for (let i = 0; i < 6; i++) after(780 + i * 230, () => noise(0.5, 0.32 - i * 0.04, 1500, 90));
+      }
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
     }
   }
