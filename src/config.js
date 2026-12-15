@@ -379,6 +379,77 @@ export const CFG = {
   BEAM_RADIUS: 2.2,
   BEAM_DAMAGE: 2,
 
+  // Stage 4's fight in the relay hall (hall.js): the rival again, made to be
+  // put down, not beaten. Its hit points are a guard, a share of the deck's.
+  HALL_GUARD: 0.4,          // of RIVAL_HP
+  HALL_DOWN: 7,             // seconds it is down, the window: threat does not shorten it
+  HALL_RISE: 1.0,           // seconds it stands as it gets up again
+  HALL_PARRY_GUARD: 0.25,   // of its guard that a parry takes off
+  HALL_DOWN_SCORE: 1500,    // each time it is put down
+  HALL_RELAY_HP: 64,        // the rifle alone, held on one through the whole window, just breaks it
+  HALL_RELAY_RADIUS: 4.4,   // what shots and the blade meet: a pillar this thick up the middle of it
+  HALL_RELAY_SCORE: 3000,
+  HALL_BLAST: 32,           // a relay going up throws back what is this near...
+  HALL_BLAST_PUSH: 70,      // ...at this speed, and harms nothing
+  // The fins, flown off its back: one hangs over each relay with a ward round
+  // it, and the rest fight. Each takes station round the mech and fires down a
+  // line it shows first, as the rush's line is shown.
+  FIN_RANGE: 30,            // how far from the mech they take station
+  FIN_SPEED: 110,
+  FIN_AIM: 0.9,             // seconds the lines follow the mech...
+  FIN_LOCK: 0.4,            // ...and stand still, blinking, before the first fires
+  FIN_GAP: 0.25,            // seconds between one fin firing and the next
+  FIN_FLASH: 0.15,          // how long a line shows once it has fired
+  FIN_RADIUS: 0.9,          // it hurts what it passes this near
+  FIN_DAMAGE: 1,
+  FIN_REST: [4.5, 6.5],     // seconds between one flight of them and the next (least, most)
+  FIN_WARD: 9,              // how high over a relay's top its fin hangs
+  // The arcs: circles marked round a broken relay's stump, by the deck guns' rule
+  ARC_EVERY: 3.2,           // seconds between strikes round one stump
+  ARC_REACH: 45,            // how far from it they fall
+  ARC_COUNT: 2,             // circles in a strike, one of them on the mech if it is that near
+  ARC_GAP: 0.3,             // seconds between them
+  // The rival's leaving, once the last relay has gone: it lies, gets up, looks
+  // at the mech, and goes for the far door.
+  HALL_END_DOWN: 0.7,
+  HALL_END_LOOK: 0.6,
+  HALL_END_SPEED: 150,
+  HALL_END_CUT: 0.5,        // seconds it takes to cut the far door open
+
+  // The way out (escape.js). The fire comes up the spine at a steady speed,
+  // from the moment the last relay goes, and reaches the far door so long after.
+  FIRE_SPEED: 1.25,         // times BASE_SPEED
+  FIRE_DOOR: 8,             // seconds from the last relay to its reaching the far door
+  FIRE_GIVEN: 300,          // how far behind the far door it is, for a run picked up there
+  FIRE_BURN: 2,             // seconds between hull lost, for a mech still in the hall when it gets there
+  FIRE_REACH: 1.5,          // it has caught the mech when it is this near behind it
+  FIRE_WARN: 160,           // the HUD's bar shows it from this far behind
+  // The rival on the way out, ahead of the mech
+  ESCORT_LEAD: 42,          // how far ahead it flies
+  ESCORT_SIDE: 7,           // ...and to which side
+  ESCORT_LANCE: 6,          // what each shot of its lance does to a plate
+  ESCORT_HIT_SCORE: 20,     // a hit on it while it is turned on the mech pays this, and does nothing else
+  ESCORT_RUSH_AIM: 0.6,     // its rush's line follows the mech this long...
+  ESCORT_RUSH_LOCK: 0.4,    // ...and stands, blinking, this long before it comes
+  ESCORT_RUSH_SPEED: 130,   // relative to the mech
+  ESCORT_RUSH_PAST: 30,     // it carries on this far past it
+  ESCORT_BACK: 1.3,         // missed, it comes back up past the mech at this much of BASE_SPEED, as an interceptor
+
+  // Stage 4's way in: a plate across the tube, the broadside's batteries and interceptors
+  PLATE_HP: 70,             // the breach: ten seconds of fire at 1.0x, from 600 away
+  PLATE_SCORE: 2500,
+  PLATE_FAR: 620,           // it can be aimed at and locked from this far off
+  PLATE_CRASH: 2,           // what flying into one still standing costs
+  BROADSIDE_DEPTH: 3,       // how deep along the path a battery's fire is
+  BROADSIDE_DAMAGE: 2,      // to what is in it as it fires, dashing or not
+  BROADSIDE_SHOWN: 420,     // its line shows from this far off
+  INTERCEPT_SPEED: 1.3,     // times BASE_SPEED, whatever the throttle
+  INTERCEPT_FROM: 170,      // how far behind it comes from
+  INTERCEPT_HOLD: 3.2,      // seconds it flies beside the mech, firing across the tube
+  INTERCEPT_SETTLE: 22,     // it settles beside the mech only if it is coming up no faster than this
+  INTERCEPT_FIRE: 0.7,      // seconds between its shots
+  INTERCEPT_SHOT: 34,       // their speed across the tube
+
   // Score
   KILL_SCORE: 100,
 
@@ -403,7 +474,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

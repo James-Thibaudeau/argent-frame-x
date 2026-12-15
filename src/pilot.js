@@ -20,7 +20,8 @@
 
 import { CFG } from './config.js';
 import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
-import { approach, reachLength } from './arena.js';
+import { approach, beamDistance, reachLength } from './arena.js';
+import { batteryAt, inBand } from './broadside.js';
 import { inFootprint } from './body.js';
 import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
@@ -40,15 +41,20 @@ const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
 // fight was judged without it.)
 const MINDS = new WeakMap();
 function arenaPilot(sim, slow, aloof) {
-  const p = sim.player, boss = sim.boss, a = sim.stage.arena;
+  const p = sim.player, a = sim.stage.arena;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
+  // The hall's fight is over: for the far door, and through it.
+  if (!sim.boss && a.exitS) return forTheDoor(sim, input);
+  // The hall's rival is fought as the deck's was; while it is down, to the relay.
+  const boss = sim.boss && sim.boss.kind === 'hall' ? sim.boss.ace : sim.boss;
   if (!boss) return input;
+  if (sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.target && sim.target.type === 'relay') return atTheRelay(sim, input);
   input.auto = true;
   // Circle one way, then the other, at about 70 units (less where the arena
   // is small), bobbing with the boss. One made of parts it circles by the part
   // it is locked on, low enough to shoot in under the hull, or, when that is
   // lying on the paving, high enough to see the core over it.
-  const range = Math.min(70, a.radius * 0.5), mark = boss.parts ? sim.target || boss : boss;
+  const range = Math.min(70, a.radius * 0.5), mark = boss.parts || boss.hall ? sim.target || boss : boss;
   const level = boss.core ? a.floorY + 34 : boss.parts ? a.floorY + 13 : boss.y;
   input.x = Math.sin(sim.t * 0.45) > -0.3 ? 1 : -1;
   input.throttle = clamp((Math.hypot(mark.s - p.s, mark.x - p.x) - range) / 12, -1, 1);
@@ -63,6 +69,8 @@ function arenaPilot(sim, slow, aloof) {
   // The rival's volley is seen coming, as its wind-up is meant to be: from
   // the range it fires at, a shot alone is too quick to answer.
   if (boss.kind === 'rival' && boss.attack === 'volley' && boss.ai === 'attack') threat = true;
+  // Its fins have locked their lines.
+  if (sim.lines.some((L) => L.state === 'lock' && beamDistance(L, p) < CFG.FIN_RADIUS + CFG.PLAYER_HIT + 1.2)) threat = true;
   if (slow) {
     slow.seen.push([sim.t, threat]);
     while (slow.seen.length > 1 && slow.seen[1][0] <= sim.t - slow.reaction) slow.seen.shift();
@@ -87,7 +95,56 @@ function arenaPilot(sim, slow, aloof) {
     const near = boss.core && !aloof && mount(sim, input);
     mindWalker(sim, input, threat, mind, near);
   }
+  // The hall's fins: a line that has locked on the mech, it gets off, square to it.
+  if (sim.lines.length) offTheLines(sim, input, slow);
   if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
+  return input;
+}
+
+// Locked fin lines that it is on: a dash square to the first of them, across
+// the flat and away from the middle of the others.
+function offTheLines(sim, input, slow) {
+  const p = sim.player, seen = slow ? slow.reaction : 0;
+  for (const L of sim.lines) {
+    if (L.state !== 'lock' || beamDistance(L, p) > CFG.FIN_RADIUS + CFG.PLAYER_HIT + 1.2) continue;
+    const ws = p.s - L.s, wx = p.x - L.x, k = ws * L.ds + wx * L.dx;
+    const os = ws - L.ds * k, ox = wx - L.dx * k;
+    let side = os * -p.face.x + ox * p.face.s;      // to the right of it, as the mech faces
+    if (Math.abs(side) < 0.3) side = Math.sin(sim.t * 3) > 0 ? 1 : -1;
+    input.x = side > 0 ? 1 : -1;
+    input.throttle = 0;
+    if (seen <= 0.2) input.dash = p.dashCd <= 0 && !p.dashHeld;
+    return;
+  }
+}
+
+// The hall's rival is down: to the relay the lock is on, with a boost while it
+// is far, and the rifle held on it; keeping out of the arcs.
+function atTheRelay(sim, input) {
+  const p = sim.player, r = sim.target, d = Math.hypot(r.s - p.s, r.x - p.x);
+  input.auto = true;
+  input.throttle = clamp((d - 16) / 8, -1, 1);
+  input.y = clamp((sim.stage.arena.floorY + 10 - p.y) / 3, -1, 1);
+  // A boost with no direction is a burst at what is locked.
+  if (d > 30) { input.dash = p.boosting || (!p.dashHeld && p.boost >= CFG.BOOST_MIN_START); if (input.dash) { input.throttle = 0; input.x = 0; input.y = 0; } }
+  if (sim.guns.length) keepClear(sim, input, 0);
+  return input;
+}
+
+// To the far door: there and through, boosting where it can.
+function forTheDoor(sim, input) {
+  const p = sim.player, a = sim.stage.arena;
+  const ts = a.exitS + 10, tx = a.cx, ty = a.floorY + CFG.ARENA_STAND + 2;
+  const open = sim.exit && sim.exit.open >= 1;
+  // Out from the wall until it is open, then straight in.
+  const s = (open ? ts : a.exitS - 14) - p.s, x = tx - p.x, l = Math.hypot(s, x) || 1;
+  const fs = p.face.s, fx = p.face.x;
+  input.throttle = (s * fs + x * fx) / l; input.x = (x * fs - s * fx) / l;
+  const k = open || l > 6 ? 1 : l / 6;
+  input.throttle *= k; input.x *= k;
+  input.y = clamp((ty - p.y) / 3, -1, 1);
+  if (p.boosting) input.dash = l > 8;
+  else if (!p.dashHeld && p.boost >= CFG.BOOST_MIN_START && l > 30 && Math.abs(input.x) < 0.2 && input.throttle > 0.8) { input.dash = true; input.x = 0; input.throttle = 0; input.y = 0; }
   return input;
 }
 
@@ -286,22 +343,63 @@ function runPilot(sim) {
   return input;
 }
 
+// The broadside: a throttle setting that has the mech arrive at each battery
+// near enough ahead while it is dark; or none, if the setting it has will do.
+// A single beam it would rather go over or under (`dodge`, a height), when it
+// is near enough to get there.
+function clearOfBroadside(sim, wanted) {
+  const p = sim.player, near = sim.batteries.filter((b) => b.t0 >= 0 && b.s > p.s - 2 && b.s < p.s + 520);
+  if (!near.length) return null;
+  let dodge;
+  const watch = near.filter((b) => {
+    if (b.curtain) return true;
+    const t = (b.s - p.s) / Math.max(1, p.speed), up = b.y1 + 2.4, down = b.y0 - 2.4, hh = sim.stage.tubeHH(b.s) - 1.4;
+    const to = [up, down].filter((y) => Math.abs(y) < hh).sort((u, v) => Math.abs(u - p.y) - Math.abs(v - p.y))[0];
+    if (to !== undefined && Math.abs(to - p.y) / (CFG.MOVE_SPEED * 0.7) < t) { if (dodge === undefined && inBand(b, p.y, 2)) dodge = to; else if (dodge === undefined) dodge = p.y; return false; }
+    return inBand(b, p.y, 2);
+  });
+  const H = 1 / 30, at = {};
+  const safe = (setting) => {
+    let th = p.throttle, m = p.mult, far = 0, t = 0, i = 0;
+    const order = watch.slice().sort((u, v) => u.s - v.s);
+    while (i < order.length && t < 14) {
+      th = clamp(th + clamp((setting - th) * 8, -1, 1) * CFG.THROTTLE_LEVER_RATE * H, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
+      m += clamp(th - m, -CFG.THROTTLE_RATE * H, CFG.THROTTLE_RATE * H);
+      far += CFG.BASE_SPEED * m * H; t += H;
+      while (i < order.length && p.s + far >= order[i].s - CFG.BROADSIDE_DEPTH - 2) {
+        const b = order[i], pass = (2 * CFG.BROADSIDE_DEPTH + 4) / (CFG.BASE_SPEED * m);
+        for (let k = 0; k <= 3; k++) if (batteryAt(b, sim.t + t + pass * k / 3 - 0.05, at).firing || batteryAt(b, sim.t + t + pass * k / 3 + 0.08, at).firing) return false;
+        i++;
+      }
+    }
+    return true;
+  };
+  for (const setting of [wanted, 1.1, 1.2, 0.9, 1.3, 0.8, 1.4, 0.7, 1.5, 0.6, 1.6]) if (safe(setting)) return { setting, dodge };
+  return { setting: wanted, dodge };
+}
+
 export function pilot(sim) {
   if (sim.mode === 'arena') return arenaPilot(sim);
   if (!sim.player.power) return runPilot(sim);
   const p = sim.player, st = sim.stage;
-  // Flat out for the door, back to base speed afterwards.
+  // Flat out for the door, back to base speed afterwards; ahead of the fire on
+  // the way out.
   const shells = clearOfBarrage(sim);
-  const setting = sim.door ? CFG.THROTTLE_MAX : shells ? shells.setting : 1;
+  const chased = sim.fire && sim.outside && p.s < st.out.mouth;
+  const cruise = chased ? (p.s - sim.fire.s < 90 ? CFG.THROTTLE_MAX : 1.35) : 1;
+  const guns = sim.door ? null : clearOfBroadside(sim, cruise);
+  const setting = sim.door ? CFG.THROTTLE_MAX : shells ? shells.setting : guns ? guns.setting : cruise;
   const input = { x: 0, y: 0, throttle: clamp((setting - p.throttle) * 8, -1, 1), fire: false, auto: true, dash: false };
   let tx = p.x * 0.5, ty = p.y * 0.5;
 
   let aim = null;
   for (const e of sim.enemies) {
     const ds = e.s - p.s;
+    if (e.type === 'plate' || e.escort) continue;            // straight ahead of it whatever it does
     if (ds > 12 && ds < 220 && (!aim || ds < aim.s - p.s)) aim = e;
   }
   if (aim) { tx = aim.x; ty = aim.y; }
+  if (guns && guns.dodge !== undefined) ty = guns.dodge;
   // Go and get anything that has been dropped, once it is close.
   for (const k of sim.pickups) {
     if (k.s - p.s > 0 && k.s - p.s < 70) { tx = k.x; ty = k.y; break; }
@@ -312,7 +410,7 @@ export function pilot(sim) {
   // it is into another of them.
   const look = p.speed * 1.5, m = 2.4, ahead = [];
   for (const o of sim.obstacles) {
-    if (o.s1 < p.s - 2) continue;
+    if (o.s1 < p.s - 2 || o.plate || o.broken) continue;     // a plate is shot, not gone round
     if (o.s0 > p.s + look || (ahead.length && o.s0 > ahead[0].s1)) break;
     ahead.push(o);
   }
@@ -320,7 +418,8 @@ export function pilot(sim) {
   const framed = (o, x, y) => Math.abs(x - o.gx) > gapHalfWidth(o) - 1.2 || Math.abs(y - gapMidY(o)) > gapHalfHeight(o) - 1.2;
   if (ahead.length && ahead[0].kind === 'gate') {
     const o = ahead[0], gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, gapHalfHeight(o) - 1.6), gy = gapMidY(o);
-    tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh);
+    if (o.tilt) { tx = o.gx; ty = gy; }                       // a slot cut at a slant: through the middle of it
+    else { tx = clamp(tx, o.gx - gw, o.gx + gw); ty = clamp(ty, gy - gh, gy + gh); }
   }
   // Where on the way to (tx, ty) it will be after t seconds, a little slower than it can move.
   const go = [tx - p.x, ty - p.y], far = Math.hypot(go[0], go[1]) || 1;
@@ -364,5 +463,13 @@ export function pilot(sim) {
   input.x = clamp((tx - p.x) / 1.5, -1, 1);
   input.y = clamp((ty - p.y) / 1.5, -1, 1);
   input.dash = dodging && p.dashCd <= 0 && !p.dashHeld;
+  // The rival's rush on the way out: once its line has locked, a dash across
+  // the passage, off it. It never parries.
+  const b = sim.beam;
+  if (b && b.rush && b.path && b.state === 'lock') {
+    const side = p.x - b.x > 0.5 ? 1 : p.x - b.x < -0.5 ? -1 : p.x > 0 ? -1 : 1;
+    input.x = side; input.y = 0;
+    input.dash = p.dashCd <= 0 && !p.dashHeld;
+  }
   return input;
 }

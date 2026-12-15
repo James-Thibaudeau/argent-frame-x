@@ -252,5 +252,6 @@ export function buildRival(models) {
   // Where the end of a vane is: 0 and 1 the long pair, 2 and 3 the short.
   function vaneAt(i, out) { const v = vanes[i % 2]; return (i < 2 ? v.high : v.low).localToWorld(out.copy(tip)); }
 
-  return { root, body, torso, head, arms, legs, vanes, mats, stand, animate, fired, thrustAt, bladeAt, vaneAt };
+  // tip: the far end of a vane in its own space, for a vane drawn off the rig (stage 4's fins).
+  return { root, body, torso, head, arms, legs, vanes, mats, tip, stand, animate, fired, thrustAt, bladeAt, vaneAt };
 }

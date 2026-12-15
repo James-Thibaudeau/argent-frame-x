@@ -33,7 +33,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
-  `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`,
+  `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
+  `src/escape.js`, `src/plate.js`, `src/broadside.js`,
   `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
@@ -74,7 +75,9 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   the next: `src/save.js`). Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
-  for stage 3). So is an arena that is a place of its own (`plaza.js`).
+  for stage 3, `space.js` for stage 4). So is an arena that is a place of its
+  own (`plaza.js`, and stage 4's relay hall, `hall.js`). Every obstacle a
+  stage lays has a `look` its place's file draws, and the check holds it to that.
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
@@ -82,6 +85,16 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.
+- An arena with a far door (`far` in its definition: stage 4's relay hall) is in
+  the middle of the path, not at its end: `stage.out` is the way on from that
+  door (`from`, `mouth` where the ship ends, `to` where the stage is clear).
+  The hall's fight is `src/hall.js` (the boss is a wrapper, `kind: 'hall'`, with
+  `ace`, `relays` and `fins`; a relay is only hurt through `harm()` in
+  `src/body.js`), and the way out is `src/escape.js`: the fire behind
+  (`sim.fire`), the rival flying ahead (`sim.escort`), what the mech had at the
+  door (`sim.outside`), and a run picked up there (`opts.door`, `sim.picked`).
+  `sim.lost` is how many tries were lost on the way out: it costs rank, and
+  `payout(sim, banked)` keeps the two runs from paying more than one clear.
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to

@@ -473,6 +473,192 @@ const STAGE_3 = {
   },
 };
 
+// --- Stage 4: Dawn Line --------------------------------------------------------------
+// A battle in orbit over the planet's dark side. Across the battle line,
+// through a broken cruiser, between two ships trading broadsides, along the
+// enemy flagship's flank and in through a plate the mech breaks itself, to
+// the relay hall that feeds the flagship its power. The hall is in the middle
+// of the path, not at its end: past its far door the path runs on down the
+// ship's spine, with the fire behind, and out into the sunrise. The light is
+// set by distance, as stage 2's is.
+const HALL_AT = 7600;                       // where the way in ends: the hall's gate is HALL.lead past it
+const OUT = HALL_AT + 200 + 2 * 120;        // the far door: the gate, and the hall's width (HALL, below)
+const STAGE_4 = {
+  number: 4,
+  name: 'Dawn Line',
+  brief: 'Break into their flagship. Wreck its relays, and get out.',
+  look: 'space',
+  seed: 43,
+  length: HALL_AT,
+  way: 1900,                                // the way out, from the far door to the end of the path
+
+  // look: what the scenery makes of each section. Those marked out are the way
+  // out, from the far door. The flank's hull is a wall down its left side only
+  // (side), the planet beyond the other.
+  sections: [
+    { from: 0,          kind: 'open',   hw: 28, hh: 15, name: 'The line',          look: 'line' },
+    { from: 1300,       kind: 'canyon', hw: 15, hh: 11, name: 'The wreck',         look: 'wreck' },
+    { from: 2700,       kind: 'open',   hw: 30, hh: 15, name: 'Crossfire',         look: 'crossfire' },
+    { from: 4700,       kind: 'canyon', hw: 26, hh: 12, name: 'The flank',         look: 'flank', side: -1 },
+    { from: 6300,       kind: 'open',   hw: 20, hh: 11, name: 'The breach',        look: 'breach' },
+    { from: 6900,       kind: 'tunnel', hw: 11, hh: 8,  name: 'Through the decks', look: 'decks' },
+    { from: OUT,        kind: 'tunnel', hw: 11, hh: 8,  name: 'The spine',         look: 'spine', out: true },
+    { from: OUT + 1000, kind: 'canyon', hw: 18, hh: 11, name: 'Launch bay',        look: 'bay', out: true },
+    { from: OUT + 1600, kind: 'open',   hw: 30, hh: 15, name: 'Out',               look: 'out', out: true },
+  ],
+  get arena() { return HALL; },
+
+  // What the rival does on the way out, by how far the mech is past the far
+  // door (escape.js): it cuts the jammed bulkhead's slot; turns on the mech;
+  // fires its lance at the shut one, a plate; races the bay's door; comes out
+  // beside the mech, and breaks away.
+  escort: { cut: 320, turn: 380, rush: 500, plate: 900, lance: 720, bay: 1000, door: 1560, mouth: 1600, beside: 1640, away: 1730 },
+
+  // Which way the path heads, as stage 3's does, and how high it is: it weaves
+  // across the line, swings through the wreck and the crossfire, comes round
+  // along the flagship's flank, and runs dead straight from the breach on.
+  heading(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    const weave = 0.16 * Math.sin(s / 360) * (1 - ease(1100, 1400));
+    return weave + 0.3 * ease(1700, 2300) - 0.55 * ease(3200, 3900) + 0.2 * ease(4500, 5000) + 0.05 * ease(5600, 6200);
+  },
+  height(s) { return 36 * Math.sin(s / 800) * (1 - smooth((s - 5600) / 600)); },
+  path() {
+    const STEP = 60, points = [];
+    let x = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([x, this.height(s), z]);
+      const dy = this.height(s + STEP) - this.height(s), flat = Math.sqrt(STEP * STEP - dy * dy), a = this.heading(s + STEP / 2);
+      x += Math.sin(a) * flat; z -= Math.cos(a) * flat;
+    }
+    return points;
+  },
+
+  layout(tools) {
+    const { box, gate, flyerWave, gunship, mines, turret, plate, broadside, interceptor } = tools;
+
+    // --- The line: out from among our own ships. Flyers from ahead, the first
+    // interceptors from behind, the first gunship.
+    flyerWave(150, 3);
+    flyerWave(420, 3, 3);
+    interceptor(560, 1);
+    flyerWave(720, 4, -2);
+    gunship(880, 0, 1, 'power');
+    mines(1000, [[-10, 4], [9, -5]], 14);
+    interceptor(1060, -1, 2);
+    flyerWave(1160, 3, 2);
+
+    // --- The wreck: a cruiser broken in two lies across the way. Its frames to
+    // go over or under, plates of it drifting, mines sown through it, turrets
+    // that still work, and a repair near the end.
+    {
+      const hh = 11, lo = -(hh + FLOOR_MARGIN), hi = hh + 3, hw = 15 + WALL_MARGIN;
+      const pattern = [['low'], ['plate', -6, 3], ['high'], ['plate', 7, -2], ['low'], ['plate', 0, 4], ['high'], ['plate', -8, -4], ['low'], ['plate', 5, 1], ['high']];
+      pattern.forEach(([kind, cx, cy], i) => {
+        const s = 1440 + i * 112;
+        if (kind === 'low') box(s, 6, -hw, hw, lo, -2.5, 'frame');
+        else if (kind === 'high') box(s, 6, -hw, hw, 2.5, hi, 'frame');
+        else box(s, 3, cx - 4, cx + 4, cy - 3, cy + 3, 'debris');
+      });
+      flyerWave(1360, 3, 1);
+      turret(1520, 'floor', 0.5);
+      turret(1690, 'left', 0.3);
+      mines(1610, [[6, 3], [-7, -3]]);
+      turret(1910, 'right', -0.2);
+      flyerWave(2000, 3, -1);
+      mines(1960, [[-9, 4], [0, -5], [8, 2]]);
+      turret(2130, 'floor', -0.6);
+      turret(2340, 'left', 0);
+      mines(2300, [[-3, 5], [9, -3]]);
+      mines(2520, [[-9, 0], [7, -5]]);
+      turret(2580, 'floor', 0.1, 'repair');
+    }
+
+    // --- Crossfire: between two ships of the line, trading fire across the
+    // tube. Single beams first, a bar at one height to go over or under; then
+    // curtains, floor to roof, to be crossed while dark; last two curtains
+    // close together and out of step.
+    flyerWave(2760, 3, 0);
+    gunship(2820, 6, 2);
+    broadside(2980, { y0: -4.5, y1: 0.5, period: 2.2, on: 0.55 });
+    broadside(3160, { y0: 3, y1: 8.5, period: 2.4, on: 0.55, phase: 0.8 });
+    flyerWave(3200, 4, -3);
+    broadside(3340, { y0: -12, y1: -6, period: 2.0, on: 0.5, phase: 0.4 });
+    interceptor(3400, 1, 3);
+    interceptor(3430, -1, -3);
+    broadside(3500, { y0: -2, y1: 3.5, period: 2.3, on: 0.55, phase: 1.3 });
+    gunship(3600, -6, -1, 'power');
+    broadside(3780, { period: 2.6, on: 0.7 });
+    flyerWave(3880, 4, 2);
+    broadside(4040, { period: 2.3, on: 0.65, phase: 1.1 });
+    interceptor(4150, -1);
+    broadside(4330, { period: 2.5, on: 0.7, phase: 0.3 });
+    broadside(4400, { period: 2.5, on: 0.7, phase: 1.55 });
+    flyerWave(4520, 4, 0);
+
+    // --- The flank: along the flagship's side, its hull a wall down the left.
+    // Point-defence turrets all over it, gunships out of its bays, mines, and
+    // a power pickup.
+    turret(4820, 'left', 0.3);
+    flyerWave(4880, 4, 1);
+    turret(4980, 'left', -0.4);
+    gunship(5040, 8, 2, 'power');
+    turret(5150, 'left', 0.6);
+    mines(5240, [[-12, 4], [-2, -6], [9, 5]], 12);
+    turret(5330, 'left', -0.2);
+    interceptor(5380, 1, 2);
+    turret(5520, 'left', 0.5);
+    gunship(5600, -4, -2);
+    flyerWave(5700, 5, -1);
+    turret(5780, 'left', 0);
+    mines(5880, [[-14, -3], [0, 5], [12, -2]], 14);
+    turret(5990, 'left', -0.5);
+    flyerWave(6080, 4, 2);
+    turret(6180, 'left', 0.4);
+
+    // --- The breach: the path runs straight at the cracked plate, 600 away,
+    // with turrets round it.
+    flyerWave(6360, 3, 1);
+    gunship(6460, 0, 2);
+    plate(6900, CFG.PLATE_HP, 'breach');
+    turret(6860, 'floor', -0.75);
+    turret(6860, 'floor', 0.75);
+    turret(6820, 'floor', 0);
+    flyerWave(6640, 3, -2);
+
+    // --- Through the decks: the ship sealing itself. Two bulkheads to race,
+    // turrets on every surface, a repair before the hall.
+    gate(7140, 0, 0, 11, 40, { trigger: 6960, time: 3.4 }, 'blastdoor');
+    turret(7010, 'roof', 0.3);
+    turret(7060, 'left', -0.2);
+    turret(7230, 'floor', 0.4);
+    turret(7280, 'right', 0.3);
+    gate(7420, 0, 0, 11, 40, { trigger: 7200, time: 3.9 }, 'blastdoor');
+    turret(7360, 'roof', -0.4);
+    turret(7470, 'floor', 0, 'repair');
+
+    // --- The way out, from the far door. Nothing of the ship's aims at the
+    // mech: frames coming down, bulkheads closing, wreckage.
+    {
+      const lo = -(8 + FLOOR_MARGIN), bay = -(11 + FLOOR_MARGIN);
+      gate(OUT + 150, 0, 0, 11, 8, { trigger: OUT + 40, time: 2.6, drop: true }, 'frame');
+      gate(OUT + 320, 2.5, 0.5, 2.8, 6.2, null, 'slot', 0.45);        // the jammed bulkhead, and the rival's cut through it
+      box(OUT + 470, 8, -11 - WALL_MARGIN, -3, lo, lo + 4, 'wreckage');
+      box(OUT + 560, 6, 2, 11 + WALL_MARGIN, 3, 8 + FLOOR_MARGIN, 'wreckage');
+      gate(OUT + 760, 0, 0, 11, 40, { trigger: OUT + 600, time: 3.1 }, 'blastdoor');
+      plate(OUT + 900, 30, 'bulkhead');
+      box(OUT + 980, 6, -4, 11 + WALL_MARGIN, lo, lo + 5, 'wreckage');
+      // Launch bay: parked craft on fire, a gantry coming down, and the outer
+      // door closing.
+      box(OUT + 1100, 20, -18 - WALL_MARGIN, -8, bay, bay + 5.5, 'craft');
+      gate(OUT + 1220, 0, 0, 18, 11, { trigger: OUT + 1090, time: 2.5, drop: true }, 'gantry');
+      box(OUT + 1310, 24, 6, 18 + WALL_MARGIN, bay, bay + 6, 'craft');
+      box(OUT + 1430, 18, -15, -3, bay, bay + 5, 'craft');
+      gate(OUT + 1560, 0, 0, 18, 40, { trigger: OUT + 1000, time: 10.5 }, 'baydoor');
+    }
+  },
+};
+
 // --- The run through the blackout --------------------------------------------------
 // Stage 3's, laid out from where the power goes, `from`: what was in the air
 // comes down, then wreckage of the three kinds, lancers and roadblocks, and the
@@ -581,7 +767,7 @@ const STREET = {
 export const PATHS = { street: STREET };
 
 // Every stage, in order. A stage's number is its place here, counted from 1.
-const STAGES = [STAGE_1, STAGE_2, STAGE_3];
+const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4];
 export const STAGE_COUNT = STAGES.length;
 export const STAGE_NAMES = STAGES.map((def) => def.name);
 
@@ -650,7 +836,27 @@ const PLAZA = {
     { s: -101, x: -101, hs: 15, hx: 15, h: 25, name: 'podium' },
   ],
 };
-export const ARENAS = { deck: DECK, plaza: PLAZA };
+
+// The relay hall, stage 4's: the room inside the flagship that feeds it its
+// power. A drum, charcoal and red, lit from below through the grating of the
+// reactor's well in the middle of its floor. Three relays stand a third of the
+// way round from each other, 70 out: pylons, cover while they last (relay: which
+// one, for hall.js). What stays: two long low conduit runs, and a gantry with a
+// top to land on. far: a door across the hall from the gate, the size of the
+// tube it opens onto, shut until the fight is over; past it the path goes on.
+const HALL = {
+  lead: 200, radius: 120, floorY: -9.5, topY: 60.5, look: 'hall', boss: 'hall',
+  far: { hw: 11, hh: 8 },
+  cover: [
+    { s: 0, x: 70, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 0 },
+    { s: -60.6, x: -35, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 1 },
+    { s: 60.6, x: -35, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 2 },
+    { s: -8, x: 36, hs: 30, hx: 1.6, h: 3.2, name: 'conduit' },
+    { s: -14, x: -66, hs: 28, hx: 1.6, h: 3.2, name: 'conduit' },
+    { s: -74, x: 52, hs: 9, hx: 5, h: 15, name: 'gantry' },
+  ],
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL };
 
 // Cover for an arena, as its definition gives it: a list of boxes standing on
 // the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from
@@ -694,7 +900,11 @@ export function makeArena(length, def) {
       kind: 'box', s0: cs + c.s - c.hs, s1: cs + c.s + c.hs, x0: cx + c.x - c.hx, x1: cx + c.x + c.hx,
       y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
       ...(c.name ? { name: c.name } : {}),
+      ...(c.relay === undefined ? {} : { relay: c.relay }),
     })),
+    // The far door, if it has one: in the wall straight across from the gate,
+    // where the path goes on (exitS), as wide and as tall as the tube there.
+    ...(def.far ? { exitS: cs + def.radius, door: { hw: def.far.hw, hh: def.far.hh } } : {}),
   };
 }
 
@@ -737,7 +947,31 @@ export function makeStage(number = 1, opts = {}) {
   // closing: { trigger, time } is a door whose sides come in once the mech
   // passes `trigger`, shut `time` seconds later. With drop: true it is the
   // roof of the gap that comes down to its floor instead.
-  const gate = (s, gx, gy, gw, gh, closing, look) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}) });
+  // tilt: a gap turned that many radians from upright (a slot cut at a slant).
+  const gate = (s, gx, gy, gw, gh, closing, look, tilt) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}), ...(tilt ? { tilt } : {}) });
+  // A plate across the whole tube at s, with hit points (plate.js): a target
+  // fixed to the world, which comes into reach PLATE_FAR before it. Flown into
+  // while it stands it is a crash, and it breaks.
+  const plate = (s, hp, look) => {
+    obstacles.push({ kind: 'box', s0: s, s1: s + 4, x0: -60, x1: 60, y0: -40, y1: 40, plate: true, ...(look ? { look } : {}) });
+    spawns.push({ at: s - CFG.PLATE_FAR, type: 'plate', s, hp: Math.round(hp), look });
+  };
+  // A battery of the broadside (broadside.js), firing across the tube at s on a
+  // clock of its own, which starts when the mech passes `lead` short of it.
+  // y0, y1: a single beam, a bar across the tube between those heights; left
+  // out, a curtain from floor to roof. period: seconds from one firing to the
+  // next; on: how long each lasts; phase: seconds into the first count it starts.
+  const batteries = [];
+  const broadside = (s, o = {}) => batteries.push({
+    s, mark: s - (o.lead || 700), period: o.period || 2.4, on: o.on || 0.6, phase: o.phase || 0,
+    ...(o.y0 === undefined ? { curtain: true } : { y0: o.y0, y1: o.y1 }),
+  });
+  // An interceptor: a flyer that comes up from behind, at `side` of the tube.
+  const interceptor = (at, side = 1, alt = 0) => spawns.push({
+    at, type: 'flyer', from: 'behind', side, bx: side * (9 + rand() * 4), by: alt, hold: 50 + rand() * 14,
+    ax: 3 + rand() * 2, ay: 1.5 + rand() * 2, wx: 0.9 + rand() * 0.6, wy: 1.1 + rand() * 0.7,
+    ph: rand() * 6.28, life: 11, fire: CFG.INTERCEPT_FIRE,
+  });
 
   // What lies in the street for a run to get past (run.js), from x0 to x1: low,
   // to jump; over, hanging above it, to slide under; tall, to run round.
@@ -801,22 +1035,35 @@ export function makeStage(number = 1, opts = {}) {
   const falls = [];
   const fall = (s, x, kind = 'flyer') => falls.push({ s, x, kind });
 
-  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, rand });
+  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
   barrages.sort((a, b) => a.at - b.at);
   falls.sort((a, b) => a.s - b.s);
+  batteries.sort((a, b) => a.s - b.s);
+
+  // An arena with a far door is in the middle of the path, which goes on past
+  // it: the way out, `way` long (a short straight one, for an arena tried by
+  // itself). The stage is clear at the end of that. What the rival does there
+  // is said by distance past the door.
+  const arena = makeArena(def.length, arenaDef);
+  // mouth: where the ship ends, and the fire stops (escape.js): the first open
+  // section of the way out, or its end.
+  const out = arena.exitS ? { from: arena.exitS, to: arena.exitS + (opts.arena === undefined && def.way ? def.way : 600) } : null;
+  if (out) out.mouth = opts.arena === undefined ? (sections.find((q) => q.out && q.kind === 'open') || { from: out.to }).from : out.to;
+  const escort = out && opts.arena === undefined && def.escort
+    ? Object.fromEntries(Object.entries(def.escort).map(([k, v]) => [k, out.from + v])) : null;
 
   return {
     number: def.number || number, name: def.name, brief: def.brief, look: def.look,
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     ...(def.above ? { above: (s) => def.above(s) } : {}),   // how far its floor is above the ground there, if not on it
-    arena: makeArena(def.length, arenaDef),
+    arena, out, escort,
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages, falls,
+    obstacles, spawns, barrages, falls, batteries,
   };
 }

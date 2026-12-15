@@ -33,13 +33,17 @@ export function clearLine(obstacles, a, b, gapOf) {
     if (o.kind === 'gate') {
       // Where the gap's roof is coming down (sim.js, gapHalfHeight) it is lower.
       const fallen = o.closing && o.closing.drop ? o.closing.k : 0, gh = o.gh * (1 - fallen), gy = o.gy - o.gh * fallen;
+      if (o.broken) continue;
+      const c = Math.cos(o.tilt || 0), n = Math.sin(o.tilt || 0);
       for (const s of [o.s0, o.s1]) {
         const k = Math.abs(ds) > 1e-9 ? clamp((s - a.s) / ds, 0, 1) : 0;
-        if (Math.abs(a.x + dx * k - o.gx) > gapOf(o) || Math.abs(a.y + dy * k - gy) > gh) return false;
+        const u = a.x + dx * k - o.gx, v = a.y + dy * k - gy;      // turned with a slot cut at a slant
+        if (Math.abs(u * c + v * n) > gapOf(o) || Math.abs(-u * n + v * c) > gh) return false;
       }
       continue;
     }
     // A box: the part of the line inside it on all three axes at once, if any.
+    if (o.broken) continue;
     let t0 = 0, t1 = 1;
     for (const [p, d, lo, hi] of [[a.s, ds, o.s0, o.s1], [a.x, dx, o.x0, o.x1], [a.y, dy, o.y0, o.y1]]) {
       if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) t1 = -1; continue; }
@@ -59,17 +63,20 @@ function nextLock(sim, obstacles, gapOf) {
   const p = sim.player, arena = sim.mode === 'arena', hull = hullOf(sim), parts = arena && sim.boss && sim.boss.parts;
   let best = null, bestScore = Infinity;
   for (const e of sim.enemies) {
-    if (parts && e !== sim.target) continue;
+    if ((parts && e !== sim.target) || e.proof) continue;
     const ds = e.s - p.s, have = locksOn(p, e);
     if (have * CFG.LASER_DAMAGE >= e.hp) continue;
     let score = 0;
     if (!arena) {
-      if (ds < CFG.ASSIST_NEAR || ds > CFG.ASSIST_FAR) continue;
+      if (ds < CFG.ASSIST_NEAR || ds > (e.type === 'plate' ? CFG.PLATE_FAR : CFG.ASSIST_FAR)) continue;
       score = Math.hypot(e.x - p.x, e.y - p.y) / ((CFG.ASSIST_BASE + ds * CFG.ASSIST_SPREAD) * CFG.LOCK_WIDER);
       if (score > 1) continue;
     }
     if (have) score += 10;
-    if (score < bestScore && clearLine(obstacles, p, e, gapOf) && !hullBetween(hull, p, e)) { bestScore = score; best = e; }
+    // What it is itself does not stand in the way of it: a plate's own
+    // obstacle, a relay's own cover.
+    const own = e.type === 'plate' || e.type === 'relay' ? obstacles.filter((o) => !(e.type === 'plate' ? o.index === e.box : o.relay === e.index)) : obstacles;
+    if (score < bestScore && clearLine(own, p, e, gapOf) && !hullBetween(hull, p, e)) { bestScore = score; best = e; }
   }
   return best;
 }

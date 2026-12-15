@@ -40,6 +40,10 @@
 //
 // It is not destroyed. With no hit points left it reels, then leaves through
 // the shield (it is marked `leaves`; see arena.js).
+//
+// Stage 4's hall fight (hall.js) runs this same frame, marked `hall`: there its
+// phase is the hall's to set, it has no guns, and it holds off while its fins
+// are out (`hold`).
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
@@ -294,7 +298,7 @@ function step(sim, boss, dt) {
   boss.t += dt;
   boss.aiT -= dt;
   steerFoes(sim, boss, dt);
-  stepGuns(sim, boss, dt);
+  if (!boss.hall) stepGuns(sim, boss, dt);       // the hall has no guns: its arcs are hall.js's
 
   // It keeps turned towards the mech, except down its line once that has
   // locked. After a rush it is slow to come round: the mech has its back.
@@ -310,7 +314,7 @@ function step(sim, boss, dt) {
   let moving = false;
   if (boss.ai === 'intro') {
     if (boss.aiT <= 0) { boss.ai = 'roam'; boss.restT = 1; }
-  } else if (boss.ai === 'roam' && boss.phase === 1 && boss.hp <= boss.maxHp / 2) {
+  } else if (boss.ai === 'roam' && boss.phase === 1 && !boss.hall && boss.hp <= boss.maxHp / 2) {
     // Between attacks, never in the middle of one, nor while it is open.
     boss.phase = 2;
     boss.ai = 'shift'; boss.aiT = CFG.RIVAL_SHIFT;
@@ -330,8 +334,10 @@ function step(sim, boss, dt) {
   } else if (boss.ai === 'roam') {
     moving = true;
     boss.charge = 0;
-    boss.restT -= dt;
-    if (boss.restT <= 0 && boss.dashT <= 0) {
+    // `hold`: something of its own is still out (the hall's fins), and it
+    // begins nothing until that is back.
+    if (!boss.hold) boss.restT -= dt;
+    if (boss.restT <= 0 && boss.dashT <= 0 && !boss.hold) {
       // In turn; but a rush needs room, and a line that reaches the mech.
       const turns = ATTACKS[boss.phase];
       let attack = turns[boss.next++ % turns.length];
@@ -404,6 +410,8 @@ function step(sim, boss, dt) {
       boss.vs = -beam.ds * CFG.PARRY_PUSH; boss.vx = -beam.dx * CFG.PARRY_PUSH; boss.vy = -beam.dy * CFG.PARRY_PUSH;
       sim.events.push({ type: 'parry', s: ms, x: mx, y: my });
       open(sim, boss, true);
+      // In the hall a parry takes some of its guard as well.
+      if (boss.hall) boss.hp -= boss.maxHp * CFG.HALL_PARRY_GUARD;
     } else {
       const go = Math.min(CFG.RIVAL_RUSH_SPEED * dt, boss.rushLeft);
       boss.vs = beam.ds * CFG.RIVAL_RUSH_SPEED; boss.vx = beam.dx * CFG.RIVAL_RUSH_SPEED; boss.vy = beam.dy * CFG.RIVAL_RUSH_SPEED;

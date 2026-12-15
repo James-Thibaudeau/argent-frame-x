@@ -88,17 +88,23 @@ export function threat(stageNumber, parts) {
 }
 
 // A letter for a run: the score, with something off for hull lost.
+// A run picked up at stage 4's far door (escape.js) counts the mechs lost
+// before it (`sim.lost`): each is a letter off, and it cannot be the top one.
+const LETTERS = ['S', 'A', 'B', 'C'];
 export function rank(sim) {
   const v = sim.score * (0.7 + 0.3 * sim.player.hull / sim.player.maxHull);
-  return v > CFG.RANK_SCORE.S ? 'S' : v > CFG.RANK_SCORE.A ? 'A' : v > CFG.RANK_SCORE.B ? 'B' : 'C';
+  const i = v > CFG.RANK_SCORE.S ? 0 : v > CFG.RANK_SCORE.A ? 1 : v > CFG.RANK_SCORE.B ? 2 : 3;
+  return LETTERS[sim.lost ? Math.min(3, Math.max(1, i + sim.lost)) : i];
 }
 
 // What a finished run pays. Cleared: everything gathered, and more for the
-// rank. Lost: part of what was gathered.
-export function payout(sim) {
+// rank. Lost: part of what was gathered. banked: what the lost run before a
+// run picked up at the far door has already paid. The lost try pays nothing
+// more; the clear pays the rest, so the two never pay more than one clear.
+export function payout(sim, banked = 0) {
   const clear = sim.state === 'clear';
   const letter = clear ? rank(sim) : null;
   const bonus = clear ? CFG.SALVAGE_RANK[letter] : 0;
-  const kept = clear ? sim.salvage : Math.floor(sim.salvage * CFG.SALVAGE_KEPT);
-  return { clear, rank: letter, gathered: sim.salvage, kept, bonus, total: kept + bonus };
+  const kept = Math.max(0, (clear ? sim.salvage : banked > 0 ? 0 : Math.floor(sim.salvage * CFG.SALVAGE_KEPT)) - (clear ? banked : 0));
+  return { clear, rank: letter, gathered: sim.salvage, kept, bonus, total: kept + bonus, banked };
 }

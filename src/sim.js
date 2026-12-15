@@ -11,7 +11,10 @@ import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
 import { makeLancer, stepLancer } from './lancer.js';
-import { bite, hullOf, meetsHull, meetsLimb } from './body.js';
+import { bite, harm, hullOf, meetsHull, meetsLimb } from './body.js';
+import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
+import { stepBatteries } from './broadside.js';
+import { pickUp, stepEscort, stepFire } from './escape.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -35,7 +38,9 @@ function roll(seed, n) {
 // opts: seed, startS (begin part-way through), noEnemies (obstacles only),
 // startArena (begin at the arena's gate), loadout (what the mech's parts give
 // it; see parts.js), threat (the threat rating), weapon (start at this level
-// whatever the loadout says).
+// whatever the loadout says), door (begin at an arena's far door, with what
+// the mech had there: escape.js), lost (mechs lost before, on a run picked up
+// at the far door: the rank counts them).
 export function createSim(stage, opts = {}) {
   const startS = opts.startS || 0;
   const kit = opts.loadout || loadout();
@@ -116,15 +121,33 @@ export function createSim(stage, opts = {}) {
     waves: [],                // rings running out over the paving from the walker's feet: { s, x, r, done } (see walker.js)
     pulse: null,              // the walker's shockwave, while it gathers and while it runs
     clearT: 0,                // counts down after the boss falls
+    // Stage 4 (broadside.js, hall.js, escape.js): the broadside's batteries,
+    // their clocks started as the mech passes their marks; the lines the
+    // hall's fins fire down; the far door, once it is being cut; the fire on
+    // the way out; the rival flying the way out ahead of the mech; what the
+    // mech had as it went through the far door (kept by the page for a run
+    // picked up there), and whether this is such a run.
+    batteries: (stage.batteries || []).map((b) => ({ ...b, t0: -1, firing: false, k: 0 })),
+    lines: [],
+    exit: null,
+    fire: null,
+    escort: null,
+    outside: null,
+    picked: false,
+    lost: opts.lost || 0,
     events: [],               // drained by whoever renders; see main.js
     nextId: 1,
   };
   while (sim.spawnIdx < stage.spawns.length && stage.spawns[sim.spawnIdx].at < startS) sim.spawnIdx++;
   while (sim.barrageIdx < stage.barrages.length && stage.barrages[sim.barrageIdx].at < startS) sim.barrageIdx++;
   while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
-  if (opts.startArena) {
+  // A plate comes into reach long before it is met: one still ahead is there.
+  if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
+  if (opts.door) pickUp(sim, opts.door);
+  else if (opts.startArena) {
     sim.player.s = sim.player.ps = stage.arena.entryS;
-    sim.spawnIdx = stage.spawns.length;
+    // Nothing of the way in; what is on the way out, past a far door, comes.
+    while (sim.spawnIdx < stage.spawns.length && (!stage.out || stage.spawns[sim.spawnIdx].at < stage.out.from)) sim.spawnIdx++;
     enterArena(sim);
   }
   return sim;
@@ -144,11 +167,24 @@ export function gapMidY(o) {
   return o.closing && o.closing.drop ? o.gy - o.gh * o.closing.k : o.gy;
 }
 
-// Is a ball of radius r at (s, x, y) touching obstacle o?
+// Where a point is across a gate's gap, from the middle of it: turned with the
+// gap where that is cut at a slant (`tilt`). out: [across, up].
+export function inGap(o, x, y, out) {
+  const dx = x - o.gx, dy = y - gapMidY(o);
+  if (!o.tilt) { out[0] = dx; out[1] = dy; return out; }
+  const c = Math.cos(o.tilt), n = Math.sin(o.tilt);
+  out[0] = dx * c + dy * n; out[1] = -dx * n + dy * c;
+  return out;
+}
+const GAP = [0, 0];
+
+// Is a ball of radius r at (s, x, y) touching obstacle o? A plate that has been
+// broken (plate.js) is not there.
 export function inObstacle(o, s, x, y, r) {
-  if (s < o.s0 - r || s > o.s1 + r) return false;
+  if (s < o.s0 - r || s > o.s1 + r || o.broken) return false;
   if (o.kind === 'box') return x > o.x0 - r && x < o.x1 + r && y > o.y0 - r && y < o.y1 + r;
-  return !(Math.abs(x - o.gx) < gapHalfWidth(o) - r && Math.abs(y - gapMidY(o)) < gapHalfHeight(o) - r);
+  inGap(o, x, y, GAP);
+  return !(Math.abs(GAP[0]) < gapHalfWidth(o) - r && Math.abs(GAP[1]) < gapHalfHeight(o) - r);
 }
 
 // --- The barrage: the carrier's main guns lay a line of shells across the tube.
@@ -214,9 +250,21 @@ export function sweptHit(a, b, radius) {
   return cx * cx + cy * cy + cz * cz < radius * radius;
 }
 
-function spawn(sim, sp) {
+export function spawn(sim, sp) {
   const p = sim.player;
-  if (sp.type === 'flyer') {
+  if (sp.type === 'flyer' && sp.from === 'behind') {
+    // An interceptor: up from behind at its own speed, whatever the mech's.
+    const s = p.s - CFG.INTERCEPT_FROM;
+    sim.enemies.push({
+      id: sim.nextId++, type: 'flyer', from: 'behind', chase: 'up', hp: CFG.FLYER_HP, radius: CFG.FLYER_RADIUS,
+      rel: s - p.s, hold: sp.hold, t: 0, life: sp.life, holdT: CFG.INTERCEPT_HOLD,
+      bx: sp.bx, by: sp.by, ax: sp.ax, ay: sp.ay, wx: sp.wx, wy: sp.wy, ph: sp.ph,
+      s, x: sp.bx, y: sp.by, ps: s, px: sp.bx, py: sp.by,
+      vs: CFG.INTERCEPT_SPEED * CFG.BASE_SPEED, vx: 0, vy: 0, fireCd: sp.fire, flash: 0,
+    });
+    sim.events.push({ type: 'behind', s, x: sp.bx, y: sp.by });
+  } else if (sp.type === 'plate') sim.enemies.push(makePlate(sim, sp));
+  else if (sp.type === 'flyer') {
     sim.enemies.push({
       id: sim.nextId++, type: 'flyer', hp: CFG.FLYER_HP, radius: CFG.FLYER_RADIUS,
       rel: 280, hold: sp.hold, t: 0, life: sp.life,
@@ -376,7 +424,7 @@ export function stepPickups(sim, dt) {
 // An enemy fires a shot aimed at where the mech will be when it arrives.
 // vs: the shot's own speed along the path, in world terms. ox, oy: aim that
 // far to one side of the mech (for fans).
-function enemyFire(sim, e, vs, ox = 0, oy = 0) {
+export function enemyFire(sim, e, vs, ox = 0, oy = 0) {
   const p = sim.player;
   const closing = p.speed - vs;
   const t = (e.s - p.s) / closing;
@@ -396,7 +444,7 @@ function pickTarget(sim) {
   let best = null, bestScore = 1;
   for (const e of sim.enemies) {
     const ds = e.s - p.s;
-    if (ds < CFG.ASSIST_NEAR || ds > CFG.ASSIST_FAR) continue;
+    if (ds < CFG.ASSIST_NEAR || ds > (e.type === 'plate' ? CFG.PLATE_FAR : CFG.ASSIST_FAR)) continue;
     const score = Math.hypot(e.x - p.x, e.y - p.y) / (CFG.ASSIST_BASE + ds * CFG.ASSIST_SPREAD);
     if (score < bestScore) { bestScore = score; best = e; }
   }
@@ -545,7 +593,10 @@ export function step(sim, input, dt) {
     e.flash = Math.max(0, e.flash - dt);
     e.fireCd -= dt;
     let gone = false;
-    if (e.type === 'flyer' || e.type === 'gunship') {
+    if (e.escort) continue;                 // the rival on the way out: escape.js
+    if (e.type === 'plate') gone = stepPlate(sim, e);
+    else if (e.from === 'behind') gone = intercept(sim, e, dt);
+    else if (e.type === 'flyer' || e.type === 'gunship') {
       // Flyers hold a distance ahead of the mech, whatever speed it is doing.
       e.t += dt;
       const leaving = e.t > e.life;
@@ -609,6 +660,12 @@ export function step(sim, input, dt) {
     if (gone) sim.enemies.splice(i, 1);
   }
 
+  // The way out's rival, the broadside, and the fire.
+  stepEscort(sim, dt);
+  stepBatteries(sim, dt);
+  stepFire(sim, dt);
+  if (sim.state !== 'play') return;
+
   // --- The mech fires ------------------------------------------------------
   sim.target = p.power ? pickTarget(sim) : null;
   const tg = sim.target;
@@ -624,6 +681,8 @@ export function step(sim, input, dt) {
         sh.vx = (tg.x + tg.vx * t - sh.x) / t;
         sh.vy = (tg.y + tg.vy * t - sh.y) / t;
       }
+      // A plate is aimed at from further off than a shot usually goes.
+      if (tg.type === 'plate') sh.life = Math.max(sh.life, t + 0.1);
     }
     sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
     sim.pShots.push(sh);
@@ -651,7 +710,8 @@ export function step(sim, input, dt) {
     for (const o of near) {
       // A ball in flight; on its feet, as tall as it is.
       if (p.power || o.kind !== 'box' ? !inObstacle(o, p.s, p.x, p.y, CFG.PLAYER_RADIUS * 0.8) : !strikes(p, o)) continue;
-      hurt(sim, o.closing ? 2 : 1, 'crash');
+      if (o.plate) crashThrough(sim, o);
+      hurt(sim, o.plate ? CFG.PLATE_CRASH : o.closing ? 2 : 1, 'crash');
       p.mult = slowest(p);            // the setting is untouched, so speed builds back
       p.boosting = false;
       break;
@@ -660,8 +720,48 @@ export function step(sim, input, dt) {
 
   if (sim.state !== 'play') return;
   sim.score += p.speed * dt * 0.05 * p.mult;
-  // Through the gate: the scrolling stops and the boss fight begins.
-  if (p.s >= stage.arena.entryS) enterArena(sim);
+  // Through the gate: the scrolling stops and the boss fight begins. Past an
+  // arena with a far door, the stage is clear at the end of the way out.
+  if (!sim.outside && p.s >= stage.arena.entryS) enterArena(sim);
+  else if (sim.outside && stage.out && p.s >= stage.out.to) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); }
+}
+
+// An interceptor: a flyer from behind. It comes up at its own speed and does
+// not fire until it is level with the mech; then, if it has come up slowly
+// enough to settle there, it flies beside it for a while, firing across the
+// tube, and pulls ahead to be a flyer like any other. Coming up fast (the mech
+// has braked) it overshoots, and is a flyer at once. Outrun, it never arrives.
+// True once it has gone.
+function intercept(sim, e, dt) {
+  const p = sim.player, stage = sim.stage, own = CFG.INTERCEPT_SPEED * CFG.BASE_SPEED;
+  e.t += dt;
+  const ew = stage.tubeHW(e.s) - e.radius, eh = stage.tubeHH(e.s) - e.radius;
+  const wx = clamp(e.bx + e.ax * Math.sin(e.wx * e.t + e.ph), -ew, ew), wy = clamp(e.by + e.ay * Math.cos(e.wy * e.t + e.ph), -eh, eh);
+  if (e.chase === 'up') {
+    e.s += own * dt;
+    e.rel = e.s - p.s;
+    e.x += (wx - e.x) * (1 - Math.exp(-2 * dt)); e.y += (wy - e.y) * (1 - Math.exp(-2 * dt));
+    if (e.rel >= -2) {
+      if (own - p.speed <= CFG.INTERCEPT_SETTLE) { e.chase = 'beside'; e.fireCd = 0.3 * e.pace; }
+      else { e.from = null; e.t = 0; }
+    }
+    if (e.rel < -440) return true;
+  } else {
+    // Beside the mech, matching its speed.
+    e.rel += (3 - e.rel) * (1 - Math.exp(-3 * dt));
+    e.s = p.s + e.rel;
+    e.x += (wx - e.x) * (1 - Math.exp(-3 * dt)); e.y += (wy - e.y) * (1 - Math.exp(-3 * dt));
+    if (e.fireCd <= 0 && !sim.blackout) {
+      const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
+      sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs: p.speed, vx: dx / d * CFG.INTERCEPT_SHOT, vy: dy / d * CFG.INTERCEPT_SHOT, life: 2.5 });
+      sim.events.push({ type: 'efire', s: e.s, x: e.x, y: e.y });
+      e.fireCd = CFG.INTERCEPT_FIRE * e.pace;
+    }
+    e.holdT -= dt;
+    if (e.holdT <= 0) { e.from = null; e.t = 0; }
+  }
+  e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
+  return false;
 }
 
 // --- Shared by the path and the arena ---------------------------------------
@@ -686,12 +786,13 @@ export function movePlayerShots(sim, dt, obstacles) {
         if (e.limbs) {
           const at = meetsLimb(e.limbs, sh, sh.radius || CFG.SHOT_RADIUS);
           if (at < 0 || (turned >= 0 && turned < at)) continue;
-        } else if (!sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
-        // From out of range it does less, and shows it (`weak`).
+        } else if (e.type === 'plate' ? !crosses(e, sh) : !sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
+        // From out of range it does less, and shows it (`weak`). Under a ward
+        // it does nothing, and shows that (`warded`).
         const k = bite(sim.player, e);
-        e.hp -= (sh.dmg || 1) * k;
-        if (k === 1) e.flash = 0.08;
-        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser', weak: k < 1 || undefined });
+        const did = harm(sim, e, (sh.dmg || 1) * k);
+        if (k === 1 && did) e.flash = 0.08;
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser', weak: k < 1 || undefined, warded: !did || undefined });
         if (sh.hit) { sh.hit.push(e.id); continue; }
         dead = true;
         break;
@@ -718,8 +819,10 @@ export function movePlayerShots(sim, dt, obstacles) {
 export function reapEnemies(sim) {
   for (let i = sim.enemies.length - 1; i >= 0; i--) {
     const e = sim.enemies[i];
-    if (e.hp > 0) continue;
+    // The hall's rival is not reaped: at no guard it is down (hall.js).
+    if (e.hp > 0 || e.guard) continue;
     sim.enemies.splice(i, 1);
+    if (e.type === 'plate') breakPlate(sim, e, false);
     sim.kills++;
     sim.salvage += e.salvage || 0;
     // What the blade brought down scores more.

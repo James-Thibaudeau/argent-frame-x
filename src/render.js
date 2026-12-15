@@ -29,6 +29,7 @@ import { createGuns } from './art/guns.js';
 import { createLancers, LANCER_MODELS } from './art/lancer.js';
 import { createFalls } from './art/falls.js';
 import { createShock } from './art/shock.js';
+import { createFire } from './art/fire.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -91,7 +92,9 @@ export async function createView(canvas, stage, rail) {
   const post = createPost(renderer, scene, camera);
 
   // The rival's frame and the walker are loaded only where they are fought.
-  const duel = stage.arena.boss === 'rival', stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
+  // The relay hall's fight is the rival's too, and its fins are its vanes.
+  const halled = stage.arena.boss === 'hall', duel = stage.arena.boss === 'rival' || halled;
+  const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
   const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
@@ -100,6 +103,7 @@ export async function createView(canvas, stage, rail) {
   const A = stage.arena;
 
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), SC = new THREE.Vector3(), W = [0, 0, 0];
+  const QF = new THREE.Quaternion(), QS = new THREE.Quaternion();
   const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), VEL = new THREE.Vector3();
   const upV = new THREE.Vector3();          // up in the arena
   const pathUp = new THREE.Vector3();       // up where the mech is on the path
@@ -119,6 +123,19 @@ export async function createView(canvas, stage, rail) {
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
   const shock = stalked ? createShock(scene, A, { placeAt, spot }) : null;
+  // A stage with a way out from its arena has the fire behind on it.
+  const fire = stage.out ? createFire(scene, stage, { placeAt, spot }) : null;
+  // The hall's fins: the rival's four vanes, each drawn on its own while it is
+  // off its back. The lines they lock and fire down are beams of their own.
+  const fins = halled ? [0, 1, 2, 3].map(() => {
+    const g = new THREE.Group();
+    for (const bin of ['armor', 'frame', 'glow']) if (models.rival_back[bin]) g.add(new THREE.Mesh(models.rival_back[bin], rival.mats[bin]));
+    g.matrixAutoUpdate = false; g.visible = false;
+    scene.add(g);
+    return g;
+  }) : null;
+  const finTip = rival ? rival.tip.clone().normalize() : null, finLen = rival ? rival.tip.length() : 1;
+  const FIN_SCALE = 0.95;
 
   // Drop-line and ring: where the mech is over the floor.
   const dropGeo = new THREE.BufferGeometry();
@@ -162,6 +179,12 @@ export async function createView(canvas, stage, rail) {
   const beamMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const beamMesh = new THREE.Mesh(beamGeo, beamMat()), beamCore = new THREE.Mesh(beamGeo, beamMat());
   for (const m of [beamMesh, beamCore]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
+  // The fins' lines (sim.lines): the same, one each, and a core for when they fire.
+  const finLines = halled ? [0, 1, 2, 3].map(() => {
+    const line = new THREE.Mesh(beamGeo, beamMat()), core = new THREE.Mesh(beamGeo, beamMat());
+    for (const m of [line, core]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
+    return { line, core };
+  }) : [];
 
   // --- Reticle --------------------------------------------------------------
   const reticleMat = (c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
@@ -376,7 +399,7 @@ export async function createView(canvas, stage, rail) {
         spot(e.s, e.x, e.y, V1);
         fx.explosion(V1, null, 5, COL.player);
         flash = 0.5;
-      } else if (e.type === 'efire' && arena && sim.boss && sim.boss.kind === 'rival') {
+      } else if (e.type === 'efire' && rival && ((arena && sim.boss && (sim.boss.kind === 'rival' || sim.boss.kind === 'hall')) || (!arena && sim.escort && Math.abs(e.s - sim.escort.s) < 3))) {
         // The lance: a flare at its mouth, and it kicks.
         if (rival) rival.fired();
         spot(e.s, e.x, e.y, V1);
@@ -554,6 +577,92 @@ export async function createView(canvas, stage, rail) {
         spot(e.s, e.x, e.y + 1, V1);
         fx.explosion(V1, null, e.r * 0.34, PAL.ember); fx.dust(V1, pathUp, 26, COL.wet, e.r * 5, 1.8); fx.sparks(V1, null, 30, PAL.amber, 34, 0.15, 0.9);
         jolt(e, e.r / 8, 30);
+      }
+      // --- Stage 4: the hall, and the way out.
+      else if (e.type === 'acedown') {
+        // The rival is down: it drops, its fins with it, and its wards go out.
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 7, PAL.white, 0.25, 1.5); fx.ring(V1, null, 14, PAL.ember, 0.5, 1.3);
+        fx.sparks(V1, null, 30, PAL.emberHot, 30, 0.15, 0.6);
+        cam.shake = Math.max(cam.shake, 0.7); flash = Math.max(flash, 0.2);
+      } else if (e.type === 'aceup') {
+        spot(e.s, e.x, e.y, V1);
+        fx.ring(V1, null, 10, PAL.ember, 0.45, 1.2); fx.ring(V1, null, 16, PAL.cyan, 0.6, 0.8);
+      } else if (e.type === 'relay') {
+        // A relay goes up: it and all it held, and the hall shakes.
+        const at = spot(e.s, e.x, e.y, new THREE.Vector3());
+        fx.explosion(at, null, 11, PAL.cyan); fx.ring(at, null, 40, PAL.cyan, 0.8, 1.4);
+        for (let i = 0; i < 6; i++) later.push({ t: 0.08 + i * 0.12, run: () => {
+          V1.copy(at).addScaledVector(upV, (Math.random() - 0.3) * 24).add(V2.set((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8));
+          fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.ember : PAL.cyan);
+        } });
+        later.push({ t: 0.7, run: () => { fx.explosion(at, null, 15, PAL.white); fx.dust(spot(e.s, e.x, A.floorY + 0.5, V1), upV, 40, COL.dust, 40, 2.4); } });
+        jolt(e, 1.2, 70); flash = Math.max(flash, 0.5);
+      } else if (e.type === 'finsout') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 8, PAL.ember, 0.35, 1.1);
+      } else if (e.type === 'finaim') {
+        spot(e.s, e.x, e.y, V1); fx.flash(V1, null, 1.6, PAL.ember, 0.15, 1);
+      } else if (e.type === 'finfire') {
+        // Down the line, all at once: a flash at the fin, and where it stops.
+        spot(e.s, e.x, e.y, V1); spot(e.s + e.ds * e.len, e.x + e.dx * e.len, e.y + e.dy * e.len, V3);
+        fx.flash(V1, null, 3, PAL.white, 0.12, 1.4); fx.flash(V3, null, 4, PAL.emberHot, 0.2, 1.3);
+        fx.sparks(V3, null, 14, PAL.emberHot, 26, 0.12, 0.4);
+        jolt(e, 0.35, 30);
+      } else if (e.type === 'finland') {
+        spot(e.s, e.x, e.y, V1); fx.sparks(V1, null, 8, PAL.amber, 14, 0.1, 0.3); fx.dust(V1, upV, 6, COL.dust, 6, 0.6);
+      } else if (e.type === 'arcmark') {
+        spot(e.fs, e.fx, A.floorY + 8, V1); fx.flash(V1, null, 2, COL.lockFull, 0.12, 1.2);
+      } else if (e.type === 'arcland') {
+        // Lightning, from the stump to the circle, and a burst where it lands.
+        const y0 = A.floorY + 9, y1 = A.floorY + 0.5, N = 10;
+        for (const w of [0.55, 0.25]) fx.ribbon(N, (i, out) => {
+          const u = i / (N - 1), k = Math.sin(u * Math.PI);
+          spot(lerp(e.fs, e.s, u) + (Math.random() - 0.5) * 3 * k, lerp(e.fx, e.x, u) + (Math.random() - 0.5) * 3 * k, lerp(y0, y1, u) + 9 * k, out);
+          return 1;
+        }, w, w > 0.3 ? COL.laserHot : COL.white, camera.position);
+        spot(e.s, e.x, y1, V1);
+        fx.flash(V1, null, 6, COL.laserHot, 0.25, 1.5); fx.ring(V1, null, CFG.RIVAL_GUN_RADIUS * 1.5, COL.laser, 0.4, 1.2);
+        fx.sparks(V1, null, 24, COL.lockFull, 30, 0.14, 0.5);
+        jolt(e, 0.5, 50);
+      } else if (e.type === 'hallend') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 30, PAL.red, 0.8, 1.2);
+        cam.shake = Math.max(cam.shake, 1); flash = Math.max(flash, 0.35);
+      } else if (e.type === 'dooropen') {
+        // The far door's leaves fall in, and the passage beyond breathes out.
+        spot(e.s, A.cx, A.floorY + 6, V1);
+        fx.explosion(V1, null, 7, PAL.emberHot); fx.sparks(V1, null, 40, PAL.white, 40, 0.16, 0.8);
+        fx.dust(spot(e.s, A.cx, A.floorY + 0.6, V2), upV, 40, COL.dust, 30, 2);
+        jolt(e, 0.9, 80);
+      } else if (e.type === 'slotcut') {
+        spot(e.s - 0.5, e.x, e.y, V1);
+        fx.flash(V1, null, 5, PAL.white, 0.2, 1.4); fx.sparks(V1, along(e.s, e.x, e.y, p.speed * 0.3), 30, PAL.emberHot, 30, 0.14, 0.6);
+      } else if (e.type === 'lance') {
+        // The rival's lance at the bulkhead ahead: a flare at its mouth.
+        if (rival) rival.fired();
+        spot(e.s, e.x, e.y, V1); fx.flash(V1, along(e.s, e.x, e.y, p.speed), 2.6, PAL.emberHot, 0.14, 1.5);
+      } else if (e.type === 'plate') {
+        // A plate goes: blown out ahead, or flown through.
+        spot(e.s, e.x, e.y, V1);
+        const big = e.look === 'breach';
+        fx.explosion(V1, null, big ? 14 : 9, PAL.ember); fx.ring(V1, null, big ? 30 : 20, PAL.emberHot, 0.6, 1.4);
+        for (let i = 0; i < 12; i++) fx.sparks(spot(e.s, e.x + (Math.random() - 0.5) * 30, e.y + (Math.random() - 0.5) * 20, V2), null, 6, PAL.amber, 40, 0.2, 0.9);
+        cam.shake = Math.max(cam.shake, e.crash ? 1.2 : 0.8); flash = Math.max(flash, e.crash ? 0.5 : 0.3);
+      } else if (e.type === 'broadside') {
+        if (e.near) cam.shake = Math.max(cam.shake, 0.45);
+      } else if (e.type === 'caught' || e.type === 'burn') {
+        // The fire has the mech: thrown forward through it.
+        spot(p.s, p.x, p.y, V1);
+        fx.explosion(V1, along(p.s, p.x, p.y, p.speed), 4, PAL.ember);
+        cam.shake = Math.max(cam.shake, e.type === 'caught' ? 1 : 0.5); hurt = 1;
+      } else if (e.type === 'flagship') {
+        // Behind, the whole ship goes up: the sky lights, and the picture shakes.
+        world.consume(e);
+        flash = Math.max(flash, 0.9);
+        later.push({ t: 0.35, run: () => { cam.shake = Math.max(cam.shake, 1.4); } });
+      } else if (e.type === 'turn') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, along(e.s, e.x, e.y, p.speed), 6, PAL.ember, 0.3, 1.1);
+      } else if (e.type === 'away') {
+        spot(e.s, e.x, e.y, V1); fx.flash(V1, along(e.s, e.x, e.y, p.speed), 4, PAL.ember, 0.3, 1.2);
       } else if (e.type === 'shellpass') {
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 16, PAL.cyan, 0.4, 1.6);
@@ -576,11 +685,14 @@ export async function createView(canvas, stage, rail) {
     // A boss made of parts is looked at where it is locked on, but a little up
     // towards its hull; and the eye is drawn, not thrown, from part to part.
     const part = boss && boss.parts ? sim.target : null;
+    // Once the hall's fight is over it is the rival, going for the far door.
+    const after = !boss && sim.leaving && sim.leaving.ace && arena ? sim.leaving.ace : null;
     if (boss && boss.parts) {
-      const to = part || boss, k = focus.on ? ease(5, dt) : 1;
-      focus.s = lerp(focus.s, to.s, k); focus.x = lerp(focus.x, to.x, k); focus.y = lerp(focus.y, part ? lerp(part.y, boss.y + CFG.WALKER_HULL[2], 0.35) : boss.y, k);
+      const to = part || boss, k = focus.on ? ease(5, dt) : 1, hull = boss.kind === 'walker';
+      focus.s = lerp(focus.s, to.s, k); focus.x = lerp(focus.x, to.x, k); focus.y = lerp(focus.y, part && hull ? lerp(part.y, boss.y + CFG.WALKER_HULL[2], 0.35) : to.y, k);
       focus.on = true;
     } else if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
+    else if (after) { const k = ease(3, dt); focus.s = lerp(focus.s, after.s, k); focus.x = lerp(focus.x, after.x, k); focus.y = lerp(focus.y, after.y, k); }
     else focus.on = false;
     for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { later[i].run(); later.splice(i, 1); } }
     placeAt(p.s, 0, 0, M); pathUp.setFromMatrixColumn(M, 1);
@@ -746,32 +858,42 @@ export async function createView(canvas, stage, rail) {
     // what it is doing; a light at its back when it flies.
     // Beaten, it is still drawn while it reels and goes (sim.leaving), until
     // the stage is called clear: by then it is a long way off.
+    // In the relay hall it is the hall's own (boss.ace), and on the way out
+    // from it the one flying with the mech (sim.escort), on the path.
     const duelling = !!boss && boss.kind === 'rival';
-    const ace = duelling ? boss : sim.leaving && sim.leaving.kind === 'rival' && sim.state === 'play' ? sim.leaving : null;
+    const hallB = [boss, sim.leaving].find((b) => b && b.kind === 'hall');
+    const escort = !arena && sim.escort && !sim.escort.gone ? sim.escort : null;
+    const ace = duelling ? boss : hallB && arena ? hallB.ace : escort
+      || (sim.leaving && sim.leaving.kind === 'rival' && sim.state === 'play' ? sim.leaving : null);
     if (rival) rival.root.visible = !!ace;
     if (ace) {
-      const gone = ace.ai === 'gone', away = gone && ace.aiT <= 0;
+      const gone = ace.ai === 'gone' || ace.act === 'away', away = gone && ace.aiT <= 0 || ace.act === 'away';
       const winding = ace.ai === 'windup' && ace.attack === 'rush';
       const flying = Math.hypot(ace.vs, ace.vx);
+      const aUp = escort ? pathUp : upV;
       spot(ace.s, ace.x, ace.y, V1);
       spot(ace.s + ace.face.s, ace.x + ace.face.x, ace.y, V3);
-      rival.root.matrix.identity().lookAt(V1, V3, upV).setPosition(V1);
+      rival.root.matrix.identity().lookAt(V1, V3, aUp).setPosition(V1);
       rival.root.matrixWorldNeedsUpdate = true;
+      // On the path it goes as fast as the mech: it flies flat out, whichever
+      // way it faces, and only its own way across shows.
+      const ahead = escort ? (ace.face.s > 0 ? 0.9 : -0.25) * CFG.ARENA_SPEED : ace.face.s * ace.vs + ace.face.x * ace.vx;
+      const across = escort ? ace.vx * Math.sign(ace.face.s || 1) : -ace.face.x * ace.vs + ace.face.s * ace.vx;
       rival.animate({
         dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
-        ahead: ace.face.s * ace.vs + ace.face.x * ace.vx, across: -ace.face.x * ace.vs + ace.face.s * ace.vx,
+        ahead, across,
         cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
-        pose: ace.rushing || away ? 'rush' : winding ? 'wind' : gone || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
+        pose: ace.rushing || away ? 'rush' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
           : ace.ai === 'shift' ? 'shift' : ace.attack === 'swarm' && (ace.ai === 'windup' || ace.ai === 'attack') ? 'swarm' : null,
-        second: ace.phase === 2, charge: ace.charge, rise: Math.atan2(ace.vy, flying || 1e-6),
+        second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
       });
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
-      const push = fast ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
+      const push = fast || escort ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
       fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
       if (ace.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
       // Its forearm blades light as it coils, and burn all the way down the rush.
-      const lit = ace.rushing ? 1 : winding ? ace.charge : 0;
+      const lit = ace.rushing || ace.ai === 'cut' ? 1 : winding ? ace.charge : 0;
       if (lit > 0) {
         const quick = sim.beam && sim.beam.state === 'lock' && Math.floor(clock * 20) % 2 ? 1.5 : 1;
         for (let i = 0; i < 2; i++) fx.glow(rival.bladeAt(i, V3), (0.6 + 0.8 * lit) * quick, PAL.emberHot, 0.2 + 0.35 * lit);
@@ -784,7 +906,54 @@ export async function createView(canvas, stage, rail) {
       }
       // What it leaves behind it at speed: a thin line of fading light. (Kept
       // dim: a rush comes straight at the camera, and these pile up on screen.)
-      if (fast) fx.flash(rival.thrustAt(V3), null, 1.3, PAL.ember, 0.16, 0.45);
+      if (fast) fx.flash(rival.thrustAt(V3), escort ? along(ace.s, ace.x, ace.y, p.speed) : null, 1.3, PAL.ember, 0.16, 0.45);
+    }
+
+    // Its fins: each drawn where it is while off its back, and its vane on the
+    // rig hidden. Over a relay it turns slowly, point down; flown out, it points
+    // down its line; dropped, it lies flat where it fell.
+    if (fins) {
+      const fl = hallB && arena ? hallB.fins : null;
+      for (let i = 0; i < 4; i++) {
+        const f = fl && fl[i], g = fins[i], vane = rival.vanes[i % 2][i < 2 ? 'high' : 'low'];
+        const off = !!f && f.state !== 'gone' && !(f.state === 'home' && f.docked);
+        vane.visible = !f || (!off && f.state !== 'gone');
+        g.visible = off;
+        if (!off) continue;
+        spot(f.s, f.x, f.y, V1);
+        let spin = 0;
+        if (f.line) spot(f.s + f.line.ds, f.x + f.line.dx, f.y + f.line.dy, V3).sub(V1).normalize();
+        else if (f.state === 'ward') { V3.copy(upV).negate(); spin = clock * 1.3 + i; }
+        else if (f.state === 'lie' || f.state === 'fall') { spot(f.s + Math.cos(i * 2.1), f.x + Math.sin(i * 2.1), f.y, V3).sub(V1).normalize(); spin = Math.PI / 2; }
+        else { spot(f.s + f.vs * 0.01, f.x + f.vx * 0.01, f.y + f.vy * 0.01, V3).sub(V1); if (V3.lengthSq() < 1e-8) V3.copy(upV); V3.normalize(); spin = clock * 4; }
+        QF.setFromUnitVectors(finTip, V3).premultiply(QS.setFromAxisAngle(V3, spin));
+        V2.copy(V1).addScaledVector(V3, -finLen * FIN_SCALE * 0.5);
+        g.matrix.compose(V2, QF, SC.set(FIN_SCALE, FIN_SCALE, FIN_SCALE));
+        g.matrixWorldNeedsUpdate = true;
+        // Its light: cold over a relay, hot as it aims, a flare when it fires.
+        const tipAt = V2.copy(V1).addScaledVector(V3, finLen * FIN_SCALE * 0.5);
+        if (f.state === 'ward') fx.glow(tipAt, 1.4 + 0.2 * Math.sin(clock * 9 + i), COL.laser, 0.4);
+        else if (f.state === 'aim' || f.state === 'lock') fx.glow(tipAt, f.state === 'lock' ? 2.2 : 1.4, PAL.emberHot, f.state === 'lock' && Math.floor(clock * 20) % 2 ? 0.7 : 0.35);
+        else if (f.state !== 'lie') fx.glow(tipAt, 0.9, PAL.ember, 0.25);
+      }
+    }
+    // The fins' lines: thin while they follow the mech, blinking once locked,
+    // and for a moment the shot itself, down the whole of it.
+    for (let i = 0; i < finLines.length; i++) {
+      const L = sim.lines[i], { line, core } = finLines[i];
+      line.visible = core.visible = !!L && L.len > 0.05 && arena;
+      if (!line.visible) continue;
+      spot(L.s, L.x, L.y, V1); spot(L.s + L.ds * L.len, L.x + L.dx * L.len, L.y + L.dy * L.len, V3);
+      const firing = L.state === 'fire', k = firing ? Math.max(0, L.t / CFG.FIN_FLASH) : 0;
+      const r = firing ? CFG.FIN_RADIUS * (0.5 + 0.6 * k) : L.state === 'lock' ? 0.14 : 0.06;
+      line.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, V2.copy(V3).sub(V1).length()));
+      core.matrix.copy(line.matrix).scale(SC.set(0.4, 0.4, 1));
+      line.matrixWorldNeedsUpdate = core.matrixWorldNeedsUpdate = true;
+      core.visible = firing;
+      if (firing) { line.material.color.setRGB(2.2, 0.7, 0.25).multiplyScalar(0.4 + k); core.material.color.setRGB(2.6, 2.3, 2).multiplyScalar(0.4 + k); }
+      else if (L.state === 'lock') line.material.color.setRGB(2.4, 0.45, 0.15).multiplyScalar(Math.floor(clock * 20) % 2 ? 1 : 0.4);
+      else line.material.color.setRGB(0.8, 0.16, 0.06);
+      if (!firing) fx.glow(V3, L.state === 'lock' ? 1.6 : 0.9, PAL.ember, L.state === 'lock' ? 0.35 : 0.12);
     }
 
     // --- The walker: the hull and the legs where the simulation has them. It is
@@ -824,7 +993,7 @@ export async function createView(canvas, stage, rail) {
       spot(beam.s + beam.ds * beam.len, beam.x + beam.dx * beam.len, beam.y + beam.dy * beam.len, V3);
       const locked = beam.state === 'lock', blink = Math.floor(clock * 20) % 2 ? 1 : 0.45;
       const r = locked ? 0.14 : 0.06;
-      beamMesh.matrix.identity().lookAt(V1, V3, upV).setPosition(V1).scale(SC.set(r, r, Math.max(0.05, beam.len)));
+      beamMesh.matrix.identity().lookAt(V1, V3, beam.path ? pathUp : upV).setPosition(V1).scale(SC.set(r, r, Math.max(0.05, beam.len)));
       beamMesh.matrixWorldNeedsUpdate = true;
       beamCore.visible = false;
       if (locked) beamMesh.material.color.setRGB(1.5, 0.5, 0.1).multiplyScalar(blink);
@@ -846,8 +1015,10 @@ export async function createView(canvas, stage, rail) {
       else beamMesh.material.color.setRGB(1.0, 0.14, 0.1);
     }
 
-    // The circles the ship's guns are about to hit.
+    // The circles the ship's guns are about to hit, or a broken relay's arcs.
     if (guns) guns.frame(sim, clock, fx, camera.position);
+    // The fire behind, on the way out of the hall.
+    if (fire) fire.frame(sim, dt, clock, fx);
 
     // --- Pickups ---
     for (const kind of ['power', 'repair']) {

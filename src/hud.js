@@ -9,6 +9,8 @@ import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
+import { hallWarning } from './hall.js';
+import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
@@ -22,6 +24,26 @@ const FOES = {
   warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
   rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel', down: 'The rival breaks off' },
   walker: { name: 'Walker', short: 'Walker', end: 'destroyed', where: 'the plaza', down: 'Walker destroyed', core: 'It is down: go for the core', parts: true, power: true },
+  // Stage 4's: the rival, guarding the flagship's relays. The fight ends with
+  // the third, and the stage at the end of the way out (`clear`).
+  hall: { name: 'Rival ace', short: 'Rival', end: 'outrun', where: 'the relay hall', down: 'Last relay gone: get out', clear: 'Out of the flagship, ahead of the fire', parts: true },
+};
+
+// What the box says of the hall's dangers (hall.js, hallWarning()) and of those
+// on stage 4's path (escape.js, pathWarning()): as DANGERS.
+const HALL = {
+  fins: ['Fins locked on', 'dash off the line', 'clear of the lines'],
+  aim: ['Fins aiming', 'keep moving'],
+  arc: ['Arc coming down', 'leave the circle'],
+};
+const OUTSIDE = {
+  rush: ['Rival rushing', 'dash off the line', 'clear of the line'],
+  fire: ['Fire behind', 'throttle up'],
+  curtain: ['Broadside', 'in its fire as you get there: change speed', 'dark as you get there'],
+  beam: ['Broadside', 'go over or under it', 'clear of it'],
+  plate: ['Bulkhead', 'shoot it down, or crash through'],
+  breach: ['Cracked hull plate', 'shoot it down, or crash through'],
+  behind: ['From behind', 'they fire once level'],
 };
 
 // What the box says of the walker's attacks (walker.js, warning()): its name,
@@ -51,6 +73,7 @@ const LANCERS_TOLD = 2;
 const TRIALS = {
   path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. ${names.cuts} down lancers, and a way through roadblocks. Get out of the circles: wreckage is coming down. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
+  hall: (names) => ['Relay hall', `A trial of the fight in the flagship. The rival guards three relays, and while it stands they are warded. Break its guard to put it down, then break a relay before it gets up. ${names.lock}. Then out through the far door, ahead of the fire. It pays nothing.`],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
 
@@ -63,7 +86,7 @@ export function createHud(stage) {
     hull: $('hull'), score: $('score'), mult: $('mult'), progress: $('progressFill'), section: $('section'),
     throttle: $('throttleFill'), setting: $('throttleSet'), speed: $('speed'), dash: $('dashFill'),
     boost: $('boostFill'), boostBar: $('boost'), throttleBox: $('throttleBox'),
-    progressBox: $('progressBox'), foeParts: $('foeParts'), arrow: $('bossArrow'),
+    progressBox: $('progressBox'), foeParts: $('foeParts'), arrow: $('bossArrow'), fire: $('fire'), fireFill: $('fireFill'), behind: $('behind'), whole: $('actWhole'),
     door: $('door'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
@@ -127,27 +150,33 @@ export function createHud(stage) {
     // In the arena the bar along the top is the boss's hit points, and the
     // speed gauge shows the mech's own speed (there is no throttle there).
     set('arena', arena, (v) => { el.progressBox.classList.toggle('boss', v); el.throttleBox.classList.toggle('arena', v); });
-    const boss = sim.boss;
-    const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : Math.min(1, p.s / stage.length);
+    const boss = sim.boss, out = !arena && stage.out && p.s > stage.out.from;
+    const bar = arena ? (boss ? boss.hp / boss.maxHp : 0) : out ? Math.min(1, (p.s - stage.out.from) / (stage.out.to - stage.out.from)) : Math.min(1, p.s / stage.length);
     set('progress', Math.round(bar * 1000), (v) => { el.progress.style.width = `${v / 10}%`; });
     // One made of parts has a bar for each of them, the one it is locked on
     // brighter, in place of the one bar: the part that ends it, if it has one,
     // the widest.
     const parts = arena && boss && boss.parts;
-    set('parts', parts ? parts.map((e) => (e === boss.core ? 'main' : 'part')).join(' ') : '', (v) => {
+    set('parts', parts ? parts.map((e) => (e === boss.core || e === boss.ace ? 'main' : 'part')).join(' ') : '', (v) => {
       el.foeParts.hidden = !v; $('progress').hidden = !!v;
       el.foeParts.textContent = '';
       forgetParts();
       if (v) for (const name of v.split(' ')) { const bar = el.foeParts.appendChild(document.createElement('span')); bar.className = name; bar.appendChild(document.createElement('i')); }
     });
+    // The hall's: the rival's guard, and while it is down the window, running
+    // down; and the relays, dim under their ward.
+    const down = boss && boss.kind === 'hall' && boss.state === 'down';
     if (parts) parts.forEach((e, i) => {
       const bar = el.foeParts.children[i];
-      set(`part${i}`, Math.round(Math.max(0, e.hp / e.maxHp) * 100), (v) => { bar.firstChild.style.width = `${v}%`; bar.classList.toggle('gone', v <= 0); });
+      const k = e === boss.ace && down ? boss.windowT / CFG.HALL_DOWN : e.gone ? 0 : e.hp / e.maxHp;
+      set(`part${i}`, Math.round(Math.max(0, k) * 100), (v) => { bar.firstChild.style.width = `${v}%`; bar.classList.toggle('gone', v <= 0 && !(e === boss.ace && down)); });
       set(`partOn${i}`, sim.target === e, (v) => { bar.classList.toggle('on', v); });
+      set(`partWard${i}`, !!e.proof && e.type === 'relay', (v) => { bar.classList.toggle('ward', v); });
+      set(`partWindow${i}`, e === boss.ace && down, (v) => { bar.classList.toggle('window', v); });
     });
     const on = parts && sim.target && sim.target.name;
-    const name = on ? `${foe.short} · ${sim.target.type === 'leg' ? `${on} leg` : on.toLowerCase()}` : foe.short;
-    const label = arena ? (boss ? (boss.phase === 2 ? `${name} · second phase` : name) : `${foe.short} ${foe.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
+    const name = on ? `${foe.short} · ${sim.target.type === 'leg' ? `${on} leg` : sim.target.type === 'relay' ? on : on.toLowerCase()}` : foe.short;
+    const label = arena ? (boss ? (down ? `${on || foe.short} · the rival is down` : boss.phase === 2 || (boss.ace && boss.ace.phase === 2) ? `${name} · second phase` : name) : `${foe.short} ${foe.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = arena ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
     set('throttle', Math.round(fill * 200), (v) => { el.throttle.style.height = `${v / 2}%`; });
@@ -163,8 +192,10 @@ export function createHud(stage) {
     // and of what the walker is about to do.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !arena && !door && sim.barrages.find((b) => b.t > 0);
-    const danger = arena && warning(sim);
-    const circle = arena && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
+    const hallDanger = arena && boss && boss.kind === 'hall' ? hallWarning(sim) : null;
+    const outside = !arena && stage.out ? pathWarning(sim) : null;
+    const danger = arena && (hallDanger || warning(sim)) || (!door && !shells && outside);
+    const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
     if (again) { tell = sim.t + again; again = 0; }
@@ -193,10 +224,20 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = DANGERS[danger.what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === outside ? OUTSIDE : DANGERS)[danger.what];
+      const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
-      set('doorInfo', `${danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : ''}${danger.safe ? clear : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
+      set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
     }
+    // The fire on the way out: a thin bar for how far back it is, and the
+    // bottom edge of the screen alight as it nears; the edge for interceptors
+    // coming up from behind too.
+    const behind = fireBehind(sim);
+    set('fireOn', Number.isFinite(behind), (v) => { el.fire.hidden = !v; });
+    if (Number.isFinite(behind)) set('fireFill', Math.round(Math.max(0, 1 - behind / (CFG.FIRE_WARN * 3)) * 100), (v) => { el.fireFill.style.width = `${v}%`; el.fire.classList.toggle('near', v > 66); });
+    const chasers = !arena && sim.enemies.some((e) => e.from === 'behind' && e.chase === 'up');
+    const edge = Math.max(Number.isFinite(behind) ? 1 - behind / CFG.FIRE_WARN : 0, chasers ? 0.55 : 0);
+    set('behind', Math.round(Math.max(0, Math.min(1, edge)) * 20), (v) => { el.behind.hidden = !v; el.behind.style.opacity = (v / 20).toFixed(2); });
     if (street) {
       const [title, act] = STREET[street.what];
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
@@ -241,6 +282,12 @@ export function createHud(stage) {
       else if (e.type === 'parry') toast('Parried', 'shield');
       else if (e.type === 'lockbreak' && e.dash) toast('Lock broken', 'shield');
       else if (e.type === 'coreopen' && foe.core) toast(foe.core, 'phase');
+      else if (e.type === 'acedown') toast('Rival down', 'phase');
+      else if (e.type === 'aceup') toast(e.last ? 'It is going: follow it' : 'Rival up', 'phase');
+      else if (e.type === 'relay') toast(`${e.name} destroyed`, 'phase');
+      else if (e.type === 'caught') toast('Caught by the fire', 'shield');
+      else if (e.type === 'plate') toast(e.crash ? 'Crashed through' : e.look === 'breach' ? 'Hull breached' : 'Bulkhead down', 'phase');
+      else if (e.type === 'outside') toast('Through the far door', 'phase');
       else if (e.type === 'bossdown' && foe.down) toast(foe.down, 'phase');
       else if (e.type === 'powerback') toast(e.inTurn ? 'Thrusters back' : 'Power back', 'power');
       else if (e.type === 'online') toast(`${{ rifle: 'Rifle', lasers: 'Lasers', shield: 'Shield' }[e.what]} back`, e.what === 'shield' ? 'shield' : 'power');
@@ -298,6 +345,7 @@ export function createHud(stage) {
     el.resume.addEventListener('click', () => handlers.resume());
     el.restart.addEventListener('click', () => handlers.restart());
     el.toHangar.addEventListener('click', () => handlers.hangar());
+    el.whole.addEventListener('click', () => handlers.whole());
     el.toStages.addEventListener('click', () => handlers.stages());
     // On the briefing a touch anywhere launches; one on these buttons must not.
     for (const b of [el.toHangar, el.toStages]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -395,8 +443,8 @@ export function createHud(stage) {
       title: stage.trial ? [...TRIALS[stage.trial === 'path' ? 'path' : stage.arena.boss](names), names.launch]
         : [stage.name, stage.brief, names.launch],
       pause: ['Paused', '', names.resume],
-      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', names.retry],
-      clear: ['Stage clear', `${foe.name} ${foe.end}${more && more.opened ? ` · ${more.opened} is open` : ''}`, names.again],
+      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', more && more.door ? names.wayOut : names.retry],
+      clear: ['Stage clear', `${foe.clear || `${foe.name} ${foe.end}`}${more && more.opened ? ` · ${more.opened} is open` : ''}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
     el.overlay.classList.toggle('trial', !!stage.trial);
@@ -422,7 +470,9 @@ export function createHud(stage) {
     el.restart.hidden = front || stages || hangar;
     el.toStages.hidden = stages;
     el.toHangar.hidden = kind === 'pause' || hangar;
-    el.restart.textContent = kind === 'pause' ? 'Restart' : kind === 'dead' ? 'Try again' : 'Fly it again';
+    const wayOut = kind === 'dead' && more && more.door;
+    el.whole.hidden = !wayOut;
+    el.restart.textContent = kind === 'pause' ? 'Restart' : wayOut ? 'Way out again' : kind === 'dead' ? 'Try again' : 'Fly it again';
     el.kicker.hidden = !front;
     el.help.hidden = over || hangar || stages;
     el.results.hidden = !over;
@@ -433,7 +483,8 @@ export function createHud(stage) {
       if (more && more.payout) {
         const pay = more.payout;
         if (pay.practice) rows.push(['Salvage', 'Practice run']);
-        else if (pay.clear) rows.push(['Salvage', `+${pay.kept}`], [`Rank ${pay.rank} bonus`, `+${pay.bonus}`]);
+        else if (pay.clear) rows.push(['Salvage', `+${pay.kept}${pay.banked ? ` (${pay.banked} banked before)` : ''}`], [`Rank ${pay.rank} bonus`, `+${pay.bonus}`]);
+        else if (pay.banked) rows.push(['Salvage kept', `banked before: ${pay.banked}`]);
         else rows.push(['Salvage kept', `+${pay.kept} of ${pay.gathered}`]);
         rows.push(['Banked', more.salvage]);
       }
