@@ -778,13 +778,48 @@ const STREET = {
     turret(2740, 'floor', 0.5);
   },
 };
-// Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by itself.
-export const PATHS = { street: STREET };
+// Stage 5's battle car, at the end of a short straight run along the train,
+// and then on into the storm. The tube is taller over the car, so the sheet
+// fits in it, and the path is laid to keep the floor level: the train runs on
+// the sand.
+const CAR_AT = 520;
+const TRAIN = {
+  number: 5,
+  name: 'Sorrel Flats',
+  look: 'desert',
+  seed: 31,
+  length: 1300,
 
-// Every stage, in order. A stage's number is its place here, counted from 1.
-const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4];
-export const STAGE_COUNT = STAGES.length;
-export const STAGE_NAMES = STAGES.map((def) => def.name);
+  sections: [
+    { from: 0,    kind: 'open', hw: 22, hh: 12, name: 'The tail',       look: 'train' },
+    { from: CAR_AT - 110, kind: 'open', hw: 22, hh: 22, name: 'The battle car', look: 'train' },
+    { from: CAR_AT + CFG.CAR_LONG + 110, kind: 'open', hw: 22, hh: 12, name: 'Armour', look: 'train' },
+  ],
+  get arena() { return STORM; },
+
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 60, y = (s) => hh(s) + FLOOR_MARGIN, points = [];
+    let z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([0, y(s), z]);
+      const dy = y(s + STEP) - y(s);
+      z -= Math.sqrt(STEP * STEP - dy * dy);
+    }
+    return points;
+  },
+
+  layout(tools) {
+    const { flyerWave, battlecar } = tools;
+    flyerWave(120, 3);
+    flyerWave(300, 4, 2);
+    battlecar(CAR_AT);
+    flyerWave(CAR_AT + CFG.CAR_LONG + 120, 4, 1);
+    flyerWave(CAR_AT + CFG.CAR_LONG + 320, 5, -1);
+  },
+};
+// Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by
+// itself, and stage 5's battle car.
+export const PATHS = { street: STREET, train: TRAIN };
 
 const smooth = (k) => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
 
@@ -871,7 +906,228 @@ const HALL = {
     { s: -74, x: 52, hs: 9, hx: 5, h: 15, name: 'gantry' },
   ],
 };
-export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL };
+// The storm, stage 5's: a stretch of track inside the sandstorm, and an arena
+// that travels with the engine. A drum: its wall is the storm, sand going round
+// too thick to see or fly into, and its roof is the storm's lid. Its floor is
+// the sand going by under the train, too fast to land on (`sand`: the mech
+// holds a little over it). The engine stands at the middle, heading away from
+// the gate: its hull is the boss's own (loco.js), not cover. Its tender and
+// the last of its cars lie along the floor behind it, back to the gate and out
+// through the wall (`train`, from the engine back, each `car` long and `h`
+// tall, with a gap between): those inside are the cover, long low boxes with
+// tops to land on, which it sheds in its second phase.
+const STORM_CARS = [
+  { name: 'tender', len: 28, h: 8 },
+  { name: 'flat', len: 40, h: 6 },
+  { name: 'box', len: 40, h: 13 },
+  { name: 'tanker', len: 40, h: 7.5 },
+  { name: 'flat', len: 40, h: 5 },
+];
+const CAR_GAP = 3, CAR_HALF = 4.5;
+const STORM_TRAIN = (() => {
+  let s1 = CFG.LOCO_AT - CFG.LOCO_HULL[0] - CAR_GAP;
+  return STORM_CARS.map((c, car) => { const q = { ...c, car, s0: s1 - c.len, s1, hx: CAR_HALF }; s1 -= c.len + CAR_GAP; return q; });
+})();
+const STORM = {
+  lead: 200, radius: 150, floorY: -11.5, topY: 58.5, look: 'storm', boss: 'loco', sand: true,
+  train: STORM_TRAIN,
+  cover: STORM_TRAIN.filter((c) => c.s1 > -150).map((c) => ({ s: (c.s0 + c.s1) / 2, x: 0, hs: c.len / 2, hx: CAR_HALF, h: c.h, name: c.name, car: c.car })),
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM };
+
+// --- Stage 5: Sorrel Flats ---------------------------------------------------------
+// The desert, by day. The mech comes up on the train from behind, across a dry
+// lake and through a canyon cut through a mesa, reaches its last car, and works
+// forward along it car by car to the engine, in the storm.
+//
+// The train is a list of cars, from its tail forward, laid end to end down the
+// middle of the tube from TAIL (layTrain). Each is the name of one of CARS,
+// marked < or > for something on that side of it (a turret on its flank; for a
+// crane car, which way its jib reaches), or a car of its own ({ name, len, h }:
+// the last two are the storm's, outside its gate, so that the path's train runs
+// on into the arena's). What is solid and what is drawn both come from it.
+// h: how tall a car stands from the sand; guns: how many turrets on its roof.
+// name: what the scenery builds it as (art/cars.js): a load is a flat car with
+// a machine lashed down on it under a cover, as the storm's flat cars are.
+// Where a gun car's turrets stand on its roof, by how many it has: [along
+// from its middle, across].
+export const GUN_SPOTS = { 1: [[0, 0]], 2: [[-8, 0], [8, 0]], 4: [[-12, -2.2], [-4, 2.2], [4, -2.2], [12, 2.2]] };
+const CARS = {
+  flat: { len: 40, h: 4 },
+  load: { name: 'flat', len: 40, h: 9 },
+  gun: { len: 34, h: 6, guns: 1 },
+  guns: { name: 'gun', len: 34, h: 6, guns: 2 },
+  flak: { name: 'gun', len: 34, h: 6, guns: 4 },
+  box: { len: 40, h: 13 },
+  tanker: { len: 38, h: 11 },
+  stack: { len: 40, h: 15 },
+  carrier: { len: 40, h: 10 },
+  crane: { len: 40, h: 6 },
+  battle: { len: CFG.CAR_LONG },
+};
+// Lays groups of cars in turn from `tail`: { cars, from (where each group
+// starts, by its name), end (the front of the last car) }. Each car is
+// { name, car (its place from the tail), s0, s1, h, hx, guns, side }.
+function layTrain(tail, groups) {
+  const cars = [], from = {};
+  let s = tail;
+  for (const [group, list] of Object.entries(groups)) {
+    from[group] = s;
+    for (const c of list) {
+      const kind = typeof c === 'string' ? c.replace(/[<>]/g, '') : null;
+      const q = kind ? { ...CARS[kind], name: CARS[kind].name || kind } : { name: c.name, len: c.len, h: c.h };
+      if (kind && !CARS[kind]) throw new Error(`there is no car '${kind}'`);
+      q.side = kind ? (c.includes('<') ? -1 : 0) + (c.includes('>') ? 1 : 0) + (c.includes('<') && c.includes('>') ? 2 : 0) : 0;
+      Object.assign(q, { car: cars.length, s0: s, s1: s + q.len, hx: CAR_HALF });
+      cars.push(q);
+      s = q.s1 + CAR_GAP;
+    }
+  }
+  return { cars, from, end: s - CAR_GAP };
+}
+const RUNIN = 2000, TAIL = 2400;
+const TRAIN_5 = layTrain(TAIL, {
+  // The rearguard: the flak car at the very end, gun cars, carriers, and low
+  // cars, all flown over.
+  tail: ['flak', 'flat', 'gun', 'flat', 'load', 'flat', 'gun', 'flat', 'carrier', 'flat', 'flat', 'gun', 'load', 'flat', 'flat',
+    'gun', 'flat', 'load', 'flat', 'carrier', 'flat', 'gun', 'flat', 'load', 'flat', 'flat', 'gun', 'flat'],
+  // Tall cars, a slot over them: a side is picked and kept for a stretch.
+  freight: ['box', 'box>', 'tanker', 'tanker', 'flat', 'stack', 'stack<', 'box', 'flat', 'carrier', 'tanker', 'tanker>', 'tanker', 'flat',
+    'gun', 'box<', 'box', 'stack', 'stack', 'flat', 'crane>', 'flat', 'box', 'box>', 'tanker', 'carrier', 'stack<', 'stack', 'box', 'flat',
+    'gun', 'tanker', 'tanker<', 'box', 'flat', 'flat', 'flat', 'flat', 'flat', 'flat'],
+  // Low cars either side of it: the sheet reaches over them.
+  battle: ['battle', 'flat', 'flat', 'flat', 'flat', 'flat', 'load', 'load', 'flat', 'load', 'load', 'flat', 'flat', 'load', 'flat', 'load'],
+  // What the train is carrying out: machines under covers, gun cars two and
+  // three together.
+  armour: ['guns', 'gun', 'flat', 'load', 'crane<', 'load', 'flat', 'gun', 'guns', 'flat', 'load', 'load', 'flat', 'carrier', 'load', 'load', 'flat', 'load',
+    'guns', 'guns', 'flat', 'load', 'load', 'crane>', 'flat', 'gun', 'guns', 'gun', 'flat', 'load', 'stack', 'load', 'flat', 'guns', 'guns', 'load'],
+  // In the storm, a turret on every other car, and then the storm's own.
+  storm: ['gun', 'box>', 'flat', 'gun', 'tanker<', 'load', 'gun', 'box<', 'flat', 'gun', 'tanker>', 'load', 'gun', 'flat', 'box', 'gun', 'load',
+    ...STORM_TRAIN.filter((c) => c.s1 <= -STORM.radius).reverse().map(({ name, len, h }) => ({ name, len, h }))],
+});
+const BATTLE_5 = TRAIN_5.from.battle, LAG = 700;
+const STAGE_5 = {
+  number: 5,
+  name: 'Sorrel Flats',
+  brief: 'Catch their train. Work up it to the engine, and stop it.',
+  look: 'desert',
+  seed: 53,
+  length: TRAIN_5.end - STORM.lead,           // the gate is beside the storm's last car
+
+  // look: what the scenery makes of each section. The approach is the ground,
+  // as in every stage; from the tail on, the level is the train.
+  sections: [
+    { from: 0,             kind: 'open',   hw: 30, hh: 14, name: 'The flats',      look: 'flats' },
+    { from: 1000,          kind: 'canyon', hw: 15, hh: 11, name: 'The cut',        look: 'cut' },
+    { from: RUNIN,         kind: 'open',   hw: 28, hh: 12, name: 'The run-in',     look: 'runin' },
+    { from: TAIL,          kind: 'open',   hw: 22, hh: 12, name: 'The tail',       look: 'train' },
+    { from: TRAIN_5.from.freight, kind: 'open', hw: 22, hh: 10, name: 'Freight',   look: 'train' },
+    { from: BATTLE_5 - 110, kind: 'open',  hw: 22, hh: 22, name: 'The battle car', look: 'train' },
+    { from: BATTLE_5 + CFG.CAR_LONG + 110, kind: 'open', hw: 22, hh: 12, name: 'Armour', look: 'train' },
+    { from: TRAIN_5.from.storm, kind: 'open', hw: 16, hh: 10, name: 'Into the storm', look: 'storm' },
+  ],
+  get arena() { return STORM; },
+
+  // How fast the ground goes by under the level, of the train's speed: still on
+  // the approach, picking it up over the run-in, and the train's from the tail
+  // on (drawing only). The train is drawn LAG short of its place at the start,
+  // going away along the line more slowly than the mech, and where it is laid
+  // from the run-in on: a fast run and a slow one catch it at the same place.
+  ground(s) { return smooth((s - RUNIN) / (TAIL - RUNIN)); },
+  lag(s) { return s >= RUNIN ? 0 : LAG * (1 - Math.max(0, s) / RUNIN) ** 2; },
+  // Which way the track heads: straight across the flats, a bend one way and
+  // back the other through the cut, and straight from there on.
+  heading(s) {
+    const ease = (a, b) => smooth((s - a) / (b - a));
+    return 0.2 * ease(1090, 1300) - 0.4 * ease(1370, 1640) + 0.2 * ease(1700, 1910);
+  },
+  // Close-set points, so that the floor stays on the sand where the tube grows.
+  path() {
+    const hh = makeTube(this.sections).tubeHH, STEP = 20, y = (s) => hh(s) + FLOOR_MARGIN;
+    const points = [];
+    let x = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([x, y(s), z]);
+      const dy = y(s + STEP) - y(s), flat = Math.sqrt(STEP * STEP - dy * dy), a = this.heading(s + STEP / 2);
+      x += Math.sin(a) * flat; z -= Math.cos(a) * flat;
+    }
+    return points;
+  },
+
+  layout(tools) {
+    const { lies, flyerWave, gunship, mines, turret, train } = tools;
+    // --- The flats: rock stacks on the lake bed, off the line.
+    const butte = (s, x, r, h) => lies(s - r, 2 * r, x - r, x + r, 0, h, 'butte');
+    flyerWave(140, 3);
+    butte(330, -16, 6, 42);
+    flyerWave(380, 4, 2);
+    butte(450, 15, 7, 50);
+    butte(560, -10, 4, 34);
+    gunship(600, 5, 3);
+    butte(660, 19, 6, 38);
+    butte(760, -20, 8, 56);
+    flyerWave(790, 5, -1);
+    butte(860, 10, 4, 30);
+
+    // --- The cut: arches across it to go under or over, spires to weave
+    // between, a trestle to go under, turrets on its ledges, mines strung across.
+    // Heights are from the canyon's floor; what spans it reaches into its walls.
+    const arch = (s, y0, y1) => lies(s, 14, -26, 26, y0, y1, 'arch');
+    const spire = (s, x, r = 2.6) => lies(s - r, 2 * r, x - r, x + r, 0, 60, 'spire');
+    flyerWave(1040, 3, 1);
+    arch(1160, 13, 17.5);
+    turret(1230, 'left', 0.3);
+    spire(1270, -9); spire(1305, 8); spire(1340, -10); spire(1372, 9); spire(1405, -7);
+    turret(1390, 'right', -0.4);
+    arch(1470, 8, 12.5);
+    flyerWave(1500, 4, 1);
+    lies(1580, 10, -26, 26, 17, 40, 'trestle');
+    for (const x of [-8, 8]) lies(1583, 4, x - 1, x + 1, 0, 17, 'trestle');
+    turret(1650, 'left', 0.5);
+    turret(1710, 'right', 0);
+    mines(1770, [[-10, -5], [-5, 1], [5, -3], [10, 3], [0, 7]], 9);
+    turret(1860, 'left', -0.3, 'repair');
+    flyerWave(1900, 4, -1);
+
+    // --- The run-in: nothing stands here. The flak car opens fire.
+    gunship(2150, -7, 3);
+
+    // --- The train.
+    train(TRAIN_5.cars);
+    // The tail: gunships lift off its flat cars.
+    flyerWave(2560, 4, 2);
+    gunship(2700, 8, 3);
+    flyerWave(2950, 4, -1);
+    gunship(3250, -8, 3);
+    flyerWave(3450, 5, 1);
+    // Freight: mines hung out beside the tall cars, a power pickup, and a repair
+    // before the battle car.
+    const F = TRAIN_5.from.freight;
+    flyerWave(F + 80, 4, 3);
+    mines(F + 260, [[-10, 2], [11, -2], [-9, -4]], 26);
+    gunship(F + 560, 0, 4, 'power');
+    mines(F + 900, [[10, 3], [-11, 0], [10, -3]], 30);
+    flyerWave(F + 1050, 4, 2);
+    gunship(BATTLE_5 - 300, 6, 3, 'repair');
+    // Armour: gunships, and a repair.
+    const A = TRAIN_5.from.armour;
+    flyerWave(A + 60, 4, 2);
+    gunship(A + 300, -8, 4);
+    flyerWave(A + 620, 5, 1);
+    gunship(A + 900, 8, 3, 'repair');
+    flyerWave(A + 1150, 4, -1);
+    gunship(A + 1350, -6, 4);
+    // Into the storm: the last escorts.
+    const S = TRAIN_5.from.storm;
+    flyerWave(S + 120, 4, 1);
+    flyerWave(S + 420, 4, -1);
+  },
+};
+
+// Every stage, in order. A stage's number is its place here, counted from 1.
+const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5];
+export const STAGE_COUNT = STAGES.length;
+export const STAGE_NAMES = STAGES.map((def) => def.name);
 
 // Cover for an arena, as its definition gives it: a list of boxes standing on
 // the floor. Each is { s, x, hs, hx, h }: where its middle is, measured from
@@ -916,7 +1172,12 @@ export function makeArena(length, def) {
       y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
       ...(c.name ? { name: c.name } : {}),
       ...(c.relay === undefined ? {} : { relay: c.relay }),
+      ...(c.car === undefined ? {} : { car: c.car }),
     })),
+    // A floor that is not ground (the storm's sand, going by): nothing lands on it.
+    ...(def.sand ? { sand: true } : {}),
+    // The whole of a train lying in it, cars outside the wall too: { name, car, s0, s1, hx, h }, in the arena's own coordinates.
+    ...(def.train ? { train: def.train.map((c) => ({ ...c, s0: cs + c.s0, s1: cs + c.s1, y0: def.floorY, y1: def.floorY + c.h })) } : {}),
     // The far door, if it has one: in the wall straight across from the gate,
     // where the path goes on (exitS), as wide and as tall as the tube there.
     ...(def.far ? { exitS: cs + def.radius, door: { hw: def.far.hw, hh: def.far.hh } } : {}),
@@ -1056,8 +1317,63 @@ export function makeStage(number = 1, opts = {}) {
   // so in an event of that type, with the rest (a ship going up, ahead).
   const cues = [];
   const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
+  // A fight on the path (held.js): the level is held where the mech comes up on
+  // it until its boss is beaten. The battle car (battlecar.js) lies from `at`,
+  // its back end, forward along the middle of the tube on its floor: its hull,
+  // and on that its two towers and its mast, each a box (`hold`: which fight it
+  // is part of, `part`: which part of the car). The level is held SHEET_BEHIND
+  // short of it, and the mech is kept in the sheet over its centre line.
+  const holds = [];
+  const battlecar = (at) => {
+    const index = holds.length, floor = -(tubeHH(at) + FLOOR_MARGIN), roof = floor + CFG.CAR_ROOF, w = CFG.CAR_HALF;
+    const put = (part, s0, s1, hx, y0, y1, look) => obstacles.push({ kind: 'box', s0, s1, x0: -hx, x1: hx, y0, y1, look, hold: index, part });
+    put('hull', at, at + CFG.CAR_LONG, w, floor, roof, 'carhull');
+    const [ths, thx, th] = CFG.CAR_TOWER, [mhs, mhx, mh] = CFG.CAR_MAST_SIZE;
+    put('aft', at + CFG.CAR_TOWERS[0] - ths, at + CFG.CAR_TOWERS[0] + ths, thx, roof, roof + th, 'cartower');
+    put('mast', at + CFG.CAR_MAST - mhs, at + CFG.CAR_MAST + mhs, mhx, roof, roof + mh, 'carmast');
+    put('fore', at + CFG.CAR_TOWERS[1] - ths, at + CFG.CAR_TOWERS[1] + ths, thx, roof, roof + th, 'cartower');
+    holds.push({
+      index, s: at - CFG.SHEET_BEHIND, boss: 'battlecar', car: at, roof,
+      sheet: { s0: at - CFG.SHEET_OVER, s1: at + CFG.CAR_LONG + CFG.SHEET_OVER, x0: 0, x1: 0, y0: roof + CFG.ARENA_STAND, y1: roof + CFG.SHEET_HIGH },
+    });
+  };
 
-  def.layout({ box, gate, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, rand });
+  // A train (stage 5's), as layTrain lays it: each car a box standing on the
+  // floor down the middle of the tube (look 'car', `car`: which of the stage's
+  // cars it is), in steps where the floor is not level in the tube under it,
+  // as where the tube grows taller over the battle car (the train runs on the
+  // sand). What is on a car comes with it: the turrets on a gun car's roof, one
+  // on a flank marked so, a crane car's jib out over its side, and the drones a
+  // carrier lets go. The battle car is battlecar()'s.
+  const cars = [];
+  const train = (list) => {
+    for (const c of list) {
+      cars.push(c);
+      if (c.name === 'battle') { battlecar(c.s0); continue; }
+      const floor = (s) => -(tubeHH(s) + FLOOR_MARGIN);
+      let steep = 0;
+      for (let s = c.s0; s < c.s1; s += 1) steep = Math.max(steep, Math.abs(floor(Math.min(s + 1, c.s1)) - floor(s)));
+      const steps = Math.max(1, Math.ceil(steep * (c.s1 - c.s0) / 0.25));
+      const boxes = [];
+      for (let i = 0; i < steps; i++) {
+        const a = c.s0 + (c.s1 - c.s0) * i / steps, b = c.s0 + (c.s1 - c.s0) * (i + 1) / steps;
+        const f = [a, (a + b) / 2, b].map(floor);
+        obstacles.push({ kind: 'box', s0: a, s1: b, x0: -c.hx, x1: c.hx, y0: Math.min(...f), y1: Math.max(...f) + c.h, look: 'car', car: c.car });
+        boxes.push(obstacles.at(-1));
+      }
+      const on = (s) => boxes.find((o) => s >= o.s0 && s <= o.s1), mid = (c.s0 + c.s1) / 2;
+      for (const [ds, x] of GUN_SPOTS[c.guns || 0] || []) turret(mid + ds, 'floor', [x, on(mid + ds).y1 + 0.6]);
+      if (c.name === 'crane' && c.side) {
+        const f = on(mid).y0, out = c.hx + 12;
+        obstacles.push({ kind: 'box', s0: mid - 3, s1: mid + 3, x0: c.side > 0 ? 0 : -out, x1: c.side > 0 ? out : 0, y0: f + 9, y1: f + 11.5, look: 'jib', car: c.car });
+      } else if (c.side) {
+        for (const side of c.side === 2 ? [-1, 1] : [c.side]) turret(mid, side < 0 ? 'right' : 'left', [side * (c.hx + 0.6), on(mid).y0 + c.h * 0.55]);
+      }
+      if (c.name === 'carrier') flyerWave(c.s0 - 200, 4, 2);
+    }
+  };
+
+  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, train, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1083,10 +1399,14 @@ export function makeStage(number = 1, opts = {}) {
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     ...(def.above ? { above: (s) => def.above(s) } : {}),   // how far its floor is above the ground there, if not on it
+    // How fast the ground goes by under it, of a train's speed, and how far
+    // short of its place its train is drawn, with the mech at s (drawing only).
+    ...(def.ground ? { ground: (s) => def.ground(s), lag: (s) => def.lag(s) } : {}),
+    cars,                                                   // its train, if it has one, as layTrain laid it
     arena, out, escort,
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),
     sections, ...tube,
-    obstacles, spawns, barrages, falls, batteries, cues,
+    obstacles, spawns, barrages, falls, batteries, cues, holds,
   };
 }

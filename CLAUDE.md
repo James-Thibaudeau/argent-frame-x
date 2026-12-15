@@ -34,8 +34,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - `src/sim.js`, `src/arena.js`, `src/warden.js`, `src/rival.js`,
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
-  `src/escape.js`, `src/plate.js`, `src/broadside.js`,
-  `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
+  `src/held.js`, `src/battlecar.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
@@ -76,8 +76,9 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
-  `wreck.js`). So is an arena that is a place of its
-  own (`plaza.js`, and stage 4's relay hall, `hall.js`). Every obstacle a
+  `wreck.js`, `desert.js` for stage 5). So is an arena that is a place of its
+  own (`plaza.js`, stage 4's relay hall, `hall.js`, and stage 5's storm,
+  `storm.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
   Something that happens in the scenery as the mech passes a point is a cue,
   laid with `cue()`: the simulation makes it an event in `sim.events`.
@@ -85,6 +86,39 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
   stage 3's practice street). `STAGES` is what puts a stage in the menu.
+- Stage 5's boss is the engine (`src/loco.js`, `kind: 'loco'`), fought in the
+  storm (`ARENAS.storm` in `src/stage.js`, drawn by `src/art/storm.js`; the
+  engine itself by `src/art/loco.js`). Its arena has `sand`: no floor to land
+  on, the mech hovers `SAND_HOVER` over it (`confine()` in `src/arena.js`);
+  only the train can be stood on. Its hull is `still` (what is dropped on it
+  stays). Only its `gun` ends the fight, and it is `proof` while the hood is
+  shut. The gun's lines are `sim.lines` with `gun` set; its shells are
+  `sim.eShots` of `kind` `'shell'` that `bursts` into a ring at the line's
+  end. The cars let go are drawn moved back by `loco.shed`, and are a new
+  `sim.arenaObstacles` array each step while they go. `locoWarning()` is
+  what the HUD's box says of it.
+- A fight on the path: a stage's `holds`, laid with `battlecar()` in
+  `src/stage.js`. Coming up on one the level is held there until its boss is
+  beaten (`src/held.js`): `sim.mode` is `'held'` and `sim.hold` is the one
+  being fought. The mech is kept in its `sheet` (over the centre line, along
+  and up), moved by the stick as the screen shows it, and the boxes standing
+  in the sheet are solid and their tops ground (`hold.boxes`). The boss is in
+  `BOSSES` like an arena's; stage 5's battle car is `src/battlecar.js` (its
+  parts' boxes are the stage's, marked `hold` and `part`, cut to a stump when
+  a part goes), drawn by `src/art/battlecar.js`. `render.js` gives the stage
+  the side-on camera while it lasts; `carWarning()` is what the HUD's box
+  says. It is tried with `?path=train`.
+- Stage 5's path is laid along its train: `layTrain()` in `src/stage.js` makes
+  the list of cars end to end, `train()` in the layout makes each car's boxes
+  (cut into steps where the floor is not level), its turrets and a crane's
+  jib, and `stage.cars` is the list, which `src/art/desert.js` draws with
+  `src/art/cars.js` (as `src/art/storm.js` draws the storm's last cars, which
+  are the same cars). The train runs on into the storm's arena: its cars may
+  go up to the gate, and the last of them are the storm's. `stage.ground(s)`
+  is how much of the train's speed the ground goes by at (0 on the approach,
+  1 on the train), and `stage.lag(s)` how far short of its place the train is
+  drawn on the approach. Both are drawing only. Rock and other things that
+  lie on the ground are laid with `lies()`.
 - A stage's `above` is how far the tube's floor is over the ground the city is
   drawn from (stage 3's roofs); `src/art/city.js` draws from `floorY - above`.
   The city's towers and their lit windows are `src/art/towers.js`.
@@ -134,6 +168,15 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
   in `src/config.js`: after changing those, export again. The turret under its
   chin is a part of its own, made about the point it turns on (`WALKER_CHIN`).
+- The engine's is too, by `tools/loco_model.mjs` (`--export` as above), at an
+  eighth of its size. Its hull has the shape in `LOCO_HULL` and `LOCO_CUTS`,
+  and its gun is made about the point it turns on (`LOCO_TURRET`): after
+  changing those, export again. The wheels' size and the hood's hinges are in
+  `src/art/loco.js` as well; keep the two in step.
+- The battle car's is too, by `tools/battlecar_model.mjs` (`--export` as
+  above), at an eighth of its size, from the sizes the rules have (`CAR_*` in
+  `src/config.js`): after changing those, export again. Its bogies and
+  wheels are in `src/art/battlecar.js` as well; keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),

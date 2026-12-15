@@ -259,6 +259,10 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #foeParts .ward i { background: repeating-linear-gradient(90deg, rgba(255, 90, 60, 0.55) 0 4px, rgba(255, 90, 60, 0.2) 4px 7px); }
 #foeParts .window { background: rgba(87, 230, 255, 0.2); }
 #foeParts .window i { background: var(--line); box-shadow: 0 0 10px var(--line); }
+/* The engine (stage 5): the gun's bar is striped while the hood is shut over it;
+   open, a thin bar under it runs down. */
+#foeParts b { display: none; position: absolute; left: 0; bottom: -5px; height: 2px; background: var(--line); box-shadow: 0 0 8px var(--line); }
+#foeParts .running b { display: block; }
 /* The fire behind on the way out: how near, and the bottom edge alight. */
 #fire { height: 3px; margin: 8px auto 0; width: 60%; background: rgba(255, 140, 40, 0.18); }
 #fire[hidden] { display: none; }
@@ -342,6 +346,7 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 /* The mech's power is out: the rifle, the lasers and the boost are dead, and
    in the arena all that is left of the rocker is its upper half, the jump. */
 #touch.foot #rocker b:last-child { opacity: 0.15; }
+#touch.held #rocker, #touch.held #rockerLabel { visibility: hidden; }
 #touch.foot #rocker.down { background: rgba(4, 12, 22, 0.42); }
 #touch.dark #fireBtn, #touch.dark #laserBtn { border-color: rgba(150, 170, 180, 0.3); color: rgba(150, 170, 180, 0.4); background: rgba(4, 8, 12, 0.4); box-shadow: none; text-shadow: none; }
 #touch.dark #lockTrack, #touch.dark #lockRing, #touch.dark #boostRing { visibility: hidden; }

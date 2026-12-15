@@ -6,7 +6,8 @@
 // into a few big meshes. A stage that is not the station (stage.look) has its
 // place built by a file of its own: the coast is src/art/coast.js, the city's
 // streets src/art/city.js. So has an
-// arena that is neither the drum nor the deck: the plaza is src/art/plaza.js.
+// arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
+// and the storm stage 5's engine is fought in src/art/storm.js.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
@@ -15,9 +16,11 @@ import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
 import { buildCity } from './city.js';
 import { buildCoast } from './coast.js';
+import { buildDesert } from './desert.js';
 import { buildPlaza } from './plaza.js';
 import { buildSpace } from './space.js';
 import { buildHall } from './hall.js';
+import { buildStorm } from './storm.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -277,7 +280,7 @@ function buildSky() {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity, space: buildSpace }[stage.look], station = !build;
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert }[stage.look], station = !build;
   const textures = panelTextures(renderer);
   const solidMat = new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,
@@ -507,7 +510,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall') {
+  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall' && A.look !== 'storm') {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -710,7 +713,8 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // An arena that is a place apart: while the mech is in it, nothing of what
   // the path ran through is to be seen.
   const outside = scene.children.filter((o) => !before.has(o));
-  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 }) : null;
+  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
+    : A.look === 'storm' ? buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat }) : null;
   let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
@@ -723,7 +727,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
   }
   // foe: how much of its paint and of its lamps an enemy shows in this light.
-  // dusty: whether dust hangs in the arena's air; the plaza has rain instead.
+  // dusty: whether dust hangs in the arena's air; the plaza has rain instead, and the storm its sand.
   // consume(e): a one-off event the place shows (the flagship going up).
   const consume = (e) => { if (place && place.consume) place.consume(e); };
   return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 } };

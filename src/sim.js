@@ -6,12 +6,13 @@
 import { CFG } from './config.js';
 import { loadout } from './parts.js';
 import { enterArena, stepArena } from './arena.js';
+import { heldAt, stepHeld } from './held.js';
 import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
 import { makeLancer, stepLancer } from './lancer.js';
-import { bite, harm, hullOf, meetsHull, meetsLimb } from './body.js';
+import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
 import { stepBatteries } from './broadside.js';
 import { pickUp, stepEscort, stepFire } from './escape.js';
@@ -49,7 +50,7 @@ export function createSim(stage, opts = {}) {
     stage,
     t: 0,
     state: 'play',            // 'play' | 'dead' | 'clear'
-    mode: 'path',             // 'path' (scrolling) | 'arena' (free movement; see arena.js)
+    mode: 'path',             // 'path' (scrolling) | 'held' (a fight on the path: the level waits; held.js) | 'arena' (free movement; see arena.js)
     score: 0,
     kills: 0,
     salvage: 0,               // gathered this run; parts.js says what the run pays
@@ -115,6 +116,10 @@ export function createSim(stage, opts = {}) {
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
+    // Fights on the path (held.js): each the stage lays, 'ahead', 'on' or
+    // 'won', with its boss once it has begun (`foe`); and the one being fought.
+    holds: (stage.holds || []).map((h) => ({ ...h, state: 'ahead', foe: null, wonAt: -1 })),
+    hold: null,
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
@@ -304,24 +309,27 @@ export function spawn(sim, sp) {
   if (sp.drop) e.drop = sp.drop;
   e.salvage = CFG.SALVAGE[e.wall ? 'shield' : e.type];
   e.pace = sim.pace;
-  // With threat, some grunts arrive as variants: armoured ones take more to
-  // bring down; elites also fire sooner and lead the mech fully. (Not a
-  // roadblock's: any of those falls to any blade.)
-  if (e.type !== 'mine' && !e.wall && sim.threat > 0) {
-    const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
-    const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
-    const r = roll(sim.seed, e.id);
-    const v = r < elite ? 'elite' : r < elite + armoured ? 'armoured' : null;
-    if (v) {
-      const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
-      e.variant = v;
-      e.hp = Math.ceil(e.hp * K.hp);
-      if (e.was) e.was = e.hp;
-      e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
-      e.salvage = Math.round(e.salvage * K.salvage);
-      if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
-    }
-  }
+  // Not a roadblock's: any of those falls to any blade.
+  if (e.type !== 'mine' && !e.wall) variant(sim, e);
+}
+
+// With threat, some grunts arrive as variants: armoured ones take more to bring
+// down; elites also fire sooner and lead the mech fully. Which turns out what is
+// fixed by the seed and the enemy's id. (The engine's drones are made so too: loco.js.)
+export function variant(sim, e) {
+  if (sim.threat <= 0) return;
+  const elite = Math.min(CFG.THREAT_ELITE_MAX, CFG.THREAT_ELITE * Math.max(0, sim.threat - CFG.THREAT_ELITE_FROM + 1));
+  const armoured = Math.min(CFG.THREAT_ARMOURED_MAX, CFG.THREAT_ARMOURED * sim.threat);
+  const r = roll(sim.seed, e.id);
+  const v = r < elite ? 'elite' : r < elite + armoured ? 'armoured' : null;
+  if (!v) return;
+  const K = v === 'elite' ? CFG.ELITE : CFG.ARMOURED;
+  e.variant = v;
+  e.hp = Math.ceil(e.hp * K.hp);
+  if (e.was) e.was = e.hp;
+  e.score = Math.round((e.score || CFG.KILL_SCORE) * K.score);
+  e.salvage = Math.round(e.salvage * K.salvage);
+  if (v === 'elite') { e.pace *= K.fire; e.lead = K.lead; }
 }
 
 // What one pull of the trigger fires at each weapon level, as
@@ -393,13 +401,13 @@ export function dropPickup(sim, kind, s, x, y, vs) {
 // Pickups drift, are drawn to the mech when it comes near, and are taken on
 // touch. On the path one that falls behind is lost.
 export function stepPickups(sim, dt) {
-  const p = sim.player, arena = sim.mode === 'arena', a = sim.stage.arena;
+  const p = sim.player, arena = sim.mode !== 'path', a = sim.stage.arena;
   for (let i = sim.pickups.length - 1; i >= 0; i--) {
     const k = sim.pickups[i];
     k.ps = k.s; k.px = k.x; k.py = k.y;
     k.t += dt;
     k.s += k.vs * dt;
-    if (arena) k.y = Math.max(a.floorY + 4, k.y - 7 * dt);      // settles where a runner can reach it
+    if (sim.mode === 'arena') k.y = Math.max(restY(sim, k), k.y - 7 * dt);     // settles where a runner can reach it
     const ds = p.s - k.s, dx = p.x - k.x, dy = p.y - k.y;
     const d = arena ? Math.hypot(ds, dx, dy) : Math.hypot(dx, dy);
     if (d < CFG.PICKUP_PULL_RANGE && (arena || (ds > -45 && ds < 6)) && d > 0.01) {
@@ -421,6 +429,16 @@ export function stepPickups(sim, dt) {
       sim.events.push({ type: 'pickuplost', kind: k.kind });
     }
   }
+}
+
+// How high a pickup in the arena settles: over the floor, or over the top of
+// what it is above, cover or a hull that stays where it is (the engine's).
+function restY(sim, k) {
+  const a = sim.stage.arena, h = hullOf(sim);
+  let y = a.floorY + 4;
+  for (const o of sim.arenaObstacles) if (k.s > o.s0 && k.s < o.s1 && k.x > o.x0 && k.x < o.x1 && k.y >= o.y1 - 0.5) y = Math.max(y, o.y1 + 2);
+  if (h && h.still && k.y >= h.y + h.half[2] - 0.5 && inFootprint(h, k)) y = Math.max(y, h.y + h.half[2] + 2);
+  return y;
 }
 
 // An enemy fires a shot aimed at where the mech will be when it arrives.
@@ -497,6 +515,7 @@ export function stepShield(sim, dt) {
 export function step(sim, input, dt) {
   if (sim.state !== 'play') return;
   if (sim.mode === 'arena') { stepArena(sim, input, dt); return; }
+  if (sim.mode === 'held') { stepHeld(sim, input, dt); return; }
   const p = sim.player, stage = sim.stage;
   sim.t += dt;
   p.ps = p.s; p.px = p.x; p.py = p.y;
@@ -568,6 +587,8 @@ export function step(sim, input, dt) {
   if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
   // On the path it is only ever on its feet with the power out (run.js).
   if (p.grounded && !p.slideT) footfalls(sim, p.speed * dt * Math.min(1, CFG.ARENA_STRIDE / (p.speed * CFG.RUN_BEAT)), p.groundY);
+  // Come up on a fight on the path: the level waits until it is won.
+  if (heldAt(sim)) return;
 
   // --- Closing doors -----------------------------------------------------
   sim.door = null;
@@ -838,7 +859,7 @@ export function reapEnemies(sim) {
     // `beaten`: it was not destroyed (a boss that breaks off and leaves).
     sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
-    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode === 'arena' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
+    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode !== 'path' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;
   }
 }
@@ -853,10 +874,12 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     sh.s += sh.vs * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
     sh.life -= dt;
     let dead = sh.life <= 0 || gone(sh);
-    if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + CFG.ENEMY_SHOT_RADIUS)) {
+    if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + (sh.radius || CFG.ENEMY_SHOT_RADIUS))) {
       if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind || 'shot'); dead = true; }
     }
-    if (!dead) {
+    // One that bursts where its line ends (the engine's shells) is not stopped
+    // by cover: what fired it sees to that (loco.js).
+    if (!dead && !sh.bursts) {
       for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }
     }
     if (dead) sim.eShots.splice(i, 1);
