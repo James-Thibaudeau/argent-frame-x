@@ -1544,6 +1544,7 @@ And from playing it again (2026-12-16):
   in the sun.
 - The battle car is easier than it was, and the engine harder: the mid-boss
   is the lesser fight, and the boss the hardest of the stage.
+- The dunes are taller near the train, and come in closer to it.
 
 Everything else here is proposed.
 
@@ -1561,9 +1562,11 @@ overhead high and blue, not white, so that the enemy's amber still reads.
 
 **The sand.** From playing it, the desert is a sea of dunes, not a dry lake
 bed: dunes either side of a strip kept flat along the line, wide enough for
-anything that flies there (the battle car's room and the camera beside it
-included), rising out of it from 135 to 300 across, and growing out to the
-horizon. They are two families of ridges across the wind, each rising gently
+anything that flies or stands there: 80 across on the left, past the poles
+and the bridge's banks, and 118 on the right, past the battle car's room and
+the camera behind the mech in it. They have risen to their full height 90
+past that, so the tallest of them stand over the train, and they grow again
+out to the horizon. They are two families of ridges across the wind, each rising gently
 and falling steeply over a sharp crest, on long swells, with the wind's
 ripples on them and low swells on the strip, and they go by as the ground
 does. The sun stands no higher than the afternoon's, so that the dunes show

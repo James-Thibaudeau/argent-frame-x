@@ -45,11 +45,13 @@ const TRACK_HW = 6.8;          // half the width of the track's bed
 const SLEEPER = 4.8;           // from one sleeper to the next
 const GROUND = 3200;           // how far out either side the sand is drawn
 const SAND_TILE = 70;          // one picture of the sand, across
-// The dunes: none on a strip FLAT_TO either side of the line, wide enough for
-// anything that flies there (the battle car's room and the camera beside it
-// included); risen out of it by DUNES_AT. The sand is drawn from AHEAD in
+// The dunes: none on a strip along the line, wide enough for anything that
+// flies or stands there. On the left that is the poles and the bridge's banks
+// (FLAT_LEFT); on the right, the battle car's room and the camera behind the
+// mech in it (FLAT_RIGHT). They have risen to their full height RISE past
+// its edge, and are tallest near the train. The sand is drawn from AHEAD in
 // front of the mech to BEHIND it, in rows ROW apart along the line.
-const FLAT_TO = 135, DUNES_AT = 300, AHEAD = 3300, BEHIND = 1000, ROW = 12;
+const FLAT_LEFT = 80, FLAT_RIGHT = 118, RISE = 90, AHEAD = 3300, BEHIND = 1000, ROW = 12;
 const RIPPLE = 2.4, RIPPLE_TILT = 0.13;   // the wind's ripples on it: how far apart, and how much they tilt the light
 const POLES = 40, POLE_EVERY = 110, POLE_X = -64, POLE_TALL = 18;
 const MESA = 72;               // how high the mesa the cut goes through stands
@@ -85,8 +87,9 @@ function sandPicture(rnd) {
 // The dunes, for the GPU: how high the sand stands at a point of the ground (x
 // across, and along the line: the ground's own, which goes by with it). They
 // are two families of ridges across the wind, each rising gently and falling
-// steeply over a sharp crest, on long swells, all of it growing with distance
-// from the line; and none on the strip along it.
+// steeply over a sharp crest, on long swells, the tallest of them standing
+// over the train beside the strip along the line, and growing again far off;
+// and none on the strip.
 const DUNES_GL = `
   uniform float uSlid, uLine;
   float dHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -102,13 +105,16 @@ const DUNES_GL = `
     return pow(t, 1.7);
   }
   // How far the dunes have risen out of the strip along the line, x across.
-  float dRise(float x) { return smoothstep(${FLAT_TO.toFixed(1)}, ${DUNES_AT.toFixed(1)}, abs(x - uLine)); }
+  float dRise(float x) {
+    float off = x - uLine;
+    return off < 0.0 ? smoothstep(${FLAT_LEFT.toFixed(1)}, ${(FLAT_LEFT + RISE).toFixed(1)}, -off) : smoothstep(${FLAT_RIGHT.toFixed(1)}, ${(FLAT_RIGHT + RISE).toFixed(1)}, off);
+  }
   float dunesAt(vec2 p) {
     float rise = dRise(p.x);
     if (rise <= 0.0) return 0.0;
-    float far = 1.0 + 1.5 * smoothstep(500.0, 2000.0, abs(p.x - uLine)), amp = (0.5 + 0.7 * dNoise(p / 640.0 + 3.0)) * far;
-    float big = dRidges(p, vec2(0.832, 0.555), 250.0, 0.74, 1.4), small = dRidges(p + 51.0, vec2(0.287, 0.958), 96.0, 0.7, 1.1);
-    return rise * (amp * (27.0 * big + 7.0 * small) + 12.0 * far * dNoise(p / 430.0));
+    float far = 1.0 + smoothstep(500.0, 2000.0, abs(p.x - uLine)), amp = (0.75 + 0.6 * dNoise(p / 640.0 + 3.0)) * far;
+    float big = dRidges(p, vec2(0.832, 0.555), 300.0, 0.74, 1.4), small = dRidges(p + 51.0, vec2(0.287, 0.958), 104.0, 0.7, 1.1);
+    return rise * (amp * (40.0 * big + 9.0 * small) + 14.0 * far * dNoise(p / 430.0));
   }`;
 // The track's bed: ballast, a sleeper across it, and the two rails.
 function trackPicture(rnd) {
@@ -235,7 +241,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   sandU.uLine.value = W.x;                     // where the line runs across the sand, from the train on
   const sandGeo = (() => {
     const half = [];
-    for (let x = 0; x < GROUND; x += x < FLAT_TO - 20 ? 25 : x < 700 ? 10 : x < 1600 ? 24 : 64) half.push(x);
+    for (let x = 0; x < GROUND; x += x < FLAT_LEFT - 20 ? 20 : x < 700 ? 8 : x < 1600 ? 24 : 64) half.push(x);
     half.push(GROUND);
     const xs = [...half.slice(1).reverse().map((x) => -x), ...half], rows = Math.round((AHEAD + BEHIND) / ROW) + 1, pos = [], idx = [];
     for (let j = 0; j < rows; j++) for (const x of xs) pos.push(x, 0, -AHEAD + j * ROW);
