@@ -54,9 +54,9 @@ const ENGINE = {
 };
 // And of the battle car's (battlecar.js, carWarning()).
 const CAR = {
-  rake: ['Roof marked', 'get up off the roof', 'over it: stay up'],
-  beam: ['Mast beam', 'behind a tower, or dash through it', 'in cover: stay there'],
-  aim: ['Mast aiming', 'keep moving: it swings the way you go', 'in cover'],
+  ram: ['Ram', 'get out of its way', 'clear of it'],
+  cut: ['Ram out', 'cut it with the blade'],
+  salvo: ['Missile rack', 'dash as they come down'],
   volley: ['Guns turning', 'be ready to dash'],
 };
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
@@ -106,7 +106,7 @@ const TRIALS = {
   path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. ${names.cuts} down lancers, and a way through roadblocks. Get out of the circles: wreckage is coming down. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
   hall: (names) => ['Relay hall', `A trial of the fight in the flagship. The rival guards three relays, and while it stands they are warded. Break its guard to put it down, then break a relay before it gets up. ${names.lock}. Then out through the far door, ahead of the fire. It pays nothing.`],
-  battlecar: (names) => ['Sorrel Flats', `A trial of the fight on the path, with the battle car. Coming up on it the view swings round to side-on and you hold beside it until it is beaten: you move along the car and up, and can land on its roof. Its parts are two gun towers and a beam mast. ${names.lock}. The towers fire by turns, and the one over your half of the car rakes its roof: get up off it once it is marked. The mast's beam swings round the way you are going: get behind a tower, or dash through it. Then on into the storm. It pays nothing.`],
+  battlecar: (names) => ['Sorrel Flats', `A trial of the fight on the path, with the battle car. Coming up on it the mech turns to face its side, and holds beside it until it is beaten: you move towards it and away, along it, and up and down. What it fights with comes out of it: three gun ports in its side that fire by turns, two rams that punch out at you, and two missile racks up on its roof. ${names.lock}. Get out from in front of a ram when its plate is marked, then cut it with the blade while it hangs out; get up over the roof's height to hit the racks. Then on into the storm. It pays nothing.`],
   loco: (names) => ['Sorrel Flats', `A trial of the fight with the engine, in the storm. Only its main gun ends it, and the hood over the gun is shut while its drones are up: shoot down the wing, and it opens for a while. The lock is on one part at a time. ${names.lock}. The gun leads you: change course once its line locks. Its shells burst in a ring at the line's end. Its vents scald what is close to its hull. The sand is no floor: there is nowhere to land but the train. It pays nothing.`],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
@@ -243,7 +243,7 @@ export function createHud(stage) {
     const carDanger = held ? carWarning(sim) : null;
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
     const danger = arena && (hallDanger || engineDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
-    const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = arena && !circle && !danger && sim.eShots.some((sh) => sh.home);
+    const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
     if (again) { tell = sim.t + again; again = 0; }
@@ -251,8 +251,11 @@ export function createHud(stage) {
     if (street && street.what === 'pike' && (felled >= LANCERS_TOLD || !street.on)) street = null;
     const dark = !p.power && (arena || sim.t < tell) && !door && !shells && !circle && !homing && !danger && !street;
     // With nothing worse to tell: what it is locked on is too far off to be hurt much.
-    const far = fight && !circle && !homing && !danger && !dark && boss && boss.ai !== 'intro' && sim.target && tooFar(p, sim.target);
-    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || !!street || dark || !!far, (v) => { el.door.hidden = !v; });
+    // Locked on one of the battle car's rams shut in its plate: nothing hurts
+    // it from anywhere until it punches.
+    const shut = held && !circle && !homing && !danger && !dark && sim.target && sim.target.of === 'battlecar' && sim.target.type === 'ram' && sim.target.proof;
+    const far = fight && !circle && !homing && !danger && !dark && !shut && boss && boss.ai !== 'intro' && sim.target && tooFar(p, sim.target);
+    set('doorOn', !!door || !!shells || !!circle || homing || !!danger || !!street || dark || !!far || !!shut, (v) => { el.door.hidden = !v; });
     if (door) {
       // Will the mech get there before the gap is too small, at this speed?
       const left = door.time * (1 - door.k) * (1 - (CFG.PLAYER_RADIUS + 0.5) / door.open);
@@ -267,8 +270,9 @@ export function createHud(stage) {
       set('doorInfo', `${shells.t.toFixed(1)} s  ·  ${caught ? 'in the line: change speed' : 'clear'}`, (v) => { el.doorInfo.textContent = v; });
     }
     if (circle || homing) {
-      set('doorTitle', circle ? 'Deck guns' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
-      set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
+      const missiles = !circle && sim.eShots.some((sh) => sh.home && sh.kind === 'missile');
+      set('doorTitle', circle ? 'Deck guns' : missiles ? 'Missiles homing' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
       const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
@@ -296,6 +300,10 @@ export function createHud(stage) {
     if (dark) {
       set('doorTitle', 'Power out', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}${jump || 'the blade still works'}`, (v) => { el.doorInfo.textContent = v; });
+    }
+    if (shut) {
+      set('doorTitle', 'Ram shut', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', 'get in front of it to draw it out', (v) => { el.doorInfo.textContent = v; });
     }
     if (far) {
       const t = sim.target;

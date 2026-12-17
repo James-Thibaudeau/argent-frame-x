@@ -79,8 +79,8 @@ const LOCAL = [0, 0, 0];
 
 // Where the racks are along each flank, forward from the hull's middle: a
 // wing's drones leave them one after another.
-export const RACKS = [-27, -19, -11, -3, 21, 29];
-export const RACK_UP = 1.5;
+export const RACKS = [-54, -38, -22, -6, 42, 58];
+export const RACK_UP = 3;
 
 function spawn(sim, a) {
   const more = 1 + CFG.THREAT_BOSS_HP * over(sim), hull = makeHull(CFG.LOCO_HULL, CFG.LOCO_CUTS);
@@ -453,11 +453,11 @@ function stepVents(sim, loco, dt) {
 
 // --- The second phase: it sheds its train ---------------------------------------------
 function uncouple(sim, loco) {
-  const h = loco.hull, at = onHull(h, [-HF + 9, 0, HU + 2]);
+  const h = loco.hull, at = onHull(h, [-HF + 18, 0, HU + 2]);
   loco.phase = 2;
   loco.shedding = true;
   dropPickup(sim, 'repair', at.s, at.x, at.y, 0);
-  const c = onHull(h, [-HF - 1.5, 0, -HU + 3]);
+  const c = onHull(h, [-HF - 3, 0, -HU + 6]);
   sim.events.push({ type: 'uncouple', s: c.s, x: c.x, y: c.y });
 }
 

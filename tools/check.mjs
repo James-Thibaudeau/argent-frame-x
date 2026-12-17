@@ -28,6 +28,7 @@ import { batteryAt, inBand } from '../src/broadside.js';
 import { kneeOf, offSweep, onHull, ringDue, sheltered, warning } from '../src/walker.js';
 import { bears, flailDue, seesMech } from '../src/fallen.js';
 import { underGun } from '../src/rival.js';
+import { carWarning, pivotOf, ramFace, seen as seenFrom } from '../src/battlecar.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
 import { pilot, slowPilot } from '../src/pilot.js';
@@ -766,7 +767,7 @@ for (const [at, st] of LATER) {
   // --- The train
   const plain = cars.filter((c) => c.name !== 'battle'), boxes = (c) => flats.obstacles.filter((o) => o.look === 'car' && o.car === c.car);
   ok('the train is its cars end to end down the middle of the tube, from the tail to the gate', cars.length > 100 && cars[0].s0 === sec('The tail').from
-    && cars.at(-1).s1 === A.entryS && cars.every((c, i) => c.car === i && c.s1 > c.s0 && c.hx > 0 && (i === 0 || Math.abs(c.s0 - cars[i - 1].s1 - 3) < EPS)));
+    && cars.at(-1).s1 === A.entryS && cars.every((c, i) => c.car === i && c.s1 > c.s0 && c.hx > 0 && (i === 0 || Math.abs(c.s0 - cars[i - 1].s1 - 6) < EPS)));
   const theirs = A.train.filter((c) => c.s1 <= A.entryS + EPS).sort((a, b) => a.s0 - b.s0), mine = cars.slice(-theirs.length);
   ok('...and on into the arena\'s: its last cars are the storm\'s own, outside its gate', theirs.length >= 1 && mine.every((c, i) => c.name === theirs[i].name
     && Math.abs(c.s0 - theirs[i].s0) < EPS && Math.abs(c.s1 - theirs[i].s1) < EPS && c.h === theirs[i].h && c.hx === theirs[i].hx));
@@ -776,10 +777,13 @@ for (const [at, st] of LATER) {
       && [o.s0, o.s1].every((s) => o.y0 <= floor(s) + EPS && o.y1 >= floor(s) + c.h - EPS && o.y1 < floor(s) + c.h + 0.35));
   }));
   ok('...in one piece where the tube is the same size along it', plain.filter((c) => Math.abs(floor(c.s0) - floor(c.s1)) < EPS && Math.abs(floor((c.s0 + c.s1) / 2) - floor(c.s0)) < EPS).every((c) => boxes(c).length === 1));
-  const tall = plain.filter((c) => c.h > 10), low = plain.filter((c) => c.h <= 6);
+  // The train is twice the size it was first built: a car 18 wide, a low one
+  // up to 12 high and a tall one over 20.
+  ok('the train is twice the size it was first built: a car 18 wide, the tallest 30 high', plain.every((c) => c.hx === 9) && Math.max(...plain.map((c) => c.h)) === 30);
+  const tall = plain.filter((c) => c.h > 20), low = plain.filter((c) => c.h <= 12);
   const room = (c) => flats.tubeHH(c.s0) - Math.max(...boxes(c).map((o) => o.y1));
   ok('low cars leave the tube over them; a tall one only a slot, which the mech fits', low.length > 30 && tall.length > 15
-    && low.every((c) => room(c) > 15) && tall.every((c) => room(c) > 4 * CFG.PLAYER_RADIUS && room(c) < 11), tall.map((c) => room(c).toFixed(1)).join());
+    && low.every((c) => room(c) > 24) && tall.every((c) => room(c) > 4 * CFG.PLAYER_RADIUS && room(c) < 22), tall.map((c) => room(c).toFixed(1)).join());
   ok('...and most of the tall ones are in freight', tall.filter((c) => flats.sectionIndex(c.s0) === flats.sections.indexOf(sec('Freight'))).length > tall.length * 0.75);
   const roofs = flats.spawns.filter((sp) => sp.type === 'turret' && sp.where === 'floor' && sp.s > cars[0].s0), flanks = flats.spawns.filter((sp) => sp.type === 'turret' && (sp.where === 'left' || sp.where === 'right') && sp.s > cars[0].s0);
   ok('a gun car has its turrets on its roof, and a car marked so one on its flank', plain.every((c) => roofs.filter((sp) => sp.s > c.s0 && sp.s < c.s1).length === (c.guns || 0))
@@ -787,16 +791,17 @@ for (const [at, st] of LATER) {
   const jibs = flats.obstacles.filter((o) => o.look === 'jib');
   ok('a crane car\'s jib reaches out over one side of it, at a height to go under or over', jibs.length === plain.filter((c) => c.name === 'crane').length && jibs.every((o) => {
     const c = cars[o.car], f = floor(o.s0);
-    return o.s0 > c.s0 && o.s1 < c.s1 && (o.x0 === 0 || o.x1 === 0) && Math.max(Math.abs(o.x0), Math.abs(o.x1)) > c.hx + 8 && o.y0 - f > 4 * CFG.PLAYER_RADIUS && flats.tubeHH(o.s0) - o.y1 > 4 * CFG.PLAYER_RADIUS;
+    return o.s0 > c.s0 && o.s1 < c.s1 && (o.x0 === 0 || o.x1 === 0) && Math.max(Math.abs(o.x0), Math.abs(o.x1)) > c.hx + 16 && o.y0 - f > 4 * CFG.PLAYER_RADIUS && flats.tubeHH(o.s0) - o.y1 > 4 * CFG.PLAYER_RADIUS;
   }));
   ok('a carrier car lets drones go as it is come up on', plain.filter((c) => c.name === 'carrier').every((c) => flats.spawns.some((sp) => sp.type === 'flyer' && sp.at < c.s0 && sp.at > c.s0 - 260)));
 
   // --- The battle car, in the middle of it
-  const battle = cars.find((c) => c.name === 'battle'), hull = flats.obstacles.find((o) => o.hold === H.index && o.part === 'hull'), q = H.sheet;
+  const battle = cars.find((c) => c.name === 'battle'), hull = flats.obstacles.find((o) => o.hold === H.index && o.part === 'hull'), q = H.room;
   ok('the battle car is in the middle of the train, the only fight on the path', flats.holds.length === 1 && H.boss === 'battlecar' && battle && H.car === battle.s0
     && hull.s1 === battle.s1 && battle.car > cars.length * 0.4 && battle.car < cars.length * 0.65 && flats.sectionIndex(H.car) === flats.sections.indexOf(sec('The battle car')));
-  ok('...in a tube tall enough for the sheet', [q.s0, (q.s0 + q.s1) / 2, q.s1].every((s) => q.y1 < flats.tubeHH(s) - CFG.PLAYER_RADIUS && Math.abs(floor(s) - floor(H.car)) < EPS));
-  ok('...with nothing tall enough to stand in the sheet but the car itself', flats.obstacles.every((o) => o.hold === H.index || o.s1 < q.s0 - 5 || o.s0 > q.s1 + 5 || o.y1 < q.y0 - CFG.ARENA_STAND - 1));
+  ok('...wider and taller than any other car, with the room beside it out on its right, the ground flat under it', battle.hx === CFG.CAR_HALF && plain.every((c) => c.hx < battle.hx && c.h < battle.h)
+    && q.x0 > CFG.CAR_HALF && q.s0 < hull.s0 && q.s1 > hull.s1 && [q.s0, (q.s0 + q.s1) / 2, q.s1].every((s) => Math.abs(floor(s) - floor(H.car)) < EPS));
+  ok('...with nothing standing in the room', flats.obstacles.every((o) => o.hold === H.index || o.s1 < q.s0 - 5 || o.s0 > q.s1 + 5 || o.x1 < q.x0 - CFG.PLAYER_RADIUS || o.x0 > q.x1 + CFG.PLAYER_RADIUS));
   ok('...and nothing laid to come while the level is held there, to come all at once after', flats.spawns.every((sp) => sp.at < H.s || sp.at > q.s1 + 60));
 
   // --- The ground going by, and the train on the approach
@@ -827,10 +832,10 @@ for (const [at, st] of LATER) {
     && kinds('bridge').length === 1 && new Set(kinds('tower').map((q) => q.side)).size === 2 && T5.every((q) => TRACK_KINDS.includes(q.kind) && q.at >= armour.from && q.at < sec('Into the storm').from)
     && STAGES_TRACKLESS.every((n) => makeStage(n).track.length === 0));
   ok('...each a thing trackside.js draws', TRACK_KINDS.every((k) => drawnSide.includes(`'${k}'`)));
-  ok('...none come while the level is held at the battle car, or into the storm\'s fight', T5.every((q) => q.at > H.sheet.s1 + 60 && sweepOf(q.at, partsOf(q))[1] < A.entryS - 100));
+  ok('...none come while the level is held at the battle car, or into the storm\'s fight', T5.every((q) => q.at > H.room.s1 + 60 && sweepOf(q.at, partsOf(q))[1] < A.entryS - 100));
   ok('...each clear of every car, and what is on one, anywhere it goes', T5.every((q) => !trackClash(q, things)), T5.map((q) => { const c = trackClash(q, things); return c ? `${q.kind} at ${q.at}: ${c.s0.toFixed(0)}` : ''; }).filter(Boolean).join());
   ok('...and no higher than that: a gantry\'s beam and the bridge\'s deck just clear the tallest roof they go over, so that a gantry sweeps the roofs', T5.every((q) => q.h === fitTrack(q, things))
-    && T5.filter((q) => q.kind !== 'tower').every((q) => Math.abs(partsOf(q)[0].y0 - q.h - CLEARANCE[q.kind]) < EPS) && kinds('gantry').some((q) => partsOf(q)[0].y0 < 13));
+    && T5.filter((q) => q.kind !== 'tower').every((q) => Math.abs(partsOf(q)[0].y0 - q.h - CLEARANCE[q.kind]) < EPS) && kinds('gantry').some((q) => partsOf(q)[0].y0 < 26));
   // Room past each, for the mech, wherever it is met: over it under the top of the tube, and under it over a low car.
   const span = (q) => { const [lo, hi] = sweepOf(q.at, partsOf(q)); return [Math.max(lo, armour.from), hi]; };
   const over = (q) => { const [lo, hi] = span(q); let room = Infinity; for (let s = lo; s < hi; s += 5) room = Math.min(room, flats.tubeHH(s) - (floor(s) + partsOf(q)[0].y1)); return room; };
@@ -839,7 +844,7 @@ for (const [at, st] of LATER) {
   ok('...and beside the train past a tower, over or under its spout, and the bridge between its piers', kinds('tower').every((q) => {
     const [spout, tank] = partsOf({ ...q, side: 1 });
     return tank.x0 - WIDE > 4 * CFG.PLAYER_RADIUS && spout.y0 > 4 * CFG.PLAYER_RADIUS + FLOOR_MARGIN && spout.y1 < 2 * flats.tubeHH(q.at) + FLOOR_MARGIN - 4 * CFG.PLAYER_RADIUS;
-  }) && kinds('bridge').every((q) => partsOf(q).slice(1).every((b) => Math.min(Math.abs(b.x0), Math.abs(b.x1)) > 17)));
+  }) && kinds('bridge').every((q) => partsOf(q).slice(1).every((b) => Math.min(Math.abs(b.x0), Math.abs(b.x1)) > 34)));
 
   // In play: one laid with the mech on the train, at any throttle.
   const lay = (k, inputs, x = 0, y = 0) => {
@@ -863,15 +868,15 @@ for (const [at, st] of LATER) {
     return { sim, ...seen };
   };
   const g = kinds('gantry')[0], beam = partsOf(g)[0], fg = floor(g.at + 500), mid = fg + (beam.y0 + beam.y1) / 2;
-  const slow = lay('gantry', { ...NONE, throttle: -1 }, 8, fg + beam.y0 - 2), fast = lay('gantry', { ...NONE, throttle: 1 }, 8, fg + beam.y0 - 2);
+  const slow = lay('gantry', { ...NONE, throttle: -1 }, 16, fg + beam.y0 - 2), fast = lay('gantry', { ...NONE, throttle: 1 }, 16, fg + beam.y0 - 2);
   ok('it comes in ahead as the mech passes where it is laid, and down the train at the train\'s speed whatever the throttle', slow.vs.size === 1 && fast.vs.size === 1
     && [...slow.vs][0] === -trainSpeed(flats, g.at) && [...fast.vs][0] === -CFG.SAND_SPEED * CFG.BASE_SPEED && slow.met > fast.met + 1);
   ok('...and is let go once it is behind', slow.sim.movers.length === 0 && fast.sim.movers.length === 0);
   ok('flying under a gantry\'s beam is clear of it', slow.hurt === 0 && fast.hurt === 0, `${slow.hurt}, ${fast.hurt}`);
-  const into = lay('gantry', NONE, 8, mid);
+  const into = lay('gantry', NONE, 16, mid);
   ok('...and into it is a crash, once, as into anything: down to the slowest', into.hurt === 1 && into.mult === CFG.THROTTLE_MIN, `${into.hurt}`);
   const t1 = kinds('tower')[0], tank = partsOf(t1)[1], ft = floor(t1.at + 500);
-  ok('...as into a water tower\'s tank', lay('tower', NONE, t1.side * 20, ft + (tank.y0 + tank.y1) / 2).hurt === 1 && lay('tower', NONE, -t1.side * 10, ft + 14).hurt === 0);
+  ok('...as into a water tower\'s tank', lay('tower', NONE, t1.side * 40, ft + (tank.y0 + tank.y1) / 2).hurt === 1 && lay('tower', NONE, -t1.side * 20, ft + 28).hurt === 0);
   ok('its line reaches the mech TRACK_LINE ahead of it, and the HUD\'s box names it then', Math.abs(slow.warned - CFG.TRACK_LINE) < 3 && Math.abs(fast.warned - CFG.TRACK_LINE) < 3, `${slow.warned}, ${fast.warned}`);
   const told = (() => { const sim = createSim(flats, { seed: 1, startS: g.at - 1, noEnemies: true }); for (const hh of sim.holds) hh.state = 'won';
     while (!sim.movers.length) step(sim, NONE, DT);
@@ -2943,7 +2948,8 @@ for (const throttle of [-1, 0, 1]) {
 }
 
 // --- The storm, and the engine (src/loco.js) -----------------------------------------
-// Stage 5 is not built: like the plaza, the storm is tried in stage 1's place.
+// Like the plaza, the storm is tried in stage 1's place as practice. It and the
+// engine are twice the size they were first built, as the train is.
 {
   const yard = makeStage(1, { arena: 'storm' }), A = yard.arena;
   const [HF, HR, HU] = CFG.LOCO_HULL, EPS = 1e-6;
@@ -2972,7 +2978,7 @@ for (const throttle of [-1, 0, 1]) {
   // --- As it stands
   let g = bout(), b = g.boss, p = g.player;
   ok('the engine is one boss, and what can be hurt is its gun', b.kind === 'loco' && b.core === b.gun && b.parts.length === 1 && g.enemies.length === 1 && g.enemies[0] === b.gun && g.target === b.gun && b.wreck);
-  ok('it is about 80 long, 14 wide and 16 high, standing on the sand', Math.abs(b.hull.y - HU - A.floorY) < EPS && 2 * HF === 80 && 2 * HR === 14 && 2 * HU === 16);
+  ok('it is about 160 long, 28 wide and 32 high, standing on the sand: twice the size it was first built, as the train is', Math.abs(b.hull.y - HU - A.floorY) < EPS && 2 * HF === 160 && 2 * HR === 28 && 2 * HU === 32);
   ok('its gun starts under the hood, and can be locked but not hurt', b.gun.proof && b.hood === 0 && !harm(g, b.gun, 50) && b.gun.hp === b.gun.maxHp);
   let all = watch(g, CFG.LOCO_INTRO - 0.1);
   ok('it waits while the mech comes in', b.state === 'intro' && !of(all, 'gunaim').length && !of(all, 'klaxon').length);
@@ -2989,21 +2995,21 @@ for (const throttle of [-1, 0, 1]) {
   ok('...and on the engine\'s back', g.player.grounded && Math.abs(g.player.y - (g.boss.hull.y + HU + CFG.ARENA_STAND)) < 0.05);
 
   // --- The gun's reach, and its line
-  g = bout(); b = bare(g); put(g, at(g, 12, 0, HU + 6));
+  g = bout(); b = bare(g); put(g, at(g, 24, 0, HU + 12));
   all = watch(g, 4, NONE, (q) => q.boss && q.player.s === q.player.s);
   ok('the gun cannot be brought down onto its own back', !of(all, 'gunaim').length);
   g = bout(); b = bare(g); put(g, at(g, 0, HR + 4, -HU + CFG.SAND_HOVER));
   all = watch(g, 4);
   ok('...nor onto a mech low beside the hull', !of(all, 'gunaim').length);
-  g = bout(); b = bare(g); put(g, { s: A.cs + 90, x: A.cx + 30, y: A.floorY + 25 });
+  g = bout(); b = bare(g); put(g, { s: A.cs + 120, x: A.cx + 40, y: A.floorY + 30 });
   let line = null;
   all = watch(g, 3, NONE, (q) => { line = line || q.lines.find((L) => L.gun); });
   const fired = of(all, 'gunfire')[0];
   ok('out in front, a line comes, locks and is fired down', line && of(all, 'gunlock').length && fired && of(all, 'hurt').length === 1);
-  ok('...the line ending a little past the mech', fired && Math.abs(fired.len - (Math.hypot(A.cs + 90 - fired.s, A.cx + 30 - fired.x, A.floorY + 25 - fired.y) + CFG.LOCO_PAST)) < 1, fired && fired.len.toFixed(1));
-  g = bout(); b = bare(g); put(g, { s: A.cs + 90, x: A.cx + 30, y: A.floorY + 25 });
+  ok('...the line ending a little past the mech', fired && Math.abs(fired.len - (Math.hypot(A.cs + 120 - fired.s, A.cx + 40 - fired.x, A.floorY + 30 - fired.y) + CFG.LOCO_PAST)) < 1, fired && fired.len.toFixed(1));
+  g = bout(); b = bare(g); put(g, { s: A.cs + 120, x: A.cx + 40, y: A.floorY + 30 });
   let ring = 0;
-  all = watch(g, 4, (q) => ({ ...NONE, x: 1, y: clamp((A.floorY + 25 - q.player.y) / 3, -1, 1) }), (q) => { if (q.events.some((e) => e.type === 'shellburst')) ring = q.eShots.filter((sh) => !sh.kind && sh.vy === 0 && sh.life > CFG.LOCO_RING_LIFE - 1.5 * DT).length; });
+  all = watch(g, 4, (q) => ({ ...NONE, x: 1, y: clamp((A.floorY + 30 - q.player.y) / 3, -1, 1) }), (q) => { if (q.events.some((e) => e.type === 'shellburst')) ring = q.eShots.filter((sh) => !sh.kind && sh.vy === 0 && sh.life > CFG.LOCO_RING_LIFE - 1.5 * DT).length; });
   ok('...and a shell that misses bursts into a flat ring where its line ends', of(all, 'shellburst').length && ring === CFG.LOCO_RING && !of(all, 'hurt').length);
   // Low behind the engine, beside its train, its own bulk is between: the gun waits.
   g = bout(); b = bare(g); put(g, { s: (box.s0 + box.s1) / 2, x: A.cx + box.x1 + 1.5, y: A.floorY + CFG.SAND_HOVER });
@@ -3053,7 +3059,7 @@ for (const throttle of [-1, 0, 1]) {
   until(g, (q) => q.boss.state === 'shut');
   let shots = [], far = [], high = Infinity, turn = 0;
   // The mech going round the drum, quickly.
-  const lap = (q) => { turn += 0.4 * DT; const r = 80, v = 0.4 * r; Object.assign(q.player, { s: A.cs + Math.cos(turn) * r, x: A.cx + Math.sin(turn) * r, y: A.floorY + 25, vs: -Math.sin(turn) * v, vx: Math.cos(turn) * v, vy: 0 }); return NONE; };
+  const lap = (q) => { turn += 0.2 * DT; const r = 160, v = 0.2 * r; Object.assign(q.player, { s: A.cs + Math.cos(turn) * r, x: A.cx + Math.sin(turn) * r, y: A.floorY + 50, vs: -Math.sin(turn) * v, vx: Math.cos(turn) * v, vy: 0 }); return NONE; };
   watch(g, 6, lap, (q) => {
     for (const e of q.events) if (e.type === 'efire') shots.push(q.t);
     for (const e of q.boss.drones) if (e.state === 'fly') { if (e.t > 3) far.push(Math.hypot(e.s - q.player.s, e.x - q.player.x)); high = Math.min(high, e.y - A.floorY); }
@@ -3078,11 +3084,11 @@ for (const throttle of [-1, 0, 1]) {
   // --- Blind, it fires at where the mech was: a mech that keeps moving is not hit, one that stands is
   for (const seed of [1, 2, 3]) {
     g = createSim(yard, { startArena: true, seed }); b = bare(g); p = g.player; p.hull = p.maxHull = 1e9;
-    put(g, { s: A.cs + 80, x: A.cx - 40, y: A.floorY + 26 });
-    all = watch(g, 9, (q) => ({ ...NONE, auto: true, x: 1, y: clamp((A.floorY + 26 - q.player.y) / 3, -1, 1) }));
+    put(g, { s: A.cs + 160, x: A.cx - 80, y: A.floorY + 52 });
+    all = watch(g, 9, (q) => ({ ...NONE, auto: true, x: 1, y: clamp((A.floorY + 52 - q.player.y) / 3, -1, 1) }));
     ok(`blind, the gun does not hit a mech that keeps moving (seed ${seed})`, !of(all, 'hurt').length && of(all, 'gunfire').length >= 2);
     g = createSim(yard, { startArena: true, seed }); b = bare(g); p = g.player; p.hull = p.maxHull = 1e9;
-    put(g, { s: A.cs + 80, x: A.cx - 40, y: A.floorY + 26 });
+    put(g, { s: A.cs + 160, x: A.cx - 80, y: A.floorY + 52 });
     all = watch(g, 9, { ...NONE, auto: true });
     ok(`...and does hit one that stands to pour fire in (seed ${seed})`, of(all, 'hurt').length >= 1);
   }
@@ -3094,15 +3100,15 @@ for (const throttle of [-1, 0, 1]) {
     return seen;
   };
   const scalds = (seen) => of(seen, 'hurt').filter((e) => e.kind === 'vent').length;
-  all = ventsOn(4, 0, HU + CFG.ARENA_STAND + 0.5);
+  all = ventsOn(8, 0, HU + CFG.ARENA_STAND + 0.5);
   ok('on the engine\'s back by the turret, its back is marked and scalded', of(all, 'ventmark').length === 1 && of(all, 'ventmark')[0].side === 0 && scalds(all) === 1);
   all = ventsOn(0, HR + 4, -HU + CFG.SAND_HOVER);
   ok('...low beside it, its flank', of(all, 'ventmark').length === 1 && of(all, 'ventmark')[0].side === 1 && scalds(all) === 1);
   all = ventsOn(0, -HR - 4, -HU + CFG.SAND_HOVER, (h) => at(h, 0, HR + 4, -HU + CFG.SAND_HOVER));
   ok('...and across to the other side, it is not caught', of(all, 'ventmark').length >= 1 && of(all, 'ventmark')[0].side === -1 && scalds(all) === 0);
-  all = ventsOn(4, 0, HU + CFG.ARENA_STAND + 0.5, (h) => ({ s: h.player.s, x: h.player.x + 40, y: A.floorY + 20 }));
+  all = ventsOn(8, 0, HU + CFG.ARENA_STAND + 0.5, (h) => ({ s: h.player.s, x: h.player.x + 50, y: A.floorY + 20 }));
   ok('...nor off the engine', of(all, 'ventmark').length === 1 && scalds(all) === 0);
-  g = bout(); bare(g); put(g, { s: A.cs - 80, x: A.cx + 60, y: A.floorY + 25 });
+  g = bout(); bare(g); put(g, { s: A.cs - 160, x: A.cx + 120, y: A.floorY + 50 });
   ok('out in the open there are no vents', !of(watch(g, 6), 'ventmark').length);
 
   // --- Its second phase: it sheds its train, and leaves a repair on its back
@@ -3117,17 +3123,17 @@ for (const throttle of [-1, 0, 1]) {
   ok('at half the gun, between shells, it uncouples', of(all, 'uncouple').length === 1 && b.phase === 2);
   ok('...and the car under the mech takes it along', p.grounded && p.s < from - 1 && g.arenaObstacles.some((o) => o.car === tender.car && Math.abs(p.groundY - o.y1) < EPS), `${(from - p.s).toFixed(1)} back`);
   ok('...leaving a repair on its back', repair && inFootprint(b.hull, repair) && repair.y > b.hull.y + HU);
-  put(g, { s: A.cs + 60, x: A.cx + 90, y: A.floorY + 30 });
+  put(g, { s: A.cs + 120, x: A.cx + 180, y: A.floorY + 60 });
   watch(g, 15);
   ok('the cars drop back out of the drum, and there is no cover left', g.arenaObstacles.length === 0 && b.shed > A.radius);
   ok('...but the repair is still there on its back', g.pickups.includes(repair) && Math.abs(repair.y - (b.hull.y + HU + 2)) < 0.05);
-  g = bout(); b = bare(g); b.phase = 2; put(g, { s: A.cs + 90, x: A.cx + 30, y: A.floorY + 25 });
+  g = bout(); b = bare(g); b.phase = 2; put(g, { s: A.cs + 180, x: A.cx + 60, y: A.floorY + 50 });
   const times = [];
   watch(g, 5, NONE, (q) => { for (const e of q.events) if (e.type === 'gunfire') times.push(q.t); });
   ok('...the gun fires two lines a turn, the second a little behind the first', times.length >= 2 && Math.abs(times[1] - times[0] - CFG.LOCO_TWICE) < 2 * DT, times.map((t) => t.toFixed(2)).join());
 
   // --- The end: the wreck stops, the mech flies off by itself, and only then is the stage clear
-  g = bout(); b = bare(g); p = g.player; put(g, { s: A.cs + 90, x: A.cx + 30, y: A.floorY + 25 });
+  g = bout(); b = bare(g); p = g.player; put(g, { s: A.cs + 180, x: A.cx + 60, y: A.floorY + 50 });
   b.gun.hp = 1; watch(g, 0.1); g.boss.gun.hp = 0;
   let clearAt = null, stopped = null, flew = false, last = 0;
   all = watch(g, 40, NONE, (q) => {
@@ -3162,27 +3168,28 @@ for (const throttle of [-1, 0, 1]) {
 
 // --- A fight on the path, and the battle car (src/held.js, src/battlecar.js) --------------
 // Tried at the end of a short straight path along the train (?path=train),
-// which goes on into the storm, as it is in the middle of stage 5's.
+// which goes on into the storm, as it is in the middle of stage 5's. The mech
+// fights it from beside it, out on its right, facing it.
 {
-  const train = makeStage(1, { path: 'train' }), [H] = train.holds, q = H.sheet, EPS = 1e-6;
-  const box = (part) => train.obstacles.find((o) => o.hold === H.index && o.part === part);
-  const hull = box('hull'), floor = -(train.tubeHH(H.car) + FLOOR_MARGIN);
+  const train = makeStage(1, { path: 'train' }), [H] = train.holds, q = H.room, EPS = 1e-6, R = CFG.PLAYER_RADIUS;
+  const hull = train.obstacles.find((o) => o.hold === H.index && o.part === 'hull'), floor = -(train.tubeHH(H.car) + FLOOR_MARGIN);
   const drawn = readFileSync(path.join(root, 'src/art/desert.js'), 'utf8');
   ok('the battle car is tried at the end of a path along the train, as practice', train.trial === 'path' && train.number === 5 && train.look === 'desert'
     && train.arena.boss === 'loco' && train.holds.length === 1 && H.boss === 'battlecar' && BOSSES.battlecar && typeof BOSSES.battlecar.spawn === 'function');
   ok('the only stage with a fight on the path is stage 5, and it is this one', Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).every((st) => st.holds.length === (st.number === 5 ? 1 : 0))
     && makeStage(5).holds[0].boss === H.boss);
-  ok('its hull stands on the floor down the middle of the tube, as long as the plan says', hull && hull.s0 === H.car && hull.s1 - hull.s0 === CFG.CAR_LONG
-    && hull.x0 === -CFG.CAR_HALF && hull.x1 === CFG.CAR_HALF && hull.y0 === floor && hull.y1 === H.roof && H.roof === floor + CFG.CAR_ROOF);
-  const tops = ['aft', 'mast', 'fore'].map(box);
-  ok('...and its towers and mast stand on its roof, in that order along it', tops.every((o) => o && o.y0 === H.roof && o.s0 > hull.s0 && o.s1 < hull.s1 && o.x1 <= hull.x1)
-    && tops[0].s1 < tops[1].s0 && tops[1].s1 < tops[2].s0 && tops[1].y1 > tops[0].y1);
-  ok('the car is half as tall again as the storm\'s tallest car', Math.abs(tops[1].y1 - floor - 1.5 * Math.max(...ARENAS.storm.train.map((c) => c.h))) < 4);
-  ok('the sheet is over its centre line, a little longer than the car and 28 over its roof', q.x0 === 0 && q.x1 === 0 && q.s0 === hull.s0 - CFG.SHEET_OVER && q.s1 === hull.s1 + CFG.SHEET_OVER
-    && q.y0 === H.roof + CFG.ARENA_STAND && q.y1 === H.roof + 28 && Math.abs(q.s1 - q.s0 - 190) < 1);
-  ok('...and fits in the tube there', [q.s0, (q.s0 + q.s1) / 2, q.s1].every((s) => q.y1 < train.tubeHH(s) - CFG.PLAYER_RADIUS && q.y0 - CFG.ARENA_STAND - CFG.CAR_ROOF > -(train.tubeHH(s) + FLOOR_MARGIN) - EPS));
-  ok('the level is held short of the car, with nothing else laid within reach of the sheet', H.s === H.car - CFG.SHEET_BEHIND && H.s > q.s0
-    && train.obstacles.every((o) => o.hold === H.index || o.s1 < q.s0 - 60 || o.s0 > q.s1 + 60) && train.spawns.every((sp) => sp.at < H.s - 100 || sp.at > q.s1 + 60));
+  ok('its hull is one box on the sand down the middle of the tube, as long as the plan says', hull && hull.s0 === H.car && hull.s1 - hull.s0 === CFG.CAR_LONG
+    && hull.x0 === -CFG.CAR_HALF && hull.x1 === CFG.CAR_HALF && hull.y0 === floor && hull.y1 === H.roof && H.roof === floor + CFG.CAR_ROOF && H.sand === floor
+    && train.obstacles.filter((o) => o.hold === H.index).length === 1);
+  ok('...wider and taller than any other car in the train, or the storm\'s', train.cars.every((c) => c.name === 'battle' || (c.hx < CFG.CAR_HALF && c.h < CFG.CAR_ROOF))
+    && ARENAS.storm.train.every((c) => c.h < CFG.CAR_ROOF));
+  const [past, near, far, over] = CFG.CAR_ROOM;
+  ok('the room it is fought in is out on its right, a little longer than the car, from over the sand to over its roof', q.s0 === hull.s0 - past && q.s1 === hull.s1 + past
+    && q.x0 === CFG.CAR_HALF + near && q.x1 === far && q.x1 - q.x0 > 60 && q.y0 === floor + CFG.SAND_HOVER && q.y1 === H.roof + over && over > 4 * R);
+  ok('...with nothing standing in it, the ground flat under it', train.obstacles.every((o) => o.hold === H.index || o.s1 < q.s0 - R || o.s0 > q.s1 + R || o.x1 < q.x0 - R || o.x0 > q.x1 + R || o.y0 > q.y1 + R)
+    && [q.s0, (q.s0 + q.s1) / 2, q.s1].every((s) => Math.abs(-(train.tubeHH(s) + FLOOR_MARGIN) - floor) < EPS));
+  ok('the level is held short of the car, with nothing laid to come near it', H.s === H.car - CFG.HOLD_BEHIND && H.s > q.s0
+    && train.spawns.every((sp) => sp.at < H.s - 100 || sp.at > q.s1 + 60));
   const looks = [...new Set(train.obstacles.map((o) => o.look))];
   ok('everything laid there is something the desert draws', train.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`)), looks.join());
 
@@ -3196,202 +3203,246 @@ for (const throttle of [-1, 0, 1]) {
   const of = (all, type) => all.filter((e) => e.type === type);
   const until = (g, cond, most = 60, input = NONE) => { for (let i = 0; i < most / DT && g.state === 'play' && !cond(g); i++) { step(g, typeof input === 'function' ? input(g, i) : input, DT); g.events.length = 0; } return cond(g); };
   const put = (g, at) => Object.assign(g.player, at, { vs: 0, vx: 0, vy: 0, dashT: 0 });
-  const held = (opts) => { const g = bout(opts); until(g, (h) => h.mode === 'held', 5); return g; };
-  // Nothing of the car's attacks, until it is asked for.
-  const calm = (g) => { g.boss.state = 'rest'; g.boss.stateT = 1e9; return g.boss; };
+  // Held at the car, drawn out into the room, and its weapons out.
+  const held = (opts) => { const g = bout(opts); until(g, (h) => h.mode === 'held' && h.hold.drawn && h.boss.state !== 'intro', 8); return g; };
+  // Nothing of the car's attacks, until it is asked for; its rams too.
+  const calm = (g, rams = true) => { g.boss.state = 'rest'; g.boss.stateT = 1e9; if (rams) for (const e of g.boss.rams) { e.state = 'wait'; e.stateT = 1e9; } return g.boss; };
+  const sees = (g, e) => seenFrom(g, g.boss, e);
 
   // --- Coming up on it
-  let g = bout({ startS: H.s - 30 }), p = g.player;
-  p.x = -9; p.y = floor + 3;
+  let g = bout(), p = g.player;
+  p.x = -9; p.y = floor + 3;                      // low down, on its far side
   let all = watch(g, 0.6);
+  const car0 = g.boss;
   ok('coming up on the car the level is held there, and its fight begins', g.mode === 'held' && g.hold === g.holds[0] && g.holds[0].state === 'on' && of(all, 'hold').length === 1
-    && g.boss && g.boss.kind === 'battlecar' && g.boss.parts.length === 3 && g.enemies.length === 3 && g.boss.parts.every((e) => g.enemies.includes(e)));
-  ok('...the parts are the aft tower, the mast and the fore tower, in that order along the car', g.boss.parts.map((e) => e.part).join() === 'aft,mast,fore'
-    && g.boss.parts.every((e, i) => e.s > hull.s0 && e.s < hull.s1 && (i === 0 || e.s > g.boss.parts[i - 1].s)) && g.boss.parts.every((e) => e.hp === e.maxHp && e.hp > 0));
-  ok('...and the lock is on the nearest of them', g.target === g.boss.aft);
-  watch(g, 1);
-  ok('the mech is drawn in to the sheet, over the centre line and off the side of the car', p.x === 0 && p.y >= q.y0 - EPS && p.s >= q.s0 && p.s <= q.s1, `${p.s.toFixed(1)} ${p.x.toFixed(3)} ${p.y.toFixed(2)}`);
+    && car0 && car0.kind === 'battlecar' && car0.parts.length === 7 && g.enemies.length === 7 && car0.parts.every((e) => g.enemies.includes(e)));
+  ok('...its weapons are three ports in its side, two rams between them, and two missile racks on its roof, in that order along it', car0.parts.map((e) => e.type).join() === 'rack,port,ram,port,ram,port,rack'
+    && car0.parts.every((e, i) => e.s > hull.s0 && e.s < hull.s1 && (i === 0 || e.s > car0.parts[i - 1].s))
+    && [...car0.ports, ...car0.rams].every((e) => e.y > floor && e.y < H.roof && e.x > 0) && car0.racks.every((e) => e.x < CFG.CAR_HALF && e.y >= H.roof));
+  ok('...all shut up in it, and none of them to be hurt yet', car0.parts.every((e) => e.out === 0 && e.proof && e.hp === e.maxHp && e.hp > 0));
+  let deep = 0, high = -Infinity;
+  watch(g, 3, NONE, (h) => { const m = h.player; high = Math.max(high, m.y); if (h.hold.boxes.some((o) => inObstacle(o, m.s, m.x, m.y, R - 0.05))) deep++; });
+  ok('the mech is drawn out into the room, up over the train first from its far side', g.hold.drawn && p.x >= q.x0 - EPS && p.x <= q.x1 && p.y >= q.y0 - EPS && p.y <= q.y1 + EPS && deep === 0
+    && high > Math.max(...g.hold.boxes.filter((o) => o.s0 < H.s + 2 * R && o.s1 > H.s - 2 * R).map((o) => o.y1)), `${p.s.toFixed(1)} ${p.x.toFixed(2)} ${p.y.toFixed(2)}, ${deep} steps in the train`);
+  const ready = car0.parts.filter((e) => sees(g, e) && (e.type !== 'ram' || !e.proof)), d0 = (e) => Math.hypot(e.s - p.s, e.x - p.x, e.y - p.y);
+  ok('...and locked on the nearest of its weapons it can see that is not a ram shut in its plate', ready.length > 0 && g.target === ready.reduce((a, b) => (d0(b) < d0(a) ? b : a)), g.target && g.target.name);
+  ok('...as its ports\' guns run out and its racks rise, and can be hurt once they are out', car0.state !== 'intro' && [...car0.ports, ...car0.racks].every((e) => e.out === 1 && !e.proof) && car0.rams.every((e) => e.proof));
 
-  // --- In the sheet
-  g = held(); p = g.player; calm(g);
+  // --- In the room
+  g = held(); p = g.player; let car = calm(g);
   const setting = p.throttle, mult = p.mult, spawned = g.spawnIdx, cued = g.cueIdx;
-  let outside = 0, deep = 0;
+  let outside = 0;
+  deep = 0;
   const wander = (h, i) => ({ ...NONE, x: Math.sin(i / 97) * 1.3, y: Math.cos(i / 61) * 1.2, throttle: Math.sin(i / 40) > 0 ? 1 : -1, dash: i % 150 < 3 });
   watch(g, 40, wander, (h) => {
     const m = h.player;
-    if (m.s < q.s0 || m.s > q.s1 || m.x !== 0 || m.y < q.y0 - EPS || m.y > q.y1 + EPS) outside++;
-    if (h.hold.boxes.some((o) => inObstacle(o, m.s, m.x, m.y, CFG.PLAYER_RADIUS - 0.05))) deep++;
+    if (m.s < q.s0 + R - EPS || m.s > q.s1 - R + EPS || m.x < q.x0 - EPS || m.x > q.x1 - R + EPS || m.y < q.y0 - EPS || m.y > q.y1 + EPS) outside++;
+    if (h.hold.boxes.some((o) => inObstacle(o, m.s, m.x, m.y, R - 0.05))) deep++;
   });
-  ok('in the fight the mech stays in the sheet, whatever is asked of it', outside === 0 && g.mode === 'held', `${outside} steps out`);
-  ok('...and does not go into its towers, its mast or its hull', deep === 0, `${deep} steps in`);
+  ok('in the fight the mech stays in the room, whatever is asked of it', outside === 0 && g.mode === 'held', `${outside} steps out`);
+  ok('...and never in the train', deep === 0, `${deep} steps in`);
   ok('...and the throttle changes nothing: the setting stays where it was left', p.throttle === setting && p.mult === mult);
-  ok('...and the level waits: nothing further along it comes', g.spawnIdx === spawned && g.cueIdx === cued && g.enemies.every((e) => g.boss.parts.includes(e)));
-  put(g, { s: (q.s0 + hull.s0) / 2, y: q.y1 - 6 });
-  watch(g, 0.4, { ...NONE, x: 1 });
-  const went = p.s - (q.s0 + hull.s0) / 2;
-  put(g, { s: (q.s0 + hull.s0) / 2, y: q.y1 - 6 });
-  watch(g, 0.4, { ...NONE, y: 1 });
-  ok('the stick moves it as the screen shows it: across to the right along the car, and up', went > 8 && p.y > q.y1 - 6 + 3 && Math.abs(p.s - (q.s0 + hull.s0) / 2) < 0.5);
-  // The roof is ground, and what stands on it is solid.
-  put(g, { s: (box('aft').s1 + box('mast').s0) / 2, y: H.roof + 6 });
-  all = watch(g, 1.2, { ...NONE, y: -1 });
-  ok('flown down onto its roof it lands, and stands on it', p.grounded && p.groundY === H.roof && Math.abs(p.y - (H.roof + CFG.ARENA_STAND)) < EPS && of(all, 'land').length === 1);
-  const ran = p.s;
-  all = watch(g, 0.5, { ...NONE, x: -1 });
-  ok('...and runs along it', p.grounded && p.s < ran - 8 && of(all, 'step').length > 0);
-  put(g, { s: box('mast').s1 + 6, y: H.roof + 6 });
-  watch(g, 1.5, { ...NONE, x: -1 });
-  ok('its towers and its mast are solid: flown into, they stop the mech', Math.abs(p.s - (box('mast').s1 + CFG.PLAYER_RADIUS)) < 0.05);
-  put(g, { s: box('aft').s0 - 4, y: box('aft').y1 + CFG.ARENA_STAND + 1 });
-  watch(g, 0.4, { ...NONE, x: 0.4 });
+  ok('...and the level waits: nothing further along it comes', g.spawnIdx === spawned && g.cueIdx === cued && g.enemies.every((e) => car.parts.includes(e)));
+  const from0 = { s: hull.s0 + 50, x: 50, y: H.roof };
+  const moved = (input) => { put(g, from0); watch(g, 0.4, { ...NONE, ...input }); return { s: p.s - from0.s, x: p.x - from0.x, y: p.y - from0.y }; };
+  const fwd = moved({ throttle: 1 }), aft = moved({ throttle: -1 }), right = moved({ x: 1 }), climb = moved({ y: 1 });
+  ok('the stick moves it as the screen shows it, facing the car: forward towards it, back away, right along it to its front, and the climb up', fwd.x < -6 && aft.x > 6 && right.s > 6 && climb.y > 3
+    && [fwd, aft].every((m) => Math.abs(m.s) < 0.5 && Math.abs(m.y) < 0.5) && Math.abs(right.x) < 0.5 && Math.abs(climb.s) < 0.5 && Math.abs(climb.x) < 0.5, JSON.stringify({ fwd, right, climb }));
+  put(g, { s: hull.s0 + 50, x: 50, y: q.y0 + 3 });
   all = watch(g, 1, { ...NONE, y: -1 });
-  ok('...and a tower\'s top is ground', p.grounded && p.groundY === box('aft').y1);
-  put(g, { s: q.s0 + 4, y: q.y0 + 3 });
-  watch(g, 1, { ...NONE, y: -1 });
-  ok('...but off the end of the car there is nothing to stand on', !p.grounded && Math.abs(p.y - q.y0) < EPS);
+  ok('the sand is not ground: flown down, the mech holds a little over it', !p.grounded && Math.abs(p.y - q.y0) < EPS && of(all, 'land').length === 0);
+  const r0 = car.rams[0];
+  Object.assign(r0, { state: 'out', stateT: 1e9, k: 1 });
+  watch(g, DT);
+  put(g, { s: r0.s - 20, x: ramFace(car, r0) - CFG.CAR_RAM_HEAD, y: r0.y });
+  watch(g, 1.5, { ...NONE, x: 1 });
+  ok('a ram out of the car is solid: flown into along the car, it stops the mech', p.s < r0.s - CFG.CAR_RAM_HEAD && p.s > r0.s - 20 + 5, `${(p.s - r0.s).toFixed(2)}`);
 
   // --- The lock
-  g = held(); p = g.player; let car = calm(g);
+  g = held(); p = g.player; car = calm(g);
+  g.target = car.parts[0];
   const press = (h) => { watch(h, DT, { ...NONE, lock: true }); watch(h, DT); };
   const order = [g.target.part];
-  for (let i = 0; i < 3; i++) { press(g); order.push(g.target.part); }
-  ok('the lock control moves the lock along the car to the right, and from the last back to the first', order.join() === 'aft,mast,fore,aft', order.join());
-  put(g, { s: car.fore.s + 12, y: H.roof + 14 });
-  watch(g, 0.5);
-  const back = p.face.s;
-  put(g, { s: car.aft.s - 12, y: H.roof + 14 });
-  watch(g, 0.5);
-  ok('the mech turns to face what it is locked on, left or right', back < -0.99 && p.face.s > 0.99 && Math.abs(p.face.x) < 0.01);
+  for (let i = 0; i < 7; i++) { press(g); order.push(g.target.part); }
+  ok('the lock control moves the lock along the car to the right, and from the last back to the first', order.join() === 'rack0,port0,ram0,port1,ram1,port2,rack1,rack0', order.join());
+  const port1 = car.ports[1];
+  put(g, { s: port1.s - 30, x: 60, y: port1.y + 4 });
+  g.target = port1;
+  watch(g, 0.8);
+  const toward = (e) => { const ds = e.s - p.s, dx = e.x - p.x, d = Math.hypot(ds, dx); return p.face.s * ds / d + p.face.x * dx / d; };
+  ok('the mech turns to face what it is locked on', toward(port1) > 0.999, toward(port1).toFixed(4));
   let shots = [];
   watch(g, 0.6, { ...NONE, fire: true }, (h) => { for (const sh of h.pShots) if (!shots.includes(sh)) shots.push(sh); });
-  ok('...and its shots go to that', shots.length > 0 && shots.every((sh) => Math.abs((sh.vy / sh.vs) - (car.aft.y - p.y) / (car.aft.s - p.s)) < 0.15 && sh.vs > 0));
-  car.aft.hp = 1;
-  watch(g, DT);                                   // let go first: held, the trigger charges
+  const at1 = (sh) => { const ds = port1.s - sh.ps, dx = port1.x - sh.px, dy = port1.y - sh.py, d = Math.hypot(ds, dx, dy), v = Math.hypot(sh.vs, sh.vx, sh.vy); return (ds * sh.vs + dx * sh.vx + dy * sh.vy) / d / v; };
+  ok('...and its shots go to that', shots.length > 0 && shots.every((sh) => at1(sh) > 0.98), shots.map((sh) => at1(sh).toFixed(3)).join());
+  ok('...and hurt it', port1.hp < port1.maxHp);
+  port1.hp = 1;
+  watch(g, DT);
   watch(g, 1, (h, i) => ({ ...NONE, fire: i % 24 < 12 }));
-  ok('a part destroyed is what is left of it: the lock moves on by itself to the nearest', car.aft.gone && !g.enemies.includes(car.aft) && g.target === car.mast && g.mode === 'held');
-  ok('...and it is a stump, low on the roof', box('aft') && g.obstacles.find((o) => o.index === car.aft.box).y1 === H.roof + CFG.CAR_STUMP && g.hold.boxes.includes(g.obstacles.find((o) => o.index === car.aft.box)));
+  ok('a weapon destroyed is gone: the lock moves on by itself to another', port1.gone && !g.enemies.includes(port1) && g.target && g.target !== port1 && g.mode === 'held' && car.parts.includes(g.target));
+
+  // --- Out of the car, and not
+  g = bout(); p = g.player;
+  until(g, (h) => h.mode === 'held' && h.hold.drawn, 6);
+  car = g.boss;
+  const early = car.ports[0], early0 = early.hp;
+  put(g, { s: early.s, x: 50, y: early.y });
+  g.target = early;
+  const proofWhile = car.state === 'intro' && early.proof;
+  watch(g, 0.4, { ...NONE, fire: true });
+  ok('its weapons cannot be hurt as they come out of it', proofWhile && early.hp === early0 && early.out < 1, `${early.out.toFixed(2)} out`);
+  g = held(); p = g.player; car = calm(g, false);
+  const shut = car.rams[1];
+  put(g, { s: shut.s, x: q.x1 - 10, y: shut.y });
+  g.target = shut;
+  watch(g, 0.8, { ...NONE, fire: true });
+  ok('...nor a ram shut in its plate', shut.state === 'shut' && shut.hp === shut.maxHp);
+  const rack = car.racks[0];
+  put(g, { s: rack.s, x: 30, y: floor + 6 });
+  const low = !sees(g, rack);
+  g.target = rack;
+  watch(g, 0.8, { ...NONE, fire: true });
+  const lowHp = rack.hp;
+  watch(g, DT);                                   // let go first: held, the trigger charges
+  put(g, { s: rack.s, x: 30, y: H.roof + 14 });
+  const upHigh = sees(g, rack);
+  watch(g, 0.8, { ...NONE, fire: true });
+  ok('from low down beside it the roof is between the mech and a rack: it is hit only from up over the roof\'s height', low && upHigh && lowHp === rack.maxHp && rack.hp < lowHp);
 
   // --- The volley
-  g = held(); p = g.player; car = g.boss;
-  put(g, { s: car.mast.s, y: H.roof + 20 });
-  car.state = 'rest'; car.stateT = 0; car.next = 0;
-  const from = [];
+  g = held(); p = g.player; car = calm(g);
+  put(g, { s: car.ports[1].s, x: 60, y: car.ports[1].y + 10 });
+  car.stateT = 0; car.next = 0;
   let fired = [];
-  const aimed = watch(g, 0.05);
-  const first = car.from;
-  all = watch(g, 3, NONE, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, s: sh.s, y: sh.y }); });
-  ok('a volley: a tower\'s guns turn on the mech, and fire the volley at it', first && first.type === 'tower' && of([...aimed, ...all], 'caraim').length === 1 && fired.length === CFG.CAR_VOLLEY
-    && fired.every((f) => Math.abs(f.s - first.s) < CFG.CAR_MUZZLE + 1 && f.y > first.top));
-  watch(g, 20, (h) => { if (h.boss.state === 'volley' && h.boss.from && from[from.length - 1] !== h.boss.from.part) from.push(h.boss.from.part); return NONE; });
-  ok('...the two towers by turns', from.length >= 2 && from.every((f, i) => i === 0 || f !== from[i - 1]) && from[0] !== first.part, from.join());
-  // Led and not, in turn: against a mech going steadily one way, every other shot is aimed ahead of it.
-  g = held(); p = g.player; car = g.boss;
-  put(g, { s: car.at - 15, y: H.roof + 22 });
-  car.state = 'rest'; car.stateT = 0; car.next = 0; car.volleyFrom = car.fore;
+  const aimed = watch(g, DT);
+  const first = car.from, warned = carWarning(g);
+  all = watch(g, 3, NONE, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, s: sh.s, x: sh.x, y: sh.y }); });
+  const pivot1 = first && pivotOf(car, first);
+  ok('a volley: a port\'s guns turn on the mech, and fire the volley at it', first && first.type === 'port' && of(aimed, 'caraim').length === 1 && fired.length === CFG.CAR_VOLLEY
+    && fired.every((f) => Math.abs(Math.hypot(f.s - pivot1.s, f.x - pivot1.x, f.y - pivot1.y) - CFG.CAR_MUZZLE) < 0.5 + CFG.CAR_SHOT_SPEED * DT && f.sh.vx > 0));
+  ok('...and the HUD says so as they turn', warned && warned.what === 'volley' && !warned.safe);
+  const from = [];
+  watch(g, 30, (h) => { if (h.boss.state === 'volley' && h.boss.from && from[from.length - 1] !== h.boss.from.part) from.push(h.boss.from.part); return NONE; });
+  ok('...the three ports by turns', new Set(from).size === 3 && from.every((f, i) => i === 0 || f !== from[i - 1]) && from[0] !== first.part, from.join());
+  // Led and not, in turn: against a mech going steadily along the car, every other shot is aimed ahead of it.
+  g = held(); p = g.player; car = calm(g);
+  put(g, { s: car.ports[0].s - 30, x: 60, y: car.ports[0].y + 8 });
+  car.stateT = 0; car.next = 0; car.volleyFrom = 1;
   fired = [];
-  watch(g, 1.6, { ...NONE, x: 1 }, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, at: h.player.s, gun: { s: sh.s, y: sh.y } }); });
-  const aims = fired.map((f) => Math.atan2(f.sh.vy, f.sh.vs) - Math.atan2(g.boss.roof + 22 - f.gun.y, f.at - f.gun.s));
-  ok('...shots alternately led and not', fired.length >= 4 && aims.every((a, i) => (i % 2 === 0 ? Math.abs(a) < 0.02 : Math.abs(a) > 0.03)), aims.map((a) => a.toFixed(3)).join(' '));
+  watch(g, 1.6, { ...NONE, x: 1 }, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, at: { s: h.player.s, x: h.player.x, y: h.player.y } }); });
+  const gun = pivotOf(car, car.ports[1]);
+  const aims = fired.map((f) => { const ds = f.at.s - gun.s, dx = f.at.x - gun.x, dy = f.at.y - gun.y, d = Math.hypot(ds, dx, dy), v = Math.hypot(f.sh.vs, f.sh.vx, f.sh.vy); return Math.acos(clamp((ds * f.sh.vs + dx * f.sh.vx + dy * f.sh.vy) / d / v, -1, 1)); });
+  ok('...shots alternately led and not', fired.length >= 4 && aims.every((a, i) => (i % 2 === 0 ? a < 0.02 : a > 0.05)), aims.map((a) => a.toFixed(3)).join(' '));
   const more = held({ threat: (5 - 1) * CFG.THREAT_PER_STAGE + 12 }).boss;
-  ok('threat gives its parts more hit points and its volleys more shots', more.parts.every((e) => e.maxHp > car.parts[0].maxHp * (e.type === 'mast' ? CFG.CAR_MAST_HP / CFG.CAR_TOWER_HP : 1)) && Math.round(CFG.CAR_VOLLEY + CFG.CAR_VOLLEY_MORE * 12) > CFG.CAR_VOLLEY);
+  ok('threat gives its weapons more hit points and its volleys more shots', more.parts.every((e, i) => e.maxHp > car.parts[i].maxHp) && Math.round(CFG.CAR_VOLLEY + CFG.CAR_VOLLEY_MORE * 12) > CFG.CAR_VOLLEY);
 
-  // --- The rake
-  // along: where on the car, from its back end; high: how far over the roof, or
-  // on it; gone: a part destroyed first.
-  const raked = (along, high = 0, gone = null) => {
-    const h = held(), c = h.boss;
-    if (gone) { c[gone].hp = 0; watch(h, 2 * DT); }
-    put(h, { s: c.at + along, y: H.roof + CFG.ARENA_STAND + high });
-    if (!high) watch(h, 0.2, { ...NONE, y: -1 });
-    const hull0 = h.player.hull;
-    c.state = 'rest'; c.stateT = 0; c.next = 2;
-    const ev = watch(h, CFG.CAR_RAKE_DROP + CFG.CAR_RAKE_WARN + CFG.CAR_RAKE_TIME + 0.3);
-    const by = ev.find((e) => e.type === 'rakedrop');
-    return { ev, lost: hull0 - h.player.hull, by: by && by.part, grounded: h.player.grounded };
+  // --- The salvo
+  const salvoed = (input = NONE) => {
+    const h = held(), c = calm(h);
+    put(h, { s: c.ports[1].s, x: 60, y: H.roof + 6 });
+    c.stateT = 0; c.next = 1;
+    const hull0 = h.player.hull, aim = watch(h, DT), by = c.from, warn = carWarning(h);
+    const flying = [];
+    const ev = [...aim, ...watch(h, CFG.CAR_SALVO_AIM + 0.05, NONE, (k) => { for (const sh of k.eShots) if (sh.kind === 'missile' && !flying.some((f) => f.sh === sh)) flying.push({ sh, s: sh.s, x: sh.x, y: sh.y, home: sh.home }); })];
+    const later = watch(h, 4, input);
+    return { h, ev, later, by, warn, flying, lost: hull0 - h.player.hull };
   };
-  const onRoof = raked(50);
-  ok('a rake: the tower over the half the mech is on drops its guns, marks its half of the roof, and rakes it', of(onRoof.ev, 'rakedrop').length === 1 && of(onRoof.ev, 'rakemark').length === 1 && of(onRoof.ev, 'rake').length === 1
-    && onRoof.by === 'aft' && raked(110).by === 'fore');
-  ok('...and it costs a mech on the marked roof', onRoof.grounded && onRoof.lost === CFG.CAR_RAKE_DAMAGE && raked(110).lost === CFG.CAR_RAKE_DAMAGE, `lost ${onRoof.lost}`);
-  ok('...behind the tower as well as in front of it', raked(10).lost === CFG.CAR_RAKE_DAMAGE);
-  ok('...and not one in the air over it', raked(50, CFG.CAR_RAKE_HIGH).lost === 0);
-  const other = raked(110, 0, 'fore');
-  ok('...nor one on the other half of the car', other.by === 'aft' && other.lost === 0, `${other.by} ${other.lost}`);
+  const sat = salvoed();
+  ok('a salvo: a rack\'s tubes warm, and its missiles go up out of it', sat.by && sat.by.type === 'rack' && of(sat.ev, 'rackaim').length === 1 && of(sat.ev, 'salvo').length === 1
+    && sat.flying.length === CFG.CAR_SALVO && sat.flying.every((f) => f.home && Math.hypot(f.s - sat.by.s, f.x - sat.by.x) < 2 && f.y > H.roof + CFG.CAR_RACK_UP - 1));
+  ok('...and the HUD says so as they warm', sat.warn && sat.warn.what === 'salvo');
+  ok('...and come down on a mech that stays where it is', sat.lost >= 2, `lost ${sat.lost}`);
+  const shook = salvoed((h) => ({ ...NONE, x: h.player.s < (q.s0 + q.s1) / 2 ? 1 : -1, dash: h.eShots.some((sh) => sh.home && Math.hypot(sh.s - h.player.s, sh.x - h.player.x, sh.y - h.player.y) < 14) && !h.player.dashHeld }));
+  ok('...but a dash as they come in shakes them off', shook.lost === 0 && of(shook.later, 'dash').length >= 1, `lost ${shook.lost}`);
+  const racksBy = [];
+  { const h = held(), c = h.boss; put(h, { s: c.ports[1].s, x: q.x1 - 5, y: H.roof + 6 }); watch(h, 40, (k) => { if (k.boss.state === 'salvo' && racksBy[racksBy.length - 1] !== k.boss.from.part) racksBy.push(k.boss.from.part); k.player.hull = 1e9; return NONE; }); }
+  ok('...the two racks by turns, with the volleys between', racksBy.length >= 2 && racksBy.every((f, i) => i === 0 || f !== racksBy[i - 1]), racksBy.join());
 
-  // --- The beam
-  const beamed = (where, input = NONE, opts = {}) => {
-    const h = held(); car = h.boss;
-    put(h, where(car));
-    const hull0 = h.player.hull;
-    car.state = 'rest'; car.stateT = 0; car.next = 1;
-    if (opts.noTowers) { car.aft.hp = car.fore.hp = 0; watch(h, DT); car.state = 'rest'; car.stateT = 0; car.next = 1; }
-    const seen = { aim: [], fire: [] };
-    const ev = watch(h, CFG.CAR_BEAM_AIM + CFG.CAR_BEAM_LOCK + CFG.CAR_BEAM_SWING + 0.3, input, (k) => { const b = k.beam; if (b) (b.state === 'fire' ? seen.fire : seen.aim).push({ a: b.a, state: b.state, len: b.len, swing: b.swing, p: { s: k.player.s, y: k.player.y } }); });
-    return { h, ev, lost: hull0 - h.player.hull, seen };
+  // --- The rams
+  // A mech put in front of one, this far out from the car's side, and what it
+  // does while the ram works: the ram's states as they come, and the events.
+  const rammed = (out, input = NONE, along = 0) => {
+    const h = held(), c = calm(h, false), e = c.rams[0];
+    Object.assign(c.rams[1], { state: 'wait', stateT: 1e9 });
+    put(h, { s: e.s + along, x: CFG.CAR_HALF + out, y: e.y });
+    const hull0 = h.player.hull, states = [e.state];
+    let warn = null;
+    const ev = watch(h, CFG.CAR_RAM_WARN + CFG.CAR_RAM_PUNCH + 0.4, input, (k) => { if (states[states.length - 1] !== e.state) states.push(e.state); if (e.state === 'mark' && !warn) warn = carWarning(k); });
+    return { h, c, e, ev, states: states.join(), lost: hull0 - h.player.hull, warn };
   };
-  const still = beamed((car) => ({ s: car.mast.s + 30, y: H.roof + 20 }));
-  const head = { s: still.h.boss.mast.s, y: H.roof + CFG.CAR_MAST_SIZE[2] + 1 };
-  const aimAt = (q) => Math.atan2(q.y - head.y, q.s - head.s);
-  ok('the beam: a line from the head of the mast follows the mech, locks and blinks, then fires', of(still.ev, 'mastaim').length === 1 && of(still.ev, 'beamlock').length === 1 && of(still.ev, 'beam').length === 1
-    && still.seen.aim.filter((b) => b.state === 'aim').every((b) => Math.abs(b.a - aimAt(b.p)) < 1e-6));
-  const swept = still.seen.fire.map((b) => b.a), turned = swept[swept.length - 1] - swept[0];
-  ok('...and swings on through a quarter turn as it fires', Math.abs(Math.abs(turned) - Math.PI / 2) < 0.08 && swept.every((a, i) => i === 0 || (a - swept[i - 1]) * Math.sign(turned) >= 0), turned.toFixed(3));
-  ok('...hitting a mech on its line', still.lost === CFG.CAR_BEAM_DAMAGE);
-  // Over the head, going on along the car one way and then the other: round it one way, and the other.
-  const going = (dir) => beamed((car) => ({ s: car.mast.s + 30, y: H.roof + 18 }), (k) => ({ ...NONE, x: dir }));
-  const on = going(1), off = going(-1);
-  const way = (r) => Math.sign(r.seen.fire[r.seen.fire.length - 1].a - r.seen.fire[0].a);
-  ok('...the way the mech was going round its head as it locked', way(on) === -1 && way(off) === 1, `${way(on)} ${way(off)}`);
-  const hid = beamed((car) => ({ s: car.aft.s - 12, y: H.roof + 4 }));
-  ok('...and a tower stops it: behind one the mech is not hurt', hid.lost === 0 && hid.seen.fire.length > 0 && hid.seen.aim.every((b) => b.len < Math.hypot(hid.h.player.s - head.s, hid.h.player.y - head.y) - 2));
-  const dashed = beamed((car) => ({ s: car.mast.s + 30, y: H.roof + 20 }), (k) => ({ ...NONE, x: -1, dash: k.beam && k.beam.state === 'fire' && k.beam.mast && Math.abs(Math.atan2(k.player.y - head.y, k.player.s - head.s) - k.beam.a) < 0.25 && !k.player.dashHeld }), { noTowers: true });
-  ok('...and a dash goes through it', dashed.lost === 0 && dashed.seen.fire.length > 0 && of(dashed.ev, 'dash').length >= 1);
+  const hit = rammed(14);
+  ok('a ram: a mech in front of it, within its reach, and its plate is marked; then it punches out', hit.states.startsWith('shut,mark,punch,out') && of(hit.ev, 'rammark').length === 1 && of(hit.ev, 'ram').length === 1, hit.states);
+  ok('...and the HUD says so', hit.warn && hit.warn.what === 'ram' && !hit.warn.safe);
+  ok('...its head hits a mech still in front of it, and throws it back from the car past its reach', of(hit.ev, 'rammed').length === 1 && hit.lost === CFG.CAR_RAM_DAMAGE && hit.h.player.x > CFG.CAR_HALF + CFG.CAR_RAM_REACH + R, `lost ${hit.lost}, at ${hit.h.player.x.toFixed(1)}`);
+  const missed = rammed(14, (k) => ({ ...NONE, x: k.boss.rams[0].state === 'shut' ? 0 : 1 }));
+  ok('...but not one that gets out from in front of it once it is marked', missed.states.startsWith('shut,mark,punch,out') && of(missed.ev, 'rammed').length === 0 && missed.lost === 0, missed.states);
+  const aside = rammed(14, NONE, CFG.CAR_RAM_LANE[0] + 2), beyond = rammed(CFG.CAR_RAM_REACH + R + 2);
+  ok('...and it is not marked for one off to the side of it, or out of its reach', aside.states === 'shut' && beyond.states === 'shut', `${aside.states} | ${beyond.states}`);
+  // Out, it can be cut; shots from further off than the blade reaches do little to it.
+  const e1 = missed.e, h1 = missed.h;
+  put(h1, { s: e1.s - CFG.CAR_RAM_HEAD - 3, x: e1.x, y: e1.y });
+  ok('out, it can be hurt, and the HUD says it is the blade\'s moment', e1.state === 'out' && !e1.proof && carWarning(h1) && carWarning(h1).what === 'cut');
+  ok('...but shots from further off do little to it', bite({ s: e1.s, x: e1.x + 40, y: e1.y }, e1) < 0.2 && bite({ s: e1.s, x: e1.x + 8, y: e1.y }, e1) === 1 && CFG.CAR_RAM_RANGE[0] >= CFG.BLADE_REACH[1]);
+  const cut0 = e1.hp;
+  h1.target = e1;
+  const swung = watch(h1, 0.5, (k, i) => ({ ...NONE, blade: i < 2 }));
+  ok('...and the blade cuts it', e1.hp < cut0 && of(swung, 'swing').length >= 1, `${cut0} → ${e1.hp}`);
+  watch(h1, CFG.CAR_RAM_HANG + CFG.CAR_RAM_BACK);
+  ok('then it draws back into its plate, and waits before it can be marked again', e1.state === 'wait' && e1.proof && e1.out === 0);
 
-  // --- Any order, each part one attack fewer, rests shorter
+  // --- Any order, each weapon gone shortens the rests
   const rests = (gone) => {
     const h = held(), c = h.boss;
-    for (const part of gone) c[part].hp = 0;
+    for (const i of gone) c.parts[i].hp = 0;
     watch(h, 2 * DT);
+    put(h, { s: c.at + CFG.CAR_LONG / 2, x: q.x1 - 5, y: H.roof + 10 });
     const made = new Set(), restT = [];
     let was = c.state;
-    watch(h, 40, (k) => { if (k.boss.state !== 'rest' && k.boss.state !== 'intro') made.add(k.boss.state); if (k.boss.state === 'rest' && was !== 'rest') restT.push(k.boss.stateT); was = k.boss.state; return { ...NONE, x: Math.sin(k.t) }; });
-    const k = 1 - CFG.CAR_QUICKER * gone.length;
+    watch(h, 40, (k) => { k.player.hull = 1e9; if (k.boss.state !== 'rest' && k.boss.state !== 'intro') made.add(k.boss.state); if (k.boss.state === 'rest' && was !== 'rest') restT.push(k.boss.stateT); was = k.boss.state; return NONE; });
+    const k = h.pace * (1 - CFG.CAR_QUICKER * gone.length);
     return { made: [...made].sort().join(), rests: restT.length, within: restT.every((t) => t >= CFG.CAR_REST[0] * k - EPS && t <= CFG.CAR_REST[1] * k + EPS) };
   };
-  const all3 = rests([]), noMast = rests(['mast']), mastOnly = rests(['aft', 'fore']), oneTower = rests(['aft', 'mast']);
-  ok('with all three it makes all three attacks', all3.made === 'beam,rake,volley', all3.made);
-  ok('...each part gone is one attack fewer, whichever it is', noMast.made === 'rake,volley' && mastOnly.made === 'beam' && oneTower.made === 'rake,volley', `${noMast.made} | ${mastOnly.made} | ${oneTower.made}`);
-  ok('...and what is left rests a third less for each part gone', [all3, noMast, mastOnly, oneTower].every((r) => r.rests >= 3 && r.within) && CFG.CAR_QUICKER === 1 / 3);
+  const whole = rests([]), noPorts = rests([1, 3, 5]), noRacks = rests([0, 6]), ramsOnly = rests([0, 1, 3, 5, 6]);
+  ok('with all its weapons it makes both attacks, by turns', whole.made === 'salvo,volley', whole.made);
+  ok('...and only those it has weapons left for', noPorts.made === 'salvo' && noRacks.made === 'volley' && ramsOnly.made === '', `${noPorts.made} | ${noRacks.made} | ${ramsOnly.made}`);
+  ok('...resting less between them for each weapon gone', [whole, noPorts, noRacks].every((r) => r.rests >= 3 && r.within));
 
   // --- Beaten
   g = held(); p = g.player; car = g.boss;
-  car.aft.hp = 0; car.mast.hp = 0;
+  for (const e of car.parts.slice(0, 6)) e.hp = 0;
   watch(g, 3);
-  ok('two parts gone, the fight goes on', g.mode === 'held' && g.boss === car && g.target === car.fore);
+  ok('six weapons gone, the fight goes on', g.mode === 'held' && g.boss === car && g.target === car.parts[6]);
   const score0 = g.score, salvage0 = g.salvage, at0 = p.s;
   p.throttle = 1.4;
-  car.fore.hp = 0;
+  car.parts[6].hp = 0;
   all = watch(g, 0.2);
-  ok('it ends only with the third: its magazines go, and the level is no longer held', g.mode === 'path' && !g.boss && g.holds[0].state === 'won' && of(all, 'carblows').length === 1
-    && of(all, 'bossdown').length === 1 && of(all, 'bossdown')[0].held && g.enemies.length === 0);
+  ok('it ends only with the last: its magazines go, and the level is no longer held', g.mode === 'path' && !g.boss && g.holds[0].state === 'won' && of(all, 'carblows').length === 1
+    && of(all, 'bossdown').length === 1 && of(all, 'bossdown')[0].held && g.enemies.length === 0 && car.blown);
   ok('...it pays as a mid-boss, more than a gunship and less than a boss, and leaves a repair', g.score >= score0 + CFG.CAR_SCORE + CFG.CAR_PART_SCORE && g.salvage === salvage0 + CFG.SALVAGE.car + CFG.SALVAGE.tower
     && CFG.CAR_SCORE > CFG.GUNSHIP_SCORE && CFG.CAR_SCORE < CFG.BOSS_SCORE && of(all, 'drop').some((e) => e.kind === 'repair'));
-  ok('...the towers and the mast are blown off, and its hull is left in the train', ['aft', 'mast', 'fore'].every((part) => g.obstacles.find((o) => o.hold === H.index && o.part === part).broken)
-    && !g.obstacles.find((o) => o.hold === H.index && o.part === 'hull').broken);
-  watch(g, 1);
-  ok('...and the mech gains again from where it is, with the throttle where it was left', p.s > at0 + 30 && p.throttle === 1.4 && g.mode === 'path');
+  ok('...and its hull is left in the train', !g.obstacles.find((o) => o.hold === H.index && o.part === 'hull').broken);
+  ok('...and the mech turns back along the path', p.face.s === 1 && p.face.x === 0, JSON.stringify(p.face));
+  watch(g, 2.5);
+  ok('...is drawn back into the tube, and gains again from where it is, with the throttle where it was left', p.s > at0 + 30 && p.throttle === 1.4 && g.mode === 'path' && !g.back
+    && Math.abs(p.x) < train.tubeHW(p.s) && Math.abs(p.y) < train.tubeHH(p.s), `${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
   const left = watch(g, 3);
   ok('...and does not come up on it again', of(left, 'hold').length === 0 && g.mode === 'path');
+
+  // --- A run begun past it
+  g = bout({ startS: q.s1 + 20 });
+  all = watch(g, 2);
+  ok('a run begun past it does not come back to it', g.holds[0].state === 'past' && g.mode === 'path' && of(all, 'hold').length === 0 && !g.boss);
 
   // --- Doing nothing does not get past it
   g = bout();
   watch(g, 90);
   ok('doing nothing, the level waits at the car for ever', g.mode === 'held' && g.boss && g.player.s < q.s1 && g.boss.parts.every((e) => e.hp === e.maxHp));
 
-  // --- The pilots win it, with the rifle alone; hanging there shooting loses it
+  // --- The pilots win it; hanging there shooting loses it
   const fly = (pl, opts = {}) => {
     const h = createSim(train, { startS: H.s - 60, noEnemies: true, ...opts });
     let t0 = 0;
+    h.cut = 0;
     for (let i = 0; i < DTn(240) && h.state === 'play'; i++) {
       step(h, pl(h, i), DT);
       for (const e of h.events) { if (e.type === 'hold') t0 = h.t; if (e.type === 'bossdown' && e.held) h.fought = h.t - t0; }
@@ -3403,8 +3454,8 @@ for (const throttle of [-1, 0, 1]) {
   const told = (hs) => hs.map((h) => `${h.fought ? 'won' : h.state} ${h.player.hull}/${h.player.maxHull} ${(h.fought || 0).toFixed(1)}s`).join(', ');
   const won = (h) => !!h.fought && h.state === 'play';
   const runs = [1, 2, 3, 4].map((seed) => fly(pilot, { seed }));
-  ok('the test pilot brings the battle car down, with the rifle alone', runs.every(won), told(runs));
-  ok('...in about a minute', runs.every((h) => h.fought > 40 && h.fought < 80), told(runs));
+  ok('the test pilot brings the battle car down, with the rifle and the blade', runs.every(won), told(runs));
+  ok('...in about a minute', runs.every((h) => h.fought > 40 && h.fought < 90), told(runs));
   const strong = [1, 2].map((seed) => fly(pilot, { seed, threat: (5 - 1) * CFG.THREAT_PER_STAGE + 12 }));
   ok('...and at full threat', strong.every(won), told(strong));
   for (const reaction of [0.25, 0.4]) {

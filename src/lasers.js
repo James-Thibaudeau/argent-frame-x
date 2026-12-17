@@ -150,18 +150,21 @@ function steer(sim, dt) {
   }
 }
 
-// What a boss has in the air that homes on the mech: the rival's lasers and the
-// walker's missiles, shots of sim.eShots with `home` set, and `coast`, how long
-// one flies on once it has lost the mech. Once a step. A dash breaks them all as
-// it begins; cover breaks each it comes between.
-export function steerFoes(sim, boss, dt) {
-  const p = sim.player, a = sim.stage.arena;
+// What a boss has in the air that homes on the mech: the rival's lasers, the
+// walker's missiles and the battle car's, shots of sim.eShots with `home` set,
+// and `coast`, how long one flies on once it has lost the mech. Once a step. A
+// dash breaks them all as it begins; cover breaks each it comes between.
+// cover: what can come between; room: the floor and roof that keep them in
+// ({ floorY, topY }). Both are the arena's, unless the boss says (the battle car's
+// fight is on the path, and nothing there is cover from its missiles).
+export function steerFoes(sim, boss, dt, cover = sim.arenaObstacles, room = sim.stage.arena) {
+  const p = sim.player, a = room;
   const dashed = p.dashT > boss.mechDash;
   boss.mechDash = p.dashT;
   let broken = 0;
   for (const sh of sim.eShots) {
     if (!sh.home) continue;
-    if (dashed || !clearLine(sim.arenaObstacles, sh, p)) {
+    if (dashed || !clearLine(cover, sh, p)) {
       sh.home = false; sh.life = sh.coast;
       broken++;
       continue;

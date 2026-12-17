@@ -183,9 +183,8 @@ export function createTouch(handlers = {}) {
     setPlaying(on) { playing = on; refresh(); },
     // Is it a boss made of parts? Then there is a lock to move.
     setParts(on) { if (lockBtn.hidden === !on) return; lockBtn.hidden = !on; if (!on) dropLock(); },
-    // The rocker's job changes with the view: 'path' | 'side' | 'arena', or
-    // 'foot', the arena with the power out; held at a fight on the path
-    // ('held') it has none.
-    setView(view) { root.classList.toggle('arena', view === 'arena' || view === 'foot'); root.classList.toggle('foot', view === 'foot'); root.classList.toggle('held', view === 'held'); const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
+    // The rocker's job changes with the view: 'path' | 'side' | 'arena' (a
+    // fight on the path too), or 'foot', the arena with the power out.
+    setView(view) { root.classList.toggle('arena', view === 'arena' || view === 'foot'); root.classList.toggle('foot', view === 'foot'); const t = rockerLabel(view); if (caption.textContent !== t) caption.textContent = t; },
   };
 }

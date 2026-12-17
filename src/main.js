@@ -315,9 +315,10 @@ function advance(dt) {
     const raw = input.read();
     while (acc >= CFG.STEP) {
       // Re-mapped every step: the arena can begin part-way through a frame.
-      // Held at a fight on the path the controls follow the screen as they
-      // are: along the car and up, and the throttle keys do nothing.
-      const want = sim.mode === 'held' ? raw : sim.mode === 'arena' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
+      // Held at a fight on the path the controls are an arena's, turned to
+      // face the boss as the mech is: W / S towards it and away, A / D along
+      // it, and the throttle keys climb and dive.
+      const want = sim.mode === 'arena' || sim.mode === 'held' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
       step(sim, autopilot ? pilot(sim) : want, CFG.STEP);
       acc -= CFG.STEP;
       if (sim.events.length) {
@@ -335,18 +336,18 @@ function advance(dt) {
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
   input.setRunning(sim.mode === 'path' && !sim.player.power);
-  input.setView(sim.mode === 'arena' ? (sim.player.power ? 'arena' : 'foot') : sim.mode === 'held' ? 'held' : sideOn ? 'side' : 'path');
+  input.setView(sim.mode === 'arena' || sim.mode === 'held' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
 
   const notes = [];
-  const arenaNote = sim.mode === 'arena' && text.arena(arenaSwap);
+  const arenaNote = (sim.mode === 'arena' || sim.mode === 'held') && text.arena(arenaSwap);
   if (arenaNote) notes.push(arenaNote);
   if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   // The first time the hall's rival goes down, what to do about it.
   if (sim.boss && sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.boss.downs === 1) notes.push(text.downNote);
-  if (sim.mode === 'held') notes.push(text.heldNote);
+  if (sim.mode === 'held') notes.unshift(text.heldNote);
   if (sideOn && sim.mode === 'path') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
-  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' ? text.jump(arenaSwap) : text.run);
+  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
   const chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth), behind = fireBehind(sim);
   // In the storm the wind blows, until the mech is up out of it; and on the

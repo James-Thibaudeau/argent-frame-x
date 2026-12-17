@@ -8,9 +8,8 @@
 // spires in it ('spire') and an old trestle over it ('trestle'), then the
 // plain. From the tail on, the level is the train (stage.cars): its cars are
 // built by art/cars.js, a crane car's jib ('jib') with it, and placed where
-// the stage lays them ('car'), all but the battle car, whose hull ('carhull'),
-// towers ('cartower') and mast ('carmast') are the model art/battlecar.js
-// draws, which render.js places. The things by the track (track.js) are
+// the stage lays them ('car'), all but the battle car, whose hull ('carhull')
+// art/battlecar.js draws, with what comes out of it, and render.js places. The things by the track (track.js) are
 // built by art/trackside.js and placed where the simulation has them, each
 // with its line on the sand ahead of it. On the approach the train is drawn short of
 // its place by stage.lag, going away along the line, its dust over it; and the
@@ -28,7 +27,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar } from './cars.js';
+import { buildCar, WHEEL } from './cars.js';
 import { buildTrackside } from './trackside.js';
 import { partsOf } from '../track.js';
 
@@ -36,12 +35,14 @@ const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
-const TRACK_HW = 3.4;          // half the width of the track's bed
-const SLEEPER = 2.4;           // from one sleeper to the next
+// The line is laid for a train twice the size it was first built, and its poles
+// stand as much taller and further apart.
+const TRACK_HW = 6.8;          // half the width of the track's bed
+const SLEEPER = 4.8;           // from one sleeper to the next
 const GROUND = 3200;           // half the size of the sand that is drawn
 const SAND_TILE = 70;          // one picture of the sand, across
 const LAKE_TILE = 46;          // one picture of the lake bed
-const POLES = 40, POLE_EVERY = 55, POLE_X = -34;
+const POLES = 40, POLE_EVERY = 110, POLE_X = -64, POLE_TALL = 18;
 const MESA = 72;               // how high the mesa the cut goes through stands
 const MESA_WIDE = 300;         // how far it reaches out either side of the canyon
 
@@ -250,11 +251,11 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     return g;
   };
   mesh(strip(TRACK_HW, 0.06, true), new THREE.MeshStandardMaterial({ map: trackMap, roughness: 0.8, metalness: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), 1);
-  mesh(strip(TRACK_HW + 1.6, 0.03, false), new THREE.MeshStandardMaterial({ color: 0x6e4a34, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), 1);
+  mesh(strip(TRACK_HW + 3.2, 0.03, false), new THREE.MeshStandardMaterial({ color: 0x6e4a34, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), 1);
 
   // --- Poles along the line, on the far side, with their wires.
-  const poleGeo = new THREE.CylinderGeometry(0.22, 0.28, 9, 6).translate(POLE_X, 4.5, 0);
-  const armGeo = new THREE.BoxGeometry(3.2, 0.25, 0.25).translate(POLE_X, 8.3, 0);
+  const poleGeo = new THREE.CylinderGeometry(0.44, 0.56, POLE_TALL, 6).translate(POLE_X, POLE_TALL / 2, 0);
+  const armGeo = new THREE.BoxGeometry(6.4, 0.5, 0.5).translate(POLE_X, POLE_TALL - 1.4, 0);
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.9 });
   const poles = new THREE.InstancedMesh(poleGeo, poleMat, POLES), arms = new THREE.InstancedMesh(armGeo, poleMat, POLES);
   poles.frustumCulled = arms.frustumCulled = false;
@@ -475,7 +476,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     });
   }
   // Their wheels, turning as far as the train has gone over the ground.
-  const wheels = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.2, 1.2, 0.5, 16).rotateZ(Math.PI / 2),
+  const wheels = new THREE.InstancedMesh(new THREE.CylinderGeometry(WHEEL, WHEEL, 1, 16).rotateZ(Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x2a2a2e, metalness: 0.85, roughness: 0.45 }), Math.max(1, wheelSpots.length));
   wheels.frustumCulled = false; wheels.count = wheelSpots.length;
   group.add(wheels);
@@ -499,10 +500,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
       }
       for (const m of meshes) m.instanceMatrix.needsUpdate = true;
     }
-    WR.makeRotationX(-spin / 1.2);
+    WR.makeRotationX(-spin / WHEEL);
     for (let i = 0; i < wheelSpots.length; i++) {
       const w = wheelSpots[i];
-      wheels.setMatrixAt(i, WM.copy(w.q.m).multiply(WT.makeTranslation(w.x, 1.2, -w.s)).multiply(WR));
+      wheels.setMatrixAt(i, WM.copy(w.q.m).multiply(WT.makeTranslation(w.x, WHEEL, -w.s)).multiply(WR));
     }
     wheels.instanceMatrix.needsUpdate = true;
   }
@@ -559,11 +560,11 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   // faint near the mech; and, left hanging over the line behind its last car,
   // a plume, high enough to be seen over the mesa from the flats, that is not
   // there once the mech is on the train.
-  const DUST = cars.length ? 1800 : 0, PLUME = 0.35, dustPos = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST), dustHigh = new Float32Array(DUST), dustSeed = [];
+  const DUST = cars.length ? 2600 : 0, PLUME = 0.35, dustPos = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST), dustHigh = new Float32Array(DUST), dustSeed = [];
   const first = cars.length ? cars[0].s0 : 0, last = cars.length ? cars[cars.length - 1].s1 : 0, LIFE = 7;
   for (let i = 0; i < DUST; i++) {
     const high = i < DUST * PLUME;
-    dustSeed.push({ u: rnd(), x: (rnd() - 0.5) * 12, t: rnd() * LIFE, up: high ? 110 + rnd() * 150 : 3 + rnd() * 5, drift: 0.25 + rnd() * 0.35 });
+    dustSeed.push({ u: rnd(), x: (rnd() - 0.5) * 24, t: rnd() * LIFE, up: high ? 110 + rnd() * 150 : 6 + rnd() * 10, drift: 0.25 + rnd() * 0.35 });
     dustHigh[i] = high ? 1 : 0;
   }
   const dustGeo = new THREE.BufferGeometry();
@@ -588,8 +589,8 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   dust.frustumCulled = false; dust.renderOrder = 3;
   if (DUST) group.add(dust);
 
-  // --- The storm ahead: a wall of it round the arena, brown, from the sand up
-  // into the sky; in it, sand in the air, close.
+  // --- The storm ahead: a wall of it across the whole horizon, brown, from the
+  // sand up into the sky; in it, sand in the air, close.
   const into = sectionAt('storm');
   const noiseGL = `
     float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -601,17 +602,21 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }`;
   const stormU = { uTime: { value: 0 }, uFog: { value: new THREE.Color() }, uHaze: { value: 0 }, uFade: { value: 1 } };
   let wall = null, air = null, airU = null;
+  // The storm's front is a curtain straight across the line where the storm
+  // begins, far wider than anything can see past, and taller than the sky
+  // over it from close in. From far off it is drawn nearer than it is and as
+  // much smaller (FRONT_NEAR), so that the camera always sees all of it that
+  // is in view; what would still be past its sight fades away first.
+  const FRONT_WIDE = 60000, FRONT_TALL = 1300, FRONT_NEAR = 3000, FRONT_GONE = [4600, 5800];
+  const front = new THREE.Vector3(), ahead = new THREE.Vector3(), across = new THREE.Vector3();
   if (into) {
-    // Round the arena, and far wider across the line than along it, so that
-    // from far off it is a wall across the horizon.
-    const R0 = A.cs - into.from, TALL = 700, WIDE = 2.6;
-    wall = mesh(new THREE.CylinderGeometry(R0, R0, TALL, 200, 1, true).translate(0, TALL / 2 - 10, 0).scale(WIDE, 1, 1), new THREE.ShaderMaterial({
-      uniforms: stormU, transparent: true, depthWrite: false, fog: false,      // its outside only: the mech is never in it while it is drawn
-      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uTime, uHaze, uFade; uniform vec3 uFog; varying vec3 vP; ${noiseGL}
+    wall = mesh(new THREE.PlaneGeometry(2 * FRONT_WIDE, FRONT_TALL, 600, 1).translate(0, FRONT_TALL / 2 - 10, 0), new THREE.ShaderMaterial({
+      uniforms: stormU, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,     // the mech is never in it while it is drawn
+      vertexShader: 'varying vec3 vP, vW; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uTime, uHaze, uFade; uniform vec3 uFog; varying vec3 vP, vW; ${noiseGL}
         void main() {
-          float a = atan(vP.x / ${WIDE.toFixed(1)}, vP.z), h = (vP.y + 10.0) / ${TALL.toFixed(1)};
-          vec3 q = vec3(a * 16.0 + uTime * 0.04, vP.y * 0.014 - uTime * 0.06, uTime * 0.03);
+          float a = vP.x * 0.008, h = (vP.y + 10.0) / ${FRONT_TALL.toFixed(1)};
+          vec3 q = vec3(a + uTime * 0.04, vP.y * 0.014 - uTime * 0.06, uTime * 0.03);
           float w = fbm(q * 0.6);
           float n = fbm(q + vec3(2.2 * w, 1.6 * w, 0.0));
           // Dark at its foot and in its folds, lit where it billows out.
@@ -619,11 +624,16 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
           col *= 0.6 + 0.6 * smoothstep(0.0, 0.5, h);
           // Its top heaves, and thins into the sky.
           float top = 1.0 - smoothstep(0.45 + 0.35 * n, 0.95, h);
-          gl_FragColor = vec4(mix(col, uFog, uHaze), top * uFade);
+          float seen = 1.0 - smoothstep(${FRONT_GONE[0].toFixed(1)}, ${FRONT_GONE[1].toFixed(1)}, distance(vW, cameraPosition));
+          gl_FragColor = vec4(mix(col, uFog, uHaze), top * uFade * seen);
         }`,
     }), -4);
-    tools.world(A.cs, 0, A.floorY, W);
-    wall.position.set(W.x, 0, W.z);
+    wall.matrixAutoUpdate = false;
+    // Where it stands, and which way is across the line there.
+    tools.world(into.from, 0, floorY(into.from), front);
+    tools.world(into.from + 100, 0, floorY(into.from + 100), ahead);
+    ahead.sub(front).setY(0).normalize();
+    across.set(-ahead.z, 0, ahead.x);
     // Sand in the air round the mech, going back past it.
     const COUNT = 2400, pos = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT), BOX = 90;
     for (let i = 0; i < COUNT; i++) { pos[i * 3] = (rnd() - 0.5) * 2 * BOX; pos[i * 3 + 1] = Math.pow(rnd(), 1.5) * 50; pos[i * 3 + 2] = (rnd() - 0.5) * 2 * BOX; seed[i] = rnd(); }
@@ -700,9 +710,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
       poles.setMatrixAt(i, M); arms.setMatrixAt(i, M);
       // A wire from each end of its arm to the next pole's.
       const s2 = s + POLE_EVERY;
-      for (const [k, x] of [[0, -1.4], [1, 1.4]]) {
-        tools.world(s, POLE_X + x, floorY(s) + 8.45, W2); wa.set([W2.x, W2.y, W2.z], (i * 2 + k) * 6);
-        tools.world(s2, POLE_X + x, floorY(s2) + 8.45 - 0.2, W2); wa.set([W2.x, W2.y, W2.z], (i * 2 + k) * 6 + 3);
+      for (const [k, x] of [[0, -2.8], [1, 2.8]]) {
+        tools.world(s, POLE_X + x, floorY(s) + POLE_TALL - 1.1, W2); wa.set([W2.x, W2.y, W2.z], (i * 2 + k) * 6);
+        tools.world(s2, POLE_X + x, floorY(s2) + POLE_TALL - 1.5, W2); wa.set([W2.x, W2.y, W2.z], (i * 2 + k) * 6 + 3);
       }
     }
     poles.instanceMatrix.needsUpdate = arms.instanceMatrix.needsUpdate = true;
@@ -720,7 +730,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
       for (let i = 0; i < DUST; i++) {
         const d = dustSeed[i];
         d.t += dt;
-        if (d.t > LIFE) { d.t -= LIFE; d.u = rnd(); d.x = (rnd() - 0.5) * 12; }
+        if (d.t > LIFE) { d.t -= LIFE; d.u = rnd(); d.x = (rnd() - 0.5) * 24; }
         const k = d.t / LIFE;
         if (dustHigh[i]) {
           const s = first - shift + (d.u - 0.45) * 2200;
@@ -739,6 +749,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
 
     // The storm: its wall ahead until the mech is in it, then the sand close.
     if (wall) {
+      // Drawn no further off than FRONT_NEAR, and as much smaller.
+      const far = front.distanceTo(camera.position), k = far > FRONT_NEAR ? FRONT_NEAR / far : 1;
+      W.copy(front).sub(camera.position).multiplyScalar(k).add(camera.position);
+      wall.matrix.makeBasis(across, B.set(0, 1, 0), W2.copy(ahead).negate()).scale(B.set(k, k, k)).setPosition(W);
       stormU.uTime.value = clock % 1000;
       wall.visible = p.s < into.from - 20;
       stormU.uHaze.value = 0.45 * smooth((into.from - p.s) / 4000);
@@ -754,4 +768,4 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
 }
 
 // For the check: every look the stage lays here is one of these.
-export const DESERT_LOOKS = ['carhull', 'cartower', 'carmast', 'car', 'jib', 'butte', 'arch', 'spire', 'trestle'];
+export const DESERT_LOOKS = ['carhull', 'car', 'jib', 'butte', 'arch', 'spire', 'trestle'];

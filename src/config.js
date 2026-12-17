@@ -469,22 +469,23 @@ export const CFG = {
   // Its hull, as the walker's is measured: half sizes from its middle,
   // [forward, right, up], and the edges taken off. tools/loco_model.mjs has the
   // same shape. It stands on the floor, its middle LOCO_AT past the arena's.
-  LOCO_HULL: [40, 7, 8],
+  // Twice the size it was first built, as the train's cars are.
+  LOCO_HULL: [80, 14, 16],
   LOCO_CUTS: [
-    [1, 0, 1, [40, 0, 3]],      // the nose, sloping back to the cab
-    [1, 1, 0, [40, 3.5, 0]],    // its corners, seen from above
-    [0, 3, 2, [0, 7, 5]],       // the shoulders along its back
-    [-1, 0, 1, [-40, 0, 6]],    // the back end, over the coupling
+    [1, 0, 1, [80, 0, 6]],      // the nose, sloping back to the cab
+    [1, 1, 0, [80, 7, 0]],      // its corners, seen from above
+    [0, 3, 2, [0, 14, 10]],     // the shoulders along its back
+    [-1, 0, 1, [-80, 0, 12]],   // the back end, over the coupling
   ],
-  LOCO_AT: 10,
-  LOCO_TURRET: [12, 0, 12.5],       // where the main gun turns, from the hull's middle [forward, right, up]
+  LOCO_AT: 20,
+  LOCO_TURRET: [24, 0, 25],         // where the main gun turns, from the hull's middle [forward, right, up]
   LOCO_GUN_DOWN: 0.55,      // it can be turned no further down than this, radians: not into its own back
-  LOCO_BARREL: 7.5,         // from there to the muzzle
-  LOCO_GUN_RADIUS: 3.2,     // what shots and the blade meet
+  LOCO_BARREL: 15,          // from there to the muzzle
+  LOCO_GUN_RADIUS: 6.4,     // what shots and the blade meet
   LOCO_GUN_HP: 300,         // four windows for the rifle alone; two or three with the charge and the blade
   LOCO_GUN_SCORE: 9000,
-  LOCO_GUN_NEAR: 20,        // within this far of the turret, flat, and not well over it...
-  LOCO_GUN_OVER: 7,         // ...(this far over the muzzle), the gun cannot be brought to bear: inside its reach
+  LOCO_GUN_NEAR: 40,        // within this far of the turret, flat, and not well over it...
+  LOCO_GUN_OVER: 14,        // ...(this far over the muzzle), the gun cannot be brought to bear: inside its reach
   LOCO_AIM: 0.8,            // seconds its line follows the mech...
   LOCO_LOCK: 0.5,           // ...and then stands, locked and blinking, before the shell goes down it
   LOCO_GUN_REST: [1.3, 2.1],        // seconds from one shell to the next line, at the least and the most
@@ -501,7 +502,7 @@ export const CFG = {
   LOCO_WINDOW: 9,           // seconds from the last drone down to the next wing: the hood is open
   LOCO_HOOD: 0.6,           // seconds the hood takes to open or shut
   LOCO_DRONE_RANGE: [30, 50],       // drones keep this far from the mech...
-  LOCO_DRONE_HIGH: 21,      // ...and at least this high over the sand: over everything on the train
+  LOCO_DRONE_HIGH: 40,      // ...and at least this high over the sand: over everything on the train
   LOCO_DRONE_SPEED: 58,      // faster than the mech, so a wing keeps up with it
   LOCO_DRONE_WEAVE: [3, 4],         // and weaves across that, this far each way, this fast (radians a second)
   LOCO_DRONE_HP: 8,         // more than the path's drone has: a wing is a part of the fight, not a moment of it
@@ -524,47 +525,68 @@ export const CFG = {
   LOCO_AWAY: 30,            // the mech flies off: this far up through the storm's lid, and the stage is clear
 
   // A fight on the path (held.js): the level held at a place until a boss is
-  // beaten, the mech in a sheet over the train's centre line.
-  SHEET_PULL: 7,            // how quickly it is drawn in to the sheet as the hold begins
-  SHEET_HIGH: 28,           // how high the sheet reaches over the car's roof
-  SHEET_OVER: 20,           // how far it reaches past each end of the car
-  SHEET_BEHIND: 10,         // the level is held this far short of the car's back end
-  // Stage 5's mid-boss (battlecar.js): the battle car, half-way up the train.
-  // Its measures are along the car from its back end, and up from the sand.
-  CAR_LONG: 150,
-  CAR_HALF: 4.8,            // half its width
-  CAR_ROOF: 8,              // how high its roof is: what the mech lands on
-  CAR_TOWERS: [26, 124],    // where its two gun towers stand along it, aft and fore...
-  CAR_TOWER: [5, 4.4, 10],  // ...each this big: half its length, half its width, its height over the roof
-  CAR_MAST: 75,             // where the beam mast stands...
-  CAR_MAST_SIZE: [1.6, 1.6, 15],   // ...and its size, as a tower's; the beam comes from just over its head
-  CAR_STUMP: 2.5,           // what is left of a part once it is destroyed, over the roof
-  CAR_TOWER_RADIUS: 5.6,    // what shots and the blade meet: a tower this thick up the middle of it
-  CAR_MAST_RADIUS: 2.6,
-  CAR_TOWER_HP: 160,
-  CAR_MAST_HP: 170,
-  CAR_PART_SCORE: 900,
-  CAR_SCORE: 2500,          // when the last part goes: more than a gunship, less than a boss
-  CAR_INTRO: 2.2,           // seconds from the hold to its first attack: the view swings round
-  CAR_REST: [1.3, 1.9],     // seconds between attacks, at the least and the most, with all three parts standing...
-  CAR_QUICKER: 1 / 3,       // ...and a third less for each part gone
-  CAR_ATTACKS: ['volley', 'beam', 'rake'],   // in turn, leaving out what has no part left to make it
-  CAR_VOLLEY_AIM: 0.55,     // a tower's guns turn on the mech this long...
+  // beaten, the mech drawn out of the tube into a room beside the boss, turned
+  // to face it.
+  HOLD_PULL: 4,             // how quickly it is drawn out into the room as the hold begins, and back into the tube after
+  HOLD_BEHIND: 10,          // the level is held this far short of the battle car's back end
+  // Stage 5's mid-boss (battlecar.js): the battle car, half-way up the train,
+  // one armoured box car with its weapons inside it. Its measures are along it
+  // from its back end, across from its centre line, and up from the sand.
+  CAR_LONG: 200,
+  CAR_HALF: 11,             // half its width
+  CAR_ROOF: 34,             // how high its roof is: higher than any car in the train
+  CAR_ROOM: [20, 8, 90, 24],   // the room it is fought from: past each end of it, from its side, out to, and over its roof
+  CAR_INTRO: 2.6,           // seconds from the hold to its first attack, while the view swings round...
+  CAR_OUT: 1.4,             // ...the last this long of it for its guns to run out and its racks to rise
+  CAR_PART_SCORE: 700,      // each weapon
+  CAR_SCORE: 2500,          // when the last goes: more than a gunship, less than a boss
+  CAR_REST: [1.3, 1.9],     // seconds between attacks, at the least and the most, with every weapon there...
+  CAR_QUICKER: 0.1,         // ...and a tenth less for each weapon gone
+  CAR_ATTACKS: ['volley', 'salvo'],   // in turn, leaving out what has no weapon left to make it
+  // Its gun ports, low along its side: twin guns run out of them, and fire
+  // volleys at the mech by turns.
+  CAR_PORTS: [34, 100, 166],
+  CAR_PORT_UP: 13,          // how high over the sand
+  CAR_PORT_OUT: 3.2,        // how far the guns run out of the side
+  CAR_PORT_RADIUS: 3.2,     // what shots and the blade meet
+  CAR_PORT_HP: 100,
+  CAR_VOLLEY_AIM: 0.9,      // a port's guns turn on the mech this long...
   CAR_VOLLEY: 6,            // ...and fire this many shots, alternately led and not...
-  CAR_VOLLEY_MORE: 0.25,    // ...and this many more for each point of threat over the stage's own
+  CAR_VOLLEY_MORE: 0.15,    // ...and this many more for each point of threat over the stage's own
   CAR_VOLLEY_EVERY: 0.15,   // seconds apart
   CAR_SHOT_SPEED: 85,
-  CAR_MUZZLE: 3.6,         // from where a tower's guns turn out to their muzzles
-  CAR_RAKE_DROP: 0.5,       // the rake: a tower drops its guns level with the roof...
-  CAR_RAKE_WARN: 1.3,       // ...the roof of its half of the car is marked this long...
-  CAR_RAKE_TIME: 1.0,       // ...and raked this long...
-  CAR_RAKE_HIGH: 5.5,       // ...as high as this over the roof
-  CAR_RAKE_DAMAGE: 1,
-  CAR_BEAM_AIM: 0.9,        // the beam: a line from the mast's head follows the mech this long...
-  CAR_BEAM_LOCK: 0.5,       // ...stands, locked and blinking, this long...
-  CAR_BEAM_SWING: 1.1,      // ...and fires, swinging on through a quarter turn in this long
-  CAR_BEAM_RADIUS: 1.6,
-  CAR_BEAM_DAMAGE: 1,
+  CAR_MUZZLE: 6.4,          // from where its guns turn out to their muzzles
+  // Its rams, between the ports: plates in the side that punch out at a mech
+  // in front of one.
+  CAR_RAMS: [67, 133],
+  CAR_RAM_UP: 19,           // how high over the sand
+  CAR_RAM_LANE: [7, 7],     // a mech this near the line it punches along, along the car and up, is in front of it...
+  CAR_RAM_REACH: 30,        // ...and one this near the car's side sets it off; it punches as far
+  CAR_RAM_WARN: 0.75,       // the plate is marked this long...
+  CAR_RAM_PUNCH: 0.18,      // ...it punches out in this long...
+  CAR_RAM_HANG: 1.7,        // ...hangs out this long...
+  CAR_RAM_BACK: 0.6,        // ...draws back in this long...
+  CAR_RAM_AGAIN: 1.0,       // ...and waits this long before it can again
+  CAR_RAM_HEAD: 5,          // half the size of its head, and of the plate it is in the side...
+  CAR_RAM_ROD: 1.4,         // ...and its piston's radius
+  CAR_RAM_DAMAGE: 1,
+  CAR_RAM_THROW: 60,        // the mech it hits is thrown back at this speed
+  CAR_RAM_HP: 70,
+  CAR_RAM_RANGE: [12, 24, 0.12],   // shots from further off than the blade reaches do less (body.js, bite())
+  // Its missile racks, on the roof at its ends: they rise out of hatches.
+  CAR_RACKS: [16, 184],
+  CAR_RACK_X: -3,           // across the roof from its middle: towards the far side, so that the roof hides them from low down
+  CAR_RACK_UP: 3.5,         // how high they rise
+  CAR_RACK_RADIUS: 3,
+  CAR_RACK_HP: 90,
+  CAR_SALVO_AIM: 0.8,       // a rack's lamps flash this long...
+  CAR_SALVO: 4,             // ...and it sends this many, and one more for each THREAT_BOSS_VOLLEY over the stage's own...
+  CAR_SALVO_FLIGHT: 1.3,    // ...which take this long to reach the mech from nowhere...
+  CAR_SALVO_SPEED: 110,     // ...and a second more for each this many units away...
+  CAR_SALVO_STAGGER: 0.14,  // ...each arriving this long after the one before
+  CAR_SALVO_FAN: 26,        // how fast they spread along the car...
+  CAR_SALVO_RISE: 34,       // ...and climb, as they leave
+  CAR_SALVO_COAST: 0.5,     // seconds one flies on once it has lost the mech
 
   // Score
   KILL_SCORE: 100,

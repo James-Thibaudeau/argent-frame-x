@@ -13,9 +13,11 @@
 // wheels. On its back the turret of the main gun, under an armoured hood that
 // opens in two halves, the gun's sight rising out of it.
 //
-// It is made at one eighth of its size (SCALE in src/art/loco.js). The hull is
-// the very block the rules have (LOCO_HULL and LOCO_CUTS in src/config.js), so
-// that what is seen is what is hit. Each piece is made about its own joint:
+// It is made at one eighth of its size as first built (SCALE in src/art/loco.js).
+// The engine is now twice that size, as the train is, and drawn twice as large:
+// this script still works in the units it was first built in (GROWN), so the
+// numbers below are those. The hull is the very block the rules have (LOCO_HULL
+// and LOCO_CUTS in src/config.js, halved), so that what is seen is what is hit. Each piece is made about its own joint:
 //
 //   hull    about its middle, the front at +y
 //   wheel   about its axle, along x
@@ -30,9 +32,9 @@
 import { CFG } from '../src/config.js';
 import { tube, plate, prism, box, cyl, rod, both, writeModel } from './model_kit.mjs';
 
-const K = 1 / 8;
-const [HF, HR, HU] = CFG.LOCO_HULL;
-const [TF, , TU] = CFG.LOCO_TURRET;
+const K = 1 / 8, GROWN = 2;
+const [HF, HR, HU] = CFG.LOCO_HULL.map((v) => v / GROWN);
+const [TF, , TU] = CFG.LOCO_TURRET.map((v) => v / GROWN);
 
 const MAT = {
   char: 'mat("armor_char", color=(0.13,0.13,0.16), metallic=0.6, roughness=0.42)',
@@ -82,7 +84,7 @@ const across = (pts, f0, f1) => prism(k(pts), 'front', f0 * K, f1 * K);
 const along = (pts) => prism(k(pts), 'side', -2, 2);
 
 // Where the racks are, forward from the middle (loco.js has the same).
-const RACKS = [-27, -19, -11, -3, 21, 29], RACK_UP = 1.5;
+const RACKS = [-27, -19, -11, -3, 21, 29], RACK_UP = 1.5;      // src/loco.js has these, at twice the size
 // How big the wheels are, and how far in (src/art/loco.js puts them along it).
 const WHEEL_R = 1.7, WHEEL_IN = HR - 1.1;
 
@@ -203,7 +205,7 @@ part('wheel', [
 
 // BARREL: the breech in the turret, the barrel, its sleeve and the brake at the muzzle.
 {
-  const L = CFG.LOCO_BARREL;
+  const L = CFG.LOCO_BARREL / GROWN;
   part('barrel', [
     ['frame', [bx(1.8, 3.0, 1.8, [0, 0.6, 0], 0.15)]],
     ['steel', [
