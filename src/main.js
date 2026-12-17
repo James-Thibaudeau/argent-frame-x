@@ -26,6 +26,7 @@ import { createInput } from './input.js';
 import { controlText } from './controls.js';
 import { createHud } from './hud.js';
 import { createAudio } from './audio.js';
+import { intensity, scene } from './score.js';
 
 // For development: ?arena=deck (or plaza) ends the stage with one of the
 // arenas that has no stage of its own yet, and a run begins inside it. Keys 7
@@ -349,13 +350,18 @@ function advance(dt) {
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run);
   input.showPlayer(sim.player);
-  const chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth), behind = fireBehind(sim);
+  const behind = fireBehind(sim);
   // In the storm the wind blows, until the mech is up out of it; and on the
   // way into it (a section whose look is 'storm'), rising as it goes in.
   const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12))
     : intoStorm && sim.mode === 'path' ? 0.8 * Math.max(0, Math.min(1, (sim.player.s - intoStorm.from + 150) / 250)) : 0;
-  audio.update(sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult, mode === 'play', sim.mode !== 'path' && !!sim.boss, sim.mode === 'path' && sim.blackout,
-    chase, Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind);
+  // The music: which of the stage's tracks the moment wants, how fast, and
+  // how many locks the mech has (score.js).
+  audio.update({
+    mult: sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult,
+    running: mode === 'play', ...scene(sim, stage), intensity: intensity(sim),
+    fire: Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind,
+  });
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
   const front = mode === 'splash' || mode === 'title' || mode === 'stages';
@@ -372,6 +378,7 @@ window.argent = {
   get door() { return door; },
   cutPower(seconds) { cutPower(sim, seconds); }, restorePower() { restorePower(sim); },
   get mode() { return mode; },
+  get music() { return audio.music; },   // once Tone has loaded: its state (score.js)
   set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },
   advance,                   // step it by hand, where the page is given no frames of its own

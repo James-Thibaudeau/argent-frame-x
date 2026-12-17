@@ -1,10 +1,11 @@
 # Music: a score for each stage
 
-Proposed, not built. This replaces the music there is now (`src/music.js`:
-one path track and one arena track for every stage, in A minor, played on
-plain Web Audio) with a rig built on Tone.js and a suite of tracks for each
-stage: its path, its mid-boss where it has one, and its boss. The rules for
-music that `docs/PLAN.md` has settled stay; they are listed under Kept.
+Built. This replaced the music there was (one path track and one arena
+track for every stage, in A minor, played on plain Web Audio) with a rig
+built on Tone.js and a suite of tracks for each stage: its path, its mid-boss
+where it has one, and its boss. The rules for music that `docs/PLAN.md` had
+settled stay; they are listed under Kept. What is left is judging it by ear,
+in `jukebox.html` and in each stage: see Still to do.
 
 ## In short
 
@@ -24,17 +25,18 @@ music that `docs/PLAN.md` has settled stay; they are listed under Kept.
   brings in the arpeggio lead as the mech's locks gather.
 - Stage 1's path track is the reference: 132 bpm, F minor.
 
-## Kept from the music there is
+## Kept from the music there was
 
-Settled in `docs/PLAN.md` (Music, and the stages' own sections). The new
-score keeps all of it:
+Settled in `docs/PLAN.md` (Music, and the stages' own sections). The score
+keeps all of it:
 
 - The music is always under the sound: shots, hits and alarms are heard
   first, and the sounds in `MUSIC.DUCK` push it down.
 - On the path the tempo never follows the throttle; speed is heard as layers
   coming in. A boost adds the ride and doubles the lead an octave up.
-- Into an arena: two bars of build-up, then the drop. A boss track has no
-  rising notes and no square waves: those are the boss's warnings.
+- Into an arena: two bars of build-up, then the drop (one bar into a
+  mid-boss). A boss track has no rising notes and no square waves: those are
+  the boss's warnings.
 - A boss's second phase is busier. Once a boss is down there is only the
   drone (`MUSIC.REST`).
 - Stage 3's blackout: the music cuts dead with the lights, leaving the drone
@@ -46,37 +48,38 @@ score keeps all of it:
   in. A result card stops it, and the next run starts from the top.
 - Nothing in the music changes the simulation.
 
-What changes: one key and two tempos for every stage give way to each
-stage's own; the instruments are rebuilt on Tone.js; intensity is new.
+What changed: one key and two tempos for every stage gave way to each
+stage's own; the instruments were rebuilt on Tone.js; intensity is new.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html` | The import map gets `"tone": "https://cdn.jsdelivr.net/npm/tone@15.1.22/+esm"`, pinned as three.js is. jsDelivr's `+esm` build resolves Tone's own import (`standardized-audio-context`); the plain `build/esm` does not. |
-| `src/score.js` (new) | The notes: every suite as data, the rig's settings as data, and the functions that say what plays on each sixteenth, which track is wanted now, and how intense it is. No Tone, no three.js, no DOM: the check runs it in Node. It goes on CLAUDE.md's list of such files. |
-| `src/music.js` (rewritten) | The rig: Tone's instruments, effects and transport, built from `score.js`'s settings, and the sequencer that asks `score.js` what to play. Browser only, as `render.js` is. Nothing else in the game knows Tone is there. |
+| `src/score.js` | The notes: every suite as data, the rig's settings as data (`RIG`), the sequencer (`createScore`), what plays on each sixteenth (`notesAt`), which track is wanted now (`scene`), how intense it is (`intensity`), and how the sound follows it (`toneOf`). No Tone, no three.js, no DOM: the check runs it in Node, and it is on CLAUDE.md's list of such files. |
+| `src/music.js` | The rig: Tone's instruments and effects, built from `score.js`'s settings, playing the notes the sequencer hands over at the times it gives. Browser only, as `render.js` is. Nothing else in the game knows Tone is there. |
 | `src/audio.js` | Loads Tone on the first key press (`import('tone')`), hands it its AudioContext and master gain, and passes frames and events on as now. If Tone fails to load (offline, the CDN down) there is no music, a line in the console, and every sound effect still plays. |
-| `src/config.js` | `MUSIC`: the mix, the ducking, the pump, intensity's floors and ranges, smoothing times, the layers' thresholds, the lead-in and the rest. Tempos and keys move to the suites in `score.js`. |
+| `src/config.js` | `MUSIC`: the mix (`MIX`), the ducking, the pump, intensity's floors (`FLOORS`) and what it moves (`TONE`), smoothing times, the layers' thresholds (`PATH_LAYERS`, `FIGHT_LAYERS` for drive, `LEVEL_LAYERS` for intensity), the lead-in and the rest. Tempos and keys are the suites' in `score.js`. |
 | `src/stage.js` | Every stage, practice arena and practice path names its suite (`music`). A fight or section says which track it takes where the default is wrong (`cue`). |
 | `src/main.js` | Each frame, asks `score.js` for the scene and the intensity, and hands them on. |
-| `jukebox.html` (new) | What `gallery.html` is for the models: every suite and track on its own, with sliders for drive and intensity and buttons for the events (phase, power out, power back, boss down). It is where the music is judged by ear. |
+| `jukebox.html`, `src/jukebox.js` | What `gallery.html` is for the models: every suite and track on its own, with sliders for the throttle and the locks, and buttons for what the game does (a second phase, a new fight, the boss down, a clear, the power out, stage 4's way out). A meter shows the level. `?suite=&track=&throttle=&locks=` sets it, and `&lite` plays it as a phone does. It is where the music is judged by ear. |
 | `tools/check.mjs` | The music's checks, rewritten against `score.js`: see Checks. |
 
 ### Why the notes are apart from the sound
 
-The check runs in Node, with no browser. Today it drives `music.js` through
-a stand-in AudioContext and counts the notes started. Tone wants a real
-context, so that cannot go on. Keeping every decision in `score.js` (what
-plays, when it switches, how loud each layer is) keeps all of that checked;
-`music.js` only turns notes into sound. What the check loses is the sound
-itself and the timing, which `jukebox.html` is for.
+The check runs in Node, with no browser. The old music was driven there
+through a stand-in AudioContext; Tone wants a real one. Keeping every
+decision in `score.js` (what plays, when, when it switches, how loud each
+layer is) keeps all of that checked, timing included; `music.js` only turns
+notes into sound. What the check cannot hear is the sound itself, which
+`jukebox.html` is for.
 
 ## The rig
 
 One set of instruments, built once, when Tone has loaded. A suite changes
 their settings (its `tone`: see Suites); it does not build its own. The
-numbers here are starting points, to be tuned by ear.
+numbers are `RIG` in `score.js` and `MUSIC.MIX` in config, set by measuring
+(the whole about as loud as the old music) and to be tuned by ear.
 
 ```
 drone ──────────────────────────────────────────────────────┐
@@ -93,12 +96,14 @@ sends: one reverb, one delay in time with the tempo
   up, through a low-pass at 300 to 700 Hz, as now, tuned to the suite's
   root. It is what is left when everything else stops.
 - **Pad.** `Tone.PolySynth` of `Tone.Synth` with `oscillator: { type:
-  'fatsawtooth', count: 7, spread: 35 }` (the supersaw): attack 0.4 to 0.8 s,
-  release 2 to 3 s, six voices (a chord of four and the last one's tails).
-  Into a 24 dB low-pass (`rolloff: -24`, Q 2 to 4) whose cutoff a `Tone.LFO`
-  moves, synced to the transport: one cycle in two bars unless the suite says
-  otherwise. Where the LFO swings between is where intensity is heard most
-  (see Intensity). Then a light `Tone.Chorus` for width, and the pump.
+  'fatsawtooth', count: 7, spread: 35 }` (the supersaw): attack 0.5 s,
+  release 1.6 s, twelve voices (a chord of four, and at 150 bpm the tails of
+  the two before it). Through a little distortion where the suite asks for
+  grit, into a 24 dB low-pass (`rolloff: -24`, Q 2.5) whose cutoff a
+  `Tone.LFO` moves, its rate set from the tempo: one cycle in two bars unless
+  the suite says otherwise (`lfoBars`). Where the LFO swings between is where
+  intensity is heard most (see Intensity). Then a light `Tone.Chorus` for
+  width, and the pump.
 - **Bass.** Two layers, both mono. A `Tone.FMSynth` (harmonicity 1,
   modulation index 6 to 14, a modulation envelope that falls away in 60 to
   120 ms: the punch is the index dying) through `Tone.Distortion` (0.3 to
@@ -108,8 +113,8 @@ sends: one reverb, one delay in time with the tempo
   through the pump.
 - **The pump.** The sidechain sound, made by hand. On every quarter note the
   pad's and the bass's gain drops at the beat and comes back over about a
-  dotted sixteenth (`setValueAtTime`, then `setTargetAtTime`), scheduled from
-  the transport whether the kick plays that beat or not. Depth from 0.35 with
+  dotted sixteenth (two `setTargetAtTime`s), scheduled by the sequencer
+  whether the kick plays that beat or not. Depth from 0.35 with
   no drive to 0.7 at full (`MUSIC.PUMP`). Drums, arp and drone are not
   pumped.
 - **Kick.** `Tone.MembraneSynth` (pitch decay 0.03 to 0.06, 6 to 8 octaves,
@@ -121,33 +126,34 @@ sends: one reverb, one delay in time with the tempo
 - **Hats.** `Tone.NoiseSynth` through a high-pass at 7 to 9 kHz and a gentle
   peak near 10 kHz. Closed: decay 25 to 40 ms. Open: 120 to 250 ms, choked by
   the next closed one. Velocity from the pattern: accent, normal and ghost
-  are 1, 0.55 and 0.25. A small fixed variation by step keeps sixteenths from
-  sounding like a machine gun; it comes from a hash of bar and step, not
-  `Math.random`.
+  are 1, 0.6 and 0.35.
 - **Ride and crash.** Noise through high-passes at 6.5 and 7 kHz, longer
   decays, as now.
-- **Arp lead.** `Tone.MonoSynth` with `fatsawtooth` (count 3, spread 20) and
-  a filter envelope (attack 0, decay 80 to 150 ms), into a dotted-eighth
-  `Tone.FeedbackDelay` (feedback 0.25 to 0.35) and the reverb send. It runs
+- **Arp lead.** A `PolySynth` of `Tone.MonoSynth`s with `fatsawtooth`
+  (count 3, spread 20) and a filter envelope (attack 0, decay 120 ms), ten
+  voices, so its notes can ring into each other; into a low-pass that
+  intensity opens, a dotted-eighth `Tone.FeedbackDelay` and the reverb send. It runs
   the chord's tones two to three octaves over the bass, in the order the track
   gives. Silent at low intensity: see Intensity.
-- **Stabs** (boss tracks). A second `PolySynth` of `fatsawtooth` with a
-  short envelope: chords off the beat, through the delay.
-- **Motif** (where a track has a tune). `Tone.MonoSynth`, two detuned saws
-  (`fatsawtooth`, count 2), a longer release. It slides between notes only
-  downwards, and in boss tracks not at all.
+- **Stabs** (fights, and stage 4's fleet). A second `PolySynth` of
+  `fatsawtooth` with a short envelope (a suite can slow its attack and
+  lengthen its release): chords off the beat, through the delay.
+- **Motif** (where a track has a tune). A `PolySynth` of two detuned saws
+  (`fatsawtooth`, count 2), a longer release, and a second voice under it
+  where a track has one (`harm`, in steps of the scale). Nothing in the rig
+  slides between notes.
 - **Effects.** One `Tone.Reverb` (decay 2 to 5 s by suite; it makes its
   impulse response once, at load, and the rig waits on `reverb.ready`), and
   one `Tone.FeedbackDelay` in time with the tempo. Over everything: a gentle
   `Tone.Compressor` (3:1, an attack slow enough to let the kick through), a
   `Tone.Limiter` at -3 dB, the duck (as now), and the fader (pauses and
   result cards), into `audio.js`'s master, so mute works as it does.
-- **On phones** (`MUSIC.LITE`, on a touch device): the pad's count 3 and four
-  voices, no chorus, a shorter reverb. The supersaw is most of the cost.
+- **On phones** (`lite`, when the pointer is coarse): the pad's count 3, no
+  chorus, the reverb at most 2 s. The supersaw is most of the cost.
 
 No `'square'`, `'pulse'` or plain `'sine'` oscillator is a voice of its own
 anywhere in the rig. The rig's settings are data in `score.js`, so the check
-holds them to that.
+holds them to that, and to enough voices that no note is dropped.
 
 ## Suites
 
@@ -155,21 +161,25 @@ A suite is data in `score.js`, keyed by name:
 
 ```js
 meridian: {
-  root: 'F', scale: 'aeolian', bpm: 132,
-  tone: { padLfo: '2m', reverb: 2, distortion: 0.35, swing: 0 },
-  path: { chords, beat, bass, arp, motif, passes },
-  boss: { root, scale, bpm, chords, beat, bass, arp, stabs, phase2 },
+  name: 'meridian',
+  tone: { reverb: 2, lfoBars: 2, dist: 0.35 },        // the sound's settings
+  path: { bpm: 132, key: 'F aeolian', chords, beat, bass, arp, motif, passes },
+  boss: { bpm: 140, key: 'F phrygian', chords, stab, phase2 },
   // mid: { ... }        where the stage has a mid-boss
 }
 ```
 
-A track has:
+What a track leaves out it takes from the path's or the fight's defaults in
+`score.js` (`PATH`, `FIGHT`). A track has:
 
 - `chords`: eight, one a bar. A chord is its bass note and the tones the arp
   runs over.
-- `beat`: sixteen steps a line, one line per drum, as now: `X` accent, `x`
-  normal, `-` ghost, `.` rest.
-- `bass`: sixteen steps, each an interval above the bar's root, or a rest.
+- `beat`: sixteen steps a line, lines per drum, each with the layer that
+  brings it in: `X` accent, `x` normal, `-` ghost, `.` rest. A pair of lines
+  alternates bar by bar.
+- `bass`: sixteen steps, each a letter for a note of the bar's chord (`r`
+  root, `o` octave, `f` fifth, `t` third, `n` the next chord's root, `p` the
+  step below), or a rest.
 - `arp`: an order over the chord's tones. Its length need not be sixteen: six
   against sixteen keeps it shifting, as now.
 - `motif`: a tune, as `[sixteenth it starts on, note, sixteenths long]` a bar.
@@ -178,8 +188,11 @@ A track has:
   loop played for three minutes does not wear. The harmony and the loop are
   eight bars; the passes make the piece 32 bars round; a track can still come
   in on any bar.
-- `keep`: notes outside the key that are the track's own (the flat second,
-  the tritone, a borrowed chord). The check allows those and no others.
+- `keep`: notes outside the key that are the track's own (the leading note,
+  a borrowed chord). The check allows those and no others.
+- And where a track wants them: `swing`, `rolls` (the hats' last beat in
+  thirty-seconds), `stab`, `harm`, `phase2` (what its second phase changes)
+  and `tone`.
 
 A track's last bar leads back into its first (a dominant, or a chord a step
 from the tonic), so the loop has no seam: a note may ring over the join, and
@@ -224,7 +237,7 @@ fight.
 - Path, C Dorian (minor with a major sixth, A natural: the brightest of the
   six), 128. Chords: Cm, Cm, F, F, E♭, B♭, F, Gm. A broken beat
   (`X..X..X...X.....`), the snare on 2 and 4, the hats swung (`swing: 0.15`),
-  long bass notes that slide down into the next. The pad's LFO slow (four
+  long bass notes. The pad's LFO slow (four
   bars) and wide; reverb 3.5 s.
 - Boss, the rival: C Phrygian (D♭), 144. It brings in **the rival's motif**:
   five notes, the root, the flat second, the fifth, the flat sixth and the
@@ -253,9 +266,9 @@ fight.
   open hats off the beat; the longest reverb (5 s), and the delay on the arp.
   A brass-like stab (the FM bass's voice with a slow attack, index 3) on bars
   1 and 5: the fleet.
-- Boss, the relay hall: D Phrygian (E♭), 148. The rival's motif again, now in
-  fourths, and a second arp line for its fins. Second phase (proposed): when
-  the first relay breaks (`relay`). Then the way out, as in Kept.
+- Boss, the relay hall: D Phrygian (E♭), 148. The rival's motif again, now
+  with a second voice a fourth under it. Second phase: when the first relay
+  breaks (`relay`). Then the way out, as in Kept.
 
 **5. Sorrel (Sorrel Flats).** The train across the desert.
 
@@ -263,14 +276,14 @@ fight.
   Gm, E♭, E♭, Cm, Cm, D, D. The wheels: the hats in one figure all through,
   accented as rail joints go by, which the plan already proposes for the
   wheels' own sound; a galloping kick (1, the last sixteenth of 2, 3); the
-  bass in a gallop (root, root, octave). A little `Tone.BitCrusher` on the
+  bass in a gallop (root, root, octave). A little grit (distortion) on the
   pad, for the heat.
 - Mid-boss, the battle car: the same key and tempo, so it comes in on the
   next bar with nothing to change but the parts. The drums full, stabs in
   threes, a motif of its own.
 - Boss, the engine in the storm: G Phrygian (A♭), 150. The storm's wind is a
-  sound effect: the pad stays under 2 kHz in this track to keep clear of it.
-  Second phase (proposed): the first time its hood opens (`hoodopen`). The
+  sound effect: the pad stays under 2 kHz in this track to keep clear of it
+  (`padMax`). Second phase: the first time its hood opens (`hoodopen`). The
   fly-off: only the drone.
 
 **6. Starfall.** The last stage: back in F minor, faster, everything in.
@@ -281,16 +294,18 @@ fight.
   whole, and a second voice a fifth under it for the great blade.
 - The climb: the path track with the mid-boss's drums under it, as the plan
   proposes.
-- The hangar door, with the rival on the mech's side (proposed): the rival's
-  motif in F major (F, G, C, D, C) over the path's drums.
+- The hangar door, with the rival on the mech's side: the rival's motif in F
+  major (F, G, C, D, C) over the path's drums.
 - Inside: only the drone.
 - Boss, the crab: F Locrian (G♭ and C♭), 156. The last fight has a track of
   its own, which answers the plan's open question.
 
+Stage 6 is not built yet; its suite is, and plays in the jukebox.
+
 ## Scenes: which track plays
 
-`scene(sim, stage)` in `score.js` says what is wanted; `music.js` gets there
-as the table says.
+`scene(sim, stage)` in `score.js` says what is wanted; the sequencer gets
+there as the table says.
 
 | Scene | When | What is heard | How it comes in |
 |---|---|---|---|
@@ -298,7 +313,7 @@ as the table says.
 | path | `sim.mode` is `'path'` | the suite's path track | from the top of the loop, on a crash |
 | dark | the path, `sim.blackout` | the drone and a half-time kick; the track stops dead | at once (its gain to 0 in 25 ms) |
 | back | the power back | the path track built back over two bars | on the next bar |
-| mid | `sim.mode` is `'held'`, or an arena whose `cue` is `'mid'` | the suite's mid track | after the hold's alarm, on the next bar, with a crash. The same tempo as the path, so nothing to ramp |
+| mid | `sim.mode` is `'held'`, or an arena whose `cue` is `'mid'` | the suite's mid track | a bar of lead-in (the tempo ramping, where it differs), then the drop |
 | boss | an arena with its boss up | the suite's boss track | two bars of lead-in (a heartbeat kick, a snare build, the tempo ramping from the path's to the boss's), then the drop |
 | phase 2 | the boss's second phase | the boss track's second arrangement | on the next bar |
 | chase | stage 4's way out (`chase`, as `main.js` works it out now) | the boss track at its busiest, with the ride | no break |
@@ -306,8 +321,8 @@ as the table says.
 | after a mid-boss | the hold won (`bossdown` with `held`) | a bar of the drone, then the path track | from the top of the loop, on a crash |
 
 Which event is each boss's second phase: `phase` for the warden and the
-rival, `walkerdown` for the walker, and, proposed, `relay` for the hall and
-`hoodopen` for the engine.
+rival, `walkerdown` for the walker, `relay` for the hall and `hoodopen` for
+the engine.
 
 Stage 6's climb, door and inside are sections with a `cue` of their own
 (`'climb'`, `'door'`, `'drone'`). By default a hold is `'mid'` and an arena
@@ -315,9 +330,9 @@ Stage 6's climb, door and inside are sections with a `cue` of their own
 arena and `'mid'`). A practice arena or path (`?arena=`, `?path=`) names the
 suite of the stage it comes from.
 
-The transport runs on through every change. The tempo changes only in a
-lead-in (`transport.bpm.rampTo` over its two bars). Coming back to the path
-after a fight, the path track starts again from the top at its own tempo.
+A switch lands on the old track's next beat. The tempo changes only in a
+lead-in, ramping over it. Coming back to the path after a fight, the path
+track starts again from the top at its own tempo.
 
 ## Intensity
 
@@ -325,12 +340,14 @@ after a fight, the path track starts again from the top at its own tempo.
 from is `intensity(sim)` in `score.js`, which `main.js` calls each frame.
 
 What raises it is the mech's homing lasers locking on: `sim.player.locks`,
-out of `sim.player.laserMax`. Each lock is a step up. The launch is the
-peak, so it holds for a bar after the locks are spent before it falls. A
-fight puts a floor under it, so a mech without laser emitters still has it:
+out of `sim.player.laserMax` (0 without emitters, or with the power out).
+Each lock is a step up. The launch is the peak, so it holds for a bar after
+the locks are spent before it falls. The sequencer puts a floor under it in
+a fight, from what it is playing (`MUSIC.FLOORS`), so a mech without laser
+emitters still has it:
 
 ```
-intensity = floor + (1 - floor) * locks / max(1, laserMax)
+level = floor + (1 - floor) * locks / laserMax
 ```
 
 | Where | Floor |
@@ -341,8 +358,8 @@ intensity = floor + (1 - floor) * locks / max(1, laserMax)
 | the way out | 0.9 |
 | the power out | 0: nothing works, the music neither |
 
-`music.js` smooths it: up with a time constant of 0.25 s, and down with one
-of 2.5 s once the bar's hold is over.
+The sequencer smooths it: up with a time constant of 0.25 s, and down with
+one of 2.5 s once the bar's hold is over (`MUSIC.INTENSITY_RISE`, `_FALL`).
 
 What it does, from nothing to full (the values in between follow on):
 
@@ -351,15 +368,16 @@ What it does, from nothing to full (the values in between follow on):
 | 0 | LFO between 300 Hz and 1.1 kHz, over two bars | low-pass at 500 Hz, index 5 | silent | closed only |
 | 0.25 | | | fades in, in eighths | |
 | 0.5 | | | all there | an open hat off the beat |
-| 0.7 | | | sixteenths | harder accents |
+| 0.7 | | | sixteenths | |
 | 0.85 to 1 | LFO between 1.2 and 6 kHz, over one bar | 3 kHz, index 14, more distortion | doubled an octave up | |
 
 Cutoffs follow intensity exponentially, as the ear hears them, not in a
-straight line. The thresholds and ranges are `MUSIC.INTENSITY` in config.
+straight line (`toneOf` in `score.js`). The thresholds are
+`MUSIC.LEVEL_LAYERS` and the ranges `MUSIC.TONE`.
 
 Drive is apart from it, and stays the throttle's (0.6x to 1.6x, more in a
 boost; the mech's speed in an arena, as now). It decides the drums and the
-bass (`MUSIC.LAYERS`). So a slow mech with every lock on has an open filter
+bass (`MUSIC.PATH_LAYERS`, `FIGHT_LAYERS`). So a slow mech with every lock on has an open filter
 and the arp lead over a half-time kick, and a fast one with no locks has
 full drums under a closed filter.
 
@@ -374,80 +392,83 @@ so it is not used.
 // In audio.js, on the first key press:
 const Tone = await import('tone');
 Tone.setContext(ctx);                                // the AudioContext audio.js made
-const music = await createMusic(Tone, master);       // once the reverb is made
+const music = await createMusic(Tone, master, { lite });   // once the reverb is made
 
-music.setStage(name);       // 'meridian' ... at the start of a run or a practice
-music.setIntensity(x);      // 0 to 1
-music.update(frame);        // each frame: { running, scene, drive, dark, chase }
-music.consume(events);      // ducking, phase, bossdown, daylight, dead, clear, hold
+music.setIntensity(x);      // the locks' share, 0 to 1: intensity(sim)
+music.update(frame);        // each frame: { running, suite, track, chase, dark, drive }
+music.consume(events);      // ducking, arena, hold, phase, bossdown, daylight, dead, clear
+music.state                 // what it is playing: suite, track, bar, bpm, level, drive
 ```
 
-`window.argent.music` has `setIntensity` and a `cue(name)` that forces a
-track, for trying it from the console.
+`window.argent.music` is the music once Tone has loaded; its `state` says
+what is playing, for the console.
 
 ### The sequencer
 
-- Tone's transport is the clock. One `scheduleRepeat` every sixteenth asks
-  `arrange(track, bar, step, drive, intensity)` in `score.js` for its notes,
-  and plays each at the time Tone gives. The pump is scheduled from the same
-  callback, on the quarters.
-- Notes that would land more than 50 ms late (after the page stalls) are
-  dropped, not all played at once: no burst of missed notes, as now.
-- Paused, the fader closes (`MUSIC.FADE`) and the transport stops; on play it
-  goes back to the start of the bar it was in.
-- With the page hidden, `audio.js` suspends the context as now, and Tone's
-  clock stops with it.
+- Tone's transport is not used. The sequencer is `createScore()` in
+  `score.js`, run each frame as the old music was: it hands over every
+  sixteenth that falls within `MUSIC.AHEAD` (0.2 s), each with its time on
+  the AudioContext's clock, and `music.js` starts Tone's instruments at those
+  times. The pump, the bus and the fader come the same way. So the timing is
+  in `score.js`, where the check runs it.
+- After a stall the sequencer jumps ahead rather than play what it missed:
+  no burst of missed notes, as before.
+- Paused, the fader closes (`MUSIC.FADE`); on play it goes back to the start
+  of the bar it was in.
+- With the page hidden, `audio.js` suspends the context as before.
 - `score.js` uses no `Math.random`, so the check sees the same notes every
-  run. Tone's `'random'` patterns are not used.
+  run.
 
 ### Loading Tone
 
 - The version is pinned in the import map. The `+esm` build is about 230 kB
   with its one dependency, fetched on the first key press, not with the page.
-- First thing to prove: that Tone plays on `audio.js`'s own context into its
-  master (`Tone.setContext` takes a native AudioContext). If it does not,
-  the other way round: `audio.js` makes its sounds on Tone's context
-  (`Tone.getContext().rawContext`).
+- Tone plays on `audio.js`'s own context (`Tone.setContext` takes the native
+  AudioContext), into its master, so mute and the effects' levels work as
+  before. If Tone does not load (offline, the CDN down) there is no music, a
+  line in the console, and every sound effect still plays.
 
 ## Checks
 
-The check's music section is rewritten against `score.js`. It holds:
+The check's music section runs `score.js`. It holds:
 
 - Every stage, practice arena and practice path names a suite there is, and
   every track it can call for is in that suite (path; mid where it has a hold
-  or an arena whose `cue` is mid; boss).
+  or an arena whose `cue` is mid; boss). Each stage has a suite, and a key
+  and tempo, of its own; no fight is slower than its path.
 - Every track is eight bars: eight chords, every line of the beat and the
   bass sixteen steps; played round, bar 8 runs into bar 1 with nothing
   started twice or cut off.
 - Every note is in its track's key, or in its `keep`.
 - The rig: no `'square'`, `'pulse'` or plain `'sine'` voice (the sub's sine
-  goes through saturation); no note in a boss track slides upwards.
+  goes through saturation); nothing slides; at its busiest no track asks a
+  part for more notes at once than it has voices.
 - The layers grow with drive and with intensity: over a loop, more notes at
   1.0x than at 0.6x and more at 1.6x than at 1.0x; the arp lead silent below
   its threshold and there above it; no cutoff falls as intensity rises.
-- `intensity(sim)`: 0 on the path with no locks; up with each lock; no
-  dividing by zero without emitters; held a bar after a launch; the floors in
-  fights.
-- `scene(sim, stage)`: path, dark, back, mid (a hold, and stage 6's dish),
-  boss, phase 2, chase, rest and idle, each where it should be.
-- Kept from now: nothing plays while paused; with the power out only a slow
-  kick is left, and it builds again over two bars; only the drone once the
-  boss is down; another run starts it from the top; the lead-in is two bars,
-  and the tempo changes only in it.
+- `intensity(sim)`: 0 with no locks; up with each lock; nothing without
+  emitters or power. Locks bring the arp in, and it holds a bar after a
+  launch before it falls.
+- `scene(sim, stage)`: path, dark, mid (a hold), boss (stage 3's and a
+  practice arena's), and chase on stage 4's way out until the ship ends.
+- Kept from before: nothing plays before a run or while paused; it comes back
+  after a pause; no burst after a gap; it fills out with speed; with the power
+  out only a slow kick is left, and it builds again over two bars; a boss's
+  lead-in ramps the tempo from the path's and drops; the second phase is
+  busier; only the drone once the boss is down; another run starts it again;
+  a mid-boss's bar of lead-in, and the path from the top once it is won;
+  notes handed over just ahead and never late, every one with an end and
+  numbers the sound can use.
 
-## To build it, in this order
+## Still to do
 
-1. Tone loading and playing on `audio.js`'s context, and the rig on its own
-   in `jukebox.html`, playing stage 1's path. Judged by ear before anything
-   else is written: it is the reference for the other five.
-2. `score.js`, the sequencer and the scenes, on stage 1's suite, in the game.
-   The old `music.js` goes and the check is rewritten.
-3. Intensity, from the locks.
-4. The other suites, one at a time, each judged in the jukebox and in its
-   stage. Stage 6's waits for the stage.
-5. Phones: `MUSIC.LITE`, judged on a real one.
-6. README's list of files, CLAUDE.md's list of files the check runs, and
-   PLAN.md's Music section brought up to what is built.
+- Judge every suite by ear, in `jukebox.html` and in its stage, stage 1's
+  path first: it is the reference for the others. The levels were set by a
+  meter, so the whole is about as loud as the old music; the balance between
+  the parts is a first guess.
+- Phones: `lite`, judged on a real one.
+- Stage 6's sections name their tracks (`cue`: `'climb'`, `'door'`,
+  `'drone'`) when the stage is built.
 
 ## Original work
 

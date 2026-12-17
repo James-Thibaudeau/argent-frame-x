@@ -1,0 +1,106 @@
+// jukebox.js — every track of the music on its own, to be judged by ear, as
+// gallery.js shows the models. Open jukebox.html and press Play. Pick a stage's
+// suite and one of its tracks; the throttle is drive (drums and bass come in
+// with it), the locks are intensity (the filters open and the arp lead comes
+// in); the buttons are what the game sends (a boss's second phase, the power
+// out, the boss down, the way out). The address can set it all:
+// ?suite=dawn&track=boss&throttle=1.2&locks=0.5
+// window.jukebox has the music and a meter, for the console.
+
+import { CFG } from './config.js';
+import { SUITES, trackOf } from './score.js';
+import { createMusic } from './music.js';
+
+const query = new URLSearchParams(window.location.search);
+const STAGES = { meridian: '1 Station Meridian', ilmara: '2 Ilmara Coast', veyra: '3 Veyra by night', dawn: '4 Dawn Line', sorrel: '5 Sorrel Flats', starfall: '6 Starfall' };
+const NAMES = { path: 'Path', mid: 'Mid-boss', boss: 'Boss', climb: 'Climb', door: 'Hangar door' };
+const set = {
+  suite: SUITES[query.get('suite')] ? query.get('suite') : 'meridian',
+  track: query.get('track') || 'path',
+  throttle: Number(query.get('throttle')) || 1,
+  locks: Number(query.get('locks')) || 0,
+  running: false, dark: false, chase: false,
+};
+let ctx = null, music = null, analyser = null, buf = null;
+
+const $ = (id) => document.getElementById(id);
+function button(text, on, cls = '') {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (cls) b.className = cls;
+  b.addEventListener('click', on);
+  return b;
+}
+function draw() {
+  const suites = $('suites');
+  suites.replaceChildren(...Object.keys(SUITES).map((s) => button(STAGES[s], () => { set.suite = s; if (!SUITES[s][set.track]) set.track = 'path'; draw(); }, s === set.suite ? 'on' : '')));
+  const suite = SUITES[set.suite];
+  const tracks = Object.keys(NAMES).filter((t) => suite[t]);
+  $('tracks').replaceChildren(...tracks.map((t) => {
+    const tr = trackOf(set.suite, t);
+    return button(`${NAMES[t]} · ${tr.key} · ${tr.bpm}`, () => { set.track = t; draw(); }, t === set.track ? 'on' : '');
+  }));
+  $('play').textContent = set.running ? 'Pause' : 'Play';
+  $('dark').classList.toggle('on', set.dark);
+  $('chase').classList.toggle('on', set.chase);
+  const url = `?suite=${set.suite}&track=${set.track}&throttle=${set.throttle}&locks=${set.locks}`;
+  window.history.replaceState(null, '', url);
+}
+
+async function start() {
+  if (ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();
+  const master = ctx.createGain();
+  master.gain.value = 0.5;                   // as audio.js's
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  buf = new Float32Array(analyser.fftSize);
+  master.connect(analyser).connect(ctx.destination);
+  window.TONE_SILENCE_LOGGING = true;
+  $('status').textContent = 'Loading Tone.js…';
+  const Tone = await import('tone');
+  Tone.setContext(ctx);
+  music = await createMusic(Tone, master, { lite: query.has('lite') });
+  window.jukebox.music = music;
+  $('status').textContent = '';
+}
+
+// The meter: the loudest sample and the level over the last frame's worth.
+function meter() {
+  if (!analyser) return { peak: 0, rms: 0 };
+  analyser.getFloatTimeDomainData(buf);
+  let peak = 0, sum = 0;
+  for (const v of buf) { peak = Math.max(peak, Math.abs(v)); sum += v * v; }
+  return { peak, rms: Math.sqrt(sum / buf.length) };
+}
+
+function tick() {
+  if (!music) return;
+  music.setIntensity(set.locks);
+  music.update({ running: set.running, suite: set.suite, track: set.track, chase: set.chase, dark: set.dark && set.track !== 'boss' && set.track !== 'mid', drive: set.throttle });
+  const s = music.state, m = meter();
+  $('readout').textContent = `bar ${s.bar}   drive ${s.drive.toFixed(2)}   intensity ${s.level.toFixed(2)}${s.phase2 ? '   second phase' : ''}   peak ${m.peak.toFixed(2)}   rms ${m.rms.toFixed(3)}`;
+}
+function frame() { requestAnimationFrame(frame); tick(); }
+requestAnimationFrame(frame);
+setInterval(tick, 50);                        // a hidden page draws no frames
+
+$('play').addEventListener('click', async () => { await start(); set.running = !set.running; draw(); });
+const throttle = $('throttle'), locks = $('locks');
+throttle.min = CFG.THROTTLE_MIN; throttle.max = CFG.THROTTLE_MAX + CFG.BOOST_ADD; throttle.step = 0.05; throttle.value = set.throttle;
+locks.value = set.locks;
+const show = () => { $('throttleV').textContent = `${Number(set.throttle).toFixed(2)}x${set.throttle > CFG.THROTTLE_MAX ? ' boost' : ''}`; $('locksV').textContent = Number(set.locks).toFixed(2); };
+throttle.addEventListener('input', () => { set.throttle = Number(throttle.value); show(); draw(); });
+locks.addEventListener('input', () => { set.locks = Number(locks.value); show(); draw(); });
+const send = (type, more = {}) => { if (music) music.consume([{ type, ...more }]); };
+$('phase').addEventListener('click', () => send('phase'));
+$('fresh').addEventListener('click', () => send('arena'));
+$('down').addEventListener('click', () => send('bossdown', { kind: 'warden' }));
+$('again').addEventListener('click', () => send('clear'));
+$('dark').addEventListener('click', () => { set.dark = !set.dark; draw(); });
+$('chase').addEventListener('click', () => { set.chase = !set.chase; draw(); });
+show();
+draw();
+
+window.jukebox = { set, meter, music: null, get ctx() { return ctx; }, start, tick };

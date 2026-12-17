@@ -4,8 +4,9 @@
 // 4's broadside, plates, relay hall and fire (whose roar is a sound that lasts,
 // louder as it nears), stage 5's engine and the storm's wind (which lasts too),
 // and the alarms. Starts on the first key press
-// (browsers require that), and is silent while the page is hidden. The music,
-// which is what follows the throttle, is music.js.
+// (browsers require that), and is silent while the page is hidden. The music
+// is music.js, on Tone.js, which is fetched then too: until it has come, and
+// for good if it cannot be had, there is no music and every sound here plays.
 
 import { CFG } from './config.js';
 import { createMusic } from './music.js';
@@ -28,7 +29,13 @@ export function createAudio() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
-    music = createMusic(ctx, master, noiseBuf);
+    // Tone plays on this same context, into the same master, so mute and
+    // the hidden page hold for the music as for everything else.
+    window.TONE_SILENCE_LOGGING = true;
+    import('tone')
+      .then((Tone) => { Tone.setContext(ctx); return createMusic(Tone, master, { lite: window.matchMedia('(pointer: coarse)').matches }); })
+      .then((m) => { music = m; })
+      .catch((err) => console.warn('No music: Tone.js did not load.', err));
 
     // No frames are drawn while the page is hidden, so nothing would ever
     // change: stop the clock, and everything carries on from there on return.
@@ -113,7 +120,7 @@ export function createAudio() {
 
   function consume(events) {
     if (!ctx) return;
-    music.consume(events);
+    if (music) music.consume(events);
     for (const e of events) {
       if (e.type === 'fire') {
         tone('square', 1300, 500, 0.06, 0.05);
@@ -370,16 +377,20 @@ export function createAudio() {
     if (k <= 0.01) { try { gale.src.stop(t + 1.5); gale.lfo.stop(t + 1.5); } catch { /* already */ } gale = null; }
   }
 
-  // Called every frame: mult is the throttle multiplier, running is false when
-  // paused or over, tense is true in the boss's arena.
-  // noPower is true while the path is run with the power out; chase on stage
-  // 4's way out; fire, 0..1, how near the fire is; wind, 0..1, the storm's.
-  function update(mult, running, tense, noPower, chase = false, fire = 0, wind = 0) {
+  // Called every frame: mult is the speed multiplier, running is false when
+  // paused or over; suite, track, chase and dark say what music the moment
+  // wants (score.js's scene()); intensity, 0..1, is the mech's locks
+  // (score.js's intensity()); fire, 0..1, how near the fire is; wind, 0..1,
+  // the storm's.
+  function update({ mult, running, suite, track, chase = false, dark = false, intensity = 0, fire = 0, wind = 0 }) {
     if (!ctx) return;
     if (!running) gatherEnd();
     roaring(running ? fire : 0);
     blowing(running ? wind : 0);
-    music.update(mult, running, tense || chase, noPower, chase);
+    if (music) {
+      music.setIntensity(intensity);
+      music.update({ running, suite, track, chase, dark, drive: mult });
+    }
   }
 
   function toggleMute() {
@@ -388,5 +399,5 @@ export function createAudio() {
     return muted;
   }
 
-  return { start, consume, update, toggleMute };
+  return { start, consume, update, toggleMute, get music() { return music; } };
 }

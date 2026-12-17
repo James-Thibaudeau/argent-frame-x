@@ -451,8 +451,8 @@ test pilot clears it, and doing nothing does not.
   (`world.foe`, which `src/render.js` reads; the station leaves it at 1).
 
 Still open on the path: scaling the barrage with threat; whether dashing
-should save the mech from shells; music for the stage; a look at it on a
-phone.
+should save the mech from shells; a look at it on a phone. Its music is its
+suite (`docs/MUSIC.md`).
 
 ### The arena: the carrier's flight deck
 
@@ -2679,10 +2679,11 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
   shield going out, the great blade, the projectors and the barrier, the
   lens gathering and firing, the mites, the claws, a rod falling, the
   asteroid breaking up.
-- **Music** (proposed): the path's tune for the drop and the arena's for
-  the duel, as always. The climb has the path's tune with the arena's
-  drums under it. Nothing but the drone inside. The core has the arena's
-  tune, and whether the last fight should have one of its own is open.
+- **Music** (its suite is written, `docs/MUSIC.md`): the path's track for
+  the drop and the mid-boss's for the duel at the dish. The climb has the
+  path's track with the fight's drums under it, and the hangar door the
+  rival's motif in the major. Nothing but the drone inside. The crab has a
+  track of its own.
 - **The check's new rules:** the stage's path can be flown on end, down
   and up; heat costs a mech held flat out through the burn and not one
   held at 1.0x; the duel can be won with the rifle alone, and the dish
@@ -2774,23 +2775,34 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 
 ## Music
 
-Synthesised like the rest of the sound, and always under it: the player has to
-hear shots, hits and alarms first.
+Synthesised on Tone.js, and always under the rest of the sound: the player
+has to hear shots, hits and alarms first. The whole design is
+`docs/MUSIC.md`; `jukebox.html` plays every track on its own.
 
-- **Path:** 150 bpm in A minor, forty bars round. The tempo never changes;
-  speed is heard as layers coming in and tone opening up, from a half-time
-  kick, bass and arpeggio at 0.6x to full drums at 1.6x, with a ride cymbal
-  and the tune doubled an octave up only in a boost.
-- **Arena:** 162 bpm on A with the flat second and tritone. Two bars of build-up
-  as the mech flies in, then the drop. No rising notes or square waves, which
-  belong to the boss's warnings. Busier in the second phase; only the drone
-  once the boss is down.
-- Pausing fades it out, and it carries on from the top of that bar.
-- **Proposed, not built:** a score for each stage, in `docs/MUSIC.md`. It
-  moves the music to Tone.js and gives every stage a suite of its own (its
-  path, its mid-boss where it has one, its boss), and the arpeggio lead and
-  the filters to the mech's locks. It keeps everything above but the keys and
-  tempos. Until it is built, the above is what plays.
+- **A suite for each stage** (built, to be judged by ear): its path, its
+  mid-boss where it has one, and its boss, in a key and tempo of its own.
+  Stage 1's path is the reference, 132 bpm in F minor; the paths run from 124
+  to 144, faster towards the end of the game, and every boss is faster than
+  its path (settled: not every stage at one tempo). Every track is an
+  eight-bar loop with no seam, played round in four passes.
+- **The sound:** a detuned supersaw pad through a low-pass an LFO moves; an
+  FM bass with a sub under it, distorted, and pumped down on every quarter
+  note; hi-hats of filtered noise with accents; a kick and snare made in
+  code; a high arpeggio lead; the drone. No plain sine or square wave is
+  heard dry.
+- **Path:** the tempo never follows the throttle; speed is heard as layers
+  coming in, from a half-time kick, bass and pad at 0.6x to full drums at
+  1.6x, with a ride cymbal only in a boost.
+- **The mech's locks** are its intensity: they open the filters and bring in
+  the arpeggio lead, in eighths, then sixteenths, then doubled an octave up.
+  It holds a bar after a launch. A fight puts a floor under it.
+- **Fights:** two bars of build-up as the mech flies into an arena (one into
+  a mid-boss), the tempo ramping from the path's, then the drop. No rising
+  notes or square waves, which belong to the boss's warnings. Busier in the
+  second phase; only the drone once the boss is down.
+- Pausing fades it out, and it carries on from the top of that bar. Without
+  a network the first time (Tone.js comes from the CDN) the game plays with
+  its sound effects and no music.
 
 ## Architecture
 

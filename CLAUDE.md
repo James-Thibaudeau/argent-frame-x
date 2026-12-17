@@ -16,6 +16,8 @@ so a push to `main` publishes the game: keep every path in the pages relative.
 - Tunable numbers live in `src/config.js`; stage layout in `src/stage.js`.
 - Everything about how things look is in `src/art/`; `src/render.js` only
   places it. `gallery.html` shows the models on their own.
+- The music: `docs/MUSIC.md`. Its notes are `src/score.js`, its sound
+  `src/music.js` (Tone.js); `jukebox.html` plays every track on its own.
 
 ## Check your work
 
@@ -35,8 +37,14 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/controls.js`, `src/parts.js`, `src/save.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
+- Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
+  it on the first key press, and the game goes on without music if it
+  cannot. Every stage, practice path and arena names its suite (`music`);
+  every suite has the tracks its stages call for, every note is in its
+  track's key, and the check holds them to it. Each stage has a key and tempo
+  of its own (settled).
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
   arena's definition in `src/stage.js`. One that is beaten but not destroyed is marked `leaves`

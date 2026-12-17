@@ -35,7 +35,7 @@ import { pilot, slowPilot } from '../src/pilot.js';
 import { PAD, PAD_FAMILIES, padFamily, controlText, createTriggers, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
-import { createMusic } from '../src/music.js';
+import { SUITES, RIG, trackOf, notesAt, toneOf, createScore, intensity, scene } from '../src/score.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0, passed = 0;
@@ -80,76 +80,200 @@ for (const dir of ['src', 'src/art', 'tools']) {
 }
 
 // --- The music ----------------------------------------------------------------
-// Played into a stand-in for the browser's audio that only writes down which
-// sounds start and stop when. How it sounds has to be judged by ear.
+// score.js, run as the game runs it, with the notes it hands over written
+// down. How it sounds has to be judged by ear: jukebox.html.
 {
-  const ctx = { currentTime: 0 }, made = [];
-  let bad = 0;                              // numbers the browser would refuse
-  const num = (...v) => { for (const n of v) if (!Number.isFinite(n)) bad++; };
-  const param = () => ({
-    value: 0, cancelScheduledValues: num, setValueAtTime: num, linearRampToValueAtTime: num, setTargetAtTime: num,
-    exponentialRampToValueAtTime(v, t) { num(v, t); if (!(v > 0)) bad++; },
-  });
-  const node = (source) => {
-    const n = { gain: param(), frequency: param(), detune: param(), Q: param(), delayTime: param(), connect: (to) => to };
-    if (source) {
-      n.start = (t) => { n.at = t ?? ctx.currentTime; n.asked = ctx.currentTime; made.push(n); };
-      n.stop = (t) => { num(t); n.end = t; };
+  const isNote = (n) => !['drone', 'pump', 'bus', 'fader'].includes(n.part);
+  const mod12 = (n) => ((n % 12) + 12) % 12;
+  const SETTINGS = [[0, 0, false], [0.5, 0.5, false], [1, 1, true], [1.5, 1, true]];
+
+  // Every stage, practice arena and practice path names a suite, and has the
+  // tracks it can call for: its path; a mid-boss's for a fight on the path or
+  // an arena that says so; its boss's.
+  const places = [
+    ...Array.from({ length: STAGE_COUNT }, (_, i) => [`stage ${i + 1}`, makeStage(i + 1)]),
+    ...Object.keys(ARENAS).map((a) => [`arena ${a}`, makeStage(1, { arena: a })]),
+    ...Object.keys(PATHS).map((p) => [`path ${p}`, makeStage(1, { path: p })]),
+  ];
+  const lacking = places.filter(([, st]) => !SUITES[st.music] || !SUITES[st.arena.music]
+    || !SUITES[st.arena.music][st.arena.cue || 'boss'] || (st.holds.length && !SUITES[st.music].mid)
+    || st.sections.some((q) => q.cue && q.cue !== 'drone' && !SUITES[st.music][q.cue]));
+  ok('every stage, arena and path has the music it calls for', lacking.length === 0, lacking.map(([n]) => n).join(', '));
+  const stageSuites = places.filter(([n]) => n.startsWith('stage')).map(([, st]) => st.music);
+  ok('every stage has a suite of its own', new Set(stageSuites).size === stageSuites.length, stageSuites.join(', '));
+
+  // Each stage's path has its own key and tempo (settled: the tempos vary by
+  // stage), and every fight is faster than its stage's path.
+  const paths = Object.keys(SUITES).map((s) => trackOf(s, 'path'));
+  ok('each stage\'s path has a key and tempo of its own', new Set(paths.map((t) => `${t.key} ${t.bpm}`)).size === paths.length);
+  ok('stage 1\'s path is 132 bpm in F minor', paths[0].bpm === 132 && paths[0].key === 'F aeolian');
+  const slower = Object.keys(SUITES).filter((s) => ['mid', 'boss'].some((n) => SUITES[s][n] && trackOf(s, n).bpm < trackOf(s, 'path').bpm));
+  ok('no fight is slower than its path', slower.length === 0, slower.join(', '));
+
+  // Every track: eight bars; every note in its key; the loop comes round
+  // without a seam; and its layers named as config has them.
+  const tracks = Object.entries(SUITES).flatMap(([s, suite]) => Object.keys(suite).filter((n) => !['name', 'tone'].includes(n)).map((n) => trackOf(s, n)));
+  const shape = [], outOfKey = [], seams = [], joins = [];
+  for (const tr of tracks) {
+    const id = `${tr.suite} ${tr.name}`;
+    const lines = [...Object.values(tr.beat).flat().flatMap(([p]) => [].concat(p)), ...tr.bass.map((b) => b.line), ...(tr.broken ? [tr.broken] : [])];
+    if (tr.chords.length !== 8 || lines.some((l) => l.length !== 16) || (tr.motif && tr.motif.length !== 8)) shape.push(id);
+    if (tr.motif && tr.motif.some((bar) => bar.some(([at, , len]) => at + len > 16))) seams.push(id);
+    const [first, last] = [tr.chords[0].root, tr.chords[7].root];
+    if (![1, 2, 7, 10, 11].includes(mod12(last - first))) joins.push(id);
+    try {
+      for (const [drive, level, phase2] of SETTINGS) {
+        for (let bar = 0; bar < 32; bar++) for (let i = 0; i < 16; i++) {
+          for (const n of notesAt(tr, bar, i, { drive, level, phase2 })) {
+            if ([].concat(n.n ?? []).some((p) => !tr.scale.has(mod12(p)))) outOfKey.push(`${id} ${n.part} bar ${bar}`);
+            if (n.part === 'pad' && n.len > 16) seams.push(id);
+          }
+        }
+      }
+    } catch (e) { shape.push(`${id}: ${e.message}`); }
+  }
+  ok('every track is eight bars, its lines sixteen steps, its layers known', shape.length === 0, shape.join('; '));
+  ok('every note is in its track\'s key, or one the track keeps', outOfKey.length === 0, outOfKey.slice(0, 5).join('; '));
+  ok('no tune or chord runs past the end of its bar, so the loop has no seam', seams.length === 0, [...new Set(seams)].join(', '));
+  ok('every track\'s last chord leads back to its first', joins.length === 0, joins.join(', '));
+
+  // The instruments: no plain square or pulse wave, a sine only as an FM
+  // carrier, a drum's body or the saturated sub; nothing slides.
+  const oscs = [];
+  const walk = (o, kind) => { for (const [k, v] of Object.entries(o)) { if (k === 'type' && typeof v === 'string') oscs.push([v, kind]); else if (v && typeof v === 'object') walk(v, kind); } };
+  for (const [, part] of Object.entries(RIG)) { walk(part, part.kind); for (const t of part.types || []) oscs.push([t, part.kind]); }
+  const plain = oscs.filter(([t, kind]) => /square|pulse/.test(t) || (t === 'sine' && !['fm', 'drum', 'saturated'].includes(kind)));
+  ok('no instrument is a plain square, pulse or sine wave', plain.length === 0, plain.map(([t, k]) => `${t} (${k})`).join(', '));
+  ok('no instrument slides between notes (a fight has no rising notes)', !JSON.stringify(RIG).includes('portamento'));
+
+  // No note is dropped: at its busiest, no track asks a part for more notes at
+  // once than it has voices, a note busy from when it is handed over until its
+  // release is done.
+  const crowded = [];
+  for (const tr of tracks) {
+    const release = (p) => (p === 'stab' && tr.tone.stabRelease) || RIG[p].envelope.release;
+    for (const [drive, level, phase2] of SETTINGS) {
+      const live = {};
+      for (let bar = 0; bar < 16; bar++) for (let i = 0; i < 16; i++) {
+        const t = (bar * 16 + i) * tr.step;
+        for (const n of notesAt(tr, bar, i, { drive, level, phase2 })) {
+          if (!RIG[n.part]?.voices) continue;
+          const list = (live[n.part] ??= []);
+          for (const p of [].concat(n.n)) list.push([t - MUSIC.AHEAD, t + n.len * tr.step + release(n.part) + 0.05]);
+          const busy = list.filter(([a, b]) => a <= t && b > t).length;
+          if (busy > RIG[n.part].voices) crowded.push(`${tr.suite} ${tr.name} ${n.part} ${busy}`);
+        }
+      }
     }
-    return n;
-  };
-  ctx.createGain = ctx.createBiquadFilter = ctx.createDelay = () => node(false);
-  ctx.createOscillator = ctx.createBufferSource = () => node(true);
+  }
+  ok('no track asks a part for more notes at once than it has voices', crowded.length === 0, [...new Set(crowded)].slice(0, 5).join('; '));
 
-  const music = createMusic(ctx, node(false), {});
-  const drone = made.splice(0).length;
-  // Runs the game's frames for a while and returns what was started meanwhile.
-  const play = (seconds, mult, running = true, tense = false) => {
-    made.length = 0;
-    for (let i = 0; i < seconds * 60; i++) { ctx.currentTime += 1 / 60; music.update(mult, running, tense); }
-    return made.slice();
-  };
-  const everything = [], keep = (list) => { everything.push(...list); return list; };
+  // Layers grow with drive and with intensity; the filters never close as it rises.
+  const count = (tr, o) => { let c = 0; for (let bar = 0; bar < 32; bar++) for (let i = 0; i < 16; i++) c += notesAt(tr, bar, i, o).length; return c; };
+  const thin = paths.filter((tr) => !(count(tr, { drive: 0 }) < count(tr, { drive: 0.5 }) && count(tr, { drive: 0.5 }) < count(tr, { drive: 1 }) && count(tr, { drive: 1 }) < count(tr, { drive: 1.3 })));
+  ok('every path fills out with speed', thin.length === 0, thin.map((t) => t.suite).join(', '));
+  const arpsAt = (tr, level) => { let c = 0; for (let bar = 0; bar < 8; bar++) for (let i = 0; i < 16; i++) c += notesAt(tr, bar, i, { drive: 1, level }).filter((n) => n.part === 'arp').length; return c; };
+  const lead = tracks.filter((tr) => !(arpsAt(tr, 0) === 0 && arpsAt(tr, 0.2) === 0 && arpsAt(tr, 0.5) > 0 && arpsAt(tr, 1) > arpsAt(tr, 0.5) * 1.5));
+  ok('the arp lead is silent at low intensity, and comes in and doubles with it', lead.length === 0, lead.map((t) => `${t.suite} ${t.name}`).join(', '));
+  const tones = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => toneOf(k, 1, { lfoBars: 2 }));
+  ok('intensity only opens the filters and sharpens the bass', ['padLo', 'padHi', 'bassCut', 'bassIndex', 'arpCut', 'lfoHz'].every((key) => tones.every((t, i) => i === 0 || t[key] >= tones[i - 1][key])) && tones[5].padHi > tones[0].padHi * 4);
 
-  ok('only the drone before play', play(5, 1, false).length === 0 && drone === 4);
-  const song = 40 * 240 / MUSIC.PATH_BPM;
-  const slow = keep(play(song, CFG.THROTTLE_MIN)).length, cruise = keep(play(song, 1)).length;
-  const fast = keep(play(song, CFG.THROTTLE_MAX)).length, boost = keep(play(song, CFG.THROTTLE_MAX + CFG.BOOST_ADD)).length;
+  // Intensity is the mech's locks, out of what its emitters take.
+  const mech = (locks, laserMax, power = true) => ({ player: { locks: new Array(locks).fill({}), laserMax, power } });
+  ok('intensity is the share of the mech\'s locks', intensity(mech(0, 4)) === 0 && intensity(mech(2, 4)) === 0.5 && intensity(mech(4, 4)) === 1 && intensity(mech(0, 0)) === 0 && intensity(mech(3, 4, false)) === 0);
+
+  // Which track the moment wants.
+  const s3 = makeStage(3), s4 = makeStage(4), s5 = makeStage(5), deck = makeStage(1, { arena: 'deck' });
+  const at = (st, o) => scene({ mode: 'path', boss: null, outside: null, blackout: false, player: { s: 100 }, ...o }, st);
+  const want = (st, o) => { const w = at(st, o); return `${w.suite} ${w.track}${w.dark ? ' dark' : ''}${w.chase ? ' chase' : ''}`; };
+  ok('the path wants its path track', want(s3, {}) === 'veyra path');
+  ok('...the dark with the power out', want(s3, { blackout: true }) === 'veyra path dark');
+  ok('...a fight on the path its mid-boss track', want(s5, { mode: 'held', boss: {} }) === 'sorrel mid');
+  ok('...an arena its boss track', want(s3, { mode: 'arena', boss: {} }) === 'veyra boss' && want(deck, { mode: 'arena', boss: {} }) === 'ilmara boss');
+  ok('...stage 4\'s way out its fight\'s track, at its busiest', want(s4, { outside: { s: s4.out.from }, player: { s: s4.out.from + 10 } }) === 'dawn boss chase'
+    && want(s4, { outside: { s: s4.out.from }, player: { s: s4.out.mouth + 10 } }) === 'dawn path');
+
+  // The sequencer, as the game runs it.
+  const clock = { t: 0 }, made = [];
+  const score = createScore();
+  const emit = (n) => made.push({ ...n, asked: clock.t });
+  const frameOf = (o) => ({ running: true, suite: 'meridian', track: 'path', drive: 1, ...o });
+  const play = (seconds, o = {}) => { made.length = 0; for (let i = 0; i < seconds * 60; i++) { clock.t += 1 / 60; score.update(clock.t, frameOf(o), emit); } return made.slice(); };
+  const notes = (list) => list.filter(isNote);
+  const everything = [], keep = (list) => { everything.push(...list); return notes(list); };
+  const path = trackOf('meridian', 'path'), song = 32 * 16 * path.step;
+
+  ok('nothing plays before a run', notes(play(5, { running: false })).length === 0);
+  const slow = keep(play(song, { drive: CFG.THROTTLE_MIN })).length, cruise = keep(play(song, { drive: 1 })).length;
+  const fast = keep(play(song, { drive: CFG.THROTTLE_MAX })).length, boost = keep(play(song, { drive: CFG.THROTTLE_MAX + CFG.BOOST_ADD })).length;
   ok('the music fills out with speed', slow > 0 && cruise > slow * 1.2 && fast > cruise * 1.2 && boost > fast, `${slow}, ${cruise}, ${fast}, ${boost} sounds`);
-  ok('no notes while paused', keep(play(10, 1, false)).length === 0);
-  ok('the music comes back after a pause', keep(play(1, 1)).length > 5);
+  ok('no notes while paused', keep(play(10, { running: false })).length === 0);
+  ok('the music comes back after a pause', keep(play(1)).length > 5);
+  const usual = keep(play(2)).length;
+  clock.t += 60;                            // a minute with no frames
+  made.length = 0; score.update(clock.t, frameOf({}), emit);
+  ok('no burst of missed notes after a gap', notes(made).length < usual / 2, `${notes(made).length} at once, against ${usual} in two seconds`);
 
-  const usual = keep(play(2, 1)).length;
-  ctx.currentTime += 60;                    // a minute with no frames
-  made.length = 0; music.update(1, true, false);
-  ok('no burst of missed notes after a gap', made.length < usual / 2, `${made.length} at once, against ${usual} in two seconds`);
+  // Locks bring in the arp lead; it holds a bar after a launch before it falls.
+  const bar = 16 * path.step;
+  score.setIntensity(0); keep(play(6));
+  const quiet = keep(play(bar * 4)).filter((n) => n.part === 'arp').length;
+  score.setIntensity(1); keep(play(2));
+  const locked = keep(play(bar * 4)).filter((n) => n.part === 'arp').length;
+  score.setIntensity(0); keep(play(bar * 0.5));
+  const held = score.state.level;
+  keep(play(bar * 4));
+  ok('locks bring in the arp lead', quiet === 0 && locked > 40, `${quiet} then ${locked}`);
+  ok('...which holds a bar after a launch, then falls away', held > 0.9 && score.state.level < held * 0.5, `${held.toFixed(2)} then ${score.state.level.toFixed(2)}`);
 
   // The run in the dark: the track stops, but for a slow kick, and builds up
   // again over two bars.
-  const bar4 = 4 * 240 / MUSIC.PATH_BPM, dark = (seconds, out) => { made.length = 0; for (let i = 0; i < seconds * 60; i++) { ctx.currentTime += 1 / 60; music.update(0.6, true, false, out); } return made.slice(); };
-  keep(play(bar4, 0.6));
-  const lit = keep(dark(bar4, false)).length, out = keep(dark(bar4, true)).length;
-  ok('with the power out on the path only a slow kick is left of the music', out >= 4 && out <= 9, `${out} sounds in four bars, against ${lit}`);
-  const bars = [0, 1, 2, 3, 4].map(() => keep(dark(bar4 / 4, false)).length);
-  ok('...and it builds up again when the power is back', bars[1] > out / 4 * 5 && bars[4] >= lit / 4 * 0.8 && bars[0] < lit / 4, `${bars.join(', ')} a bar, against ${(lit / 4).toFixed(0)}`);
+  const bar4 = bar * 4, dark = (seconds, out) => keep(play(seconds, { drive: 0.6, dark: out }));
+  dark(bar4, false);
+  const lit = dark(bar4, false).length, out = dark(bar4, true);
+  ok('with the power out on the path only a slow kick is left of the music', out.length >= 4 && out.length <= 9 && out.every((n) => n.part === 'street'), `${out.length} sounds in four bars, against ${lit}`);
+  // By the bar the sequencer was in: the rest of the one the power came back
+  // in is still the dark's; then the bass and arpeggio, then all of it.
+  const lights = dark(bar * 6, false), byBar = [];
+  for (const n of lights) { if (!byBar.length || byBar.at(-1)[0].bar !== n.bar) byBar.push([]); byBar.at(-1).push(n); }
+  while (byBar.length && byBar[0].every((n) => n.part === 'street')) byBar.shift();
+  const bars = byBar.map((b) => b.length);
+  ok('...and it builds up again when the power is back', bars[0] > out.length / 4 * 5 && bars[0] < lit / 4 * 4 && bars[3] >= lit / 4 * 0.8 && bars[3] <= lit / 4 * 1.25, `${bars.join(', ')} a bar, against ${(lit / 4).toFixed(0)}`);
 
-  music.consume([{ type: 'arena' }]);
-  const leadIn = MUSIC.LEAD_IN * 240 / MUSIC.ARENA_BPM;
-  const intro = keep(play(leadIn, 1, true, true)).length, calm = keep(play(leadIn * 4, 0.6, true, true)).length / 4;
-  ok('the arena track builds up, then drops', intro > 0 && calm > intro * 1.5, `${intro} sounds, then ${calm} in the same time`);
-  music.consume([{ type: 'phase' }]);
-  play(5, 0.6, true, true);
-  const red = keep(play(leadIn * 4, 0.6, true, true)).length / 4;
+  // Into the arena: the lead-in, the tempo going over to the boss's, the drop.
+  const boss = trackOf('meridian', 'boss'), leadIn = -boss.first * 16 * 15 / ((path.bpm + boss.bpm) / 2);
+  score.consume([{ type: 'arena' }]);
+  const intro = keep(play(leadIn, { track: 'boss', drive: 1 }));
+  const calm = keep(play(leadIn * 4, { track: 'boss', drive: 0.6 })).length / 4;
+  ok('a boss\'s track builds up, then drops', intro.length > 0 && calm > intro.length * 1.5 && everything.filter((n) => n.part === 'boom').length === 1, `${intro.length} sounds, then ${calm} in the same time`);
+  const kicks = intro.filter((n) => n.part === 'kick' && n.v === 1).map((n) => n.t);
+  const beats = kicks.slice(1).map((t, i) => t - kicks[i]);
+  ok('...the tempo going over from the path\'s to the boss\'s in its lead-in', beats.length >= 2 && beats[0] > beats.at(-1) && Math.abs(beats[0] - 8 * path.step) < 0.02);
+  score.consume([{ type: 'phase' }]);
+  play(5, { track: 'boss', drive: 0.6 });
+  const red = keep(play(leadIn * 4, { track: 'boss', drive: 0.6 })).length / 4;
   ok('the second phase is busier', red > calm * 1.1, `${calm} then ${red}`);
-  music.consume([{ type: 'bossdown' }]);
-  ok('only the drone once the boss is down', keep(play(MUSIC.REST - 0.5, 0.6)).length === 0);
-  music.consume([{ type: 'clear' }]);
-  play(1, 0.6, false);
-  ok('another run starts the music again', keep(play(1, 1)).length > 5);
+  score.consume([{ type: 'bossdown', kind: 'warden' }]);
+  ok('only the drone once the boss is down', keep(play(MUSIC.REST - 0.5, { track: 'boss', drive: 0.6 })).length === 0);
+  score.consume([{ type: 'clear' }]);
+  play(1, { running: false });
+  ok('another run starts the music again', keep(play(1)).length > 5);
 
-  ok('notes are scheduled just ahead, never late', everything.every((n) => n.at >= n.asked && n.at <= n.asked + MUSIC.AHEAD + 1e-6));
-  ok('every note is stopped', everything.every((n) => n.end > n.at && n.end < n.at + 5));
-  ok('every number given to the audio is usable', bad === 0, `${bad} are not`);
+  // A fight on the path: the mid-boss's track after a bar's lead-in; and when
+  // it is won, a bar of the drone, then the path again from the top.
+  const car = trackOf('sorrel', 'mid');
+  keep(play(4, { suite: 'sorrel' }));
+  score.consume([{ type: 'hold' }]);
+  const into = keep(play(16 * car.step * 3, { suite: 'sorrel', track: 'mid' }));
+  ok('a mid-boss\'s track comes in after a bar\'s lead-in, with a drop', into.filter((n) => n.part === 'boom').length === 1 && into.some((n) => n.part === 'stab'));
+  score.consume([{ type: 'bossdown', kind: 'battlecar', held: true }]);
+  const won = keep(play(16 * car.step * 0.9, { suite: 'sorrel' })), on = keep(play(16 * car.step * 1.5, { suite: 'sorrel' }));
+  ok('...and once it is won, a bar of the drone, then the path from the top', won.length === 0 && on.some((n) => n.part === 'crash'));
+
+  ok('notes are scheduled just ahead, never late', everything.filter(isNote).every((n) => n.t >= n.asked - 1e-6 && n.t <= n.asked + MUSIC.AHEAD + 0.1));
+  ok('every note has an end', everything.filter(isNote).every((n) => n.d > 0 && n.d < 5));
+  const bad = everything.filter((n) => [n.t, n.d ?? 0, n.v ?? 0, ...[].concat(n.n ?? [])].some((v) => !Number.isFinite(v)) || (n.v !== undefined && (n.v < 0 || n.v > 1)));
+  ok('every number handed to the sound is usable', bad.length === 0, `${bad.length} are not`);
 }
 
 // --- The path ---------------------------------------------------------------

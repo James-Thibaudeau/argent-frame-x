@@ -23,9 +23,18 @@ python3 tools/serve.py
 
 Then open http://localhost:8173. Use this server, not Python's plain
 `http.server`: it stops the browser keeping old copies of edited files. It
-needs a network connection the first time, to fetch three.js from the CDN.
+needs a network connection the first time, to fetch three.js from the CDN,
+and Tone.js for the music (fetched on the first key press; without it the
+game plays with its sound effects and no music).
 The models are loaded with `fetch`, so opening `index.html` straight from disk
 does not work.
+
+`http://localhost:8173/jukebox.html` plays the music on its own, every
+stage's tracks (its path, its mid-boss where it has one, its boss), with the
+throttle and the mech's locks as sliders and buttons for what the game does to
+it (a boss's second phase, the power out, the boss down, stage 4's way out).
+`?suite=dawn&track=boss&throttle=1.2&locks=0.5` sets it. The music is judged
+by ear there: see `docs/MUSIC.md`.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
 game's lighting: the mech in each pose, weapon level, back unit, frame mark,
@@ -322,7 +331,10 @@ down, its armour and its missiles against a mech that stays far off, that it
 can be beaten over several seeds and threats, from its back or from a distance,
 caught by every pulse or not, and not by staying far off, that
 every boss attack is announced, that every device
-names its own buttons, how the music is scheduled, and that an autopilot can
+names its own buttons, the music (every stage has the tracks it calls for,
+every note in its key, the loops without a seam, layers that come in with
+speed and with the mech's locks, the power out and back, a fight's lead-in,
+and how it is scheduled), and that an autopilot can
 clear the stage and beat the boss. On stage 4: the broadside's timing, the
 plates, the relays' wards and the window (one relay a window, damage kept, the
 fight over only with the third), the fins' lines, the fire, the rival's rush on
@@ -418,9 +430,11 @@ hear the sound: look at those in the browser.
 | `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, and the stage menu / briefing / pause / result / hangar cards |
 | `src/audio.js` | Synthesised sound: the one-shot sounds |
-| `src/music.js` | The music: the path's track, the arena's, and the drone under both. Tempo, levels and layers are `MUSIC` in `config.js` |
+| `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
+| `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
 | `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |
 | `src/gallery.js`, `gallery.html` | The model viewer |
+| `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
 | `assets/ui/title_mobile.jpg` | The tall picture a phone or tablet held upright gets instead (`style.css` picks it). `assets/ui/src/title_mobile_original.jpg` is it as generated, with the same three things still in it |
 | `assets/models/*.glb` | The models the game loads |
