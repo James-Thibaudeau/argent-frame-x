@@ -2786,6 +2786,11 @@ hear shots, hits and alarms first.
   belong to the boss's warnings. Busier in the second phase; only the drone
   once the boss is down.
 - Pausing fades it out, and it carries on from the top of that bar.
+- **Proposed, not built:** a score for each stage, in `docs/MUSIC.md`. It
+  moves the music to Tone.js and gives every stage a suite of its own (its
+  path, its mid-boss where it has one, its boss), and the arpeggio lead and
+  the filters to the mech's locks. It keeps everything above but the keys and
+  tempos. Until it is built, the above is what plays.
 
 ## Architecture
 
