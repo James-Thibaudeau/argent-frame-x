@@ -1501,7 +1501,7 @@ daylight.)
 The desert, by day, on the morning stage 4 ends in. What the enemy has left
 on the ground is pulling out across the flats by rail (proposed), on an
 armoured train some twelve thousand long. The mech comes up on it from behind,
-over a dry lake and through a canyon, reaches its last car, and works forward
+over the sand and through a canyon, reaches its last car, and works forward
 along it car by car. Half-way up is a battle car, and there the mech turns to
 face its broadside and fights it flying alongside. Past it the train runs into
 a sandstorm, and in the storm, at the front, is the engine: a main gun under
@@ -1536,19 +1536,42 @@ And from playing it (2026-12-15):
 - The sandstorm stretches across the whole horizon as the mech comes up on
   it.
 
+And from playing it again (2026-12-16):
+
+- The enemy's flyers and gunships fly over the train, not into it: their
+  heights were laid for the train before it was twice the size.
+- The desert is sand dunes, not cracked hard ground, and the sand glows
+  in the sun.
+- The battle car is easier than it was, and the engine harder: the mid-boss
+  is the lesser fight, and the boss the hardest of the stage.
+
 Everything else here is proposed.
 
 About 14000 long: a little under four minutes at 1.0x. The battle car's
-fight is on top of that. It is held at one place, and takes about a minute.
+fight is on top of that. It is held at one place, and takes under a minute.
 
 **The first stage in full daylight.** Light is set by distance, as on the
 coast: morning and long shadows on the flats, sun on one wall of the canyon,
 noon glare along the train, then the storm, brown and dark, with the sun a
 dull disc in it. Every stage before this one is dark or going dark, and shots
-and lamps have had the dark to show against. Here the ground is a deep
-red-brown, not pale, and the sky high and blue, not white, so that the
-enemy's amber still reads. `world.foe`, which stage 2's sunset needed, is
-there if it does not.
+and lamps have had the dark to show against. Here the ground is sand, a deep
+orange-gold that glows where the sun is full on it, not pale, and the sky
+overhead high and blue, not white, so that the enemy's amber still reads.
+`world.foe`, which stage 2's sunset needed, is there if it does not.
+
+**The sand.** From playing it, the desert is a sea of dunes, not a dry lake
+bed: dunes either side of a strip kept flat along the line, wide enough for
+anything that flies there (the battle car's room and the camera beside it
+included), rising out of it from 135 to 300 across, and growing out to the
+horizon. They are two families of ridges across the wind, each rising gently
+and falling steeply over a sharp crest, on long swells, with the wind's
+ripples on them and low swells on the strip, and they go by as the ground
+does. The sun stands no higher than the afternoon's, so that the dunes show
+their shape; where it is full on the sand the sand glows (`sheen` in
+`lightAlong()`), and the haze is warmer and brighter towards the sun, in the
+sky as on the sand (`sunhaze`). All of it is worked out on the GPU
+(`DUNES_GL` in `src/art/desert.js`), in rows kept on the same spots of the
+ground as it goes by, so that nothing swims.
 
 **The train is the level.** This is the stage's own idea, and most of what
 it needs built.
@@ -1580,7 +1603,7 @@ it needs built.
 
 | From | Section | Tube | Light | What is there |
 |---|---|---|---|---|
-| 0 | The flats | open, 30 x 14 | Morning, long shadows | A dry lake bed, cracked and flat. The track is a straight line across it and the train a plume of dust at the end of the line. Its outriders come back to meet the mech: flyer waves, and the first gunship. Rock stacks to go round. |
+| 0 | The flats | open, 30 x 14 | Morning, long shadows | Sand, rippled by the wind, with dunes either side of the line. The track is a straight line across it and the train a plume of dust at the end of the line. Its outriders come back to meet the mech: flyer waves, and the first gunship. Rock stacks to go round. |
 | 1000 | The cut | canyon, 15 x 11 | Red rock, sun on one wall | The track goes through a mesa by a canyon, and the mech follows it in. Arches to go under or over, spires to weave between, a trestle to go under, turrets on the ledges, mines strung across. A repair near the end. |
 | 2000 | The run-in | open, 28 x 12 | Full day | Out onto the plain, and the train is there, close. Nothing stands here. The ground picks up the train's speed, and the flak car at the tail opens fire. |
 | 2400 | The tail | open, 44 x 24 | Noon glare, heat haze | From here the level is the train. Its rearguard: the flak car, gun cars, gunships lifting off flat cars. Low cars, flown over. |
@@ -1645,7 +1668,7 @@ the cars `src/art/cars.js`, which the storm's arena uses too.
 
 The heat haze is in the picture's last pass (`src/art/post.js`), as strong as
 the desert's light says where the mech is (`haze` in `lightAlong()`): some
-over the lake bed in the morning, more on the plain, all of it at noon along
+over the sand in the morning, more on the plain, all of it at noon along
 the train, little as the light dims, and none in the storm. What is far off
 and low by the horizon wavers, rising, and in a thin band just under the
 horizon the sky over it shows on the sand, as a mirage. How far off each
@@ -1780,13 +1803,16 @@ over the sand at 34, 100 and 166 along it, the rams 19 over it at 67 and
 133, the racks at its ends on the roof, 3 to the left of its middle so the
 roof hides them from below; the ports and racks come out over the last 1.4
 seconds of its 2.6-second wind-up, and cannot be hurt until they are out. A
-ram is marked for 0.75 seconds for a mech within 7 of its line and 30 of the
+ram is marked for a second for a mech within 7 of its line and 30 of the
 car, punches out to 30 in 0.18, hangs there 1.7 seconds, and is a second
 shut before it can be marked again; its head throws the mech it meets back
-past its reach. A volley's guns turn on the mech for 0.9 seconds. The
-weapons have 70 to 100 hit points, and the test pilot takes about 68 s over
-the car (110 s at full threat); a person's reactions (0.25 and 0.4 s) win
-it too, at threat 8 over the stage's. The camera stands 17 behind the mech
+past its reach. A volley's guns turn on the mech for 1.1 seconds. The
+weapons have 50 to 70 hit points, and the test pilot takes about 44 s over
+the car (72 s at full threat); a person's reactions (0.25 and 0.4 s) win
+it too, at threat 8 over the stage's, losing one or two hull. It was first
+built harder than the engine, which from playing it is the wrong way round:
+it was eased to this from weapons of 70 to 100, volleys of six quicker shots,
+salvos of four, and shorter rests and warnings. The camera stands 17 behind the mech
 and 5 over it, looking 40 past it at the car, and leans along the car
 towards what is locked; it swings round to there, and back, on an arc about
 the mech. A shut ram locked says so in the HUD's box, since shots from
@@ -1840,6 +1866,14 @@ misses a mech still bursts beyond it, and the gun dips no more than
 in line behind the engine, it is the engine's own bulk that hides a mech low
 beside or behind it from the gun; the box car is 13 high so that it stands
 out of that shadow, and the cars are cover chiefly from the drones' shots.
+From playing it, the engine was made harder than it was first built, so that
+it is the hardest fight of the stage and the battle car the lesser: the gun
+rests 0.9 to 1.5 seconds between shells (from 1.3 to 2.1), its shells go at
+175 (from 150) and burst into rings of 16 at 30 (from 12 at 26), the wing
+fires once every 0.4 of a second at the most (from 0.5) and its shots are
+quicker, and the vents can come every 4.5 seconds (from 6). The test pilot
+still takes about 73 s over it; a person's reactions win it losing two to
+four hull, where they lost none to three.
 
 **The hood.** The gun fights from under an armoured hood. While the hood is
 shut the gun cannot be hurt by anything.
@@ -1855,8 +1889,8 @@ they see.
   nearest when the wing launches and moves on by itself as each is shot
   down. The lock control moves it, to another drone or to the gun.
 - **They keep 30 to 50 from the mech** and go round it, and fire aimed
-  shots one at a time: no more than two from the whole wing in any second,
-  so a wing is a crowd that can be read.
+  shots one at a time: no more than one from the whole wing in each 0.4
+  of a second, so a wing is a crowd that can be read.
 - **This is the fight the lasers are for.** Locks gather on every drone
   near the line from the mech to the locked one (a cone of 25 degrees, a
   first guess), so lining a wing up and sweeping it pays here as it does on
@@ -1978,8 +2012,8 @@ taken away during a fight (stage 4). On top of that:
   script as the walker's is, at a fraction of its size, with its hull shape
   in `src/config.js` beside the walker's. The plain cars and the battle car
   are made in code.
-- **The desert,** in code, in a file of its own in `src/art/`: the lake
-  bed, the canyon, the plain, the track, the train's cars, the dust it
+- **The desert,** in code, in a file of its own in `src/art/`: the dunes,
+  the canyon, the plain, the track, the train's cars, the dust it
   raises, the heat haze, and the storm from outside and from in it.
 - **Sound:** the wheels on the rail joints (proposed: in time with the
   path's tune, since the tempo never changes), the main gun, the klaxon,

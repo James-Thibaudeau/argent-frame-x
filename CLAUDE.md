@@ -120,7 +120,13 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   is how much of the train's speed the ground goes by at (0 on the approach,
   1 on the train), and `stage.lag(s)` how far short of its place the train is
   drawn on the approach. Both are drawing only. Rock and other things that
-  lie on the ground are laid with `lies()`.
+  lie on the ground are laid with `lies()`. What stands on the train (each
+  car's boxes, a jib, the turrets on the cars, the battle car) is
+  `stage.roofs`, and the flyers and gunships keep over it (`overTrain()` in
+  `src/sim.js`, `roofOver()` in `src/stage.js`): the check holds them to it.
+  The desert's dunes are worked out on the GPU (`DUNES_GL` in
+  `src/art/desert.js`), and are kept off a strip along the line (`FLAT_TO`)
+  wide enough for the battle car's room and the camera beside it.
 - What stands by stage 5's track and comes down the train at its speed (a
   gantry, a water tower, the bridge) is `src/track.js`, laid with
   `bytrack()`: `stage.track`, and `sim.movers` while one is in play. It goes

@@ -938,8 +938,8 @@ const STORM = {
 export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM };
 
 // --- Stage 5: Sorrel Flats ---------------------------------------------------------
-// The desert, by day. The mech comes up on the train from behind, across a dry
-// lake and through a canyon cut through a mesa, reaches its last car, and works
+// The desert, by day. The mech comes up on the train from behind, across the
+// sand and through a canyon cut through a mesa, reaches its last car, and works
 // forward along it car by car to the engine, in the storm.
 //
 // The train is a list of cars, from its tail forward, laid end to end down the
@@ -1058,7 +1058,7 @@ const STAGE_5 = {
 
   layout(tools) {
     const { lies, flyerWave, gunship, mines, turret, train, bytrack } = tools;
-    // --- The flats: rock stacks on the lake bed, off the line.
+    // --- The flats: rock stacks standing in the sand, off the line.
     const butte = (s, x, r, h) => lies(s - r, 2 * r, x - r, x + r, 0, h, 'butte');
     flyerWave(140, 3);
     butte(330, -16, 6, 42);
@@ -1159,6 +1159,31 @@ export function carThings(stage) {
       return { s0: q.s - r, s1: q.s + r, x0: q.x - r, x1: q.x + r, y0: q.y - r - f, y1: q.y + r - f };
     }),
   ];
+}
+
+// What stands on a train, in the path's own terms, for what flies over it
+// (sim.js): each car's boxes, a jib, the battle car's hull and the turrets on
+// the cars, as { s0, s1, x0, x1, y1 } in order along it, and how long the
+// longest is. Null for a stage with no train.
+export function trainRoofs(stage) {
+  if (!stage.cars.length) return null;
+  const r = CFG.TURRET_RADIUS, from = stage.cars[0].s0;
+  const boxes = [
+    ...stage.obstacles.filter((o) => o.car !== undefined || o.hold !== undefined).map(({ s0, s1, x0, x1, y1 }) => ({ s0, s1, x0, x1, y1 })),
+    ...stage.spawns.filter((q) => q.type === 'turret' && q.s >= from).map((q) => ({ s0: q.s - r, s1: q.s + r, x0: q.x - r, x1: q.x + r, y1: q.y + r })),
+  ].sort((a, b) => a.s0 - b.s0);
+  return { boxes, longest: Math.max(...boxes.map((o) => o.s1 - o.s0)) };
+}
+// The top of whatever of those stands within s0..s1 and x0..x1, or -Infinity.
+export function roofOver(roofs, s0, s1, x0, x1) {
+  const list = roofs.boxes, from = s0 - roofs.longest;
+  let lo = 0, hi = list.length, top = -Infinity;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].s0 < from) lo = m + 1; else hi = m; }
+  for (let i = lo; i < list.length && list[i].s0 <= s1; i++) {
+    const o = list[i];
+    if (o.s1 >= s0 && o.x1 >= x0 && o.x0 <= x1 && o.y1 > top) top = o.y1;
+  }
+  return top;
 }
 
 // Every stage, in order. A stage's number is its place here, counted from 1.
@@ -1447,6 +1472,7 @@ export function makeStage(number = 1, opts = {}) {
     // short of its place its train is drawn, with the mech at s (drawing only).
     ...(def.ground ? { ground: (s) => def.ground(s), lag: (s) => def.lag(s) } : {}),
     cars,                                                   // its train, if it has one, as layTrain laid it
+    roofs: trainRoofs({ cars, obstacles, spawns }),         // what stands on it, for what flies over it (sim.js)
     arena, out, escort,
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
     railPoints: def.path(),

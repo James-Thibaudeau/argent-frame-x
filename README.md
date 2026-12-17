@@ -171,7 +171,7 @@ It plays with the phone either way up, but is laid out for it on its side.
   (with at least half the hull), and Space the whole stage; the two never pay
   more than one clear, and a loss costs a letter of the rank.
 - **Stage 5, Sorrel Flats** (opened by clearing stage 4): a desert by day, and
-  a war train to catch. Over a dry lake with rock stacks on it, the train's
+  a war train to catch. Over dunes of sand glowing in the sun, with rock stacks standing in it, the train's
   dust rising at the end of the line; through a canyon cut in a mesa, under
   arches, between spires and under an old trestle; out onto the plain beside
   its last car, with the far end of the desert wavering in the noon heat. From
@@ -398,7 +398,7 @@ hear the sound: look at those in the browser.
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
-| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, how strong the heat haze is, and the storm's wall ahead and its sand |
+| `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the dunes (worked out on the GPU) and the sand's glow in the sun, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, how strong the heat haze is, and the storm's wall ahead and its sand |
 | `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
 | `src/art/battlecar.js` | The battle car, made in code: its hull and wheels, the ports' hatches and guns, the rams on their pistons and their marked plates, the racks rising out of the roof, a weapon gone, and the wreck |

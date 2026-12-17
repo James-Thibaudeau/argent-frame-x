@@ -2,8 +2,10 @@
 // buildDesert for a stage whose `look` is 'desert'; the storm the path ends in
 // is storm.js's, which hides all of this while the mech is in it.
 //
-// The approach is the ground, as in every stage: a dry lake bed with rock
-// stacks standing on it ('butte'), then a mesa the track goes through by a
+// The ground is sand: a sea of dunes either side of a strip kept flat along
+// the line, going by as the ground does (the sand, below). The approach is the
+// ground, as in every stage: rock stacks standing in the sand ('butte'), then
+// a mesa the track goes through by a
 // canyon (the section whose kind is 'canyon'), with arches across it ('arch'),
 // spires in it ('spire') and an old trestle over it ('trestle'), then the
 // plain. From the tail on, the level is the train (stage.cars): its cars are
@@ -20,6 +22,8 @@
 // The light is set by distance: morning on the flats, the sun on one wall of
 // the canyon, noon along the train, then the storm ahead, a brown wall across
 // the sky, and in it, brown dark, which storm.js takes on from at the gate.
+// The sand glows where the sun is full on it, and the haze over it is warmer
+// towards the sun, in the sky as on the sand.
 //
 // Everything is in the world's space. The floor is the sand at y = 0 (stage.js
 // lays the path to keep it so), and from the run-in on the line runs straight
@@ -39,9 +43,14 @@ const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 // stand as much taller and further apart.
 const TRACK_HW = 6.8;          // half the width of the track's bed
 const SLEEPER = 4.8;           // from one sleeper to the next
-const GROUND = 3200;           // half the size of the sand that is drawn
+const GROUND = 3200;           // how far out either side the sand is drawn
 const SAND_TILE = 70;          // one picture of the sand, across
-const LAKE_TILE = 46;          // one picture of the lake bed
+// The dunes: none on a strip FLAT_TO either side of the line, wide enough for
+// anything that flies there (the battle car's room and the camera beside it
+// included); risen out of it by DUNES_AT. The sand is drawn from AHEAD in
+// front of the mech to BEHIND it, in rows ROW apart along the line.
+const FLAT_TO = 135, DUNES_AT = 300, AHEAD = 3300, BEHIND = 1000, ROW = 12;
+const RIPPLE = 2.4, RIPPLE_TILT = 0.13;   // the wind's ripples on it: how far apart, and how much they tilt the light
 const POLES = 40, POLE_EVERY = 110, POLE_X = -64, POLE_TALL = 18;
 const MESA = 72;               // how high the mesa the cut goes through stands
 const MESA_WIDE = 300;         // how far it reaches out either side of the canyon
@@ -61,45 +70,46 @@ function noise3(x, y, z) {
 }
 const fbm = (x, y, z) => noise3(x, y, z) * 0.55 + noise3(x * 2.1, y * 2.1, z * 2.1 + 5) * 0.3 + noise3(x * 4.3, y * 4.3, z * 4.3 + 9) * 0.15;
 
-// The sand: red-brown, with ripples across the way the wind runs, darker
-// drifts, and scrub here and there.
+// The sand's colour: warm orange-gold, in drifts a little paler and darker,
+// and a fine grain. Its ripples are not painted: they are in the light on it
+// (DUNES_GL).
 function sandPicture(rnd) {
   const N = 512, g = canvas(N, N);
-  g.fillStyle = '#9a5c3a'; g.fillRect(0, 0, N, N);
+  g.fillStyle = '#cf8547'; g.fillRect(0, 0, N, N);
   const blot = (x, y, r, col, a) => { g.globalAlpha = a; g.fillStyle = col; for (const dx of [0, -N, N]) for (const dy of [0, -N, N]) { g.beginPath(); g.ellipse(x + dx, y + dy, r * 1.8, r, 0, 0, TAU); g.fill(); } };
-  for (let i = 0; i < 60; i++) blot(rnd() * N, rnd() * N, 20 + rnd() * 60, rnd() < 0.5 ? '#7f4529' : '#b0744a', 0.18 + rnd() * 0.2);
-  for (let i = 0; i < 1100; i++) {
-    const y = rnd() * N, x = rnd() * N, w = 20 + rnd() * 120, h = 1 + rnd() * 2;
-    g.fillStyle = rnd() < 0.5 ? '#6e3b22' : '#bf8556';
-    g.globalAlpha = 0.1 + rnd() * 0.22;
-    for (const dx of [0, -N, N]) for (const dy of [0, -N, N]) g.fillRect(x + dx, y + dy, w, h);
-  }
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * N, y = rnd() * N;
-    for (let j = 0; j < 7; j++) blot(x + (rnd() - 0.5) * 9, y + (rnd() - 0.5) * 6, 0.6 + rnd() * 1.4, rnd() < 0.5 ? '#3f3420' : '#5a4a2a', 0.45 + rnd() * 0.3);
-  }
+  for (let i = 0; i < 70; i++) blot(rnd() * N, rnd() * N, 24 + rnd() * 70, rnd() < 0.5 ? '#b86a35' : '#e09d5e', 0.14 + rnd() * 0.16);
+  for (let i = 0; i < 9000; i++) { g.globalAlpha = 0.1 + rnd() * 0.25; g.fillStyle = rnd() < 0.5 ? '#9a552a' : '#eeb274'; g.fillRect(rnd() * N, rnd() * N, 1, 1); }
   g.globalAlpha = 1;
   return g.canvas;
 }
-// The dry lake: pale clay cracked into plates, the cracks dark.
-function lakePicture(rnd) {
-  const N = 512, g = canvas(N, N), C = 9, pts = [];
-  g.fillStyle = '#a87c60'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < 40; i++) { g.globalAlpha = 0.14; g.fillStyle = rnd() < 0.5 ? '#8f6449' : '#bd9272'; g.beginPath(); g.arc(rnd() * N, rnd() * N, 20 + rnd() * 50, 0, TAU); g.fill(); }
-  g.globalAlpha = 1;
-  for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) pts.push([(i + 0.2 + rnd() * 0.6) * N / C, (j + 0.2 + rnd() * 0.6) * N / C]);
-  const at = (i, j) => { const p = pts[((j % C) + C) % C * C + ((i % C) + C) % C]; return [p[0] + Math.floor(i / C) * N, p[1] + Math.floor(j / C) * N]; };
-  const crack = (a, b, w) => {
-    const mx = (a[0] + b[0]) / 2 + (rnd() - 0.5) * 10, my = (a[1] + b[1]) / 2 + (rnd() - 0.5) * 10;
-    g.lineWidth = w;
-    for (const dx of [0, -N, N]) for (const dy of [0, -N, N]) { g.beginPath(); g.moveTo(a[0] + dx, a[1] + dy); g.quadraticCurveTo(mx + dx, my + dy, b[0] + dx, b[1] + dy); g.stroke(); }
-  };
-  g.strokeStyle = '#4e3324';
-  for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { crack(at(i, j), at(i + 1, j), 2.2); crack(at(i, j), at(i, j + 1), 2.2); if (rnd() < 0.5) crack(at(i, j), at(i + 1, j + 1), 1.4); }
-  g.strokeStyle = 'rgba(78,51,36,0.45)';
-  for (let i = 0; i < 160; i++) { const p = [rnd() * N, rnd() * N]; crack(p, [p[0] + (rnd() - 0.5) * 40, p[1] + (rnd() - 0.5) * 40], 0.8); }
-  return g.canvas;
-}
+// The dunes, for the GPU: how high the sand stands at a point of the ground (x
+// across, and along the line: the ground's own, which goes by with it). They
+// are two families of ridges across the wind, each rising gently and falling
+// steeply over a sharp crest, on long swells, all of it growing with distance
+// from the line; and none on the strip along it.
+const DUNES_GL = `
+  uniform float uSlid, uLine;
+  float dHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float dNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), u.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  // Ridges across the wind (dir), wave apart, each rising over lean of that
+  // and falling over the rest; their crests wander.
+  float dRidges(vec2 p, vec2 dir, float wave, float lean, float wander) {
+    float f = fract(dot(p, dir) / wave + wander * dNoise(p / (wave * 2.7)));
+    float t = f < lean ? f / lean : (1.0 - f) / (1.0 - lean);
+    return pow(t, 1.7);
+  }
+  // How far the dunes have risen out of the strip along the line, x across.
+  float dRise(float x) { return smoothstep(${FLAT_TO.toFixed(1)}, ${DUNES_AT.toFixed(1)}, abs(x - uLine)); }
+  float dunesAt(vec2 p) {
+    float rise = dRise(p.x);
+    if (rise <= 0.0) return 0.0;
+    float far = 1.0 + 1.5 * smoothstep(500.0, 2000.0, abs(p.x - uLine)), amp = (0.5 + 0.7 * dNoise(p / 640.0 + 3.0)) * far;
+    float big = dRidges(p, vec2(0.832, 0.555), 250.0, 0.74, 1.4), small = dRidges(p + 51.0, vec2(0.287, 0.958), 96.0, 0.7, 1.1);
+    return rise * (amp * (27.0 * big + 7.0 * small) + 12.0 * far * dNoise(p / 430.0));
+  }`;
 // The track's bed: ballast, a sleeper across it, and the two rails.
 function trackPicture(rnd) {
   const W = 128, H = 128, g = canvas(W, H);
@@ -113,12 +123,12 @@ function trackPicture(rnd) {
 // The sky: blue overhead, pale at the horizon, the sun and its glow, and the
 // mesas standing along the horizon, blue with distance.
 function buildSky() {
-  const uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: 1 }, uClear: { value: 1 } };
+  const uniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uFog: { value: new THREE.Color() }, uSunHaze: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: 1 }, uClear: { value: 1 } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 40, 24), new THREE.ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform vec3 uSun, uFog, uTop, uHor; uniform float uGlow, uClear; varying vec3 vDir;
+      uniform vec3 uSun, uFog, uSunHaze, uTop, uHor; uniform float uGlow, uClear; varying vec3 vDir;
       float hash(float n) { return fract(sin(n) * 43758.5453); }
       float noise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
       // How high the mesas stand at an angle round the horizon: flat tops, steep sides.
@@ -132,9 +142,11 @@ function buildSky() {
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0);
         vec3 col = mix(uHor, uTop, pow(up, 0.4));
-        // Haze low over the sand, the colour of the air there.
-        col = mix(col, uFog, 0.7 * exp(-up * 28.0));
+        // Haze low over the sand, the colour of the air there: warmer towards
+        // the sun, as it is over the sand (the sand's fog, below).
         float sd = max(dot(d, uSun), 0.0);
+        vec3 fog = uFog + uSunHaze * pow(sd, 3.0);
+        col = mix(col, fog, 0.7 * exp(-up * 28.0));
         col += uGlow * (vec3(1.0, 0.85, 0.6) * (pow(sd, 6.0) * 0.25 + pow(sd, 60.0) * 0.5) + vec3(1.0, 0.95, 0.85) * pow(sd, 2000.0) * 8.0);
         // In the storm the sun is a dull disc.
         col = mix(col, vec3(0.5, 0.3, 0.17), (1.0 - uClear) * smoothstep(0.9975, 0.9985, sd) * 0.6);
@@ -146,7 +158,7 @@ function buildSky() {
           col = mix(col, rock, uClear);
         }
         // Below the horizon it is the haze over the sand.
-        col = mix(col, uFog, 1.0 - smoothstep(-0.02, 0.004, d.y));
+        col = mix(col, fog, 1.0 - smoothstep(-0.02, 0.004, d.y));
         gl_FragColor = vec4(col, 1.0);
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -159,16 +171,19 @@ function buildSky() {
 // degrees, and how far round from straight ahead, to the right), key (its
 // colour and strength), fog (its colour, near and far), the sky overhead and at
 // the horizon, the hemisphere's sky and ground colours and strength, exposure,
-// how much the surroundings light things (env), and how strong the heat haze
-// is (post.js): some over the lake bed in the morning, most at noon along the
-// train, none in the storm. Each eases into the next.
+// how much the surroundings light things (env), how much the sand glows where
+// the sun is full on it (sheen), the colour the haze takes on towards the sun
+// (sunhaze), and how strong the heat haze is (post.js): some over the sand in
+// the morning, most at noon along the train, none in the storm. Each eases
+// into the next. The sun stands no higher than the afternoon's, so that the
+// dunes show their shape.
 function lightAlong(sections) {
   const at = (look) => (sections.find((q) => q.look === look) || { from: NaN }).from;
-  const MORNING = { sun: [13, -38], key: [1, 0.76, 0.52, 2.5], fog: [0.74, 0.56, 0.44, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.42, 0.5, 0.66], hemi: [0.55, 0.62, 0.86, 0.5, 0.3, 0.18, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1, haze: 0.35 };
-  const DAY = { sun: [52, -22], key: [1, 0.94, 0.86, 2.8], fog: [0.72, 0.6, 0.5, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.4, 0.52, 0.7], hemi: [0.6, 0.7, 0.95, 0.52, 0.34, 0.2, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1, haze: 0.7 };
-  const NOON = { sun: [72, -12], key: [1, 0.97, 0.92, 3.0], fog: [0.76, 0.66, 0.56, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.44, 0.56, 0.72], hemi: [0.62, 0.72, 0.96, 0.55, 0.36, 0.22, 1.05], expo: 1.06, env: 0.8, clear: 1, glow: 1, haze: 1 };
-  const DIM = { sun: [64, -6], key: [1, 0.84, 0.62, 2.0], fog: [0.5, 0.34, 0.24, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.42, 0.26, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.6, haze: 0.2 };
-  const STORM = { sun: [60, -6], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.09, 0.055, 0.05], hor: [0.085, 0.05, 0.045], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12, haze: 0 };
+  const MORNING = { sun: [15, -38], key: [1, 0.72, 0.44, 2.8], fog: [0.86, 0.58, 0.38, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.66, 0.54, 0.5], hemi: [0.55, 0.62, 0.86, 0.66, 0.38, 0.2, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1.5, sheen: 0.55, sunhaze: [0.7, 0.34, 0.1], haze: 0.35 };
+  const DAY = { sun: [38, -24], key: [1, 0.86, 0.64, 3.1], fog: [0.88, 0.66, 0.44, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.66, 0.6, 0.56], hemi: [0.6, 0.7, 0.95, 0.68, 0.42, 0.22, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1.4, sheen: 0.6, sunhaze: [0.62, 0.36, 0.12], haze: 0.7 };
+  const NOON = { sun: [50, -14], key: [1, 0.9, 0.7, 3.3], fog: [0.9, 0.7, 0.48, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.68, 0.62, 0.58], hemi: [0.62, 0.72, 0.96, 0.7, 0.44, 0.24, 1.05], expo: 1.04, env: 0.8, clear: 1, glow: 1.4, sheen: 0.6, sunhaze: [0.6, 0.38, 0.14], haze: 1 };
+  const DIM = { sun: [46, -6], key: [1, 0.8, 0.56, 2.1], fog: [0.52, 0.34, 0.22, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.46, 0.28, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.7, sheen: 0.2, sunhaze: [0.2, 0.1, 0.03], haze: 0.2 };
+  const STORM = { sun: [46, -6], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.09, 0.055, 0.05], hor: [0.085, 0.05, 0.045], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12, sheen: 0, sunhaze: [0, 0, 0], haze: 0 };
   const storm = at('storm');
   const keys = [[0, MORNING], [at('cut') + 700, MORNING], [at('train'), DAY], [at('train') + 1300, NOON], [storm - 1500, NOON], [storm - 300, DIM], [storm + 40, STORM]]
     .filter(([s]) => Number.isFinite(s)).sort((a, b) => a[0] - b[0]);
@@ -202,10 +217,86 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const P = (s, x, y) => tools.P(s, x, y);
   const sectionAt = (look) => stage.sections.find((q) => q.look === look);
 
-  // --- The sand: it goes along with the mech, and its picture slides back the
-  // other way as the ground goes by.
-  const sandMap = texture(sandPicture(rnd), (2 * GROUND) / SAND_TILE, (2 * GROUND) / SAND_TILE);
-  const sand = mesh(new THREE.PlaneGeometry(2 * GROUND, 2 * GROUND).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sandMap, roughness: 0.96, metalness: 0 }));
+  // --- The sand: a sea of dunes either side of a strip kept flat along the
+  // line, going by as the ground does. Its rows are ROW apart along the line
+  // and are kept on the same spots of the ground as it goes by, so that nothing
+  // swims; its columns are close where the dunes rise and far apart out to
+  // the horizon. The shape of the dunes is worked out on the GPU (DUNES_GL):
+  // their heights for the rows, and the light on them for each pixel, with
+  // the wind's ripples on them, and low swells on the strip that are only in
+  // the light. Where the sun is full on it the sand glows (sheen).
+  const cut = stage.sections.find((q) => q.kind === 'canyon');
+  const sandMap = texture(sandPicture(rnd), 1, 1);
+  const sandU = {
+    uSlid: { value: 0 }, uLine: { value: 0 }, uSandMap: { value: sandMap },
+    uSun: { value: new THREE.Vector3(0, 1, 0) }, uSheen: { value: new THREE.Color() }, uSunHaze: { value: new THREE.Color() },
+  };
+  tools.world(cars.length ? cars[0].s0 : 0, 0, floorY(cars.length ? cars[0].s0 : 0), W);
+  sandU.uLine.value = W.x;                     // where the line runs across the sand, from the train on
+  const sandGeo = (() => {
+    const half = [];
+    for (let x = 0; x < GROUND; x += x < FLAT_TO - 20 ? 25 : x < 700 ? 10 : x < 1600 ? 24 : 64) half.push(x);
+    half.push(GROUND);
+    const xs = [...half.slice(1).reverse().map((x) => -x), ...half], rows = Math.round((AHEAD + BEHIND) / ROW) + 1, pos = [], idx = [];
+    for (let j = 0; j < rows; j++) for (const x of xs) pos.push(x, 0, -AHEAD + j * ROW);
+    const n = xs.length;
+    for (let j = 0; j + 1 < rows; j++) for (let i = 0; i + 1 < n; i++) {
+      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setIndex(idx);
+    return g;
+  })();
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  sandMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, sandU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+        ${DUNES_GL}
+        varying vec2 vGround; varying vec3 vSandW;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 sandW = modelMatrix * vec4(transformed, 1.0);
+        vGround = vec2(sandW.x, sandW.z - uSlid);
+        float sandRise = dunesAt(vGround);
+        transformed.y += sandRise;
+        vSandW = sandW.xyz + vec3(0.0, sandRise, 0.0);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        ${DUNES_GL}
+        uniform sampler2D uSandMap; uniform vec3 uSun, uSheen, uSunHaze; varying vec2 vGround; varying vec3 vSandW;
+        // What the light falls on: the dunes, and on the strip low swells.
+        float sandAt(vec2 p) { return dunesAt(p) + (1.0 - dRise(p.x)) * 1.3 * (dNoise(p / 64.0) + 0.6 * dNoise(p / 23.0)); }`)
+      .replace('#include <map_fragment>', `
+        // The slope of the sand, over a step as wide as a pixel is there, so that
+        // far dunes do not shimmer; and the wind's ripples across it, which fade
+        // out where a pixel is wider than they are.
+        float sandStep = max(0.6, 1.2 * length(fwidth(vGround)));
+        float sandH = sandAt(vGround);
+        vec3 sandN = normalize(vec3(sandH - sandAt(vGround + vec2(sandStep, 0.0)), sandStep, sandH - sandAt(vGround + vec2(0.0, sandStep))));
+        {
+          vec2 rd = vec2(0.832, 0.555);
+          float rph = dot(vGround, rd) / ${RIPPLE.toFixed(1)} + 2.2 * dNoise(vGround / 9.0) + 0.7 * dNoise(vGround / 2.3);
+          float tilt = ${RIPPLE_TILT.toFixed(2)} * sin(6.2832 * rph) * (0.45 + 0.55 * dNoise(vGround / 31.0)) * smoothstep(0.55, 0.85, sandN.y)
+            * (1.0 - smoothstep(0.2, 0.55, length(fwidth(vGround)) / ${RIPPLE.toFixed(1)}));
+          sandN = normalize(sandN - vec3(rd.x, 0.0, rd.y) * tilt);
+        }
+        diffuseColor *= texture2D(uSandMap, vGround / ${SAND_TILE.toFixed(1)});
+        // Paler up the dunes, a little darker and redder down between them.
+        diffuseColor.rgb *= mix(vec3(0.97), mix(vec3(0.84, 0.76, 0.72), vec3(1.05, 1.03, 1.0), smoothstep(0.0, 30.0, sandH)), dRise(vGround.x));`)
+      .replace('#include <normal_fragment_begin>', `float faceDirection = 1.0;
+        vec3 normal = normalize((viewMatrix * vec4(sandN, 0.0)).xyz);
+        vec3 nonPerturbedNormal = normal;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uSheen * diffuseColor.rgb * pow(max(dot(sandN, uSun), 0.0), 2.0);`)
+      .replace('#include <fog_fragment>', `#ifdef USE_FOG
+          float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+          vec3 sandFog = fogColor + uSunHaze * pow(max(dot(normalize(vSandW - cameraPosition), uSun), 0.0), 3.0);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, sandFog, fogFactor);
+        #endif`);
+  };
+  sandMat.customProgramCacheKey = () => 'desert-dunes';
+  const dunes = mesh(sandGeo, sandMat);
   // Sand blown low over the ground, faster than the ground.
   const streakPic = (() => {
     const g = canvas(256, 256);
@@ -217,21 +308,6 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const streakMap = texture(streakPic, (2 * STREAK) / 90, (2 * STREAK) / 90);
   const streaks = mesh(new THREE.PlaneGeometry(2 * STREAK, 2 * STREAK).rotateX(-Math.PI / 2).translate(0, 1.0, 0),
     new THREE.MeshBasicMaterial({ map: streakMap, transparent: true, depthWrite: false, opacity: 0.6 }), 1);
-
-  // --- The dry lake under the flats: fixed to the ground, fading at its edges.
-  const flats = sectionAt('flats'), cut = stage.sections.find((q) => q.kind === 'canyon');
-  if (flats) {
-    const s0 = -500, s1 = cut ? cut.from + 60 : flats.from + 1000, wide = 900;
-    const fade = canvas(64, 64), grad = fade.createRadialGradient(32, 32, 6, 32, 32, 32);
-    grad.addColorStop(0, '#fff'); grad.addColorStop(0.7, '#fff'); grad.addColorStop(1, '#000');
-    fade.fillStyle = grad; fade.fillRect(0, 0, 64, 64);
-    const lakeMap = texture(lakePicture(rnd), (2 * wide) / LAKE_TILE, (s1 - s0) / LAKE_TILE);
-    const lake = mesh(new THREE.PlaneGeometry(2 * wide, s1 - s0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
-      map: lakeMap, alphaMap: new THREE.CanvasTexture(fade.canvas), transparent: true, depthWrite: false, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1,
-    }), 0);
-    tools.world((s0 + s1) / 2, 0, floorY((s0 + s1) / 2), W);
-    lake.position.set(W.x, W.y + 0.02, W.z);
-  }
 
   // --- The track and its bank, laid along the path: the sleepers slide back as
   // the ground goes by.
@@ -680,6 +756,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     skyU.uTop.value.setRGB(L.top[0], L.top[1], L.top[2]); skyU.uHor.value.setRGB(L.hor[0], L.hor[1], L.hor[2]);
     skyU.uClear.value = L.clear; skyU.uGlow.value = L.glow;
     stormU.uFog.value.copy(FOG);
+    sandU.uSun.value.copy(SUN);
+    sandU.uSheen.value.setRGB(L.key[0], L.key[1], L.key[2]).multiplyScalar(L.sheen);
+    sandU.uSunHaze.value.setRGB(L.sunhaze[0], L.sunhaze[1], L.sunhaze[2]);
+    skyU.uSunHaze.value.copy(sandU.uSunHaze.value);
     haze = L.haze;
   }
   light(0);
@@ -695,9 +775,11 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     slid += v * dt;
     // Under the mech, wherever it is along the path.
     tools.world(p.s, 0, floorY(p.s), W);
-    for (const m of [sand, streaks]) m.position.set(0, 0, W.z);
+    streaks.position.set(0, 0, W.z);
     const at = -W.z;                               // how far along the line, in the world
-    sandMap.offset.set(0, ((at + slid) / SAND_TILE) % 1);
+    // The sand's rows on the same spots of the ground, which has gone slid by.
+    dunes.position.set(0, 0, slid + ROW * Math.round((W.z - slid) / ROW));
+    sandU.uSlid.value = slid;
     trackMap.offset.y = (slid / SLEEPER) % 1;
     streakMap.offset.y = ((at + slid * 1.5 + clock * 25 * go) / 90) % 1;
     streaks.material.opacity = 0.6 * go;

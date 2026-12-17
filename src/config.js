@@ -74,6 +74,10 @@ export const CFG = {
   FLYER_HP: 3,
   FLYER_RADIUS: 2.0,
   FLYER_SHOT_CLOSING: 72,   // closing speed of a flyer's shot at the moment it fires
+  FLYER_OVER: 1.2,          // on a train, what flies keeps this far over what stands on it...
+  FLYER_LOOK: 0.7,          // ...climbing to what will be under it this many seconds on...
+  FLYER_CLIMB: 7,           // ...this fast (how much of the way, each second)...
+  FLYER_SETTLE: 1.2,        // ...and coming down again this slowly
   TURRET_HP: 4,
   TURRET_RADIUS: 2.0,
   TURRET_SHOT_SPEED: 34,    // world speed of a turret's shot, towards the player
@@ -488,13 +492,13 @@ export const CFG = {
   LOCO_GUN_OVER: 14,        // ...(this far over the muzzle), the gun cannot be brought to bear: inside its reach
   LOCO_AIM: 0.8,            // seconds its line follows the mech...
   LOCO_LOCK: 0.5,           // ...and then stands, locked and blinking, before the shell goes down it
-  LOCO_GUN_REST: [1.3, 2.1],        // seconds from one shell to the next line, at the least and the most
+  LOCO_GUN_REST: [0.9, 1.5],        // seconds from one shell to the next line, at the least and the most
   LOCO_TWICE: 0.6,          // second phase: the second line this long behind the first
-  LOCO_SHELL_SPEED: 150,
+  LOCO_SHELL_SPEED: 175,
   LOCO_PAST: 6,             // its line ends this far past what it is aimed at, unless something stops it first
   LOCO_SHELL_RADIUS: 1.2,
-  LOCO_RING: 12,            // where a shell ends it bursts into a flat ring of this many shots...
-  LOCO_RING_SPEED: 26,      // ...going out this fast...
+  LOCO_RING: 16,            // where a shell ends it bursts into a flat ring of this many shots...
+  LOCO_RING_SPEED: 30,      // ...going out this fast...
   LOCO_RING_LIFE: 1.5,      // ...for this long
   LOCO_BLIND: 1.0,          // blind, it fires at where the mech was this long ago
   LOCO_WINGS: [4, 6, 8],    // drones in each wing, and the last for every one after
@@ -507,13 +511,13 @@ export const CFG = {
   LOCO_DRONE_WEAVE: [3, 4],         // and weaves across that, this far each way, this fast (radians a second)
   LOCO_DRONE_HP: 8,         // more than the path's drone has: a wing is a part of the fight, not a moment of it
   LOCO_DRONE_ROUND: 0.3,    // how fast a wing goes round the mech, radians a second
-  LOCO_DRONE_EVERY: 0.5,    // seconds from one drone's shot to the next's, across the whole wing
-  LOCO_DRONE_SHOT: 80,
+  LOCO_DRONE_EVERY: 0.4,    // seconds from one drone's shot to the next's, across the whole wing
+  LOCO_DRONE_SHOT: 88,
   LOCO_CONE: 0.44,          // the lasers' locks gather on drones this near the line to the one locked, radians (25 degrees)
   LOCO_VENT_AFTER: 1.2,     // seconds a mech is inside the gun's reach before the vents answer
   LOCO_VENT_WARN: 1.5,      // seconds a strip is marked...
   LOCO_VENT_TIME: 0.9,      // ...and scalded
-  LOCO_VENT_EVERY: 6,       // seconds at the least from one to the next
+  LOCO_VENT_EVERY: 4.5,     // seconds at the least from one to the next
   LOCO_VENT_REACH: 9,       // how far the scald reaches off the back, or out from a flank
   LOCO_VENT_DAMAGE: 1,
   LOCO_PHASE_REST: 0.6,     // second phase: the gun's rests and the vents' wait take this much of their time
@@ -540,7 +544,7 @@ export const CFG = {
   CAR_OUT: 1.4,             // ...the last this long of it for its guns to run out and its racks to rise
   CAR_PART_SCORE: 700,      // each weapon
   CAR_SCORE: 2500,          // when the last goes: more than a gunship, less than a boss
-  CAR_REST: [1.3, 1.9],     // seconds between attacks, at the least and the most, with every weapon there...
+  CAR_REST: [2.2, 3.0],     // seconds between attacks, at the least and the most, with every weapon there...
   CAR_QUICKER: 0.1,         // ...and a tenth less for each weapon gone
   CAR_ATTACKS: ['volley', 'salvo'],   // in turn, leaving out what has no weapon left to make it
   // Its gun ports, low along its side: twin guns run out of them, and fire
@@ -549,12 +553,12 @@ export const CFG = {
   CAR_PORT_UP: 13,          // how high over the sand
   CAR_PORT_OUT: 3.2,        // how far the guns run out of the side
   CAR_PORT_RADIUS: 3.2,     // what shots and the blade meet
-  CAR_PORT_HP: 100,
-  CAR_VOLLEY_AIM: 0.9,      // a port's guns turn on the mech this long...
-  CAR_VOLLEY: 6,            // ...and fire this many shots, alternately led and not...
+  CAR_PORT_HP: 70,
+  CAR_VOLLEY_AIM: 1.1,      // a port's guns turn on the mech this long...
+  CAR_VOLLEY: 4,            // ...and fire this many shots, alternately led and not...
   CAR_VOLLEY_MORE: 0.15,    // ...and this many more for each point of threat over the stage's own
-  CAR_VOLLEY_EVERY: 0.15,   // seconds apart
-  CAR_SHOT_SPEED: 85,
+  CAR_VOLLEY_EVERY: 0.2,    // seconds apart
+  CAR_SHOT_SPEED: 65,
   CAR_MUZZLE: 6.4,          // from where its guns turn out to their muzzles
   // Its rams, between the ports: plates in the side that punch out at a mech
   // in front of one.
@@ -562,7 +566,7 @@ export const CFG = {
   CAR_RAM_UP: 19,           // how high over the sand
   CAR_RAM_LANE: [7, 7],     // a mech this near the line it punches along, along the car and up, is in front of it...
   CAR_RAM_REACH: 30,        // ...and one this near the car's side sets it off; it punches as far
-  CAR_RAM_WARN: 0.75,       // the plate is marked this long...
+  CAR_RAM_WARN: 1.0,        // the plate is marked this long...
   CAR_RAM_PUNCH: 0.18,      // ...it punches out in this long...
   CAR_RAM_HANG: 1.7,        // ...hangs out this long...
   CAR_RAM_BACK: 0.6,        // ...draws back in this long...
@@ -571,17 +575,17 @@ export const CFG = {
   CAR_RAM_ROD: 1.4,         // ...and its piston's radius
   CAR_RAM_DAMAGE: 1,
   CAR_RAM_THROW: 60,        // the mech it hits is thrown back at this speed
-  CAR_RAM_HP: 70,
+  CAR_RAM_HP: 50,
   CAR_RAM_RANGE: [12, 24, 0.12],   // shots from further off than the blade reaches do less (body.js, bite())
   // Its missile racks, on the roof at its ends: they rise out of hatches.
   CAR_RACKS: [16, 184],
   CAR_RACK_X: -3,           // across the roof from its middle: towards the far side, so that the roof hides them from low down
   CAR_RACK_UP: 3.5,         // how high they rise
   CAR_RACK_RADIUS: 3,
-  CAR_RACK_HP: 90,
-  CAR_SALVO_AIM: 0.8,       // a rack's lamps flash this long...
-  CAR_SALVO: 4,             // ...and it sends this many, and one more for each THREAT_BOSS_VOLLEY over the stage's own...
-  CAR_SALVO_FLIGHT: 1.3,    // ...which take this long to reach the mech from nowhere...
+  CAR_RACK_HP: 60,
+  CAR_SALVO_AIM: 1.0,       // a rack's lamps flash this long...
+  CAR_SALVO: 3,             // ...and it sends this many, and one more for each THREAT_BOSS_VOLLEY over the stage's own...
+  CAR_SALVO_FLIGHT: 1.7,    // ...which take this long to reach the mech from nowhere...
   CAR_SALVO_SPEED: 110,     // ...and a second more for each this many units away...
   CAR_SALVO_STAGGER: 0.14,  // ...each arriving this long after the one before
   CAR_SALVO_FAN: 26,        // how fast they spread along the car...
