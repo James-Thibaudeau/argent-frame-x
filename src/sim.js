@@ -17,6 +17,7 @@ import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
 import { stepBatteries } from './broadside.js';
 import { pickUp, stepEscort, stepFire } from './escape.js';
+import { roofOver } from './stage.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -649,7 +650,7 @@ export function step(sim, input, dt) {
       e.s = p.s + e.rel;
       const ew = stage.tubeHW(e.s) - e.radius + 0.4, eh = stage.tubeHH(e.s) - e.radius + 0.4;
       e.x = clamp(e.bx + e.ax * Math.sin(e.wx * e.t + e.ph), -ew, ew);
-      e.y = clamp(e.by + e.ay * Math.cos(e.wy * e.t + e.ph), -eh, eh);
+      e.y = clamp(overTrain(sim, e, e.by + e.ay * Math.cos(e.wy * e.t + e.ph), dt), -eh, eh);
       e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
       if (!leaving && !sim.blackout && e.rel < 150 && e.fireCd <= 0) {
         if (e.type === 'gunship') {
@@ -771,6 +772,24 @@ export function step(sim, input, dt) {
   // arena with a far door, the stage is clear at the end of the way out.
   if (!sim.outside && p.s >= stage.arena.entryS) enterArena(sim);
   else if (sim.outside && stage.out && p.s >= stage.out.to) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); }
+}
+
+// On a train (stage 5's) what flies keeps over what stands on it: the cars, a
+// jib, the turrets on them, the battle car. It goes along the train as fast as
+// the mech, or faster coming in and going away, so it climbs to what will be
+// under it FLYER_LOOK seconds on, before it is there, by as much as puts the
+// bottom of its weave over it; comes down again more slowly once that has gone
+// by; and is never inside one. One that comes in over a car comes in at that
+// height. y: where its weave has it; what it returns is where it is.
+function overTrain(sim, e, y, dt) {
+  const roofs = sim.stage.roofs;
+  if (!roofs) return y;
+  const look = CFG.FLYER_LOOK, r = e.radius + CFG.FLYER_OVER, go = e.vs * look;
+  const wide = r + Math.min(e.ax, Math.abs(e.vx) * look), low = e.by - e.ay;
+  const need = Math.max(0, roofOver(roofs, e.s - r + Math.min(0, go), e.s + r + Math.max(0, go), e.x - wide, e.x + wide) + r - low);
+  const lift = e.lift ?? need;
+  e.lift = lift + (need - lift) * (1 - Math.exp(-dt * (need > lift ? CFG.FLYER_CLIMB : CFG.FLYER_SETTLE)));
+  return Math.max(y + e.lift, roofOver(roofs, e.s - e.radius, e.s + e.radius, e.x - e.radius, e.x + e.radius) + e.radius);
 }
 
 // An interceptor: a flyer from behind. It comes up at its own speed and does

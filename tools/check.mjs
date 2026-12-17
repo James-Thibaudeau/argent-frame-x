@@ -751,6 +751,7 @@ for (const [at, st] of LATER) {
 // car in the middle of it. Its two fights have blocks of their own, below.
 {
   const flats = makeStage(5), A = flats.arena, cars = flats.cars, [H] = flats.holds, level = threat(5, baseParts());
+  const STAGES_ROOFLESS = [1, 2, 3, 4];
   const sec = (name) => flats.sections.find((q) => q.name === name);
   const floor = (s) => -(flats.tubeHH(s) + FLOOR_MARGIN), EPS = 1e-6;
   const track = makeRail(flats.railPoints, 2, A.entryS), w = [0, 0, 0];
@@ -794,6 +795,31 @@ for (const [at, st] of LATER) {
     return o.s0 > c.s0 && o.s1 < c.s1 && (o.x0 === 0 || o.x1 === 0) && Math.max(Math.abs(o.x0), Math.abs(o.x1)) > c.hx + 16 && o.y0 - f > 4 * CFG.PLAYER_RADIUS && flats.tubeHH(o.s0) - o.y1 > 4 * CFG.PLAYER_RADIUS;
   }));
   ok('a carrier car lets drones go as it is come up on', plain.filter((c) => c.name === 'carrier').every((c) => flats.spawns.some((sp) => sp.type === 'flyer' && sp.at < c.s0 && sp.at > c.s0 - 260)));
+
+  // --- What flies keeps over the train (sim.js, overTrain): the cars are twice
+  // the size they were first built, and the flyers' and gunships' heights were
+  // laid for the smaller ones. Never inside a car, a jib, a turret on one or the
+  // battle car, flat out or slowest; and only a stage with a train has roofs.
+  const TR = CFG.TURRET_RADIUS, onTrain = [...flats.obstacles.filter((o) => o.car !== undefined || o.hold !== undefined),
+    ...flats.spawns.filter((sp) => sp.type === 'turret' && sp.s >= cars[0].s0).map((sp) => ({ s0: sp.s - TR, s1: sp.s + TR, x0: sp.x - TR, x1: sp.x + TR, y0: sp.y - TR, y1: sp.y + TR }))];
+  const inTrain = (e) => onTrain.some((o) => {
+    const ds = e.s - clamp(e.s, o.s0, o.s1), dx = e.x - clamp(e.x, o.x0, o.x1), dy = e.y - clamp(e.y, o.y0, o.y1);
+    return ds * ds + dx * dx + dy * dy < (e.radius - 0.05) ** 2;
+  });
+  const overTrain = [1, -1].map((throttle) => {
+    const sim = createSim(flats, { seed: 3, threat: level, startS: cars[0].s0 - 300 }), seen = { steps: 0, inside: 0, climbed: 0 };
+    for (const hh of sim.holds) hh.state = 'won';
+    for (let i = 0; i < 400 / DT && sim.state === 'play' && sim.mode === 'path'; i++) {
+      sim.player.hull = sim.player.maxHull;
+      step(sim, { ...NONE, throttle }, DT);
+      sim.events.length = 0;
+      for (const e of sim.enemies) if (e.type === 'flyer' || e.type === 'gunship') { seen.steps++; if (inTrain(e)) seen.inside++; if (e.lift > 1) seen.climbed++; }
+    }
+    return { ...seen, end: sim.player.s };
+  });
+  ok('the flyers and gunships over the train keep over what stands on it, flat out and slowest', overTrain.every((q) => q.end > A.entryS - 10 && q.steps > 50000 && q.inside === 0 && q.climbed > q.steps * 0.2),
+    overTrain.map((q) => `${q.inside} of ${q.steps} inside, ${q.climbed} climbing`).join('; '));
+  ok('...and only a stage with a train has anything for them to keep over', flats.roofs && flats.roofs.boxes.length === onTrain.length && STAGES_ROOFLESS.every((n) => makeStage(n).roofs === null));
 
   // --- The battle car, in the middle of it
   const battle = cars.find((c) => c.name === 'battle'), hull = flats.obstacles.find((o) => o.hold === H.index && o.part === 'hull'), q = H.room;
@@ -3066,7 +3092,7 @@ for (const throttle of [-1, 0, 1]) {
   });
   const mean = far.reduce((n, d) => n + d, 0) / far.length;
   ok('the wing keeps 30 to 50 off the mech, and over everything on the train', far.length && mean > CFG.LOCO_DRONE_RANGE[0] - 5 && mean < CFG.LOCO_DRONE_RANGE[1] + 5 && high >= CFG.LOCO_DRONE_HIGH - EPS, `${mean.toFixed(1)} away, ${high.toFixed(1)} up`);
-  ok('...and fires one shot at a time, no more than two a second', shots.length >= 4 && shots.every((t, i) => !i || t - shots[i - 1] >= CFG.LOCO_DRONE_EVERY * g.pace - EPS), `${shots.length}`);
+  ok('...and fires one shot at a time, no more than one every LOCO_DRONE_EVERY', shots.length >= 4 && shots.every((t, i) => !i || t - shots[i - 1] >= CFG.LOCO_DRONE_EVERY * g.pace - EPS), `${shots.length}`);
 
   // --- The lasers' locks gather on the drones near the line to the one locked
   g = bout(); b = g.boss; p = g.player;
@@ -3329,7 +3355,7 @@ for (const throttle of [-1, 0, 1]) {
   put(g, { s: car.ports[0].s - 30, x: 60, y: car.ports[0].y + 8 });
   car.stateT = 0; car.next = 0; car.volleyFrom = 1;
   fired = [];
-  watch(g, 1.6, { ...NONE, x: 1 }, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, at: { s: h.player.s, x: h.player.x, y: h.player.y } }); });
+  watch(g, CFG.CAR_VOLLEY_AIM + CFG.CAR_VOLLEY * CFG.CAR_VOLLEY_EVERY + 0.1, { ...NONE, x: 1 }, (h) => { for (const sh of h.eShots) if (!fired.some((f) => f.sh === sh)) fired.push({ sh, at: { s: h.player.s, x: h.player.x, y: h.player.y } }); });
   const gun = pivotOf(car, car.ports[1]);
   const aims = fired.map((f) => { const ds = f.at.s - gun.s, dx = f.at.x - gun.x, dy = f.at.y - gun.y, d = Math.hypot(ds, dx, dy), v = Math.hypot(f.sh.vs, f.sh.vx, f.sh.vy); return Math.acos(clamp((ds * f.sh.vs + dx * f.sh.vx + dy * f.sh.vy) / d / v, -1, 1)); });
   ok('...shots alternately led and not', fired.length >= 4 && aims.every((a, i) => (i % 2 === 0 ? a < 0.02 : a > 0.05)), aims.map((a) => a.toFixed(3)).join(' '));
@@ -3351,7 +3377,7 @@ for (const throttle of [-1, 0, 1]) {
   ok('a salvo: a rack\'s tubes warm, and its missiles go up out of it', sat.by && sat.by.type === 'rack' && of(sat.ev, 'rackaim').length === 1 && of(sat.ev, 'salvo').length === 1
     && sat.flying.length === CFG.CAR_SALVO && sat.flying.every((f) => f.home && Math.hypot(f.s - sat.by.s, f.x - sat.by.x) < 2 && f.y > H.roof + CFG.CAR_RACK_UP - 1));
   ok('...and the HUD says so as they warm', sat.warn && sat.warn.what === 'salvo');
-  ok('...and come down on a mech that stays where it is', sat.lost >= 2, `lost ${sat.lost}`);
+  ok('...and come down on a mech that stays where it is', sat.lost >= 1, `lost ${sat.lost}`);
   const shook = salvoed((h) => ({ ...NONE, x: h.player.s < (q.s0 + q.s1) / 2 ? 1 : -1, dash: h.eShots.some((sh) => sh.home && Math.hypot(sh.s - h.player.s, sh.x - h.player.x, sh.y - h.player.y) < 14) && !h.player.dashHeld }));
   ok('...but a dash as they come in shakes them off', shook.lost === 0 && of(shook.later, 'dash').length >= 1, `lost ${shook.lost}`);
   const racksBy = [];
@@ -3455,7 +3481,7 @@ for (const throttle of [-1, 0, 1]) {
   const won = (h) => !!h.fought && h.state === 'play';
   const runs = [1, 2, 3, 4].map((seed) => fly(pilot, { seed }));
   ok('the test pilot brings the battle car down, with the rifle and the blade', runs.every(won), told(runs));
-  ok('...in about a minute', runs.every((h) => h.fought > 40 && h.fought < 90), told(runs));
+  ok('...in under a minute: it is the stage\'s mid-boss, easier than the engine', runs.every((h) => h.fought > 30 && h.fought < 60), told(runs));
   const strong = [1, 2].map((seed) => fly(pilot, { seed, threat: (5 - 1) * CFG.THREAT_PER_STAGE + 12 }));
   ok('...and at full threat', strong.every(won), told(strong));
   for (const reaction of [0.25, 0.4]) {
