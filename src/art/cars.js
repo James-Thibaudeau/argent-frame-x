@@ -8,6 +8,10 @@
 // is comes from its name, and its size from its len, h (to the top of it,
 // from the sand) and hx (half its width): the body fills the box the rules
 // make of it. Charcoal and rust, the enemy's, with red lamps at its corners.
+//
+// The cars are twice the size they were first built (GROWN): each is drawn as
+// it was then, half its size, and doubled, so that everything on it grows with
+// it and the numbers below are those of the car as first built.
 // What stands on it is not drawn here: the turrets on a gun car are enemies
 // (foes.js), and the battle car is a model of its own (battlecar.js).
 
@@ -17,14 +21,16 @@ import { GUN_SPOTS } from '../stage.js';
 export const CHAR = [0.24, 0.23, 0.25], DARK = [0.1, 0.095, 0.105], RUST = [0.44, 0.13, 0.08], STEEL = [0.4, 0.39, 0.4];
 export const TARP = [0.3, 0.25, 0.17], AMBER = [2.2, 1.0, 0.25], RED = [2.4, 0.25, 0.12];
 const OCHRE = [0.42, 0.28, 0.1], SLATE = [0.15, 0.19, 0.24], OLIVE = [0.2, 0.21, 0.13];
-export const DECK = 3.2;                 // the top of a car's underframe
+const GROWN = 2;
+export const DECK = 3.2 * GROWN;         // the top of a car's underframe
+export const WHEEL = 1.2 * GROWN;        // a wheel's radius
 
 // Builds car c into two heaps (world.js's Mass): solid, its metal; glow, its
-// lamps. Returns where its wheels are, { s, x } about its middle, each 1.2 in
+// lamps. Returns where its wheels are, { s, x } about its middle, each WHEEL in
 // radius with its axle across, for whoever draws them.
 export function buildCar(c, solid, glow) {
-  const len = c.len, h = c.h, hx = c.hx, half = len / 2, wheels = [];
-  const L = (s, x, y) => [x, y, -s];
+  const len = c.len / GROWN, h = c.h / GROWN, hx = c.hx / GROWN, half = len / 2, wheels = [];
+  const L = (s, x, y) => [x * GROWN, y * GROWN, -s * GROWN];
   // A block from a to b along it, x0 to x1 across, y0 to y1 up.
   const box = (a, b, x0, x1, y0, y1, col, heap = solid) => heap.box([L(a, x0, y0), L(b, x0, y0), L(a, x1, y0), L(b, x1, y0), L(a, x0, y1), L(b, x0, y1), L(a, x1, y1), L(b, x1, y1)], col);
   // A beam from one point to another, square in section, w across.
@@ -32,17 +38,17 @@ export function buildCar(c, solid, glow) {
     const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1, t = d.map((v) => v / l);
     const up = Math.abs(t[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     const a = [up[1] * t[2] - up[2] * t[1], up[2] * t[0] - up[0] * t[2], up[0] * t[1] - up[1] * t[0]], al = Math.hypot(...a);
-    const u = a.map((v) => v / al * w / 2), v = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
+    const u = a.map((v) => v / al * w * GROWN / 2), v = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
     const at = (e, i, j) => [e[0] + u[0] * i + v[0] * j, e[1] + u[1] * i + v[1] * j, e[2] + u[2] * i + v[2] * j];
     solid.box([at(p, -1, -1), at(q, -1, -1), at(p, 1, -1), at(q, 1, -1), at(p, -1, 1), at(q, -1, 1), at(p, 1, 1), at(q, 1, 1)], col);
   };
-  const deck = c.name === 'box' || c.name === 'tender' ? 3 : DECK;
+  const deck = c.name === 'box' || c.name === 'tender' ? 3 : DECK / GROWN;
 
   // The underframe, a bogie at each end, and the coupling ahead.
   box(-half + 1, half - 1, -hx + 0.6, hx - 0.6, 1.6, deck, DARK);
   for (const e of [-1, 1]) {
     box(e * (half - 6) - 3.4, e * (half - 6) + 3.4, -hx + 1.4, hx - 1.4, 0.6, 1.8, STEEL);
-    for (const k of [-1.7, 1.7]) for (const side of [-1, 1]) wheels.push({ s: e * (half - 6) + k, x: side * (hx - 1.3) });
+    for (const k of [-1.7, 1.7]) for (const side of [-1, 1]) wheels.push({ s: (e * (half - 6) + k) * GROWN, x: side * (hx - 1.3) * GROWN });
   }
   box(half - 0.4, half + 1.6, -0.6, 0.6, 2.1, 2.9, STEEL);
 
@@ -101,7 +107,7 @@ export function buildCar(c, solid, glow) {
     box(-half + 0.8, half - 0.8, -hx + 0.7, hx - 0.7, h - 1.4, h, DARK);
     box(-half + 0.2, half - 0.2, -hx - 0.15, hx + 0.15, deck + 0.6, deck + 1.3, RUST);
     for (let k = -half + 3; k <= half - 3; k += 3) for (const side of [-1, 1]) box(k - 0.9, k + 0.9, side * (hx + 0.1) - 0.15, side * (hx + 0.1) + 0.15, deck + 1.6, h - 1.8, DARK);
-    for (const [ds, x] of GUN_SPOTS[c.guns || 1] || []) box(ds - 2.2, ds + 2.2, x - 2.2, x + 2.2, h - 0.1, h + 0.25, STEEL);
+    for (const [ds, x] of (GUN_SPOTS[c.guns || 1] || []).map(([a, b]) => [a / GROWN, b / GROWN])) box(ds - 2.2, ds + 2.2, x - 2.2, x + 2.2, h - 0.1, h + 0.25, STEEL);
     for (const e of [-1, 1]) box(e * (half - 1.2) - 0.25, e * (half - 1.2) + 0.25, -0.8, 0.8, h - 0.5, h - 0.1, AMBER, glow);
   } else if (c.name === 'carrier') {
     // Racks of drones, open at the sides: posts, shelves, and on each shelf a

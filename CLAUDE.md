@@ -100,14 +100,16 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - A fight on the path: a stage's `holds`, laid with `battlecar()` in
   `src/stage.js`. Coming up on one the level is held there until its boss is
   beaten (`src/held.js`): `sim.mode` is `'held'` and `sim.hold` is the one
-  being fought. The mech is kept in its `sheet` (over the centre line, along
-  and up), moved by the stick as the screen shows it, and the boxes standing
-  in the sheet are solid and their tops ground (`hold.boxes`). The boss is in
-  `BOSSES` like an arena's; stage 5's battle car is `src/battlecar.js` (its
-  parts' boxes are the stage's, marked `hold` and `part`, cut to a stump when
-  a part goes), drawn by `src/art/battlecar.js`. `render.js` gives the stage
-  the side-on camera while it lasts; `carWarning()` is what the HUD's box
-  says. It is tried with `?path=train`.
+  being fought (one behind where a run begins is `'past'`). The mech is drawn
+  out into its `room` (beside the boss, on its right), turned to face it, and
+  moved as in an arena: forward towards it, along it, and up; the boxes about
+  the room stop shots (`hold.boxes`). Beaten, `sim.back` while the mech is
+  drawn back into the tube. The boss is in `BOSSES` like an arena's; stage
+  5's battle car is `src/battlecar.js`, one box on the path (marked `hold`)
+  with its weapons parts that come out of it, drawn in code by
+  `src/art/battlecar.js`. `render.js` stands the camera behind the mech, facing
+  the car, while it lasts; `carWarning()` is what the HUD's box says. It is
+  tried with `?path=train`.
 - Stage 5's path is laid along its train: `layTrain()` in `src/stage.js` makes
   the list of cars end to end, `train()` in the layout makes each car's boxes
   (cut into steps where the floor is not level), its turrets and a crane's
@@ -183,10 +185,6 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   and its gun is made about the point it turns on (`LOCO_TURRET`): after
   changing those, export again. The wheels' size and the hood's hinges are in
   `src/art/loco.js` as well; keep the two in step.
-- The battle car's is too, by `tools/battlecar_model.mjs` (`--export` as
-  above), at an eighth of its size, from the sizes the rules have (`CAR_*` in
-  `src/config.js`): after changing those, export again. Its bogies and
-  wheels are in `src/art/battlecar.js` as well; keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),

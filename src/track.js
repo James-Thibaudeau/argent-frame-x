@@ -30,19 +30,21 @@ import { FLOOR_MARGIN } from './stage.js';
 // least room under it, for the gantry's beam and the bridge's deck).
 export const TRACK_KINDS = ['gantry', 'tower', 'bridge'];
 export const CLEARANCE = { gantry: 1.2, tower: 1, bridge: 2.6 };
-const TOWER_LOW = 9.5;            // a tower's spout is no lower than a tender's hatch
+const TOWER_LOW = 19;             // a tower's spout is no lower than a tender's hatch
 
 // The parts of one, about its s: t is { kind, side, h }, with h how high over
-// the sand the tallest thing it passes over reaches.
+// the sand the tallest thing it passes over reaches. Twice the size they were
+// first built, as the train is; the room under a beam or a deck is the mech's
+// and is not.
 export function partsOf(t) {
   const h = t.h + CLEARANCE[t.kind];
   let parts;
   if (t.kind === 'gantry') {
     // Two legs out wide, and the beam across, just over the roofs: over it or under it.
     parts = [
-      { ds0: -0.8, ds1: 0.8, x0: -19.6, x1: 19.6, y0: h, y1: h + 2.6 },
-      { ds0: -0.7, ds1: 0.7, x0: -19.6, x1: -18.4, y0: 0, y1: h },
-      { ds0: -0.7, ds1: 0.7, x0: 18.4, x1: 19.6, y0: 0, y1: h },
+      { ds0: -1.6, ds1: 1.6, x0: -39.2, x1: 39.2, y0: h, y1: h + 5.2 },
+      { ds0: -1.4, ds1: 1.4, x0: -39.2, x1: -36.8, y0: 0, y1: h },
+      { ds0: -1.4, ds1: 1.4, x0: 36.8, x1: 39.2, y0: 0, y1: h },
     ];
   } else if (t.kind === 'tower') {
     // To the right of the line: the tank on four legs, its roof, and the
@@ -50,18 +52,18 @@ export function partsOf(t) {
     // tender's hatch. Round the tank, and over or under the spout.
     const y = Math.max(h, TOWER_LOW);
     parts = [
-      { ds0: -0.6, ds1: 0.6, x0: 6, x1: 16, y0: y, y1: y + 1.2 },           // the spout
-      { ds0: -5, ds1: 5, x0: 16, x1: 26, y0: y + 0.5, y1: y + 11 },         // the tank
-      { ds0: -4.7, ds1: 4.7, x0: 16.3, x1: 25.7, y0: y + 11, y1: y + 14 },  // its roof
+      { ds0: -1.2, ds1: 1.2, x0: 12, x1: 32, y0: y, y1: y + 2.4 },          // the spout
+      { ds0: -10, ds1: 10, x0: 32, x1: 52, y0: y + 1, y1: y + 22 },         // the tank
+      { ds0: -9.4, ds1: 9.4, x0: 32.6, x1: 51.4, y0: y + 22, y1: y + 28 },  // its roof
       // Its legs: two braced frames along the line.
-      ...[18, 24].map((x) => ({ ds0: -4, ds1: 4, x0: x - 0.5, x1: x + 0.5, y0: 0, y1: y + 0.5 })),
+      ...[36, 48].map((x) => ({ ds0: -8, ds1: 8, x0: x - 1, x1: x + 1, y0: 0, y1: y + 1 })),
     ];
   } else {
     // The deck across the line on two piers either side, out past the jibs:
     // under it, beside the train or over it, or over the deck.
     parts = [
-      { ds0: 0, ds1: 12, x0: -30, x1: 30, y0: h, y1: h + 3.5 },
-      ...[-1, 1].map((side) => ({ ds0: 2, ds1: 10, x0: side > 0 ? 18.4 : -21, x1: side > 0 ? 21 : -18.4, y0: 0, y1: h })),
+      { ds0: 0, ds1: 24, x0: -60, x1: 60, y0: h, y1: h + 7 },
+      ...[-1, 1].map((side) => ({ ds0: 4, ds1: 20, x0: side > 0 ? 36.8 : -42, x1: side > 0 ? 42 : -36.8, y0: 0, y1: h })),
     ];
   }
   return t.side < 0 ? parts.map((b) => ({ ...b, x0: -b.x1, x1: -b.x0 })) : parts;

@@ -18,7 +18,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar } from './cars.js';
+import { buildCar, WHEEL } from './cars.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -226,7 +226,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     cars.push({ g, c, at: g.position.z });
   }
   // Their wheels, turning.
-  const wheelGeo = new THREE.CylinderGeometry(1.2, 1.2, 0.5, 16).rotateZ(Math.PI / 2);
+  const wheelGeo = new THREE.CylinderGeometry(WHEEL, WHEEL, 1, 16).rotateZ(Math.PI / 2);
   const wheels = new THREE.InstancedMesh(wheelGeo, new THREE.MeshStandardMaterial({ color: 0x2a2a2e, metalness: 0.85, roughness: 0.45 }), wheelSpots.length);
   wheels.frustumCulled = false;
   root.add(wheels);
@@ -276,7 +276,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     for (const q of cars) { q.g.position.z = q.at + shed; q.g.visible = q.c.s1 - A.cs - shed > -R - 40; }
     for (let i = 0; i < wheelSpots.length; i++) {
       const w = wheelSpots[i], q = cars[w.car];
-      WM.makeTranslation(w.x, Y + 1.2, q.g.position.z - w.s).multiply(WR.makeRotationX(-slid / 1.2));
+      WM.makeTranslation(w.x, Y + WHEEL, q.g.position.z - w.s).multiply(WR.makeRotationX(-slid / WHEEL));
       wheels.setMatrixAt(i, WM);
     }
     wheels.instanceMatrix.needsUpdate = true;

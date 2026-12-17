@@ -21,14 +21,16 @@ import { RACKS, RACK_UP } from '../loco.js';
 
 export const LOCO_MODELS = ['hull', 'wheel', 'turret', 'barrel', 'hood', 'sight'].map((n) => `loco_${n}`);
 
-const SCALE = 8;
+// The model is made at one eighth of the engine as first built, and the engine
+// is now twice that size, as the train is: it is drawn sixteen times over.
+const SCALE = 16;
 const [HF, HR, HU] = CFG.LOCO_HULL;
 const [TF, TR, TU] = CFG.LOCO_TURRET;
 // tools/loco_model.mjs has these: the wheels' size and how far in they are,
 // the hinge of the hood's right half [right, up] from where the gun turns, and
 // how high the turret's top is over that.
-const WHEEL_R = 1.7, WHEEL_IN = HR - 1.1, WHEELS = [-33, -28, -23, -14, -9, -4, 9, 14, 19, 26, 31];
-const HINGE = [4.1, -1.1], TOP = 1.4, OPEN = 1.95;
+const WHEEL_R = 3.4, WHEEL_IN = HR - 2.2, WHEELS = [-66, -56, -46, -28, -18, -8, 18, 28, 38, 52, 62];
+const HINGE = [8.2, -2.2], TOP = 2.8, OPEN = 1.95;
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -77,7 +79,7 @@ export function buildLoco(models, { spot, up }) {
     vertexShader: 'varying float vAlong; varying vec3 vN; varying vec3 vV; void main() { vAlong = -position.z; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }',
     fragmentShader: 'uniform float uLit; varying float vAlong; varying vec3 vN; varying vec3 vV; void main() { float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.6); float fade = pow(max(0.0, 1.0 - vAlong), 2.2) * smoothstep(0.0, 0.04, vAlong); gl_FragColor = vec4(vec3(0.42, 0.3, 0.18) * soft * fade * uLit, 1.0); }',
   });
-  const beams = [[0, 0.6, 1.0, 9, 120], [2.3, -2.2, 0.7, 7, 90], [-2.3, -2.2, 0.7, 7, 90]].map(([r, u, w, spread, len]) => {
+  const beams = [[0, 1.2, 2.0, 18, 200], [4.6, -4.4, 1.4, 14, 150], [-4.6, -4.4, 1.4, 14, 150]].map(([r, u, w, spread, len]) => {
     const mesh = new THREE.Mesh(beamGeo, beamMat);
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.renderOrder = 2;
     root.add(mesh);
@@ -145,7 +147,7 @@ export function buildLoco(models, { spot, up }) {
 
     // The headlamps' beams.
     for (const b of beams) {
-      onHull(HF + 0.5, b.r, b.u, T);
+      onHull(HF + 1, b.r, b.u, T);
       Z.copy(AHEAD).negate();
       X.copy(RIGHT);
       Y.crossVectors(Z, X);
@@ -157,7 +159,7 @@ export function buildLoco(models, { spot, up }) {
     beamMat.uniforms.uLit.value = 0.5 * lit;
     // A wing leaving: a flash at each rack it goes from.
     if (loco.state === 'launch' && !wreck) for (const f of RACKS) for (const side of [1, -1]) {
-      if (Math.floor(t * 6) % 2) fx.glow(onHull(f, side * (HR + 0.6), RACK_UP + 2.1, T), 2.4, PAL.ember, 0.4);
+      if (Math.floor(t * 6) % 2) fx.glow(onHull(f, side * (HR + 1.2), RACK_UP + 4.2, T), 4.8, PAL.ember, 0.4);
     }
 
     // --- The gun. Its turret turns where the gun looks, flat; its barrel is
@@ -185,16 +187,16 @@ export function buildLoco(models, { spot, up }) {
     });
     state.sight = lerp(state.sight, clamp((loco.hood - 0.45) / 0.55, 0, 1), ease(9, dt));
     sight.visible = state.sight > 0.01;
-    onGun(0, TOP - 2.2 * (1 - state.sight), -0.4, T);
+    onGun(0, TOP - 4.4 * (1 - state.sight), -0.8, T);
     sight.matrix.copy(GM).setPosition(T).scale(S);
     sight.matrixWorldNeedsUpdate = true;
-    onGun(0, TOP - 2.2 * (1 - state.sight) + 1.65, -1.4, eye);
+    onGun(0, TOP - 4.4 * (1 - state.sight) + 3.3, -2.8, eye);
     // In a window it burns, and flares when hit; the sight's eye most of all.
     const hit = g.flash > 0 ? 1 : 0, bare = g.proof ? 0 : 1;
     gunMats.glow.color.setScalar(lit * (1 + 1.2 * bare + 3 * hit));
     sightMats.glow.color.setScalar(lit * (1.6 + 0.6 * Math.sin(t * 9) + 4 * hit));
     if (state.sight > 0.3 && lit > 0.1) fx.glow(eye, 2.4 + 3 * hit, PAL.emberHot, (0.35 + 0.4 * hit) * state.sight * lit);
-    if (hit && !g.proof) fx.glow(gunAt, 6, PAL.white, 0.25);
+    if (hit && !g.proof) fx.glow(gunAt, 12, PAL.white, 0.25);
     // A line it is aiming down: the muzzle glows with it.
     const aiming = loco.turn.some((L) => L.line && L.line.state !== 'shell');
     if (aiming && lit > 0.1) fx.glow(muzzle, 1.6, PAL.ember, 0.4);
@@ -233,8 +235,8 @@ export function buildLoco(models, { spot, up }) {
         onHull(some() * (HF - 3), some() * HR * 0.8, HU * (0.3 + 0.9 * Math.random()), T);
         fx.spawn({ p: T, v: U.copy(up).multiplyScalar(6 + 6 * Math.random()), size: 2.2 + 2.6 * Math.random(), grow: 0.8, color: Math.random() < 0.5 ? PAL.ember : PAL.emberHot, gain: 0.7, life: 0.6 + 0.5 * Math.random(), drag: 0.6, fade: 1.6 });
       }
-      onHull(TF, 0, HU + 1, T);
-      fx.glow(T, 8, PAL.ember, 0.3 + 0.1 * Math.sin(t * 11));
+      onHull(TF, 0, HU + 2, T);
+      fx.glow(T, 16, PAL.ember, 0.3 + 0.1 * Math.sin(t * 11));
     }
   }
 

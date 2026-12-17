@@ -52,6 +52,7 @@ export function createSim(stage, opts = {}) {
     t: 0,
     state: 'play',            // 'play' | 'dead' | 'clear'
     mode: 'path',             // 'path' (scrolling) | 'held' (a fight on the path: the level waits; held.js) | 'arena' (free movement; see arena.js)
+    back: false,              // drawn back into the tube after a fight on the path (held.js)
     score: 0,
     kills: 0,
     salvage: 0,               // gathered this run; parts.js says what the run pays
@@ -120,8 +121,9 @@ export function createSim(stage, opts = {}) {
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: stage.arena.cover,
     // Fights on the path (held.js): each the stage lays, 'ahead', 'on' or
-    // 'won', with its boss once it has begun (`foe`); and the one being fought.
-    holds: (stage.holds || []).map((h) => ({ ...h, state: 'ahead', foe: null, wonAt: -1 })),
+    // 'won' ('past' for one behind where the run begins), with its boss once
+    // it has begun (`foe`); and the one being fought.
+    holds: (stage.holds || []).map((h) => ({ ...h, state: h.room && startS > h.room.s1 ? 'past' : 'ahead', foe: null, wonAt: -1 })),
     hold: null,
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
@@ -585,10 +587,19 @@ export function step(sim, input, dt) {
     if (p.grounded) { p.grounded = false; sim.events.push({ type: 'takeoff', s: p.s, x: p.x, y: p.groundY, hard: 1 }); }
   }
   const hw = stage.tubeHW(p.s) - CFG.PLAYER_RADIUS, hh = stage.tubeHH(p.s) - CFG.PLAYER_RADIUS;
-  if (p.x > hw) { p.x = hw; if (p.vx > 0) p.vx = 0; }
-  if (p.x < -hw) { p.x = -hw; if (p.vx < 0) p.vx = 0; }
-  if (p.y > hh) { p.y = hh; if (p.vy > 0) p.vy = 0; }
-  if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
+  // Back from a fight on the path (held.js), out beside the train: drawn into the tube again.
+  if (sim.back) {
+    const x = clamp(p.x, -hw, hw), y = clamp(p.y, -hh, hh), k = 1 - Math.exp(-CFG.HOLD_PULL * dt);
+    if (p.x !== x) { p.x += (x - p.x) * k; if (p.vx * (p.x - x) > 0) p.vx = 0; }
+    if (p.y !== y) { p.y += (y - p.y) * k; if (p.vy * (p.y - y) > 0) p.vy = 0; }
+    if (Math.abs(p.x - x) < 0.05 && Math.abs(p.y - y) < 0.05) sim.back = false;
+  }
+  if (!sim.back) {
+    if (p.x > hw) { p.x = hw; if (p.vx > 0) p.vx = 0; }
+    if (p.x < -hw) { p.x = -hw; if (p.vx < 0) p.vx = 0; }
+    if (p.y > hh) { p.y = hh; if (p.vy > 0) p.vy = 0; }
+    if (p.y < -hh) { p.y = -hh; if (p.vy < 0) p.vy = 0; }
+  }
   // On the path it is only ever on its feet with the power out (run.js).
   if (p.grounded && !p.slideT) footfalls(sim, p.speed * dt * Math.min(1, CFG.ARENA_STRIDE / (p.speed * CFG.RUN_BEAT)), p.groundY);
   // Come up on a fight on the path: the level waits until it is won.

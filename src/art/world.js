@@ -152,7 +152,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-class Mass {
+export class Mass {
   constructor(seed = 1) { this.pos = []; this.uv = []; this.col = []; this.seed = seed; }
   rnd() { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
   // Corners in order round the face. toward: a point the face should look at
@@ -277,16 +277,22 @@ function buildSky() {
 
 // --- The world -----------------------------------------------------------------
 // lights: the scene's lamps (lighting.js), for a place that changes them as it goes.
-export function createWorld(scene, stage, rail, renderer, lights) {
-  const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
-  const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert }[stage.look], station = !build;
+// The world's armour: panel-lined, its colours in its vertices. (The gallery
+// makes one for what it shows of a stage's.)
+export function solidMaterial(renderer) {
   const textures = panelTextures(renderer);
-  const solidMat = new THREE.MeshStandardMaterial({
+  return new THREE.MeshStandardMaterial({
     map: textures.map, normalMap: textures.normalMap, roughnessMap: textures.orm, metalnessMap: textures.orm,
     emissiveMap: textures.emissiveMap, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 2.2,
     vertexColors: true, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(0.85, 0.85),
   });
+}
+
+export function createWorld(scene, stage, rail, renderer, lights) {
+  const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
+  const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert }[stage.look], station = !build;
+  const solidMat = solidMaterial(renderer);
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const lineMat = new THREE.LineBasicMaterial({ vertexColors: true });
   const solid = new Mass(5), glow = new Mass(9);

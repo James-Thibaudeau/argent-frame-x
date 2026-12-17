@@ -310,17 +310,18 @@ export function createAudio() {
         after(1500, () => { noise(2.2, 0.8, 1200, 35); tone('sine', 70, 16, 2.4, 0.8); after(250, () => noise(1.4, 0.35, 3000, 150)); });
       }
       else if (e.type === 'flyoff') { noise(1.4, 0.3, 300, 4200); tone('sawtooth', 110, 420, 1.2, 0.08); }
-      // Stage 5's battle car, fought on the path. The alarm as the view swings
-      // round to it; its towers' turrets whining round to aim; a tower's guns
-      // dropping to the roof with a clank, the roof marked, and the rake down
-      // it; the mast's head humming up as it aims (its lock and its beam are
-      // the beam's own); a part going up; and its magazines, one after another.
+      // Stage 5's battle car, fought on the path. The alarm as the mech turns
+      // to face it; a port's guns whining round to aim; a rack's tubes ticking
+      // as its salvo is aimed (the salvo is the walker's sound); a ram's plate
+      // marked, the bang of its punch, the crash of it landing, the hiss of it
+      // going back; a weapon going up; and its magazines, one after another.
       else if (e.type === 'hold') [0, 420, 840].forEach((ms) => after(ms, () => { tone('square', 740, 740, 0.18, 0.1); after(200, () => tone('square', 554, 554, 0.18, 0.1)); }));
       else if (e.type === 'caraim') tone('sawtooth', 140, 300, CFG.CAR_VOLLEY_AIM, 0.06);
-      else if (e.type === 'rakedrop') { tone('sawtooth', 200, 90, CFG.CAR_RAKE_DROP, 0.07); after(CFG.CAR_RAKE_DROP * 900, () => { noise(0.12, 0.3, 2200, 400); tone('sine', 140, 70, 0.15, 0.2); }); }
-      else if (e.type === 'rakemark') { noise(CFG.CAR_RAKE_WARN, 0.07, 1500, 6000); [0, 130, 260].forEach((ms) => after(ms, () => tone('square', 1180, 1180, 0.06, 0.1))); }
-      else if (e.type === 'rake') for (let i = 0; i < CFG.CAR_RAKE_TIME * 18; i++) after(i * 55, () => { noise(0.05, 0.22, 2600, 500); tone('square', 300, 160, 0.04, 0.04); });
-      else if (e.type === 'mastaim') tone('sawtooth', 90, 640, CFG.CAR_BEAM_AIM, 0.1);
+      else if (e.type === 'rackaim') [0, 0.3, 0.55, 0.75, 0.9].forEach((k, i) => after(k * CFG.CAR_SALVO_AIM * 1000, () => tone('square', i % 2 ? 1180 : 940, i % 2 ? 1180 : 940, 0.06, 0.08)));
+      else if (e.type === 'rammark') { tone('sawtooth', 70, 210, CFG.CAR_RAM_WARN, 0.09); [0, 0.4, 0.7, 0.9].forEach((k) => after(k * CFG.CAR_RAM_WARN * 1000, () => tone('square', 660, 660, 0.07, 0.1))); }
+      else if (e.type === 'ram') { noise(0.25, 0.5, 900, 80); tone('sine', 110, 40, 0.3, 0.4); }
+      else if (e.type === 'rammed') { noise(0.5, 0.6, 2400, 90); tone('sine', 90, 25, 0.5, 0.6); }
+      else if (e.type === 'ramback') noise(0.5, 0.12, 400, 5000);
       else if (e.type === 'partdown') { noise(0.8, 0.6, 1400, 70); tone('sine', 140, 30, 0.8, 0.5); after(120, () => noise(0.4, 0.25, 3200, 300)); }
       else if (e.type === 'carblows') {
         for (let i = 0; i < 8; i += 2) after(i * 110, () => { noise(0.3, 0.3, 1500, 120); tone('sine', 140, 42, 0.28, 0.25); });

@@ -346,7 +346,6 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 /* The mech's power is out: the rifle, the lasers and the boost are dead, and
    in the arena all that is left of the rocker is its upper half, the jump. */
 #touch.foot #rocker b:last-child { opacity: 0.15; }
-#touch.held #rocker, #touch.held #rockerLabel { visibility: hidden; }
 #touch.foot #rocker.down { background: rgba(4, 12, 22, 0.42); }
 #touch.dark #fireBtn, #touch.dark #laserBtn { border-color: rgba(150, 170, 180, 0.3); color: rgba(150, 170, 180, 0.4); background: rgba(4, 8, 12, 0.4); box-shadow: none; text-shadow: none; }
 #touch.dark #lockTrack, #touch.dark #lockRing, #touch.dark #boostRing { visibility: hidden; }

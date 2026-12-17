@@ -14,7 +14,8 @@ import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import './sim.js';                       // before any boss: they import each other
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
-import { buildBattlecar, restingCar, CAR_MODELS } from './art/battlecar.js';
+import { buildBattlecar, restingCar } from './art/battlecar.js';
+import { solidMaterial } from './art/world.js';
 import { walker } from './walker.js';
 import { loco as engine } from './loco.js';
 import { createFx } from './art/fx.js';
@@ -143,29 +144,37 @@ SHOWS.engine = async () => {
     },
   };
 };
-// Stage 5's battle car: its towers' guns turning after something going up and
-// down along it, and its mast's head after the same. pose=stand holds it still;
-// pose=fly marks its aft half of the roof and rakes it, over and over;
-// pose=down shows its parts as stumps; &boost=1 makes it the wreck.
+// Stage 5's battle car: its weapons out, the ports' guns turning after
+// something going up and down along its side, a ram marked and punching, over
+// and over, and the racks' tubes warming. pose=stand shows it shut up;
+// pose=down shows its weapons gone and burning; &boost=1 makes it the wreck.
 SHOWS.battlecar = async () => {
-  const loaded = await loadModels(CAR_MODELS, PAINT), stage = makeStage(1, { path: 'train' }), h = stage.holds[0];
-  const car = restingCar(h), mid = h.car + CFG.CAR_LONG / 2, floor = h.roof - CFG.CAR_ROOF, fx = createFx(scene);
-  const rig = buildBattlecar(loaded, { up: new THREE.Vector3(0, 1, 0), spot: (s, x, y, out) => out.set(x, y - floor, mid - s) });
-  const mech = { s: mid, x: 0, y: h.roof + 14 };
+  const stage = makeStage(1, { path: 'train' }), h = stage.holds[0];
+  const car = restingCar(h), mid = h.car + CFG.CAR_LONG / 2, floor = h.sand, fx = createFx(scene);
+  const rig = buildBattlecar({ solidMat: solidMaterial(renderer), up: new THREE.Vector3(0, 1, 0), spot: (s, x, y, out) => out.set(x, y - floor, mid - s) });
+  const mech = { s: mid, x: car.side + 30, y: h.sand + 20 };
   return {
-    object: rig.root, radius: 70, floorY: 0, ground: 5, lookY: 8,
+    object: rig.root, radius: 110, floorY: 0, ground: 5, lookY: 14,
     update(dt, t, o) {
-      const going = o.pose !== 'stand';
-      mech.s = going ? mid + 70 * Math.sin(t * 0.3) : mid - 40;
-      mech.y = h.roof + 14 + (going ? 9 * Math.sin(t * 0.7) : 0);
-      for (const e of [car.aft, car.fore]) e.look = Math.atan2(mech.y - e.top - 1, mech.s - e.s);
-      for (const e of car.parts) e.gone = o.pose === 'down';
-      car.blown = !!o.boost;
+      const out = o.pose === 'stand' ? 0 : 1;
+      mech.s = mid + 80 * Math.sin(t * 0.3);
+      mech.y = h.sand + 20 + 10 * Math.sin(t * 0.7);
+      for (const e of car.parts) { e.out = out; e.gone = o.pose === 'down'; e.flash = 0; }
+      for (const e of car.ports) {
+        const ds = mech.s - e.s, dx = mech.x - car.side, dy = mech.y - e.y;
+        e.yaw = Math.atan2(ds, dx); e.pitch = Math.atan2(dy, Math.hypot(ds, dx));
+      }
       const k = t % 3;
-      car.rake = o.pose === 'fly' ? { part: 'aft', s0: h.car, s1: car.mast.s - CFG.CAR_MAST_SIZE[0], y0: h.roof, y1: h.roof + CFG.CAR_RAKE_HIGH, state: k < 1.8 ? 'mark' : 'fire', k: Math.min(1, k / 1.8) } : null;
-      car.aft.lower = car.rake ? 1 : 0;
-      if (car.rake) car.aft.look = 0;
-      rig.animate(car, null, mech, dt, fx);
+      car.rams.forEach((e, i) => {
+        const at = (k + i * 1.5) % 3;
+        e.state = !out ? 'shut' : at < 0.9 ? 'mark' : at < 1.1 ? 'punch' : at < 2.2 ? 'out' : at < 2.6 ? 'back' : 'shut';
+        e.stateT = e.state === 'mark' ? CFG.CAR_RAM_WARN * (1 - at / 0.9) : 0;
+        e.out = { punch: (at - 0.9) / 0.2, out: 1, back: 1 - (at - 2.2) / 0.4 }[e.state] || 0;
+      });
+      for (const e of car.racks) e.warm = out ? 0.5 + 0.5 * Math.sin(t * 2) : 0;
+      car.state = out ? 'volley' : 'rest'; car.from = car.ports[1]; car.stateT = (t % 2) * CFG.CAR_VOLLEY_AIM; car.firing = false;
+      car.blown = !!o.boost;
+      rig.animate(car, dt, fx);
       fx.update(dt);
     },
   };

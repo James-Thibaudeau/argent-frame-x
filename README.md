@@ -38,10 +38,11 @@ walker, with `&pose=walk`, `&pose=fall` (down, and then destroyed) or
 `&pose=down`. `?show=engine` is stage 5's engine, its gun turning and its hood
 opening and shutting; `&pose=stand` holds it shut, `&pose=open` open,
 `&pose=fly` scalds its vents, and `&boost=1` makes it the wreck.
-`?show=battlecar` is stage 5's battle car, its guns and its mast's head turning
-after something moving along it; `&pose=stand` holds it still, `&pose=fly`
-marks its roof and rakes it, `&pose=down` shows its parts as stumps, and
-`&boost=1` makes it the wreck.
+`?show=battlecar` is stage 5's battle car with its weapons out, its ports' guns
+turning after something moving along its side, its rams marked and punching
+by turns and its racks' tubes warming; `&pose=stand` shows it shut up,
+`&pose=down` with its weapons gone and burning, and `&boost=1` makes it the
+wreck.
 
 ## Controls
 
@@ -254,16 +255,22 @@ It plays with the phone either way up, but is laid out for it on its side.
   points it lets its cars go and fires two lines at a time. Then the mech
   flies up out of the storm.
 - **The battle car,** stage 5's mid-boss, fought on the path (by itself:
-  `?path=train`). Coming up on it the view swings round to
-  side-on and the level is held: the mech stays beside the car, free along it
-  and up, while the desert goes by under both, until the car is destroyed. It
-  can land on the car's roof and run. Its parts are two gun towers and a beam
-  mast, locked one at a time. The towers fire volleys by turns, every other
-  shot led; the tower over the mech's half of the car marks that half of the
-  roof and rakes it; the mast's beam follows the mech, locks, and swings a
-  quarter turn round its head the way the mech was going, stopped by a tower.
-  Each part gone is one attack fewer and shorter rests. Beaten, it blows up,
-  and the mech starts to gain again.
+  `?path=train`). One armoured box car, wider and taller than the rest of the
+  train. Coming up on it the level is held: the mech is drawn out beside it,
+  on its right, and turns to face its side with the camera behind it, so the
+  train runs left to right across the screen while the desert goes by under
+  both. W / S go towards the car and away, A / D along it, and the throttle
+  keys up and down, until the car is destroyed. What it fights with comes out
+  of it, and each is locked one at a time: three gun ports in its side, whose
+  hatches drop and whose guns fire volleys by turns, every other shot led; two
+  rams between them, shut in their plates until the mech is in front of one
+  and close, when the plate is marked and it punches out, throws the mech
+  back, and hangs out to be cut with the blade (shots from far off glance off
+  it); and two missile racks that rise out of its roof and send salvos up and
+  over to home on the mech, a dash shaking them off, which only a mech up over
+  the roof's height can hit. Each weapon gone shortens its rests. Beaten, its
+  magazines go and it rolls on burning, and the mech turns back along the path
+  and starts to gain again.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -325,14 +332,15 @@ stage 5: the storm (no landing on the sand, landing on the train), the engine's
 gun (its lines, what blocks them, its shells and their rings, the blind gun in a
 window), its wings and their lock, the hood, the vents, the cars let go, the
 end and the flight out, and that the test pilot beats it; and the fight on
-the path with the battle car: the level held, the mech kept in the sheet and on
-the car's roof, the lock, the volley, the rake, the beam and its cover, the
-parts in any order, the end, and that the test pilot beats it and doing
-nothing does not; and the stage itself: the train laid end to end from its
+the path with the battle car: the level held, the mech drawn out into the room
+beside it and kept there, the controls facing it, the lock, what can be hurt
+when, the volley, the salvo and the dash that shakes it, the rams' marks,
+punches and cuts, the weapons in any order, the end and the way back into
+the tube, and that the test pilots beat it and doing nothing does not; and the stage itself: the train laid end to end from its
 tail to the storm's cars at the gate, each car's boxes on a level floor, the
 room over low cars and the slot over tall ones, the guns on gun cars and
-flanks, the cranes' jibs, the battle car in the middle in a tube that fits
-it, the ground going by only from the run-in, the train drawn short of its
+flanks, the cranes' jibs, the battle car in the middle with its room clear
+beside it, the ground going by only from the run-in, the train drawn short of its
 place on the approach and nothing in its way there, the things by the track
 (clear of every car they go over and no higher, room past each, coming at the
 train's speed whatever the throttle, a crash to fly into, their lines and what
@@ -361,8 +369,8 @@ hear the sound: look at those in the browser.
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
-| `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech kept in the sheet and moved along it and up, landing on what stands there, the lock moved along it, and the end; no three.js |
-| `src/battlecar.js` | Stage 5's mid-boss, the battle car: its two towers and its mast, the volley, the rake, the beam, the stumps of its parts, its end, and what the HUD says of it; no three.js |
+| `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it, turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
+| `src/battlecar.js` | Stage 5's mid-boss, the battle car: its ports, rams and racks coming out of it, the volley, the salvo, the rams' punches, what can be hurt when, its end, and what the HUD says of it; no three.js |
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
@@ -393,7 +401,7 @@ hear the sound: look at those in the browser.
 | `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the lake bed, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, how strong the heat haze is, and the storm's wall ahead and its sand |
 | `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
-| `src/art/battlecar.js` | The battle car put together from its models: its wheels, its towers' turrets and guns, the mast's head, the stumps, the marked roof and the rake, and the wreck |
+| `src/art/battlecar.js` | The battle car, made in code: its hull and wheels, the ports' hatches and guns, the rams on their pistons and their marked plates, the racks rising out of the roof, a weapon gone, and the wreck |
 | `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, and the wreck |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |
@@ -421,7 +429,6 @@ hear the sound: look at those in the browser.
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
 | `tools/walker_model.mjs` | The walker as numbers; writes `walker.forma` and exports its GLBs |
 | `tools/loco_model.mjs` | The engine as numbers; writes `loco.forma` and exports its GLBs |
-| `tools/battlecar_model.mjs` | The battle car as numbers; writes `battlecar.forma` and exports its GLBs |
 | `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
@@ -478,11 +485,6 @@ And the engine: `node tools/loco_model.mjs --export` rewrites
 size. Its hull is cut from the block the rules use (`LOCO_HULL` and
 `LOCO_CUTS` in `src/config.js`), and its gun is modelled about the point it
 turns on (`LOCO_TURRET`): after changing those, export again.
-
-And the battle car: `node tools/battlecar_model.mjs --export` rewrites
-`assets/models/src/battlecar.forma` and exports `battlecar_*.glb`, at an
-eighth of its size, from the sizes the rules have (`CAR_*` in
-`src/config.js`). Its bogies and wheels are in `src/art/battlecar.js` too.
 
 The models have no texture coordinates. The mech's panel seams, studs and
 wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on
