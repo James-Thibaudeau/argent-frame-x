@@ -27,6 +27,7 @@ const BLEND = 160;            // distance over which one section's size eases in
 // --- Stage 1: Station Meridian -------------------------------------------------
 const STAGE_1 = {
   name: 'Station Meridian',
+  music: 'meridian',          // its suite of tracks (score.js)
   brief: 'Reach the reactor. Destroy its warden.',
   look: 'station',            // what the scenery builds it as (src/art)
   seed: 7,                    // for the layout's random numbers
@@ -147,6 +148,7 @@ const STAGE_1 = {
 // day runs out as the stage does: the scenery sets the light by distance.
 const STAGE_2 = {
   name: 'Ilmara Coast',
+  music: 'ilmara',
   brief: 'Cross the coast to their carrier. Face its ace on the deck.',
   look: 'coast',
   seed: 11,
@@ -322,6 +324,7 @@ const STAGE_2 = {
 const STAGE_3 = {
   number: 3,
   name: 'Veyra by night',
+  music: 'veyra',
   brief: 'Take back the capital. Bring down the walker in its plaza.',
   look: 'city',
   seed: 31,
@@ -487,6 +490,7 @@ const OUT = HALL_AT + 200 + 2 * 120;        // the far door: the gate, and the h
 const STAGE_4 = {
   number: 4,
   name: 'Dawn Line',
+  music: 'dawn',
   brief: 'Break into their flagship. Wreck its relays, and get out.',
   look: 'space',
   seed: 43,
@@ -729,6 +733,7 @@ const RUN = 560, BACK = 1960;        // where the power goes, and where it comes
 const STREET = {
   number: 3,
   name: 'Veyra by night',
+  music: 'veyra',
   look: 'city',
   seed: 23,
   length: 2900,
@@ -786,6 +791,7 @@ const CAR_AT = 520;
 const TRAIN = {
   number: 5,
   name: 'Sorrel Flats',
+  music: 'sorrel',
   look: 'desert',
   seed: 31,
   length: 1300,
@@ -856,7 +862,7 @@ function makeTube(sections) {
 // own, and each piece's name says what it is drawn as: the island tower off
 // to one side, two raised blast deflectors, a stack of parked craft.
 const DECK = {
-  lead: 200, radius: 90, floorY: -8, shape: 'dome', look: 'deck', boss: 'rival',
+  lead: 200, radius: 90, floorY: -8, shape: 'dome', look: 'deck', boss: 'rival', music: 'ilmara',
   cover: [
     { s: 6, x: 54, hs: 20, hx: 8, h: 30, name: 'island' },
     { s: -26, x: -18, hs: 1.2, hx: 9, h: 7, name: 'deflector' },
@@ -872,7 +878,7 @@ const DECK = {
 // shelters, and the podiums of two corner buildings, tall and flat-topped.
 // The walker's way round, from 40 to 118 out from the middle, is kept clear.
 const PLAZA = {
-  lead: 200, radius: 160, floorY: -14.5, topY: 66, look: 'plaza', boss: 'walker',
+  lead: 200, radius: 160, floorY: -14.5, topY: 66, look: 'plaza', boss: 'walker', music: 'veyra',
   cover: [
     { s: 0, x: 0, hs: 12, hx: 12, h: 5, name: 'plinth' },
     { s: 0, x: 0, hs: 3, hx: 3, h: 17, name: 'column' },
@@ -895,7 +901,7 @@ const PLAZA = {
 // top to land on. far: a door across the hall from the gate, the size of the
 // tube it opens onto, shut until the fight is over; past it the path goes on.
 const HALL = {
-  lead: 200, radius: 120, floorY: -9.5, topY: 60.5, look: 'hall', boss: 'hall',
+  lead: 200, radius: 120, floorY: -9.5, topY: 60.5, look: 'hall', boss: 'hall', music: 'dawn',
   far: { hw: 11, hh: 8 },
   cover: [
     { s: 0, x: 70, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 0 },
@@ -931,7 +937,7 @@ const STORM_TRAIN = (() => {
   return STORM_CARS.map((c, car) => { const q = { ...c, car, s0: s1 - c.len, s1, hx: CAR_HALF }; s1 -= c.len + CAR_GAP; return q; });
 })();
 const STORM = {
-  lead: 400, radius: 300, floorY: -21.5, topY: 118.5, look: 'storm', boss: 'loco', sand: true,
+  lead: 400, radius: 300, floorY: -21.5, topY: 118.5, look: 'storm', boss: 'loco', sand: true, music: 'sorrel',
   train: STORM_TRAIN,
   cover: STORM_TRAIN.filter((c) => c.s1 > -300).map((c) => ({ s: (c.s0 + c.s1) / 2, x: 0, hs: c.len / 2, hx: CAR_HALF, h: c.h, name: c.name, car: c.car })),
 };
@@ -1011,6 +1017,7 @@ const BATTLE_5 = TRAIN_5.from.battle, LAG = 700;
 const STAGE_5 = {
   number: 5,
   name: 'Sorrel Flats',
+  music: 'sorrel',
   brief: 'Catch their train. Work up it to the engine, and stop it.',
   look: 'desert',
   seed: 53,
@@ -1456,6 +1463,10 @@ export function makeStage(number = 1, opts = {}) {
   // itself). The stage is clear at the end of that. What the rival does there
   // is said by distance past the door.
   const arena = makeArena(def.length, arenaDef);
+  // Its music: the suite of the stage it is from, and which of its tracks
+  // the fight takes, if not the boss's (score.js).
+  arena.music = arenaDef.music || def.music;
+  if (arenaDef.cue) arena.cue = arenaDef.cue;
   // mouth: where the ship ends, and the fire stops (escape.js): the first open
   // section of the way out, or its end.
   const out = arena.exitS ? { from: arena.exitS, to: arena.exitS + (opts.arena === undefined && def.way ? def.way : 600) } : null;
@@ -1464,7 +1475,7 @@ export function makeStage(number = 1, opts = {}) {
     ? Object.fromEntries(Object.entries(def.escort).map(([k, v]) => [k, out.from + v])) : null;
 
   return {
-    number: def.number || number, name: def.name, brief: def.brief, look: def.look,
+    number: def.number || number, name: def.name, brief: def.brief, look: def.look, music: def.music,
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     ...(def.above ? { above: (s) => def.above(s) } : {}),   // how far its floor is above the ground there, if not on it

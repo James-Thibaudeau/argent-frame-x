@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argent Frame X — jukebox</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #04070d; color: #9fdcf0; font: 13px/1.6 ui-monospace, Menlo, monospace; }
+    main { max-width: 900px; padding: 18px 20px; }
+    h1 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: normal; margin: 0 0 14px; opacity: 0.8; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; align-items: center; }
+    .label { width: 90px; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
+    button { background: transparent; color: inherit; font: inherit; border: 1px solid #2a4a5a; padding: 4px 10px; cursor: pointer; }
+    button:hover { border-color: #9fdcf0; }
+    button.on { background: #9fdcf0; color: #04070d; border-color: #9fdcf0; }
+    #play { min-width: 80px; border-color: #9fdcf0; }
+    input[type=range] { width: 260px; accent-color: #9fdcf0; }
+    #readout { white-space: pre; opacity: 0.8; margin-top: 16px; }
+    #status { opacity: 0.6; }
+    p { opacity: 0.6; max-width: 640px; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "tone": "https://cdn.jsdelivr.net/npm/tone@15.1.22/+esm"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main>
+    <h1>Argent Frame X — jukebox</h1>
+    <div class="row"><span class="label">Stage</span><span id="suites" class="row" style="margin:0"></span></div>
+    <div class="row"><span class="label">Track</span><span id="tracks" class="row" style="margin:0"></span></div>
+    <div class="row"><span class="label">Throttle</span><input id="throttle" type="range"><span id="throttleV"></span></div>
+    <div class="row"><span class="label">Locks</span><input id="locks" type="range" min="0" max="1" step="0.05"><span id="locksV"></span></div>
+    <div class="row"><span class="label">Game</span>
+      <button id="phase">Second phase</button><button id="fresh">New fight</button><button id="down">Boss down</button><button id="again">Clear</button>
+      <button id="dark">Power out</button><button id="chase">Way out</button>
+    </div>
+    <div class="row"><span class="label"></span><button id="play">Play</button><span id="status"></span></div>
+    <div id="readout"></div>
+    <p>Throttle is drive: drums and bass come in with speed. Locks are intensity: the filters open and the arpeggio lead comes in; a fight puts a floor under it. A fight's track starts with its lead-in and drop. The power out cuts a path's track dead and builds it back over two bars.</p>
+  </main>
+  <script type="module" src="src/jukebox.js"></script>
+</body>
+</html>

@@ -636,47 +636,67 @@ export const CFG = {
   THREAT_BOSS_VOLLEY: 3,    // ...and its volley gains a shot for every this many points
 };
 
-// The music (music.js has the notes themselves). Levels are peak gains on the
-// same scale as the one-shot sounds in audio.js, where a rifle shot is 0.05
-// and a kill 0.4. "Drive" is how hard the path's track is pushing: 0 at the
-// slowest throttle, 1 at the fastest, up to 1.5 in a boost.
+// The music. The notes, keys and tempos are score.js's, a suite for each
+// stage; music.js plays them on Tone.js. Levels in MIX are gains after each
+// instrument, under a limiter, on the same master as the one-shot sounds in
+// audio.js, where a rifle shot is 0.05.
 export const MUSIC = {
-  LEVEL: 0.8,               // the whole of the music, drone included; 0 turns it off
+  LEVEL: 0.6,               // the whole of the music, drone included; 0 turns it off
   AHEAD: 0.2,               // seconds of notes scheduled ahead of the clock, no more
-  PATH_BPM: 150,
-  ARENA_BPM: 162,
-  LEAD_IN: 2,               // bars of build-up when the mech flies into the arena
+  LEAD_IN: 2,               // bars of build-up when the mech flies into a boss's arena (a mid-boss's: one)
   REST: 5,                  // seconds of drone alone once the boss is down (the card comes first)
   FADE: 0.12,               // how fast it dies away on a pause or a result card
 
   // How quickly drive follows the level's speed, as time constants in seconds
   DRIVE_RISE: 0.25,
   DRIVE_FALL: 1.1,
-  ARENA_DRIVE_TIME: 1.8,    // slower in the arena, where the mech's speed jumps about
-  ARENA_PHASE_2: 0.4,       // added to drive when the boss turns red
+  ARENA_DRIVE_TIME: 1.8,    // slower in a fight, where the mech's speed jumps about
+  ARENA_PHASE_2: 0.4,       // added to drive in a boss's second phase
 
-  // Each layer: [drive where it starts to come in, drive where it is all there]
+  // Layers that come in with drive (the throttle): [drive where it starts to
+  // come in, drive where it is all there]. A track names them in its patterns.
   PATH_LAYERS: {
     four: [0.1, 0.3],       // a kick on every beat, not every other one
     snare: [0.1, 0.3],
     hat: [0.0, 0.3],        // between the beats
-    lead: [0.2, 0.45],
+    lead: [0.2, 0.45],      // the tune
     roll: [0.25, 0.6],      // the bass on every sixteenth
-    run: [0.45, 0.8],       // the arpeggio and hats on every sixteenth
+    run: [0.45, 0.8],       // hats on every sixteenth
     break: [0.75, 1.0],     // extra snare and kick hits between the main ones
-    surge: [1.05, 1.3],     // boost only: the lead doubles an octave up, a ride cymbal
+    surge: [1.05, 1.3],     // boost only: a ride cymbal
   },
-  ARENA_LAYERS: {
-    run: [0.1, 0.6],        // the arpeggio and hats on every sixteenth
+  FIGHT_LAYERS: {
+    run: [0.1, 0.6],        // hats on every sixteenth
     break: [0.5, 0.8],
     surge: [0.65, 1.0],     // a kick on every beat and the ride: mostly the second phase
   },
 
+  // Intensity: how hard the fighting is, 0..1 (score.js's intensity(), from
+  // the mech's locks, over a floor in a fight). Layers that come in with it:
+  LEVEL_LAYERS: {
+    arp: [0.25, 0.5],       // the arpeggio lead, in eighths
+    open: [0.4, 0.7],       // an open hat off the beat
+    arp16: [0.6, 0.8],      // ...the lead in sixteenths
+    arpUp: [0.85, 1.0],     // ...and doubled an octave up
+  },
+  FLOORS: { path: 0, mid: 0.35, boss: 0.4, phase2: 0.6, chase: 0.9 },
+  INTENSITY_RISE: 0.25,     // time constants, in seconds
+  INTENSITY_FALL: 2.5,      // ...after a bar's hold once it starts to fall
+  // What it does to the sound: [at none, at full], followed exponentially.
+  TONE: {
+    padLo: [300, 1200], padHi: [1100, 6000],   // where the pad's filter swings between
+    bassCut: [500, 3000], bassIndex: [5, 14],  // the bass's filter, and its FM index
+    bassDrive: [0, 0.25],   // added to the suite's distortion
+    arpCut: [1500, 7000],
+  },
+  PUMP: [0.35, 0.7],        // how far the pad and bass drop on each beat, with no drive and with full
+
   MIX: {
-    kick: 0.17, snare: 0.06, hat: 0.022, ride: 0.016, crash: 0.04, boom: 0.2,
-    bass: 0.075, arp: 0.022, lead: 0.022, pad: 0.011, stab: 0.02,
-    echo: 0.4,              // how much of the arpeggio, lead and stabs goes to the echo
-    drone: 0.03, droneArena: 0.05, droneIdle: 0.025,
+    kick: 0.09, click: 0.015, snare: 0.18, body: 0.035, hat: 0.025, ohat: 0.02, ride: 0.02, crash: 0.035, boom: 0.15,
+    bass: 0.06, sub: 0.028, pad: 0.015, arp: 0.021, motif: 0.028, stab: 0.05,
+    verb: { pad: 0.35, snare: 0.12, arp: 0.3, motif: 0.35, stab: 0.3 },   // to the reverb
+    echo: { arp: 0.4, motif: 0.25, stab: 0.3 },                          // to the delay
+    drone: 0.04, droneArena: 0.067, droneIdle: 0.033,
   },
 
   // Sounds the player must not miss push the music down: [to this, for this many seconds]
