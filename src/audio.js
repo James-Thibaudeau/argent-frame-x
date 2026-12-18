@@ -174,6 +174,8 @@ export function createAudio() {
       else if (e.type === 'deflect' || (e.type === 'hit' && e.weak)) { const hz = 1900 + 500 * Math.random(), big = e.heavy || e.laser; tone('triangle', hz, hz * 0.8, 0.07, big ? 0.12 : 0.035); if (big) noise(0.1, 0.14, 4200, 1500); }
       else if (e.type === 'hit') { if (e.blade) { noise(0.14, 0.34, 5200, 600); tone('square', 1040, 190, 0.13, 0.1); tone('sine', 150, 50, 0.16, 0.22); } else if (e.laser) { noise(0.1, 0.16, 4200, 900); tone('sine', 700, 180, 0.1, 0.09); } else if (e.heavy) { noise(0.16, 0.3, 2200, 300); tone('sine', 240, 70, 0.16, 0.2); } else noise(0.05, 0.12, 3000, 1500); }
       else if (e.type === 'kill' && e.beaten) { tone('square', 1320, 330, 0.3, 0.16); noise(0.3, 0.4, 5000, 500); tone('sine', 170, 45, 0.4, 0.4); }
+      // A small stone of stage 6's rockfall breaking: a crack, and its pieces.
+      else if (e.type === 'kill' && e.enemy === 'stone') { noise(0.22, 0.34, 1400, 90); tone('triangle', 150, 55, 0.2, 0.22); after(60, () => noise(0.3, 0.12, 2600, 400)); }
       else if (e.type === 'kill') { noise(0.35, 0.4, 1200, 120); tone('sine', 220, 50, 0.3, 0.3); }
       else if (e.type === 'hurt') { tone('sawtooth', 160, 40, 0.35, 0.4); noise(0.25, 0.35, 500, 100); }
       else if (e.type === 'shield') { tone('sine', 1400, 300, 0.3, 0.3); noise(0.2, 0.25, 4000, 900); }
@@ -343,6 +345,10 @@ export function createAudio() {
       else if (e.type === 'shrug') noise(0.05, 0.05, 5200, 2600);
       else if (e.type === 'roll') { noise(0.6, 0.18, 400, 3200); tone('sawtooth', 180, 90, 0.5, 0.05); }
       else if (e.type === 'cutwind') tone('triangle', 330, 990, e.look === 'split' ? 0.35 : 0.3, 0.06);
+      // Stage 6's rockfall (rockfall.js): the stones beginning to come down, a
+      // long low roar; and one flown into, breaking on the mech.
+      else if (e.type === 'stonesfall') { noise(2.6, 0.28, 320, 40); tone('sine', 52, 30, 2.6, 0.3); }
+      else if (e.type === 'stonebreak') { noise(0.3, 0.4, 1100, 80); tone('triangle', 120, 45, 0.25, 0.25); }
       else if (e.type === 'cleave') {
         noise(0.25, 0.45, 6000, 700); tone('square', 1100, 160, 0.22, 0.12);
         if (e.look === 'split') { tone('sine', 80, 28, 1.4, 0.5); after(180, () => noise(1.6, 0.45, 600, 60)); }

@@ -460,6 +460,11 @@ export const CFG = {
   CLEAVE_WIND: 0.35,        // then draws the great blade back this long
   CLEAVE_SWING: 0.14,       // and through
   CLEAVE_OPEN: 0.6,         // the cut parting, from shut to as wide as it goes
+  // Stage 6's rockfall (rockfall.js): the stones coming down the tube, all together.
+  STONE_SPEED: 0.5,         // times BASE_SPEED, towards the mech, on top of the level's
+  STONE_LINE: 220,          // how far its line runs on ahead of each
+  STONE_HP: 3,              // a small one: it breaks to the rifle
+  STONE_SCORE: 60,
 
   // Stage 4's way in: a plate across the tube, the broadside's batteries and interceptors
   PLATE_HP: 70,             // the breach: ten seconds of fire at 1.0x, from 600 away
@@ -858,7 +863,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, dish: 150, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200, door: 60 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, stone: 1, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, dish: 150, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200, door: 60 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

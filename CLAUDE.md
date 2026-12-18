@@ -37,7 +37,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -158,6 +158,21 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `girder`), whose gap grows from `cut.gw0` to `gw` as `cut.k` goes from 0
   to 1; `gapHalfWidth()` says so. `companionWarning()` is what the HUD's box
   says of it.
+- Stage 6's rockfall moves (`src/rockfall.js`): what is laid inside
+  `rockfall()` in `src/stage.js` (its stones, the stone the rival cuts, the
+  guns on stones, mines, and small stones laid with `stones()`) is still until
+  the mech passes `stage.rockfall.at`, and then all of it comes down the tube
+  together at `STONE_SPEED`, so nothing in it ever meets anything else, and
+  the check holds that nothing that stands still lies among it. Its obstacles
+  stay in `sim.obstacles`, marked `rockfall`, their `s0` and `s1` moving and
+  `vs` set; its enemies are marked `rockfall` too, and move by their `vs`.
+  Each is laid with s where the mech meets it at 1.0 (`far()`). Anything that
+  times an obstacle by the mech's speed must use the closing speed
+  (`p.speed - o.vs`); the autopilot sees them where it will meet them
+  (`metAt()`). A small stone is an enemy of `type` `'stone'`, drawn by
+  `src/art/starfall.js`, not `render.js`. `sim.rockfall.off` is how far they
+  have come, which is how the big ones are drawn. `stoneWarning()` is what the
+  HUD's box says.
 - Stage 6's hangar door is a fight on the path (below) in a box: `hangar()` in
   `src/stage.js` lays it with `box` and `face` set, so the mech is kept in
   front of the door, facing it, with the chase camera, and W / S are nearer

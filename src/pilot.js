@@ -1,7 +1,8 @@
 // pilot.js — a simple autopilot: aims at the nearest enemy, threads gates, goes
 // round boxes, sidesteps shots about to hit, opens the throttle for a
 // closing door, picks a speed or a side that takes it clear of a barrage, and
-// goes over, under or round what comes down the train at it by the track.
+// goes over, under or round what comes down the train at it by the track, and
+// round the stones that come down the tube at it.
 // In the arena it circles the boss at a distance, firing, and dashes when a
 // shot is about to arrive or the beam has locked. (It leaves the lock on a
 // boss's parts to go where it will by itself.) Against the rival it also
@@ -33,7 +34,7 @@
 // the B key hands it the controls.
 
 import { CFG } from './config.js';
-import { crossing, gapHalfWidth, gapHalfHeight, gapMidY } from './sim.js';
+import { crossing, gapHalfWidth, gapHalfHeight, gapMidY, inGap } from './sim.js';
 import { approach, beamDistance, reachLength } from './arena.js';
 import { batteryAt, inBand } from './broadside.js';
 import { inFootprint } from './body.js';
@@ -46,10 +47,12 @@ import { inBar } from './door.js';
 import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
 import { cutHits, inMark } from './dish.js';
 import { trackAhead } from './track.js';
+import { metAt } from './rockfall.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 const near = { t: 0, miss: 0, s: 0, x: 0, y: 0 };
+const GAP = [0, 0];
 
 // slow: { reaction: seconds, seen: [] } makes it dodge on what it saw that
 // long ago, like a person. Without it the autopilot reacts at once.
@@ -738,8 +741,12 @@ export function pilot(sim) {
   // under a raised line, a bridge over it), and whatever comes too soon after it
   // to be got round once it is passed (a train's next car). A way round one is
   // no way if it is into another of them.
+  // What comes down the tube at it (stage 6's rockfall) it sees where it
+  // will be as it meets it, as if it stood still.
+  const met = (o) => (o.vs ? { ...o, s0: metAt(p, o.s0, o.vs), s1: metAt(p, o.s1, o.vs) } : o);
+  const obstacles = sim.rockfall && sim.rockfall.on ? sim.obstacles.map(met) : sim.obstacles;
   const look = p.speed * 1.5, m = 2.4, soon = p.speed * 0.6, ahead = [];
-  for (const o of sim.obstacles) {
+  for (const o of obstacles) {
     if (o.s1 < p.s - 2 || o.plate || o.broken) continue;     // a plate is shot, not gone round
     if (o.s0 > p.s + look || (ahead.length && o.s0 > Math.max(ahead[0].s1, p.s + soon))) break;
     ahead.push(o);
@@ -747,8 +754,15 @@ export function pilot(sim) {
   // The things by the track, which come at it, where they will be as it meets
   // them: all of them that it will meet within the look.
   const moving = sim.movers.length ? trackAhead(sim).filter((o) => o.s1 >= p.s - 2 && o.s0 <= p.s + look) : [];
+  // And the small stones of the rockfall that it has not broken by the time
+  // they are nearly on it: off their line, as from anything coming at it.
+  for (const e of sim.enemies) {
+    if (e.type !== 'stone') continue;
+    const s = metAt(p, e.s, e.vs), r = e.radius;
+    if (s - p.s < p.speed * 0.5 && s + r > p.s - 2) moving.push({ kind: 'box', s0: s - r, s1: s + r, x0: e.x - r, x1: e.x + r, y0: e.y - r, y1: e.y + r });
+  }
   const blocks = (o, x, y) => o.kind === 'box' && x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m;
-  const framed = (o, x, y) => Math.abs(x - o.gx) > gapHalfWidth(o) - 1.2 || Math.abs(y - gapMidY(o)) > gapHalfHeight(o) - 1.2;
+  const framed = (o, x, y) => { inGap(o, x, y, GAP); return Math.abs(GAP[0]) > gapHalfWidth(o) - 1.2 || Math.abs(GAP[1]) > gapHalfHeight(o) - 1.2; };
   if (ahead.length && ahead[0].kind === 'gate') {
     const o = ahead[0], gw = Math.max(0, gapHalfWidth(o) - 1.6), gh = Math.max(0, gapHalfHeight(o) - 1.6), gy = gapMidY(o);
     if (o.tilt) { tx = o.gx; ty = gy; }                       // a slot cut at a slant: through the middle of it
@@ -800,7 +814,7 @@ export function pilot(sim) {
     // Away from it, or else square to that if that is into what is about to be
     // in the way, and not at all if all of them are: a crash costs as much as a hit.
     // A dash goes a long way: all of it clear of whatever it will be level with by then.
-    const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = sim.obstacles.concat(moving).filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
+    const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = obstacles.concat(moving).filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
     const clear = (x, y) => !soon.some((o) => (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y)));
     const free = [[ux, uy], [-uy, ux], [uy, -ux]].find(([a, b]) => clear(p.x + a * 6, p.y + b * 6) && clear(p.x + a * reach, p.y + b * reach));
     if (!free) continue;

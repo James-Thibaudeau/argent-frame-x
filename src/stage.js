@@ -952,7 +952,7 @@ const STAGE_6 = {
   },
 
   layout(tools) {
-    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue } = tools;
+    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, rockfall, stones } = tools;
     // --- Release: out of the drop ship's bay, nose down at the planet. The
     // station's pickets come up to meet the mech: flyers from ahead,
     // interceptors from behind, the first gunship.
@@ -1028,40 +1028,52 @@ const STAGE_6 = {
     flyerWave(LIFT_OFF + 560, 4, 3);
     gunship(LIFT_OFF + 720, 0, 1);
 
-    // --- Rockfall: the stones that run ahead of the big one, burning. The
-    // big ones are gone round; some have guns on them. Mines among them,
+    // --- Rockfall: the stones that run ahead of the big one, burning. They
+    // are fixed to nothing: from short of it they all come down the tube
+    // together, at a speed of their own (rockfall.js), and everything here is
+    // laid where the mech meets it at 1.0. The big ones are gone round; some
+    // have guns on them. The small ones, in files along their way, break to
+    // the rifle, and a full charge goes through a file. Mines among them,
     // gunships, and a repair.
     {
+      const R = ROCKFALL;
       const stone = (s, x, y, r, len = 2 * r) => { box(s, len, x - r, x + r, y - r, y + r, 'stone'); return { s: s + len / 2, x, y, r }; };
       // A turret on a stone: on its top, or on its left or right face.
       const gunOn = (q, where, drop) => turret(q.s, where, where === 'floor' ? [q.x, q.y + q.r + 0.6] : where === 'right' ? [q.x - q.r - 0.6, q.y] : [q.x + q.r + 0.6, q.y], drop);
-      const R = ROCKFALL;
       flyerWave(R - 20, 3, 4);
-      stone(R + 120, -12, 4, 7);
-      stone(R + 200, 11, -5, 6);
-      gunOn(stone(R + 270, -4, -9, 4), 'floor');
-      mines(R + 300, [[-8, 5], [6, 8]], 10);
-      gunOn(stone(R + 360, -14, 0, 8), 'left');
-      stone(R + 380, 12, 7, 5);
-      gunship(R + 420, 0, 3);
-      stone(R + 480, 2, 1, 6);
-      stone(R + 540, -16, -8, 5);
-      gunOn(stone(R + 570, 14, -2, 7), 'right');
-      // A stone that fills the tube. The rival goes ahead and cuts it in two,
-      // at a slant, and the halves part: the gap is the mech's way through.
-      cut(R + 650, 16, 2, 0, 4.6, 60, 'split', 0.38);
-      flyerWave(R + 680, 4, -3);
-      mines(R + 700, [[-6, -6], [0, 7], [7, -3]], 9);
-      stone(R + 770, -11, 6, 6);
-      gunOn(stone(R + 760, 7, -8, 5), 'floor');
-      stone(R + 840, 17, 4, 6);
-      stone(R + 900, -3, -3, 8);
-      flyerWave(R + 960, 3, 4);
-      gunOn(stone(R + 1010, -13, 5, 6), 'left');
-      stone(R + 1060, 10, 2, 6);
-      mines(R + 1110, [[-4, -7], [5, 6]], 10);
-      gunOn(stone(R + 1170, 1, -7, 6), 'floor', 'repair');
-      stone(R + 1220, -15, -6, 5);
+      rockfall(R - 200, CFG.STONE_SPEED, () => {
+        stone(R + 120, -12, 4, 7);
+        stones(R + 150, 0, -1, 4, 12);
+        stone(R + 200, 11, -5, 6);
+        gunOn(stone(R + 270, -4, -9, 4), 'floor');
+        mines(R + 300, [[-8, 5], [6, 8]], 10);
+        gunOn(stone(R + 360, -14, 0, 8), 'left');
+        stone(R + 380, 12, 7, 5);
+        stones(R + 400, 3, 4, 3, 12, 1.8);
+        gunship(R + 420, 0, 3);
+        stone(R + 480, 2, 1, 6);
+        stones(R + 515, -6, 6, 2, 16, 2.2);
+        stone(R + 540, -16, -8, 5);
+        gunOn(stone(R + 570, 14, -2, 7), 'right');
+        // A stone that fills the tube. The rival goes ahead and cuts it in two,
+        // at a slant, and the halves part: the gap is the mech's way through.
+        cut(R + 650, 16, 2, 0, 4.6, 60, 'split', 0.38);
+        flyerWave(R + 680, 4, -3);
+        mines(R + 700, [[-6, -6], [0, 7], [7, -3]], 9);
+        gunOn(stone(R + 760, 7, -8, 5), 'floor');
+        stone(R + 770, -11, 6, 6);
+        stones(R + 800, -2, -1, 5, 11);
+        stone(R + 840, 17, 4, 6);
+        stone(R + 900, -3, -3, 8);
+        flyerWave(R + 960, 3, 4);
+        stones(R + 975, 9, -6, 3, 13);
+        gunOn(stone(R + 1010, -13, 5, 6), 'left');
+        stone(R + 1060, 10, 2, 6);
+        mines(R + 1110, [[-4, -7], [5, 6]], 10);
+        stones(R + 1140, -7, 1, 2, 14, 2.2);
+        gunOn(stone(R + 1170, 1, -7, 6), 'floor', 'repair');
+        stone(R + 1220, -15, -6, 5);
+      });
     }
 
     // --- Under it: it fills the sky, and it is not all rock. The biggest
@@ -1647,20 +1659,32 @@ export function makeStage(number = 1, opts = {}) {
   const obstacles = [];
   const spawns = [];
 
+  // Stones fixed to nothing (rockfall.js): what `lay` lays (stones, a stone to
+  // be cut, turrets on them, mines, small stones) begins to come down the
+  // tube as the mech passes `at`, all of it together at `speed` of BASE_SPEED
+  // on top of the level's. Each is laid with s where the mech meets it at the
+  // throttle's 1.0, and goes in as far ahead of that as it takes (far()): the
+  // middle of a box or a gate, the spot of anything else. A stage has one.
+  let rocks = null, field = null;
+  const rockfall = (at, speed, lay) => { rocks = { at, speed, spawns: [] }; field = rocks; lay(); field = null; };
+  const far = (s) => (field ? field.at + (s - field.at) * (1 + field.speed) : s);
+  const into = (s, len) => (field ? far(s + len / 2) - len / 2 : s);
+  const ofField = () => (field ? { rockfall: true } : {});
+
   // The tools a stage's layout is written with. look, on a box or a gate, is
   // what the scenery draws it as; the rules take no notice of it.
-  const box = (s, len, x0, x1, y0, y1, look) => obstacles.push({ kind: 'box', s0: s, s1: s + len, x0, x1, y0, y1, ...(look ? { look } : {}) });
+  const box = (s, len, x0, x1, y0, y1, look) => { s = into(s, len); obstacles.push({ kind: 'box', s0: s, s1: s + len, x0, x1, y0, y1, ...(look ? { look } : {}), ...ofField() }); };
   // closing: { trigger, time } is a door whose sides come in once the mech
   // passes `trigger`, shut `time` seconds later. With drop: true it is the
   // roof of the gap that comes down to its floor instead.
   // tilt: a gap turned that many radians from upright (a slot cut at a slant).
-  const gate = (s, gx, gy, gw, gh, closing, look, tilt) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}), ...(tilt ? { tilt } : {}) });
+  const gate = (s, gx, gy, gw, gh, closing, look, tilt) => { s = into(s, 4); obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}), ...(tilt ? { tilt } : {}), ...ofField() }); };
   // Something the rival cuts open ahead of the mech (companion.js): a gate
   // len deep whose gap is gw0 by gh0 (nothing, for a stone that fills the
   // tube) until it is cut, and gw by gh once the cut has parted.
-  const cut = (s, len, gx, gy, gw, gh, look, tilt = 0, gw0 = 0, gh0 = 0) => obstacles.push({
-    kind: 'gate', s0: s, s1: s + len, gx, gy, gw, gh, closing: null, look, ...(tilt ? { tilt } : {}), cut: { gw0, gh0 },
-  });
+  const cut = (s, len, gx, gy, gw, gh, look, tilt = 0, gw0 = 0, gh0 = 0) => { s = into(s, len); obstacles.push({
+    kind: 'gate', s0: s, s1: s + len, gx, gy, gw, gh, closing: null, look, ...(tilt ? { tilt } : {}), cut: { gw0, gh0 }, ...ofField(),
+  }); };
   // A plate across the whole tube at s, with hit points (plate.js): a target
   // fixed to the world, which comes into reach PLATE_FAR before it. Flown into
   // while it stands it is a crash, and it breaks.
@@ -1719,7 +1743,13 @@ export function makeStage(number = 1, opts = {}) {
   };
   // Mines hang in the way. Each is [x, y] across the tube at s.
   const mines = (s, spots, gap = 0) => {
-    spots.forEach(([x, y], i) => spawns.push({ at: s + i * gap - 420, type: 'mine', s: s + i * gap, x, y }));
+    spots.forEach(([x, y], i) => (field ? field.spawns.push({ type: 'mine', s: far(s + i * gap), x, y }) : spawns.push({ at: s + i * gap - 420, type: 'mine', s: s + i * gap, x, y })));
+  };
+  // Small stones in the rockfall, which break to the rifle: n of them in a
+  // file from s, gap apart as the mech meets them at 1.0, each r across.
+  const stones = (s, x, y, n = 1, gap = 14, r = 2) => {
+    if (!field) throw new Error('small stones are laid in a rockfall');
+    for (let i = 0; i < n; i++) field.spawns.push({ type: 'stone', s: far(s + i * gap), x, y, r });
   };
   // where: 'floor' | 'roof' | 'left' | 'right': the surface it sits on, and
   // which way its base reaches. along: where across that surface, -1..1; or
@@ -1732,7 +1762,8 @@ export function makeStage(number = 1, opts = {}) {
     else if (where === 'roof') { x = along * (hw - 2); y = hh - 0.6; }
     else if (where === 'left') { x = -hw + 0.6; y = along * (hh - 2); }
     else { x = hw - 0.6; y = along * (hh - 2); }
-    spawns.push({ at: s - 420, type: 'turret', s, x, y, where, drop });
+    if (field) field.spawns.push({ type: 'turret', s: far(s), x, y, where, drop });
+    else spawns.push({ at: s - 420, type: 'turret', s, x, y, where, drop });
   };
 
   // A line of shells laid across the tube once the mech passes `at` (sim.js
@@ -1828,7 +1859,8 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rand });
+  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rockfall, stones, rand });
+  if (rocks) rocks.spawns.sort((a, b) => a.s - b.s);
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1893,5 +1925,6 @@ export function makeStage(number = 1, opts = {}) {
     railPoints: def.path(),
     sections, ...tube,
     obstacles, spawns, barrages, falls, batteries, cues, holds, track,
+    rockfall: rocks,                                        // its rockfall, if it has one (rockfall.js): { at, speed, spawns }
   };
 }
