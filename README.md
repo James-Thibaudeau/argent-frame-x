@@ -262,9 +262,12 @@ It plays with the phone either way up, but is laid out for it on its side.
   fight, and its hood is shut over the gun while a wing of drones is up: shoot
   them down and it opens for a while. The gun leads the mech down a line, locks
   and fires a shell that bursts in a ring at the line's end; its own hull and
-  the cars are cover. Close to its hull its vents scald. At half its gun's hit
-  points it lets its cars go and fires two lines at a time. Then the mech
-  flies up out of the storm.
+  the cars are cover. Close to its hull its vents scald. Every third turn it
+  rakes: a red sheet at the mech's height, then a stream of fire all the way
+  round it, which circling does not escape but climbing or diving off the
+  sheet does. At half its gun's hit points it lets its cars go, fires two
+  lines at a time and rakes twice. Then the mech flies up out of the storm.
+  The train runs on unbroken from the path into its fight.
 - **The battle car,** stage 5's mid-boss, fought on the path (by itself:
   `?path=train`). One armoured box car, wider and taller than the rest of the
   train. Coming up on it the level is held: the mech is drawn out beside it,
@@ -360,14 +363,14 @@ the way out, that a run picked up at the far door is the same every time and
 never pays more than one clear, and that the test pilot clears the stage. On
 stage 5: the storm (no landing on the sand, landing on the train), the engine's
 gun (its lines, what blocks them, its shells and their rings, the blind gun in a
-window), its wings and their lock, the hood, the vents, the cars let go, the
+window, the rake and what gets out of it), its wings and their lock, the hood, the vents, the cars let go, the
 end and the flight out, and that the test pilot beats it; and the fight on
 the path with the battle car: the level held, the mech drawn out into the room
 beside it and kept there, the controls facing it, the lock, what can be hurt
 when, the volley, the salvo and the dash that shakes it, the rams' marks,
 punches and cuts, the weapons in any order, the end and the way back into
 the tube, and that the test pilots beat it and doing nothing does not; and the stage itself: the train laid end to end from its
-tail to the storm's cars at the gate, each car's boxes on a level floor, the
+tail through the gate to the engine's tender, the mech going in as it was, each car's boxes on a level floor, the
 room over low cars and the slot over tall ones, the guns on gun cars and
 flanks, the cranes' jibs, the battle car in the middle with its room clear
 beside it, the ground going by only from the run-in, the train drawn short of its
@@ -404,7 +407,7 @@ hear the sound: look at those in the browser.
 | `src/escape.js` | Stage 4's way out: the fire behind, leaving the hall for the path, a run picked up at the far door, the rival flying ahead (its cut, its turn and its rush, and its lance at the bulkhead), and what the HUD says of it all; no three.js |
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
-| `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
+| `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings, its rake), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
 | `src/crab.js` | Stage 6's last boss, the crab: its shell and sideways walk, its claws (their lines, the scissors and the snap) and a claw thrown clear to lie as cover, its mites, its face in its cables, the great laser and what can see the mech, a rod falling, its end down the well, and what the HUD says of it; no three.js |
 | `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it, turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
 | `src/battlecar.js` | Stage 5's mid-boss, the battle car: its ports, rams and racks coming out of it, the volley, the salvo, the rams' punches, what can be hurt when, its end, and what the HUD says of it; no three.js |
@@ -436,12 +439,12 @@ hear the sound: look at those in the browser.
 | `src/art/crab.js` | The crab put together from its models: its legs stepping by themselves, its claws reaching where the simulation has them, a claw lost, thrown and lying, the face's shutters, the cables, its mites (its own shape, small), and its beams and marks: the claws' lines, the scissors and their height round the wall, the snap's mark, the circle a claw comes down on, and the great laser gathering and burning |
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
-| `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
+| `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it (coming out of the dust as the mech goes in), the top of the storm, the train's cars, the sand in the air and the plume under the mech |
 | `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the dunes (worked out on the GPU) and the sand's glow in the sun, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), their dust, the things by the track and their lines on the sand, how strong the heat haze is, and the storm's wall ahead and its sand |
 | `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, and where their wheels go |
 | `src/art/battlecar.js` | The battle car, made in code: its hull and wheels, the ports' hatches and guns, the rams on their pistons and their marked plates, the racks rising out of the roof, a weapon gone, and the wreck |
-| `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, and the wreck |
+| `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, the rake's sheet and stream, and the wreck; and standing, seen from the path before the gate |
 | `src/art/walker.js` | The walker put together from its models, from where the simulation says its joints are; the turret under its chin, its damage, its fall, the mark under it, its core and the torn plates round that, and the fires of the wreck |
 | `src/art/shock.js` | What the walker's attacks do to the paving: the marks under its feet, their rings, the sweep's line, the pulse and the shadows it leaves behind cover, the circle a leg comes down on and the way one goes across its back; and what lights up on the walker as each is prepared |
 | `src/art/lancer.js` | The lancers and their shields put together from their models, how they stand, aim, thrust and reel, the strip each marks, and the pieces of one that is down |

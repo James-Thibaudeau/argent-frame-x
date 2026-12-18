@@ -299,7 +299,7 @@ export function createAudio() {
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
       // Stage 5's engine. Its klaxon as a wing leaves the racks, and each drone
       // going; its hood (hydraulics, and a clank as it is right open); its main
-      // gun aiming, locking, firing, and the shell bursting; its vents marked,
+      // gun aiming, locking, firing, and the shell bursting; its rake; its vents marked,
       // hissing louder, and scalding; the couplings letting go; and the end of it.
       else if (e.type === 'klaxon') [0, 520, 1040].forEach((ms) => after(ms, () => { tone('sawtooth', 280, 560, 0.42, 0.09); tone('square', 140, 280, 0.42, 0.04); }));
       else if (e.type === 'droneout') noise(0.3, 0.16, 500, 3200);
@@ -308,6 +308,11 @@ export function createAudio() {
       else if (e.type === 'gunaim') tone('triangle', 520, 560, 0.08, 0.07);
       else if (e.type === 'gunlock') [0, 110].forEach((ms) => after(ms, () => tone('square', 980, 980, 0.07, 0.12)));
       else if (e.type === 'gunfire') { noise(0.9, 0.8, 700, 45); tone('sine', 90, 20, 0.9, 0.75); after(50, () => noise(0.5, 0.3, 3200, 300)); }
+      // The rake: the gun winding up as its sheet follows the mech, two low
+      // blips as it stands, and the stream's roar for the whole way round.
+      else if (e.type === 'rakeaim') { tone('sawtooth', 70, 300, CFG.LOCO_RAKE_AIM, 0.07); noise(CFG.LOCO_RAKE_AIM, 0.06, 400, 2400); }
+      else if (e.type === 'rakelock') [0, 160].forEach((ms) => after(ms, () => tone('square', 620, 620, 0.09, 0.12)));
+      else if (e.type === 'rake') { const long = 2 * Math.PI / CFG.LOCO_RAKE_TURN; noise(long, 0.55, 900, 260); tone('sawtooth', 120, 70, long, 0.12); tone('sine', 60, 40, long, 0.3); }
       else if (e.type === 'shellburst') { noise(0.5, 0.5, 1600, 80); tone('sine', 150, 34, 0.45, 0.4); tone('sawtooth', 1300, 420, 0.3, 0.04); }
       else if (e.type === 'ventmark') { noise(CFG.LOCO_VENT_WARN, 0.09, 1800, 7000); [0, 130].forEach((ms) => after(ms, () => tone('square', 1250, 1250, 0.06, 0.1))); }
       else if (e.type === 'vent') { noise(CFG.LOCO_VENT_TIME, 0.6, 6500, 1400); tone('sawtooth', 210, 80, 0.5, 0.06); }

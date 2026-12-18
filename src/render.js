@@ -24,6 +24,7 @@ import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
 import { buildCrab, CRAB_MODELS } from './art/crab.js';
+import { standing } from './loco.js';
 import { buildBattlecar, restingCar } from './art/battlecar.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
@@ -137,6 +138,11 @@ export async function createView(canvas, stage, rail) {
   if (engine) { engine.root.visible = false; scene.add(engine.root); }
   const crab = cored ? buildCrab(models, { spot, placeAt, up: upV, arena: A }) : null;
   if (crab) { crab.root.visible = false; scene.add(crab.root); }
+  // Before its fight, the engine as it stands at the head of its train, on a
+  // stage whose train runs on through the gate to it (stage 5's): drawn from
+  // the path once the mech is ENGINE_SEEN short of the gate, so that the train
+  // is unbroken from the path into the storm.
+  const unfought = engined && (stage.cars || []).some((c) => c.s1 > A.entryS) ? standing(A) : null, ENGINE_SEEN = 1000;
   const battle = carHold ? buildBattlecar({ solidMat: world.solidMat, spot, up: pathUp }) : null;
   // The battle car before it is fought, where the stage lays it, or on the
   // approach as far short of that as the rest of the train is drawn (stage.lag).
@@ -484,6 +490,11 @@ export async function createView(canvas, stage, rail) {
         fx.flash(V1, null, 7, PAL.emberHot, 0.16, 1.6); fx.ring(V1, null, 6, PAL.ember, 0.3, 1.2);
         fx.dust(V1, V2.normalize(), 16, COL.sandSmoke, 18, 1.4);
         jolt(e, 0.5, 60); flash = Math.max(flash, 0.08);
+      } else if (e.type === 'rake') {
+        // The stream lights: a flash at the muzzle, and the turret kicks.
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 6, PAL.emberHot, 0.2, 1.6); fx.ring(V1, null, 8, PAL.ember, 0.35, 1.1);
+        jolt(e, 0.6, 70); flash = Math.max(flash, 0.06);
       } else if (e.type === 'shellburst') {
         spot(e.s, e.x, e.y, V1);
         fx.explosion(V1, null, 5.5, PAL.emberHot); fx.flash(V1, null, 9, PAL.ember, 0.2, 1.3);
@@ -1149,8 +1160,10 @@ export async function createView(canvas, stage, rail) {
     if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
     // --- The engine: where the simulation has it, and its gun.
     const loco = [boss, sim.leaving].find((b) => b && b.kind === 'loco');
-    if (engine) engine.root.visible = !!loco && arena;
-    if (loco && engine && arena) engine.animate(loco, dt, fx, camera.position);
+    const unmet = !!unfought && !arena && sim.mode === 'path' && p.s > A.entryS - ENGINE_SEEN;
+    if (engine) engine.root.visible = (!!loco && arena) || unmet;
+    if (loco && engine && arena) engine.animate(loco, dt, fx, camera.position, p);
+    else if (unmet) engine.animate(unfought, dt, fx, camera.position);
     // --- The crab: its shell, legs and claws where the simulation has them, its
     // beams and marks, until it has gone down through the well.
     const crabB = [boss, sim.leaving].find((b) => b && b.kind === 'crab');

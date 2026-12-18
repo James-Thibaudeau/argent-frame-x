@@ -29,6 +29,7 @@ import { batteryAt, inBand } from '../src/broadside.js';
 import { kneeOf, offSweep, onHull, ringDue, sheltered, warning } from '../src/walker.js';
 import { bears, flailDue, seesMech } from '../src/fallen.js';
 import { underGun } from '../src/rival.js';
+import { gunBears, locoWarning } from '../src/loco.js';
 import { carWarning, pivotOf, ramFace, seen as seenFrom } from '../src/battlecar.js';
 import { clearLine, locksOn } from '../src/lasers.js';
 import { inReach, wouldCut, bladePose } from '../src/blade.js';
@@ -393,8 +394,10 @@ for (const [at, st] of LATER) {
   ok('the path comes into the arena level and straight', Math.abs(g.t[1]) < 0.01 && Math.hypot(g.t[0] - f.t[0], g.t[1] - f.t[1], g.t[2] - f.t[2]) < 0.01, `${at}: ${g.t.map((v) => v.toFixed(3))}`);
   ok('spawns, obstacles, barrages and things by the track in order', [st.spawns.map((sp) => sp.at), st.obstacles.map((o) => o.s0), st.barrages.map((q) => q.at), st.track.map((q) => q.at)].every((list) => list.every((v, i) => i === 0 || list[i - 1] <= v)), at);
   for (const o of st.obstacles) {
-    // A train's cars (stage 5's) run on up to the arena's gate, and into it.
-    ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < (o.car === undefined ? st.length - 100 : st.arena.entryS + 0.01)) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
+    // A train's cars (stage 5's) run on through the arena's gate, as far as the
+    // arena's own train does: they are the same cars, the cover in the drum.
+    const trainEnd = st.arena.train ? Math.max(...st.arena.train.map((c) => c.s1)) : st.arena.entryS;
+    ok('obstacle inside the stage', (o.s0 > 300 && o.s1 < (o.car === undefined ? st.length - 100 : trainEnd + 0.01)) || (!!st.out && o.s0 > st.out.from + 100 && o.s1 < st.out.to - 100), `${at}: at ${o.s0}`);
     if (o.kind !== 'gate') continue;
     const hw = st.tubeHW(o.s0), hh = st.tubeHH(o.s0);
     const roomX = Math.min(o.gx + o.gw, hw) - Math.max(o.gx - o.gw, -hw), roomY = Math.min(o.gy + o.gh, hh) - Math.max(o.gy - o.gh, -hh);
@@ -893,11 +896,12 @@ for (const [at, st] of LATER) {
 
   // --- The train
   const plain = cars.filter((c) => c.name !== 'battle'), boxes = (c) => flats.obstacles.filter((o) => o.look === 'car' && o.car === c.car);
-  ok('the train is its cars end to end down the middle of the tube, from the tail to the gate', cars.length > 100 && cars[0].s0 === sec('The tail').from
-    && cars.at(-1).s1 === A.entryS && cars.every((c, i) => c.car === i && c.s1 > c.s0 && c.hx > 0 && (i === 0 || Math.abs(c.s0 - cars[i - 1].s1 - 6) < EPS)));
-  const theirs = A.train.filter((c) => c.s1 <= A.entryS + EPS).sort((a, b) => a.s0 - b.s0), mine = cars.slice(-theirs.length);
-  ok('...and on into the arena\'s: its last cars are the storm\'s own, outside its gate', theirs.length >= 1 && mine.every((c, i) => c.name === theirs[i].name
-    && Math.abs(c.s0 - theirs[i].s0) < EPS && Math.abs(c.s1 - theirs[i].s1) < EPS && c.h === theirs[i].h && c.hx === theirs[i].hx));
+  ok('the train is its cars end to end down the middle of the tube, from the tail through the gate to the engine', cars.length > 100 && cars[0].s0 === sec('The tail').from
+    && Math.abs(cars.at(-1).s1 - (A.cs + CFG.LOCO_AT - CFG.LOCO_HULL[0] - 6)) < EPS && cars.every((c, i) => c.car === i && c.s1 > c.s0 && c.hx > 0 && (i === 0 || Math.abs(c.s0 - cars[i - 1].s1 - 6) < EPS)));
+  const theirs = A.train.slice().sort((a, b) => a.s0 - b.s0), mine = cars.slice(-theirs.length);
+  ok('...unbroken into the arena\'s: its last cars are the storm\'s own, those outside its gate and those in the drum, and the gate is between two of them', theirs.length >= 4 && mine.every((c, i) => c.name === theirs[i].name
+    && Math.abs(c.s0 - theirs[i].s0) < EPS && Math.abs(c.s1 - theirs[i].s1) < EPS && c.h === theirs[i].h && c.hx === theirs[i].hx)
+    && theirs.some((c) => c.s1 <= A.entryS) && theirs.some((c) => c.s0 >= A.entryS) && !cars.some((c) => c.s0 < A.entryS && c.s1 > A.entryS));
   ok('each car is solid from end to end, standing on the floor as tall as it is, give or take a little where the tube grows', plain.every((c) => {
     const b = boxes(c);
     return b.length >= 1 && b[0].s0 === c.s0 && Math.abs(b.at(-1).s1 - c.s1) < EPS && b.every((o, i) => o.x0 === -c.hx && o.x1 === c.hx && (i === 0 || o.s0 === b[i - 1].s1)
@@ -1061,6 +1065,21 @@ for (const [at, st] of LATER) {
   ok('...most at noon along the train, some in the morning, and none in the storm', hazes.NOON === 1 && hazes.MORNING > 0 && hazes.MORNING < hazes.DAY && hazes.DAY < hazes.NOON && hazes.STORM === 0);
   const blind = readdirSync(path.join(root, 'src'), { recursive: true }).filter((f) => f.endsWith('.js') && /depthTest\s*[:=]\s*false/.test(readFileSync(path.join(root, 'src', f), 'utf8')));
   ok('nothing is drawn without its depth (what goes over everything is ON_TOP in render.js), so the haze leaves what is near still', blind.length === 0, blind.join());
+
+  // --- Through the gate the train runs on, and the mech comes in as it was:
+  // over the cars, it keeps its place; just over a car's roof, too low to clear
+  // it, it comes in at the roof; under a roof, in line, it is put out to the side.
+  const comeIn = (over) => {
+    const q = createSim(flats, { startS: A.entryS - 30, threat: level }), p = q.player;
+    p.hull = p.maxHull = 1e9;
+    let was = null;
+    for (let i = 0; i < 300 && q.mode === 'path'; i++) { Object.assign(p, { x: 0, y: A.floorY + over, vx: 0, vy: 0 }); was = { x: p.x, y: p.y }; step(q, NONE, DT); q.events.length = 0; }
+    return { mode: q.mode, x: p.x, dy: p.y - was.y, y: p.y - A.floorY };
+  };
+  const roof = Math.max(...A.cover.map((o) => o.y1 - A.floorY)), high = comeIn(roof + CFG.ARENA_STAND + 4), skim = comeIn(roof + 1), under = comeIn(roof - 8);
+  ok('through the gate a mech over the train comes in where it was', high.mode === 'arena' && Math.abs(high.x) < 0.01 && Math.abs(high.dy) < 0.5, JSON.stringify(high));
+  ok('...one just over a car\'s roof comes in at the roof, and one under it out to the side', skim.mode === 'arena' && Math.abs(skim.x) < 0.01 && Math.abs(skim.y - roof - CFG.ARENA_STAND) < 0.5
+    && under.mode === 'arena' && Math.abs(under.x) > CFG.CAR_HALF, `${JSON.stringify(skim)} ${JSON.stringify(under)}`);
 
   // --- The test pilot has to clear it, at the threat a fifth stage brings
   const tries = [1, 2, 3].map((seed) => { const sim = createSim(flats, { seed, threat: level }); run(sim, 900, pilot); return sim; });
@@ -3238,11 +3257,55 @@ for (const throttle of [-1, 0, 1]) {
     g = createSim(yard, { startArena: true, seed }); b = bare(g); p = g.player; p.hull = p.maxHull = 1e9;
     put(g, { s: A.cs + 160, x: A.cx - 80, y: A.floorY + 52 });
     all = watch(g, 9, (q) => ({ ...NONE, auto: true, x: 1, y: clamp((A.floorY + 52 - q.player.y) / 3, -1, 1) }));
-    ok(`blind, the gun does not hit a mech that keeps moving (seed ${seed})`, !of(all, 'hurt').length && of(all, 'gunfire').length >= 2);
+    ok(`blind, the gun's shells do not hit a mech that keeps moving (seed ${seed})`, !of(all, 'hurt').filter((e) => e.kind !== 'rake').length && of(all, 'gunfire').length >= 2);
     g = createSim(yard, { startArena: true, seed }); b = bare(g); p = g.player; p.hull = p.maxHull = 1e9;
     put(g, { s: A.cs + 160, x: A.cx - 80, y: A.floorY + 52 });
     all = watch(g, 9, { ...NONE, auto: true });
     ok(`...and does hit one that stands to pour fire in (seed ${seed})`, of(all, 'hurt').length >= 1);
+  }
+
+  // --- The rake: every third turn, a stream swung all the way round, at the mech's height
+  {
+    const raked = (seen) => of(seen, 'hurt').filter((e) => e.kind === 'rake').length;
+    // Going round the gun, out in front, at one height; or climbing off the sheet once it stands.
+    const round = (h, climb = 0) => { let turn = 0.6; return (q) => {
+      turn += 0.3 * DT;
+      const gun = q.boss.gun, r = 110, v = 0.3 * r, up = q.boss.rake && q.boss.rake.state !== 'aim' ? climb : 0;
+      Object.assign(q.player, { s: gun.s + Math.cos(turn) * r, x: gun.x + Math.sin(turn) * r, y: A.floorY + h + up, vs: -Math.sin(turn) * v, vx: Math.cos(turn) * v, vy: 0 });
+      return NONE;
+    }; };
+    g = bout({ seed: 4 }); b = bare(g);
+    const turns = [], ways = [];
+    all = watch(g, 24, round(50), (q) => { for (const e of q.events) { if (e.type === 'gunaim' || e.type === 'rakeaim') turns.push(e.type === 'rakeaim' ? 'rake' : 'shell'); if (e.type === 'rake') ways.push(e.way); } });
+    ok('every third turn of the gun is a rake, each the other way round from the last', turns.length >= 6 && turns.every((t, i) => (t === 'rake') === ((i + 1) % CFG.LOCO_RAKE_EVERY === 0))
+      && ways.length >= 2 && ways.every((w, i) => !i || w === -ways[i - 1]), `${turns.join()} ${ways.join()}`);
+    ok('...and going round does not get out of it: it costs a mech that keeps its height once a time round', raked(all) === ways.length && ways.length >= 2, `${raked(all)} of ${ways.length}`);
+    g = bout({ seed: 4 }); b = bare(g);
+    all = watch(g, 24, round(50, 8));
+    ok('...but one that climbs off its sheet once it stands is not caught', of(all, 'rake').length >= 2 && raked(all) === 0, `${raked(all)} of ${of(all, 'rake').length}`);
+    g = bout({ seed: 4 }); b = bare(g);
+    all = watch(g, 24, round(50, -8));
+    ok('...nor one that dives under it', of(all, 'rake').length >= 2 && raked(all) === 0, `${raked(all)} of ${of(all, 'rake').length}`);
+    // Behind the box car, in line with the train: the gun can be turned on it, but the car stops the stream.
+    g = bout({ seed: 4 }); b = bare(g);
+    const behind = { s: box.s0 - 3, x: A.cx, y: A.floorY + 14 };
+    all = watch(g, 24, (q) => { put(q, behind); return NONE; });
+    ok('...nor one with a car between', of(all, 'rake').length >= 2 && raked(all) === 0 && gunBears(b, behind), `${raked(all)} of ${of(all, 'rake').length}`);
+    // The HUD's box: the sheet marked, and the mech on it or off it.
+    g = bout({ seed: 4 }); b = bare(g);
+    let onIt = null, offIt = null;
+    watch(g, 24, round(50, 8), (q) => {
+      const r = q.boss.rake, w = locoWarning(q);
+      if (r && r.state === 'aim' && w && w.what === 'rake' && !onIt) onIt = w;
+      if (r && r.state === 'fire' && w && w.what === 'rake' && !offIt) offIt = w;
+    });
+    ok('...and the HUD\'s box says it is coming, and when the mech is off it', onIt && !onIt.safe && onIt.t > 0 && offIt && offIt.safe);
+    // Second phase: it comes round twice, aimed again, the other way.
+    g = bout({ seed: 4 }); b = bare(g); b.phase = 2;
+    const twice = [];
+    watch(g, 16, round(50), (q) => { for (const e of q.events) if (e.type === 'rake') twice.push({ t: q.t, way: e.way }); });
+    const gap = CFG.LOCO_RAKE_AIM + CFG.LOCO_RAKE_LOCK + 2 * Math.PI / CFG.LOCO_RAKE_TURN;
+    ok('in the second phase it rakes twice, aimed again and the other way round', twice.length >= 2 && Math.abs(twice[1].t - twice[0].t - gap) < 0.1 && twice[1].way === -twice[0].way, twice.map((q) => `${q.t.toFixed(2)} ${q.way}`).join(', '));
   }
 
   // --- The vents: inside its reach for long, the strip the mech is in is marked and scalded

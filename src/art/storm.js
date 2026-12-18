@@ -9,6 +9,10 @@
 // nothing once it is a wreck), and so does the sand in the air. The wall is
 // the storm, sand going round, brown at the foot and violet at the top; the
 // roof is its lid, with the sun a dull disc in it, and above that is clear sky.
+// Neither is drawn from the path, where the train runs on into here unbroken
+// (art/desert.js draws it to the engine, and render.js the engine), so as the
+// mech comes in they come out of the sand in the air, over IN_TIME. The light
+// is the path's in the storm (desert.js), so it does not change at the gate.
 // The train's cars lie along the track behind the engine (the arena's
 // `train`), and drop back along it and out through the storm when the engine
 // lets them go (`shed`). Over the sand the mech throws up a plume.
@@ -66,7 +70,11 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   root.visible = false;
   scene.add(root);
   const rnd = seeded(5150);
-  const shared = { uTime: { value: 0 }, uSand: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() } };
+  // uIn: how far the storm's lid and wall have come out of the sand in the air
+  // since the mech came in (the colour of that, uDust), so that from the path,
+  // where they are not drawn, they do not come all at once.
+  const shared = { uTime: { value: 0 }, uSand: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() },
+    uIn: { value: 1 }, uDust: { value: new THREE.Color(0.11, 0.065, 0.058) } };
   const texture = (c, repeat = 1) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -112,7 +120,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     uniforms: { ...shared, uAlpha: { value: alpha } },
     transparent: alpha < 1, depthWrite: alpha >= 1, side: THREE.BackSide,
     vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uSun; varying vec3 vP; ${noise}
+    fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uSun; uniform float uIn; uniform vec3 uDust; varying vec3 vP; ${noise}
       void main() {
         float a = atan(vP.x, -vP.z), h = (vP.y - (${Y.toFixed(2)})) / ${(TOP - Y).toFixed(2)};
         // Going round, and the train's way through it: it streams from front to back on both sides.
@@ -123,7 +131,8 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
         // Where the sun is, the storm is a little lighter.
         float sun = max(dot(normalize(vec3(vP.x, 0.0, vP.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
         col += vec3(0.09, 0.05, 0.025) * pow(sun, 3.0) * smoothstep(0.2, 1.0, h);
-        gl_FragColor = vec4(col, uAlpha * (${alpha < 1 ? 'smoothstep(0.42, 0.72, n)' : '1.0'}));
+        col = mix(uDust, col, uIn);
+        gl_FragColor = vec4(col, uAlpha * (${alpha < 1 ? 'smoothstep(0.42, 0.72, n) * uIn' : '1.0'}));
       }`,
   });
   // From under the sand up to the lid, and no higher: from over the top of the
@@ -137,7 +146,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   const lidMat = new THREE.ShaderMaterial({
     uniforms: shared, side: THREE.BackSide,
     vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vP; ${noise}
+    fragmentShader: `uniform float uTime; uniform vec3 uSun; uniform float uIn; uniform vec3 uDust; varying vec3 vP; ${noise}
       void main() {
         vec3 q = vec3(vP.x * 0.012 + uTime * 0.02, vP.z * 0.012 + uTime * 0.06, uTime * 0.03);
         float n = fbm(q) * 0.7 + fbm(q * 3.1) * 0.3;
@@ -145,7 +154,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
         vec2 sunAt = uSun.xz / max(uSun.y, 0.2) * ${(TOP - Y).toFixed(1)};
         float d = length(vP.xz - sunAt);
         col += vec3(0.55, 0.36, 0.2) * smoothstep(26.0, 18.0, d) * (0.75 + 0.25 * n) + vec3(0.18, 0.1, 0.06) * smoothstep(110.0, 10.0, d);
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(mix(uDust, col, uIn), 1.0);
       }`,
   });
   mesh(new THREE.CircleGeometry(R + 8, 96).rotateX(-Math.PI / 2).translate(0, TOP, 0), lidMat);
@@ -241,9 +250,11 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   };
   const dir = (v) => v.clone().transformDirection(root.matrix);
   const keyAt = dir(shared.uSun.value), rimAt = dir(new THREE.Vector3(0.5, 0.3, 0.8));
-  let inside = false, clock = 0, slid = 0, above = 0;
+  let inside = false, clock = 0, slid = 0, above = 0, inT = 0;
+  const IN_TIME = 1.5;           // seconds the lid and the wall take to come out of the sand
   function enter() {
     root.visible = true;
+    inT = 0;
     lights.hemi.color.setRGB(0.62, 0.46, 0.36); lights.hemi.groundColor.setRGB(0.26, 0.12, 0.07);
     lights.key.color.setRGB(1, 0.72, 0.46); lights.key.position.copy(keyAt);
     lights.rim.color.setRGB(0.62, 0.42, 0.85); lights.rim.position.copy(rimAt);
@@ -264,6 +275,9 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     if (here !== inside) { inside = here; if (here) enter(); else leave(); }
     if (!inside) return false;
     clock += dt;
+    inT += dt;
+    const k = clamp(inT / IN_TIME, 0, 1);
+    shared.uIn.value = k * k * (3 - 2 * k);
     const loco = [sim.boss, sim.leaving].find((b) => b && b.kind === 'loco'), go = loco ? loco.sand : 1, shed = loco ? loco.shed : 0;
     const v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     slid += v * dt;

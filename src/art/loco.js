@@ -8,7 +8,9 @@
 //
 // What is added here never changes where anything is hit: its headlamps'
 // beams in the sand, the racks lighting as a wing leaves them, a strip of the
-// vents marked and then scalding, the gun's sight burning in a window, the
+// vents marked and then scalding, the rake (its sheet, the cone the stream
+// will sweep, faint and red with a ring where it passes the mech, and the
+// stream itself swinging round), the gun's sight burning in a window, the
 // flash of a hit on it, and, once the gun has gone up, the wreck: dark, its
 // lamps out, burning along its length.
 
@@ -96,6 +98,46 @@ export function buildLoco(models, { spot, up }) {
   ventEdges.matrixAutoUpdate = false; ventEdges.frustumCulled = false; ventEdges.visible = false;
   root.add(ventEdges);
 
+  // The rake: its sheet, the cone the stream will sweep round the gun, made in
+  // the gun's own frame (x to the right of the line, y up, z along it) from a
+  // grid of how far round (x, 0 to 1 of what is left to go) and how far out (y).
+  // Red, faint, with lines running out along it; a ring where it passes the
+  // mech; brightest just ahead of where the stream is, or will start.
+  const SEG = 160, OUT = 28, TAU = Math.PI * 2;
+  const sheetGeo = new THREE.BufferGeometry();
+  {
+    const pos = [], idx = [];
+    for (let i = 0; i <= SEG; i++) for (let j = 0; j <= OUT; j++) pos.push(i / SEG, j / OUT, 0);
+    for (let i = 0; i < SEG; i++) for (let j = 0; j < OUT; j++) { const a = i * (OUT + 1) + j, b = a + OUT + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    sheetGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    sheetGeo.setIndex(idx);
+  }
+  const sheetU = { uPitch: { value: 0 }, uStart: { value: 0 }, uLeft: { value: TAU }, uWay: { value: 1 }, uNear: { value: CFG.LOCO_BARREL }, uFar: { value: 340 }, uGain: { value: 0 }, uRing: { value: 0 }, uTime: { value: 0 } };
+  const sheet = new THREE.Mesh(sheetGeo, new THREE.ShaderMaterial({
+    uniforms: sheetU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uPitch, uStart, uLeft, uWay, uNear, uFar; varying float vT; varying float vA;
+      void main() {
+        float a = uStart + uWay * position.x * uLeft, t = mix(uNear, uFar, position.y);
+        vT = t; vA = position.x * uLeft;
+        vec3 p = vec3(sin(a) * cos(uPitch) * t, sin(uPitch) * t, cos(a) * cos(uPitch) * t);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `uniform float uGain, uRing, uFar, uTime; varying float vT; varying float vA;
+      void main() {
+        float fade = 1.0 - smoothstep(uFar * 0.5, uFar, vT);
+        float lines = 0.3 + 0.7 * pow(0.5 + 0.5 * sin((vT - uTime * 40.0) * 0.5), 8.0);
+        float ring = uRing > 0.0 ? 2.5 * exp(-pow((vT - uRing) / 1.4, 2.0)) : 0.0;
+        float lead = 1.6 * exp(-vA * 3.0);
+        gl_FragColor = vec4(vec3(1.0, 0.16, 0.07) * uGain * (fade * (lines + lead) + ring), 1.0);
+      }`,
+  }));
+  sheet.matrixAutoUpdate = false; sheet.frustumCulled = false; sheet.visible = false; sheet.renderOrder = 3;
+  root.add(sheet);
+  // The stream: a hot core in a red glow, out from the muzzle along -z.
+  const tube = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2);
+  const streamMats = [[1.6, 1.2, 0.7], [1.4, 0.3, 0.1]].map(([r, g, b]) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const stream = streamMats.map((mat) => { const m = new THREE.Mesh(tube, mat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.renderOrder = 3; root.add(m); return m; });
+
   // --- Placing things
   const Q = new THREE.Vector3(), AHEAD = new THREE.Vector3(), RIGHT = new THREE.Vector3(), T = new THREE.Vector3(), U = new THREE.Vector3();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3(), LOOK = new THREE.Vector3();
@@ -108,8 +150,9 @@ export function buildLoco(models, { spot, up }) {
   const some = () => Math.random() * 2 - 1;
 
   // loco: the engine as the simulation has it. fx: where its sparks go
-  // (fx.js). from: where the camera is.
-  function animate(loco, dt, fx, from) {
+  // (fx.js). from: where the camera is. mech: where the mech is, in the
+  // simulation's terms.
+  function animate(loco, dt, fx, from, mech) {
     state.t += dt;
     const t = state.t, h = loco.hull, g = loco.gun;
     spot(h.s, h.x, h.y, Q); spot(h.s + h.hs, h.x + h.hx, h.y, AHEAD); AHEAD.sub(Q).normalize();
@@ -224,6 +267,40 @@ export function buildLoco(models, { spot, up }) {
         if (scald) fx.spawn({ p: T, v: U, size: 1.6 + Math.random() * 1.6, grow: 2.2, color: PAL.white, gain: 0.12, life: 0.7, drag: 1.5, fade: 1.4 });
         else fx.glow(T, 1.8, PAL.red, 0.25 * v.k * beat);
       }
+    }
+
+    // --- The rake: the sheet, marked as its slope follows the mech, blinking as
+    // it stands, and as the stream comes round, only what it has still to go
+    // round; and the stream.
+    const r = loco.rake, raking = !!r && !wreck && g.hp > 0;
+    sheet.visible = raking;
+    stream.forEach((m) => { m.visible = raking && r.state === 'fire'; });
+    if (raking) {
+      spot(g.s + 1, g.x, g.y, T).sub(gunAt);           // along the line
+      spot(g.s, g.x + 1, g.y, U).sub(gunAt);           // to the right of it
+      sheet.matrix.makeBasis(U, up, T).setPosition(gunAt);
+      sheet.matrixWorldNeedsUpdate = true;
+      const fire = r.state === 'fire', blink = r.state === 'lock' ? (Math.floor(t * 10) % 2 ? 1 : 0.35) : 1;
+      sheetU.uPitch.value = r.pitch; sheetU.uWay.value = r.way; sheetU.uTime.value = t;
+      sheetU.uStart.value = fire ? r.at : r.from; sheetU.uLeft.value = fire ? r.left : TAU;
+      sheetU.uGain.value = (r.state === 'aim' ? 0.07 + 0.05 * Math.min(1, r.t / 0.3) : r.state === 'lock' ? 0.2 : 0.14) * blink;
+      // The ring, as far out along the sheet as the mech is from the gun.
+      sheetU.uRing.value = mech ? Math.hypot(mech.s - g.s, mech.x - g.x) / Math.max(0.2, Math.cos(r.pitch)) : 0;
+      if (fire) {
+        const L = r.line, flick = 0.85 + 0.15 * Math.sin(t * 61);
+        spot(L.s, L.x, L.y, P);
+        spot(L.s + L.ds, L.x + L.dx, L.y + L.dy, Z).sub(P).normalize().negate();
+        X.crossVectors(up, Z).normalize(); Y.crossVectors(Z, X);
+        stream.forEach((m, i) => {
+          const w = (i ? CFG.LOCO_RAKE_RADIUS : CFG.LOCO_RAKE_RADIUS * 0.35) * flick;
+          m.matrix.makeBasis(X, Y, Z).setPosition(P).scale(U.set(w, w, Math.max(0.1, L.len)));
+          m.matrixWorldNeedsUpdate = true;
+        });
+        fx.glow(P, 5, PAL.emberHot, 0.6);
+        spot(L.s + L.ds * L.len, L.x + L.dx * L.len, L.y + L.dy * L.len, T);
+        fx.glow(T, 7, PAL.ember, 0.5);
+        fx.sparks(T, null, 3, PAL.amber, 22, 0.12, 0.35);
+      } else if (lit > 0.1) fx.glow(muzzle, 1.4 + 1.2 * blink, PAL.red, 0.5 * blink);
     }
 
     // --- The wreck burns along its length, less as time goes on.

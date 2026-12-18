@@ -18,6 +18,11 @@
 //     shots. Shells are alternately led and not. It cannot be brought down onto
 //     its own back, nor past its own bulk: a mech within LOCO_GUN_NEAR of the
 //     turret, or low beside the hull, is inside its reach, and it waits.
+//   The rake — every third turn the gun swings a stream of fire all the way
+//     round instead (loco.rake), at the slope that takes it through the mech:
+//     its sheet is marked, following the mech's height, then stands, and then
+//     the stream comes round. Going round does not get out of it: climbing or
+//     diving off the sheet does, or a car or the engine between.
 //   The hood — the gun fights from under an armoured hood, and while that is
 //     shut nothing can hurt it (`proof`).
 //   The wings — in the storm the engine cannot see the mech, and its drones are
@@ -40,7 +45,8 @@
 //     shells, it uncouples: the tender and the cars drop back along the floor and
 //     out through the wall, and the arena has no cover left. A wing leaves from
 //     both flanks at once, half each side; the gun fires two lines a turn,
-//     LOCO_TWICE apart, one led and one not; the gun's rests and the vents' waits
+//     LOCO_TWICE apart, one led and one not, and rakes twice, the second time
+//     aimed again and the other way round; the gun's rests and the vents' waits
 //     are shorter. The wind-ups and the window are not. It leaves a repair on its
 //     back.
 // With the gun destroyed its magazine goes, and takes the engine with it: a
@@ -82,10 +88,28 @@ const LOCAL = [0, 0, 0];
 export const RACKS = [-54, -38, -22, -6, 42, 58];
 export const RACK_UP = 3;
 
-function spawn(sim, a) {
-  const more = 1 + CFG.THREAT_BOSS_HP * over(sim), hull = makeHull(CFG.LOCO_HULL, CFG.LOCO_CUTS);
+// Its hull, standing where it does in the arena a: at the middle, LOCO_AT on.
+function hullIn(a) {
+  const hull = makeHull(CFG.LOCO_HULL, CFG.LOCO_CUTS);
   hull.s = a.cs + CFG.LOCO_AT; hull.x = a.cx; hull.y = a.floorY + HU;
   hull.still = true;                        // it never moves: what is dropped on it stays there (sim.js)
+  return hull;
+}
+
+// The engine as it stands before the fight, for drawing it from the path as the
+// mech comes up on it, its train running on from the path's into the storm's:
+// where spawn puts it, at full speed, its hood shut and its gun turned back
+// along the train, as the fight begins. Nothing of the fight's.
+export function standing(a) {
+  const hull = hullIn(a), at = onHull(hull, CFG.LOCO_TURRET);
+  return {
+    kind: 'loco', hull, gun: { s: at.s, x: at.x, y: at.y, hp: 1, flash: 0, proof: true },
+    state: 'intro', look: { s: -1, x: 0 }, pitch: 0, hood: 0, turn: [], vent: null, rake: null, sand: 1, blown: false,
+  };
+}
+
+function spawn(sim, a) {
+  const more = 1 + CFG.THREAT_BOSS_HP * over(sim), hull = hullIn(a);
   const at = onHull(hull, CFG.LOCO_TURRET), hp = Math.round(CFG.LOCO_GUN_HP * more);
   const gun = {
     id: sim.nextId++, type: 'gun', name: 'Main gun', hp, maxHp: hp, radius: CFG.LOCO_GUN_RADIUS,
@@ -104,7 +128,7 @@ function spawn(sim, a) {
     wings: 0, queue: [], launchT: 0, round: 0, way: 1, bearing: 0, droneT: 0, droneN: 0,
     // The gun: which way it is turned (flat, and up from level), what it is
     // doing ('rest' | 'fire'), its lines this turn, and how many turns it has had.
-    look: { s: -1, x: 0 }, pitch: 0, act: 'rest', actT: 1.2, turn: [], turns: 0,
+    look: { s: -1, x: 0 }, pitch: 0, act: 'rest', actT: 1.2, turn: [], turns: 0, rake: null,
     trail: [],                // where the mech has been lately: what the blind gun fires at
     insideT: 0, vent: null, ventT: 0,
     shed: 0, shedV: 0, shedding: false,      // how far back the cars it has let go have dropped
@@ -112,10 +136,15 @@ function spawn(sim, a) {
   };
   sim.lines = [];
   sim.arenaObstacles = a.cover.slice();
-  // The mech comes in beside the train, not along its roofs: one in line with
-  // it is put out to the side, as it would be on the way in.
-  const p = sim.player, by = Math.max(...a.cover.map((c) => Math.max(Math.abs(c.x0 - a.cx), Math.abs(c.x1 - a.cx)))) + 6;
-  if (Math.abs(p.x - a.cx) < by) p.x = a.cx + (p.x < a.cx ? -by : by);
+  // The train runs on through the gate, and the mech comes in as it was, over
+  // the cars or beside them. One just over the roof of a car in the drum, in
+  // line with the train, too low to clear it, comes in standing on it; one
+  // under its roof (as a practice begins, at the middle of the gate) is put out
+  // to the side.
+  const p = sim.player, R = CFG.PLAYER_RADIUS, STAND = CFG.ARENA_STAND, by = Math.max(...a.cover.map((c) => Math.max(Math.abs(c.x0 - a.cx), Math.abs(c.x1 - a.cx)))) + 6;
+  const roof = Math.max(-Infinity, ...a.cover.filter((c) => p.x > c.x0 - R && p.x < c.x1 + R).map((c) => c.y1));
+  if (p.y < roof) p.x = a.cx + (p.x < a.cx ? -by : by);
+  else if (p.y < roof + STAND) p.y = roof + STAND;
   return loco;
 }
 
@@ -144,9 +173,15 @@ export const inStrip = (loco, side, q) => stripOf(loco, q) === side;
 
 // The line from the muzzle that way, to a little past what it is aimed at, or
 // as far as something stops it first: cover, the engine itself, the sand, the
-// storm's lid or its wall.
+// storm's lid or its wall. The gun turns with it.
 function lay(sim, loco, line, ds, dx, dy) {
-  const a = sim.stage.arena, g = loco.gun, far = Math.hypot(ds, dx, dy) - CFG.LOCO_BARREL + CFG.LOCO_PAST;
+  reachOf(sim, loco, line, ds, dx, dy, Math.hypot(ds, dx, dy) - CFG.LOCO_BARREL + CFG.LOCO_PAST);
+  loco.look.s = line.ds / Math.hypot(line.ds, line.dx); loco.look.x = line.dx / Math.hypot(line.ds, line.dx);
+  loco.pitch = Math.asin(clamp(line.dy, -1, 1));
+}
+// The same, out to `far` from the muzzle; the gun is not turned.
+function reachOf(sim, loco, line, ds, dx, dy, far) {
+  const a = sim.stage.arena, g = loco.gun;
   // It can be turned only so far down.
   const flat = Math.hypot(ds, dx) || 1e-6;
   dy = Math.max(dy, -flat * Math.tan(CFG.LOCO_GUN_DOWN));
@@ -164,8 +199,6 @@ function lay(sim, loco, line, ds, dx, dy) {
   len = beamLength(sim.arenaObstacles, line, Math.max(0, len));
   const k = meetsHull(loco.hull, line.s, line.x, line.y, line.s + line.ds * len, line.x + line.dx * len, line.y + line.dy * len);
   line.len = Math.max(0, k >= 0 ? len * k : len);
-  loco.look.s = line.ds / Math.hypot(line.ds, line.dx); loco.look.x = line.dx / Math.hypot(line.ds, line.dx);
-  loco.pitch = Math.asin(clamp(line.dy, -1, 1));
 }
 
 // Where the mech was `ago` seconds back, as near as the trail has it.
@@ -209,11 +242,14 @@ function stepGun(sim, loco, dt) {
   const p = sim.player;
   if (loco.state === 'intro') { face(loco, p, dt); return; }
   loco.actT -= dt;
+  if (loco.act === 'rake') { stepRake(sim, loco, dt); return; }
   if (loco.act === 'rest') {
     face(loco, p, dt);
     if (loco.actT > 0) return;
     if (!gunBears(loco, p)) { loco.actT = 0.25; return; }      // inside its reach: it waits
     const led = loco.turns++ % 2 === 0;
+    // Every so often a turn is a rake, each the other way round from the last.
+    if (loco.turns % CFG.LOCO_RAKE_EVERY === 0) { startRake(sim, loco, 1, (loco.turns / CFG.LOCO_RAKE_EVERY) % 2 ? 1 : -1); return; }
     loco.act = 'fire';
     loco.turn = (loco.phase === 2 ? [0, CFG.LOCO_TWICE] : [0]).map((wait, i) => ({ wait, t: 0, led: i ? !led : led, line: null, done: false }));
     return;
@@ -238,6 +274,105 @@ function stepGun(sim, loco, dt) {
     loco.turn = [];
     loco.actT = between(loco, CFG.LOCO_GUN_REST) * sim.pace * quick(loco);
   }
+}
+
+// --- The rake ------------------------------------------------------------------------
+// In place of a shell, every LOCO_RAKE_EVERY turns: a stream of fire from the
+// muzzle, swung all the way round once, at the slope that takes it through the
+// mech (blind, through where the mech was a moment ago). For LOCO_RAKE_AIM its
+// sheet, the cone the stream will sweep, follows the mech's height as the
+// turret swings round to where it starts, LOCO_RAKE_FROM behind the mech the
+// way it will turn; then the sheet stands, marked, for LOCO_RAKE_LOCK; then
+// the stream comes round, at LOCO_RAKE_TURN, and costs a mech it passes
+// through. Going round does not get out of it: climbing or diving off the sheet
+// does, or a car or the engine's own bulk between, which the stream stops on.
+// In the second phase it comes round twice, the second time aimed again and
+// the other way round.
+const bearing = (g, q) => Math.atan2(q.x - g.x, q.s - g.s);
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+
+function startRake(sim, loco, pass, way) {
+  const g = loco.gun;
+  loco.act = 'rake';
+  loco.rake = { state: 'aim', t: 0, pass, way, pitch: loco.pitch, from: bearing(g, sim.player), at: 0, left: TAU, hit: false, line: { s: 0, x: 0, y: 0, ds: 0, dx: 0, dy: 0, len: 0 } };
+  sim.events.push({ type: 'rakeaim', s: g.s, x: g.x, y: g.y, blind: loco.state === 'window' });
+}
+
+// What it rakes at: the mech, or blind, where the mech was a moment ago.
+const rakeMark = (sim, loco) => (loco.state === 'window' ? was(loco, sim.t - CFG.LOCO_BLIND) : sim.player);
+
+// The stream's line at a bearing, at the rake's slope, out to whatever stops it.
+function streamAt(sim, loco, r, at, line) {
+  const c = Math.cos(r.pitch);
+  reachOf(sim, loco, line, c * Math.cos(at), c * Math.sin(at), Math.sin(r.pitch), 2 * sim.stage.arena.radius);
+  return line;
+}
+
+// Where q is against the rake's sheet, at q's own bearing: how far over it (under
+// it, less than nothing), and whether the stream gets that far before something
+// stops it.
+const ACROSS = { s: 0, x: 0, y: 0, ds: 0, dx: 0, dy: 0, len: 0 };
+export function offRake(sim, loco, q) {
+  const r = loco.rake, line = streamAt(sim, loco, r, bearing(loco.gun, q), ACROSS);
+  const ws = q.s - line.s, wx = q.x - line.x, wy = q.y - line.y, along = ws * line.ds + wx * line.dx + wy * line.dy;
+  const flat = Math.hypot(line.ds, line.dx) || 1;
+  // Up off the sheet, square to it: (-dy along the flat, and its flat length up).
+  const off = -(ws * line.ds + wx * line.dx) / flat * line.dy + wy * flat;
+  return { off, reaches: along > 0 && along < line.len + CFG.PLAYER_HIT };
+}
+export const RAKE_CLEAR = CFG.LOCO_RAKE_RADIUS + CFG.PLAYER_HIT;
+
+// Seconds until the stream comes round to q, or 0 once it is past.
+export function rakeDue(loco, q) {
+  const r = loco.rake, start = r.state === 'fire' ? r.at : r.from;
+  const ahead = ((r.way * (bearing(loco.gun, q) - start)) % TAU + TAU) % TAU;
+  if (r.state === 'fire' && ahead > r.left) return 0;
+  const wait = r.state === 'aim' ? CFG.LOCO_RAKE_AIM - r.t + CFG.LOCO_RAKE_LOCK : r.state === 'lock' ? CFG.LOCO_RAKE_LOCK - r.t : 0;
+  return Math.max(0, wait) + ahead / CFG.LOCO_RAKE_TURN;
+}
+
+// The turret swings round to a bearing, quickly, and the barrel to a slope.
+function swing(loco, toward, pitch, dt) {
+  const now = Math.atan2(loco.look.x, loco.look.s), most = 5 * dt, a = now + clamp(wrap(toward - now), -most, most);
+  loco.look.s = Math.cos(a); loco.look.x = Math.sin(a);
+  loco.pitch += (pitch - loco.pitch) * ease(8, dt);
+}
+
+function stepRake(sim, loco, dt) {
+  const r = loco.rake, g = loco.gun, p = sim.player;
+  r.t += dt;
+  if (r.state !== 'fire') {
+    if (r.state === 'aim') {
+      const q = rakeMark(sim, loco), d = Math.hypot(q.s - g.s, q.x - g.x);
+      r.pitch = clamp(Math.atan2(q.y - g.y, Math.max(d, 1)), -CFG.LOCO_GUN_DOWN, 1.2);
+      r.from = bearing(g, q) - r.way * CFG.LOCO_RAKE_FROM;
+    }
+    swing(loco, r.from, r.pitch, dt);
+    if (r.state === 'aim' && r.t >= CFG.LOCO_RAKE_AIM) { r.state = 'lock'; r.t = 0; sim.events.push({ type: 'rakelock' }); }
+    else if (r.state === 'lock' && r.t >= CFG.LOCO_RAKE_LOCK) {
+      r.state = 'fire'; r.t = 0; r.at = r.from; r.left = TAU; r.hit = false;
+      streamAt(sim, loco, r, r.at, r.line);
+      sim.events.push({ type: 'rake', s: r.line.s, x: r.line.x, y: r.line.y, way: r.way });
+    }
+    return;
+  }
+  // The stream swings round, all the way once, and costs the mech as it passes
+  // through it, once.
+  const turn = Math.min(r.left, CFG.LOCO_RAKE_TURN * dt), from = r.at;
+  r.at += r.way * turn; r.left -= turn;
+  streamAt(sim, loco, r, r.at, r.line);
+  loco.look.s = Math.cos(r.at); loco.look.x = Math.sin(r.at); loco.pitch = r.pitch;
+  const m = bearing(g, p), d0 = wrap(m - from), d1 = wrap(m - r.at);
+  if (!r.hit && p.inv <= 0 && sim.state === 'play' && d0 * d1 <= 0 && Math.abs(d0) + Math.abs(d1) < 1) {
+    const q = offRake(sim, loco, p);
+    if (q.reaches && Math.abs(q.off) < RAKE_CLEAR) { r.hit = true; hurt(sim, CFG.LOCO_RAKE_DAMAGE, 'rake'); }
+  }
+  if (r.left > 0) return;
+  sim.events.push({ type: 'rakeend' });
+  if (loco.phase === 2 && r.pass === 1) { startRake(sim, loco, 2, -r.way); return; }
+  loco.rake = null;
+  loco.act = 'rest';
+  loco.actT = between(loco, CFG.LOCO_GUN_REST) * sim.pace * quick(loco);
 }
 
 // Between lines the turret comes round after the mech.
@@ -505,6 +640,7 @@ const relock = (sim, loco) => nearestDrone(sim, loco) || (sim.enemies.includes(l
 // flies off, and the stage is clear once it has gone.
 function leave(sim, loco, dt) {
   const a = sim.stage.arena;
+  loco.rake = null;
   loco.t += dt;
   loco.endT += dt;
   stepShed(sim, loco, dt);
@@ -530,8 +666,9 @@ function flown(sim, loco) {
 export const loco = { spawn, step, leave, lockable, relock, flown };
 
 // What the HUD's box says of the engine's dangers, most pressing first, or null:
-// { what: 'vent' (the strip the mech is in is marked, or scalding) | 'gun' (a
-// line locked) | 'wing' (the klaxon: the hood is shutting) | 'aim' (a line
+// { what: 'vent' (the strip the mech is in is marked, or scalding) | 'rake'
+// (its sheet marked, and the stream not yet past the mech) | 'gun' (a line
+// locked) | 'wing' (the klaxon: the hood is shutting) | 'aim' (a line
 // following it), t: seconds until it comes, safe: clear of it }.
 export const SHELL_CLEAR = CFG.LOCO_SHELL_RADIUS + CFG.PLAYER_HIT + 1;
 export function locoWarning(sim) {
@@ -539,6 +676,8 @@ export function locoWarning(sim) {
   if (!b || b.kind !== 'loco') return null;
   const v = b.vent;
   if (v && inStrip(b, v.side, p)) return { what: 'vent', t: v.state === 'mark' ? v.t : 0, safe: false };
+  const r = b.rake, due = r && rakeDue(b, p);
+  if (r && (r.state !== 'fire' || due > 0)) { const q = offRake(sim, b, p); return { what: 'rake', t: due, safe: !q.reaches || Math.abs(q.off) >= RAKE_CLEAR + 1 }; }
   const locked = sim.lines.filter((L) => L.gun && L.state === 'lock');
   if (locked.length) return { what: 'gun', t: Math.min(...locked.map((L) => L.t)), safe: !locked.some((L) => beamDistance(L, p) < SHELL_CLEAR) };
   if (b.state === 'launch') return { what: 'wing', t: 0, safe: false };

@@ -1545,6 +1545,12 @@ And from playing it again (2026-12-16):
 - The battle car is easier than it was, and the engine harder: the mid-boss
   is the lesser fight, and the boss the hardest of the stage.
 - The dunes are taller near the train, and come in closer to it.
+- The train is one train from the tail to the engine. It does not end before
+  the gate with the engine coming in after it: the cars run on unbroken
+  through the gate into the engine's fight, and the engine is there ahead
+  before the mech reaches the gate.
+- The engine was still easy and dull: it needed another move. It has one,
+  the rake (below).
 
 Everything else here is proposed.
 
@@ -1636,11 +1642,14 @@ it needs built.
 As built: the stage is in the menu, 13716 long, with the gate at 14116. The
 train was first built half the size it is: from playing it, every car, the
 engine and the storm's cars are twice that, a car 18 wide and the tallest
-30 high, and the stage is longer for it, with every car kept. It is 139
-cars, laid end to end from the tail at 2400 to the gate by `layTrain()` in
+30 high, and the stage is longer for it, with every car kept. It is 142
+cars, laid end to end from the tail at 2400 by `layTrain()` in
 `src/stage.js`, in five groups (the tail, freight, the battle car, armour,
-and the storm's), 6 apart; the last two are the storm's own two outside its
-wall, so the train runs on into the arena unbroken. The sections are where
+and the storm's), 6 apart; the last five are the arena's own train, the two
+outside its wall and the box car, the flat car and the tender inside it, so
+the train runs on through the gate (between the tanker and the box car) to
+the engine's back unbroken, solid and drawn on the path as in the arena (see
+the arena's as-built note on the gate). The sections are where
 the cars put them, as the table has them: freight from 4724, the battle car
 from 7998 with the car at 8108, armour from 8418, the storm from 12568. A
 low car is 8 to 22 high, with room over it; a tall one is 26 to 30, and
@@ -1849,6 +1858,19 @@ somewhere. A drum, 150 in radius and 70 high, that travels with the engine.
   The ground of this fight is the train, the cars' roofs and the engine's
   own back. Fall off, and the mech is flying.
 
+As built, the gate (from playing it, 2026-12-16): there is no seam. The
+path's train is the arena's from the tanker on, so the box car past the gate,
+the flat car and the tender are on the path as well, solid and drawn there by
+`src/art/desert.js`, and the engine is drawn standing (`standing()` in
+`src/loco.js`) from 1000 before the gate, so it is ahead in the dust as the
+mech comes up the train. The mech goes in where it is: only one in line with
+the cars and lower than their roofs is put out to the side, clear of them,
+and one just over a roof is set on it (`spawn()` in `src/loco.js`). The
+desert's light in the storm is the arena's: its key, rim and fill, and the
+sky violet over brown, as the lid is over the wall. The lid and the wall come
+out of the dust over 1.5 seconds once inside (`IN_TIME` in
+`src/art/storm.js`), so nothing changes at the gate itself.
+
 The boss (settled): **the engine.** Not a rival frame; a machine of its own
 kind, in the enemy's charcoal and red, and the largest thing the mech has
 fought: about 80 long, 14 wide and 16 high. Its hull is solid and turns
@@ -1920,6 +1942,31 @@ cannot reach. A strip along one flank, or the length of its back, is marked,
 and then scalded. It costs one hull to what is in it. Get off the engine, or
 across to the other side of it.
 
+**The rake** (from playing it, 2026-12-16, when the engine was still easy and
+dull) is its answer to a mech that circles it: the gun's line, and shells
+that are dodged by moving across them, make going round the engine a safe
+way to fight it. Every third turn of the gun is a rake, not a shell. The
+turret swings round to start a way off from the mech, behind it the way it
+will turn, and a red sheet comes out of it all the way round, at the slope
+that meets the mech's height: it follows the mech up and down for 0.9 of a
+second, then stands, blinking, for 0.5. Then a stream of fire comes out along
+the sheet and goes all the way round once, in about 2.9 seconds. Going round
+does not get away from it: it goes round faster. Climbing or diving off the
+sheet does, and so does a car, or the engine's own bulk, between it and the
+mech. It costs one hull, once a rake. It turns one way and then the other,
+rake by rake, and blind it is aimed where the mech was a second ago, as the
+shells are.
+
+As built: `startRake()` and `stepRake()` in `src/loco.js`, and the numbers
+are `LOCO_RAKE_*` in `src/config.js`: it starts 1.4 radians round from the
+mech and swings at 2.2 a second, and what is within the stream's 2.4 (and
+the mech's own size) of the sheet as it goes by is hit. The sheet is drawn
+faint while it follows the mech and bright while it stands, with a ring on it
+where it passes the mech, and once the stream comes only the part still to go
+round is drawn (`src/art/loco.js`). The HUD's box says how long until it
+reaches the mech, and whether the mech is clear of the sheet where it is. The
+autopilot climbs off it once it stands, or dives if it is near the lid.
+
 **Second phase: it sheds its train.** At half the gun's hit points, once it
 has finished what it was doing, the engine uncouples. The tender and the
 cars drop back along the floor and out through the wall, and the arena has
@@ -1930,6 +1977,8 @@ away during a fight, which stage 4's relays need first. From then on:
   the mech from two ways.
 - The gun fires twice to a turn, the second line 0.6 of a second behind the
   first, one of them led and one not.
+- It rakes twice: when the first rake has gone round, the sheet follows the
+  mech's height again and the second goes the other way round.
 - Rests take 0.6 of their time, and the vents come more often. The wind-ups
   do not shorten, and nor does the window.
 - The uncoupling leaves a repair on the engine's back.
@@ -2030,11 +2079,16 @@ taken away during a fight (stage 4). On top of that:
   by the roof; a dash shakes off a salvo; the fight ends only with the last
   weapon; the
   gun under its hood loses nothing; the hood is shut while any drone is up
-  and open when the last is down; the gun keeps its damage; the blind gun
-  does not hit a mech that keeps moving; the mech does not land on the
-  sand; the engine's fight ends only with the gun, and can be won with the
-  rifle alone; the stage is not clear until the mech has gone. (All built,
-  with the train's own: see the train's as-built note.)
+  and open when the last is down; the gun keeps its damage; the blind gun's
+  shells do not hit a mech that keeps moving; every third turn is a rake,
+  each the other way round from the last, and two in the second phase; a
+  rake hits a mech that goes round at its height once, and not one that
+  climbs or dives off its sheet or has a car between, and the HUD's box
+  says which; the train runs unbroken through the gate to the engine, and
+  the mech goes in as it was unless that is inside a car; the mech does not
+  land on the sand; the engine's fight ends only with the gun, and can be
+  won with the rifle alone; the stage is not clear until the mech has gone.
+  (All built, with the train's own: see the train's as-built note.)
 
 The engine is built first, before the path, as the duel and the walker are.
 In this order: the arena in the storm with a floor that is not ground, the
