@@ -10,6 +10,7 @@
 import { CFG } from './config.js';
 import { SUITES, trackOf } from './score.js';
 import { createMusic } from './music.js';
+import { createMaster } from './audio.js';
 
 const query = new URLSearchParams(window.location.search);
 const STAGES = { meridian: '1 Station Meridian', ilmara: '2 Ilmara Coast', veyra: '3 Veyra by night', dawn: '4 Dawn Line', sorrel: '5 Sorrel Flats', starfall: '6 Starfall' };
@@ -51,12 +52,11 @@ async function start() {
   if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
   ctx = new AC();
-  const master = ctx.createGain();
-  master.gain.value = 0.5;                   // as audio.js's
   analyser = ctx.createAnalyser();
   analyser.fftSize = 2048;
   buf = new Float32Array(analyser.fftSize);
-  master.connect(analyser).connect(ctx.destination);
+  analyser.connect(ctx.destination);
+  const master = createMaster(ctx, analyser);    // as audio.js's, limiter and all
   window.TONE_SILENCE_LOGGING = true;
   $('status').textContent = 'Loading Tone.js…';
   const Tone = await import('tone');

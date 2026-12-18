@@ -459,7 +459,7 @@ hear the sound: look at those in the browser.
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, and the stage menu / briefing / pause / result / hangar cards |
-| `src/audio.js` | Synthesised sound: the one-shot sounds |
+| `src/audio.js` | Synthesised sound: the one-shot sounds, and the master everything plays into, with a limiter after it |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
 | `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
 | `src/main.js` | Boot, the main loop, the save, and the way in and out of the hangar |

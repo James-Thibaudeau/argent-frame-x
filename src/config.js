@@ -758,12 +758,26 @@ export const CFG = {
   THREAT_BOSS_VOLLEY: 3,    // ...and its volley gains a shot for every this many points
 };
 
+// Everything heard goes through one master: the one-shot sounds in audio.js
+// and the music. After it, a limiter that does nothing until the two
+// together would clip, and then holds them just under.
+export const SOUND = {
+  MASTER: 0.5,              // the master's gain; mute sets it to 0
+  LIMIT: -1,                // dB under full scale where the limiter takes hold
+  LIMIT_RELEASE: 0.15,      // seconds it takes to let go
+};
+
 // The music. The notes, keys and tempos are score.js's, a suite for each
 // stage; music.js plays them on Tone.js. Levels in MIX are gains after each
 // instrument, under a limiter, on the same master as the one-shot sounds in
 // audio.js, where a rifle shot is 0.05.
 export const MUSIC = {
   LEVEL: 0.6,               // the whole of the music, drone included; 0 turns it off
+  // Warmth over the whole mix, before the glue: a share of it through a soft
+  // clip, the rest dry. [how hard it clips, its share]; a share of 0 for none.
+  // Measured: harmonics 35 dB under a boss's music, 40 under a calm path, and
+  // the whole 0.1 to 0.2 dB quieter (the mix peaks about 0.13 to 0.26 there).
+  WARMTH: [10, 0.15],
   AHEAD: 0.2,               // seconds of notes scheduled ahead of the clock, no more
   LEAD_IN: 2,               // bars of build-up when the mech flies into a boss's arena (a mid-boss's: one)
   REST: 5,                  // seconds of drone alone once the boss is down (the card comes first)
