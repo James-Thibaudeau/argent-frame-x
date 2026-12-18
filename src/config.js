@@ -601,6 +601,63 @@ export const CFG = {
   CAR_SALVO_RISE: 34,       // ...and climb, as they leave
   CAR_SALVO_COAST: 0.5,     // seconds one flies on once it has lost the mech
 
+  // Stage 6's hangar door (door.js): a fight on the path, in front of the
+  // mech. Its measures are along the path back from the wall it is in, across
+  // from the tube's middle, and up from it.
+  DOOR_W: 60,               // the shutter: how wide...
+  DOOR_H: 30,               // ...and how high
+  DOOR_BOX: [20, 140, 35, 20],   // the box the mech is kept in: from the wall, nearest and furthest; half its width; half its height
+  DOOR_HOLD: 125,           // the level is held this far short of the wall
+  DOOR_INTRO: 2.5,          // seconds from the hold to its first attack
+  DOOR_HP: 230,             // three windows with the rifle alone; two with the charge, the lasers and the blade
+  DOOR_RADIUS: 13,          // what a shot meets of it, round its middle
+  DOOR_SCORE: 3000,         // when it goes: a mid-boss
+  DOOR_WINDOW_SCORE: 400,   // each window
+  // Its two projectors, one each side of it, which hold the barrier over it.
+  DOOR_PROJECTOR_X: 37,     // how far out from the middle
+  DOOR_PROJECTOR_RADIUS: 3.2,
+  DOOR_PROJECTOR_HP: 18,    // a full charge from the second rifle; about two seconds of the first...
+  DOOR_PROJECTOR_THREAT: 0.5,   // ...and half as much more for threat as the door, so the rifle begun at the blink is still in time
+  DOOR_RELIGHT: 3,          // one put out alone is lit again by the other this long after
+  DOOR_WINDOW: 6,           // both out together: the barrier is down this long
+  // The rival, beside the mech: its rush on its own projector.
+  DOOR_FIRST: 5,            // seconds from the hold to its first line-up...
+  DOOR_RUSH_EVERY: 10,      // ...and from one rush to the next
+  DOOR_RUSH_AIM: 0.6,       // its line follows this long...
+  DOOR_RUSH_LOCK: 0.4,      // ...and stands, blinking, this long before it goes
+  DOOR_RUSH_SPEED: 140,
+  DOOR_STATION: [62, 22, 4],   // where it waits: back from the wall, out to its projector's side, up
+  DOOR_LANCE: 3,            // what each shot of its lance does to the door in a window...
+  DOOR_LANCE_EVERY: 0.45,   // ...this often
+  // Its defences, in turn (DOOR_ATTACKS), with a rest between that shortens
+  // by a third after each window.
+  DOOR_ATTACKS: ['volley', 'bar', 'fighters'],
+  DOOR_REST: [2.2, 3.2],
+  DOOR_QUICKER: 1 / 3,
+  DOOR_BATTERY_Y: 21,       // its batteries, above it and below
+  DOOR_VOLLEY_AIM: 0.8,     // a battery turns on the mech this long...
+  DOOR_VOLLEY: 6,           // ...and fires this many, alternately led and not, by turns at the mech and the rival...
+  DOOR_VOLLEY_MORE: 0.2,    // ...and this many more for each point of threat over the stage's own
+  DOOR_VOLLEY_EVERY: 0.2,
+  DOOR_SHOT_SPEED: 85,
+  DOOR_BAR_COUNT: 1.5,      // the bar: its line brightens this long...
+  DOOR_BAR_ON: 0.5,         // ...and it is fire this long...
+  DOOR_BAR_HALF: 2,         // ...this far each side of its line
+  DOOR_BAR_DAMAGE: 2,       // to what is in it, dashing or not
+  DOOR_FIGHTERS: 3,         // out of the side bays at a time
+  DOOR_FIGHTER_NEAR: [30, 55],   // they keep this far in front of the mech
+  DOOR_FIGHTER_LIFE: 9,     // seconds before they go back
+  DOOR_FIGHTER_FIRE: [1.5, 2.2],   // seconds between each one's shots
+  DOOR_FIGHTER_SHOT: 70,
+  // Broken: the lens behind it, and the rival between it and the mech.
+  DOOR_GATHER: 3.8,         // the lens gathers this long...
+  DOOR_BEAM_TIME: 5,        // ...and burns this long...
+  DOOR_BEAM_DAMAGE: 3,      // ...and what it sees loses this, once
+  DOOR_COVER: 18,           // the rival stops this far in front of the mech, on the line to the lens...
+  DOOR_COVER_AIM: 0.6,      // ...its line following this long, and blinking DOOR_RUSH_LOCK
+  DOOR_WARD: 5,             // its fins' ward: this far out from its middle, so the shadow is 10 across at its back
+  DOOR_THROWN: 2.2,         // seconds it is seen thrown back past the mech before the level takes hold
+
   // Stage 6's mid-boss (dish.js): the rival a third and last time, at the
   // shield station, under its great dish, with its fins and a great blade.
   DISH_HP: 1.2,             // of RIVAL_HP: the deck's and a fifth more
@@ -787,7 +844,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, dish: 150, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, dish: 150, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200, door: 60 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

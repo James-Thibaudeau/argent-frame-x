@@ -265,7 +265,7 @@ export function buildRival(models) {
       }
     } else { torso.rotation.y = 0; head.rotation.y = 0; greatArm.upper.rotation.y = 0; }
     // Its lamps: hotter in the second phase, and flaring as that begins.
-    mats.glow.color.setScalar(1 + 0.4 * second + 1.0 * shift + 0.3 * swarm);
+    mats.glow.color.setScalar(st.dark ? 0.03 : 1 + 0.4 * second + 1.0 * shift + 0.3 * swarm);
     // The vanes snap wide for a rush and when it is thrown back, and hang when
     // it is spent. In the second phase they are never less than half open.
     const wide = Math.max(rush, reel, wind * 0.5, second * 0.6, shift * 1.25, swarm), hang = spent * (1 - wide);

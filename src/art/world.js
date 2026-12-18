@@ -5,7 +5,7 @@
 // drum, or the carrier's flight deck. Everything that never moves is merged
 // into a few big meshes. A stage that is not the station (stage.look) has its
 // place built by a file of its own: the coast is src/art/coast.js, the city's
-// streets src/art/city.js. So has an
+// streets src/art/city.js, stage 6's seam and hangar door src/art/rock.js. So has an
 // arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
 // the storm stage 5's engine is fought in src/art/storm.js, stage 4's relay
 // hall is src/art/hall.js, and stage 6's core src/art/core.js and its shield
@@ -25,6 +25,7 @@ import { buildHall } from './hall.js';
 import { buildCore } from './core.js';
 import { buildDish } from './dish.js';
 import { buildStorm } from './storm.js';
+import { buildRock } from './rock.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -295,7 +296,7 @@ export function solidMaterial(renderer) {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert }[stage.look], station = !build;
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert, rock: buildRock }[stage.look], station = !build;
   const solidMat = solidMaterial(renderer);
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const lineMat = new THREE.LineBasicMaterial({ vertexColors: true });

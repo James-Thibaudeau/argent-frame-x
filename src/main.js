@@ -319,7 +319,10 @@ function advance(dt) {
       // Held at a fight on the path the controls are an arena's, turned to
       // face the boss as the mech is: W / S towards it and away, A / D along
       // it, and the throttle keys climb and dive.
-      const want = sim.mode === 'arena' || sim.mode === 'held' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
+      // In the box before the hangar door they are the path's: the throttle
+      // keys are nearer and further there.
+      const boxed = sim.mode === 'held' && sim.hold.box;
+      const want = boxed ? raw : sim.mode === 'arena' || sim.mode === 'held' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
       step(sim, autopilot ? pilot(sim) : want, CFG.STEP);
       acc -= CFG.STEP;
       if (sim.events.length) {
@@ -337,15 +340,18 @@ function advance(dt) {
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
   input.setRunning(sim.mode === 'path' && !sim.player.power);
-  input.setView(sim.mode === 'arena' || sim.mode === 'held' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
+  const boxed = sim.mode === 'held' && sim.hold.box;
+  input.setView(boxed ? 'box' : sim.mode === 'arena' || sim.mode === 'held' ? (sim.player.power ? 'arena' : 'foot') : sideOn ? 'side' : 'path');
 
   const notes = [];
-  const arenaNote = (sim.mode === 'arena' || sim.mode === 'held') && text.arena(arenaSwap);
+  const arenaNote = boxed ? text.box : (sim.mode === 'arena' || sim.mode === 'held') && text.arena(arenaSwap);
   if (arenaNote) notes.push(arenaNote);
+  // The first time at the hangar door, until its barrier first comes down: it takes two.
+  if (boxed && sim.boss && sim.boss.windows === 0 && !sim.boss.broken) notes.unshift(text.doorNote);
   if (arenaNote && sim.boss && sim.boss.parts && text.lockNote) notes.push(text.lockNote);
   // The first time the hall's rival goes down, what to do about it.
   if (sim.boss && sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.boss.downs === 1) notes.push(text.downNote);
-  if (sim.mode === 'held') notes.unshift(text.heldNote);
+  if (sim.mode === 'held') notes.unshift(boxed ? text.doorHeld : text.heldNote);
   if (sideOn && sim.mode === 'path') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run);

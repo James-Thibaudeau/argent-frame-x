@@ -317,7 +317,7 @@ there as the table says.
 | path | `sim.mode` is `'path'` | the suite's path track | from the top of the loop, on a crash |
 | dark | the path, `sim.blackout` | the drone and a half-time kick; the track stops dead | at once (its gain to 0 in 25 ms) |
 | back | the power back | the path track built back over two bars | on the next bar |
-| mid | `sim.mode` is `'held'`, or an arena whose `cue` is `'mid'` | the suite's mid track | a bar of lead-in (the tempo ramping, where it differs), then the drop |
+| mid | `sim.mode` is `'held'` (or the hold's own `cue`: the hangar door's is `'door'`), or an arena whose `cue` is `'mid'` | the suite's mid track | a bar of lead-in (the tempo ramping, where it differs), then the drop |
 | boss | an arena with its boss up | the suite's boss track | two bars of lead-in (a heartbeat kick, a snare build, the tempo ramping from the path's to the boss's), then the drop |
 | phase 2 | the boss's second phase | the boss track's second arrangement | on the next bar |
 | chase | stage 4's way out (`chase`, as `main.js` works it out now) | the boss track at its busiest, with the ride | no break |
@@ -331,7 +331,8 @@ the engine.
 Stage 6's climb, door and inside are sections with a `cue` of their own
 (`'climb'`, `'door'`, `'drone'`). By default a hold is `'mid'` and an arena
 `'boss'`; a stage sets `cue` only where that is wrong (stage 6's dish is an
-arena and `'mid'`). A practice arena or path (`?arena=`, `?path=`) names the
+arena and `'mid'`, and the hangar door is a hold and `'door'`: `hangar()`
+lays it with the cue). A practice arena or path (`?arena=`, `?path=`) names the
 suite of the stage it comes from.
 
 A switch lands on the old track's next beat. The tempo changes only in a
@@ -471,8 +472,9 @@ The check's music section runs `score.js`. It holds:
   meter, so the whole is about as loud as the old music; the balance between
   the parts is a first guess.
 - Phones: `lite`, judged on a real one.
-- Stage 6's sections name their tracks (`cue`: `'climb'`, `'door'`,
-  `'drone'`) when the stage is built.
+- Stage 6's sections name their tracks (`cue`: `'climb'`, `'drone'`) when
+  the stage is built. The hangar door's hold already names `'door'`, at
+  `?path=door`.
 
 ## Original work
 

@@ -6,6 +6,12 @@
 // there. While it lasts sim.mode is 'held' and sim.hold is the one being
 // fought. No three.js.
 //
+// A hold may face another way (`face`, in s and x): the hangar door (door.js)
+// is ahead of the mech, and its room is a box in front of the door (`box`:
+// the room is then the bounds of the mech's middle, and there is no ground
+// under it). Forward is then towards the door and right is +x; the throttle
+// keys, which are forward and back there, move it nearer and further.
+//
 // To the player nothing stops: the train and the mech go on across the desert
 // together (drawing only). What has stopped is the mech's gaining: no distance
 // is added, spawns, cues and what is laid along the path wait, and the boss's
@@ -32,6 +38,10 @@ import { drop, jump, stepPower } from './power.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+// Which way the mech faces in a hold: the battle car's, across the path at its
+// side, unless the hold says.
+const SIDE = { s: 0, x: -1 };
+export const facing = (h) => h.face || SIDE;
 
 // Called by the path's step once the mech has moved: true if it has come up on
 // a hold, which then begins.
@@ -73,8 +83,8 @@ function begin(sim, h) {
   const by = sim.obstacles.filter((o) => o.kind === 'box' && o.s0 < p.s + 2 * R && o.s1 > p.s - 2 * R);
   h.over = by.length ? Math.max(...by.map((o) => o.y1)) + R + 1 : -Infinity;
   h.clear = by.length ? Math.max(...by.map((o) => Math.max(-o.x0, o.x1))) + R : 0;
-  // Over sand: nothing under the room is ground.
-  h.floor = { floorY: h.sand, topY: h.room.y1 + R + 1, sand: true };
+  // Over sand, or nothing: nothing under the room is ground.
+  h.floor = { floorY: h.box ? -Infinity : h.sand, topY: h.room.y1 + R + 1, sand: true };
   const boss = BOSSES[h.boss].spawn(sim, h);
   sim.enemies.push(...(boss.parts || [boss]));
   sim.boss = boss;
@@ -89,8 +99,9 @@ function stepLock(sim, input) {
   const p = sim.player, pressed = !!input.lock && !p.lockHeld;
   p.lockHeld = !!input.lock;
   if (!sim.boss || !sim.boss.parts || !pressed || !sim.target) return;
-  const all = parts(sim).slice().sort((a, b) => a.s - b.s);
-  const to = all.find((e) => e.s > sim.target.s + 1e-6) || all[0];
+  const f = facing(sim.hold), right = (e) => -f.x * e.s + f.s * e.x;
+  const all = parts(sim).slice().sort((a, b) => right(a) - right(b));
+  const to = all.find((e) => right(e) > right(sim.target) + 1e-6) || all[0];
   sim.hold.chosen = true;
   if (to && to !== sim.target) lockOn(sim, to);
 }
@@ -98,7 +109,7 @@ function stepLock(sim, input) {
 // Kept in the room: drawn out into it as the hold begins, and once in it,
 // stopped at its sides. True the step it is first in it.
 function keep(p, h, dt) {
-  const R = CFG.PLAYER_RADIUS, q = h.room;
+  const R = h.box ? 0 : CFG.PLAYER_RADIUS, q = h.room;
   if (p.s < q.s0 + R) { p.s = q.s0 + R; if (p.vs < 0) p.vs = 0; }
   if (p.s > q.s1 - R) { p.s = q.s1 - R; if (p.vs > 0) p.vs = 0; }
   let x = clamp(p.x, q.x0, q.x1 - R), y = clamp(p.y, q.y0, q.y1);
@@ -137,8 +148,8 @@ export function stepHeld(sim, input, dt) {
 
   // The stick, as the screen shows it: forward is towards the boss, right is
   // along it to the right. On the ground there is no further down.
-  const ia = clamp(input.throttle || 0, -1, 1), ir = clamp(input.x || 0, -1, 1);
-  let ws = ir, wx = -ia, wy = p.power ? clamp(input.y || 0, p.grounded ? 0 : -1, 1) : 0;
+  const ia = clamp(input.throttle || 0, -1, 1), ir = clamp(input.x || 0, -1, 1), f = facing(h);
+  let ws = ia * f.s - ir * f.x, wx = ia * f.x + ir * f.s, wy = p.power ? clamp(input.y || 0, p.grounded ? 0 : -1, 1) : 0;
   const il = Math.hypot(ws, wx, wy);
   if (il > 1) { ws /= il; wx /= il; wy /= il; }
   move(sim, input, ws, wx, wy, dt);
@@ -169,7 +180,8 @@ export function stepHeld(sim, input, dt) {
   if (sim.boss && sim.boss.parts && !sim.target && parts(sim).length) lockOn(sim, relock(sim));
   if (sim.boss && sim.boss.hp <= 0) { end(sim); return; }
   const out = 40;
-  moveEnemyShots(sim, dt, h.boxes, (sh) => sh.s < q.s0 - out || sh.s > q.s1 + out || sh.x > q.x1 + out || sh.x < -q.x1 || sh.y < h.sand - 2 || sh.y > q.y1 + out);
+  const low = h.box ? q.y0 - out : h.sand - 2, left = h.box ? q.x0 - out : -q.x1;
+  moveEnemyShots(sim, dt, h.boxes, (sh) => sh.s < q.s0 - out || sh.s > q.s1 + out || sh.x > q.x1 + out || sh.x < left || sh.y < low || sh.y > q.y1 + out);
   stepPickups(sim, dt);
 }
 

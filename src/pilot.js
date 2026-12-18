@@ -12,7 +12,10 @@
 // path, it takes its weapons along it from the back: the guns and the racks
 // with the rifle, from where it can see them, and the rams with the blade, as
 // they hang out after a punch it has got out of the way of; and it dashes
-// aside from the shots, the missiles and the punches. Against the walker it leaves the line
+// aside from the shots, the missiles and the punches. At the hangar door it
+// keeps the lock on one projector and holds the rifle on it from the moment
+// the rival lines up on the other, shoots the door while the barrier is down,
+// gets over, under or round the bar, and in the rival's shadow stays put. Against the walker it leaves the line
 // of the sweep, gets behind cover while the pulse gathers, and on foot, if it
 // is caught, jumps the rings and keeps out from under the feet; and when that
 // is down it lands on its back, cuts at the core and gets over the legs that
@@ -39,6 +42,7 @@ import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 import { RAKE_CLEAR, offRake, rakeDue } from './loco.js';
 import { flailDue } from './fallen.js';
 import { inFront } from './battlecar.js';
+import { inBar } from './door.js';
 import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
 import { cutHits, inMark } from './dish.js';
 import { trackAhead } from './track.js';
@@ -469,6 +473,7 @@ export function slowPilot(reaction, aloof = false) {
 // way, and in beside the head as it hangs out, and cuts. It sidesteps the
 // shots and the missiles as they arrive, with a dash.
 function heldPilot(sim, slow) {
+  if (sim.boss && sim.boss.kind === 'door') return doorPilot(sim, slow);
   const p = sim.player, car = sim.boss;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: true, autoBlade: true, dash: false, lock: false };
   if (!car || car.kind !== 'battlecar') return input;
@@ -520,6 +525,60 @@ function heldPilot(sim, slow) {
     if (!punch && threat && Math.abs(threat.vs) > Math.abs(threat.vx)) ds = -Math.sign(threat.vs) || ds;
     if ((ds > 0 && p.s > q.s1 - 12) || (ds < 0 && p.s < q.s0 + 12)) ds = -ds;
     input.x = ds; input.throttle = 0; input.y = p.y < q.y0 + 4 ? 0.4 : p.y > q.y1 - 4 ? -0.4 : 0;
+    input.dash = true;
+  }
+  return input;
+}
+
+// The hangar door (held.js, door.js), with the rifle alone. Its input is the
+// path's, as main.js maps it in the box: throttle towards the door, x across,
+// y up. The lock stays on the projector nearest it across the box, so the
+// rival takes the other; the rifle is on it from the rival's line-up until it
+// is out, and on the door while the barrier is down. It weaves about the
+// middle of the box, gets out of the bar's line as it brightens, and dashes
+// aside from shots about to arrive. Once the door is down it stops where it
+// is, and stays put in the rival's shadow.
+function doorPilot(sim, slow) {
+  const p = sim.player, d = sim.boss, q = sim.hold.room;
+  const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false, lock: false };
+  if (d.broken) return input;
+  const a = d.ace, mine = d.projectors.reduce((u, v) => (Math.abs(v.x - p.x) < Math.abs(u.x - p.x) ? v : u));
+  if (d.window <= 0 && sim.target !== mine && !p.lockHeld) input.lock = true;
+  const lined = a.act === 'line' || a.act === 'blink' || a.act === 'rush';
+  const since = CFG.DOOR_RUSH_EVERY - d.rushT;          // seconds since the rival last lined up
+  input.auto = d.window > 0 || (sim.target === mine && mine.lit && (lined || since < CFG.DOOR_RUSH_AIM + CFG.DOOR_RUSH_LOCK + CFG.DOOR_RELIGHT - 0.3));
+  // Where it hangs: the middle of the box, weaving, on its projector's side.
+  const go = { s: d.at - 78 + Math.sin(sim.t * 0.5) * 14, x: mine.side * 10 + Math.sin(sim.t * 0.8) * 9, y: Math.cos(sim.t * 0.65) * 7 };
+  // The bar: off its line, to the side with more room.
+  const bar = d.bar;
+  if (bar && inBar(bar, p, CFG.PLAYER_HIT + 3)) {
+    const lo = bar.upright ? q.x0 : q.y0, hi = bar.upright ? q.x1 : q.y1;
+    const to = bar.at - lo > hi - bar.at ? bar.at - CFG.DOOR_BAR_HALF - CFG.PLAYER_HIT - 5 : bar.at + CFG.DOOR_BAR_HALF + CFG.PLAYER_HIT + 5;
+    if (bar.upright) go.x = to; else go.y = to;
+  } else if (bar) {
+    // Clear of it: stay that side.
+    if (bar.upright) go.x = p.x; else go.y = p.y;
+  }
+  input.throttle = clamp((go.s - p.s) / 8, -1, 1);
+  input.x = clamp((go.x - p.x) / 4, -1, 1);
+  input.y = clamp((go.y - p.y) / 3, -1, 1);
+  // A shot about to arrive: a dash, across the box, away from the bar's line.
+  let threat = null;
+  for (const sh of sim.eShots) {
+    if (approach(sim, sh, near) && near.t < 0.22 + (slow ? slow.reaction : 0) && near.miss < 2.2) { threat = sh; break; }
+  }
+  if (slow) {
+    slow.seen.push([sim.t, threat]);
+    while (slow.seen.length > 1 && slow.seen[1][0] <= sim.t - slow.reaction) slow.seen.shift();
+    const seen = slow.seen[0][0] <= sim.t - slow.reaction ? slow.seen[0] : [0, null];
+    threat = seen[1] && sim.eShots.includes(seen[1]) ? seen[1] : null;
+  }
+  if (threat && p.dashCd <= 0 && !p.dashHeld) {
+    const flat = !bar || bar.upright;
+    let ux = flat ? (Math.abs(threat.vx) > 1 ? -Math.sign(threat.vx) : p.x > 0 ? -1 : 1) : 0, uy = flat ? 0 : (p.y > 0 ? -1 : 1);
+    if (flat && ((ux > 0 && p.x > q.x1 - 10) || (ux < 0 && p.x < q.x0 + 10))) ux = -ux;
+    if (bar && bar.upright && Math.abs(p.x + ux * 9 - bar.at) < CFG.DOOR_BAR_HALF + CFG.PLAYER_HIT + 1) { ux = 0; uy = p.y > 0 ? -1 : 1; }
+    input.x = ux; input.y = uy; input.throttle = 0;
     input.dash = true;
   }
   return input;

@@ -750,14 +750,15 @@ export function intensity(sim) {
   return clamp(p.locks.length / p.laserMax, 0, 1);
 }
 // Which suite and track the moment wants. A fight on the path is the
-// stage's mid-boss; an arena's is its `cue` (a boss, unless it says mid);
+// stage's mid-boss, unless it names a track of its own (`cue`: the hangar
+// door's); an arena's is its `cue` (a boss, unless it says mid);
 // stage 4's way out is its fight's track, at its busiest; a section of the
 // path may name a track of its own (`cue`: 'climb', 'door', 'drone').
 export function scene(sim, stage) {
   const arena = sim.mode === 'arena', chase = !!(sim.outside && stage.out && sim.player.s < stage.out.mouth);
   const suite = (arena || chase ? stage.arena.music : stage.music) || stage.music || 'meridian';
   let track = 'path';
-  if (sim.mode === 'held') track = 'mid';
+  if (sim.mode === 'held') track = (sim.hold && sim.hold.cue) || 'mid';
   else if (arena && sim.boss) track = stage.arena.cue || 'boss';
   else if (chase) track = 'boss';
   else {

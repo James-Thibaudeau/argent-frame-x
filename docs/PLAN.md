@@ -2413,9 +2413,12 @@ on the path, as stage 5's battle car is: the level is held until it is won.
   for 0.6 of a second, locks and blinks for 0.4, and it goes through the
   projector with the great blade. The mech's projector has to be out within
   three seconds either side of that. It is sized so that the rifle, begun
-  at the blink, is in time, and one full charge does it alone. The blink
-  that was the count-in to parry the rival is the count-in to strike with
-  it.
+  at the blink, is in time, and a full charge from the second rifle does it
+  alone. (So a quick hand with the second rifle can put out both alone in
+  time; that is let be.) The projectors take only half of what threat adds
+  to the door's hit points, so that this stays true at full threat. The
+  blink that was the count-in to parry the rival is the count-in to strike
+  with it.
 - **The window.** With the barrier down the lock goes to the door by
   itself. Everything hurts it, and the rival's lance is on it too. The door
   keeps the damage it has taken. It is sized for three windows with the
@@ -2436,9 +2439,9 @@ on the path, as stage 5's battle car is: the level is held until it is won.
 - **How the rival is lost** (settled that it is; the rest proposed). In the
   third window, or whichever breaks the door, the shutter falls away, and
   behind it is not the bay. It is a lens as wide as the door, white, and
-  already gathering: the first of the ship's eyes. A broad band of light on
-  the navigation plane runs from it to the mech, and follows it. There is
-  nothing in open space to get behind.
+  already gathering: the first of the ship's eyes. A line of light runs
+  from it to the mech, and follows it. There is nothing in open space to
+  get behind.
   - The rival's line appears, and for the last time it is not on the mech.
     It comes across, stops between the mech and the lens, and its four fins
     go out in front of it and make the ward they made over the relays in
@@ -2449,8 +2452,13 @@ on the path, as stage 5's battle car is: the level is held until it is won.
   - The beam burns for five seconds. The fins fail one at a time. With the
     last of them the rival takes the rest itself, and is thrown back past
     the mech and down, dark, towards the planet.
-  - The lens is spent. The mech flies in past it, and the level takes hold
-    again.
+  - The lens is spent, and sinks into the floor of the way in. The mech
+    flies in past it, and the level takes hold again.
+  - Drawn, the light past the ward is rays streaming from the lens round the
+    rival, and the shadow's edge is rays too, from the lens's middle through
+    the ward's rim, as the rules have it (`shaded()`), with a ring across it
+    where the mech is: white in the shadow, red out of it. A shell of light
+    seen from inside fills the picture, so it is not drawn as one.
 - **It teaches the last fight's rule.** This light is not dodged and has no
   gap to dash through. It is hidden from, as the walker's pulse is, and
   unlike the pulse it does harm. The first time the mech meets it there is
@@ -2462,8 +2470,8 @@ on the path, as stage 5's battle car is: the level is held until it is won.
   lengthens the volleys. It is three parts, and the rival's rhythm does not
   change.
 - **The HUD** shows the three parts' hit points and the window as a bar
-  that runs down. A note the first time says the door takes two, and names
-  the lock's control, from `controlText()`.
+  that runs down. Until the first window a note says the door takes two,
+  beside the one that names the lock's control (`controlText()`).
 - **On a touch screen** the rocker is labelled nearer and further, the Lock
   button is there, and firing is automatic at what is locked.
 - **The autopilot** holds the rifle on its projector from the moment the
@@ -2811,7 +2819,24 @@ fifths of a second's reactions at threat 8; doing nothing loses it, and the
 dish stays up until the rival is beaten. In the browser it has been looked at
 through the fight and the fall; it has not been played by hand yet.
 
-Next: the hangar door, on a practice path in `PATHS`.
+And the hangar door, at `?path=door`, as practice that pays nothing: the
+seam (`SEAM` in `src/stage.js`, drawn by `src/art/rock.js`: bare rock down
+one side, the ship's plating with its red lamps down the other, the weld
+between, and the asteroid's red sky over it), the rival flying it beside the
+mech (`companion`), the open stretch of the ship's side, the wall, and the
+door in it (`src/door.js`, drawn by `src/art/door.js`), held on the path in
+a box before the wall (`box` on the hold, which faces it, `face`) with the
+chase camera. Built as written above: the projectors and the barrier, the
+rival's rush on its projector every ten seconds, the windows and its lance,
+the volleys, the bar and the fighters, the shutter falling, the lens, the
+rival's ward and the shadow, the fins failing, and the rival thrown back,
+dark. Then on through the throat into the white bay. The HUD's box tells of
+each of them, and each has its sound. The test pilot beats it with the rifle
+in three windows and forty to fifty seconds at no threat, and in four and
+fifty to seventy-five seconds at full; doing nothing is held there for ever. In the browser it
+has been looked at through the fight; it has not been played by hand yet.
+
+Next: two arenas in a stage and the two places to pick a run up.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could

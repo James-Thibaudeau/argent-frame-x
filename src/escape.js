@@ -136,7 +136,7 @@ export function pickUp(sim, from) {
 }
 
 // --- The rival on the way out ------------------------------------------------------
-function makeEscort(sim, ace) {
+export function makeEscort(sim, ace) {
   const p = sim.player;
   const s = ace ? Math.max(ace.s, p.s + 12) : p.s + CFG.ESCORT_LEAD, x = ace ? ace.x : CFG.ESCORT_SIDE, y = ace ? ace.y : 1.5;
   return {

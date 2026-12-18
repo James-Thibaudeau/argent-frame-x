@@ -378,6 +378,25 @@ export function createAudio() {
         for (let i = 0; i < 8; i += 2) after(i * 110, () => { noise(0.3, 0.3, 1500, 120); tone('sine', 140, 42, 0.28, 0.25); });
         after(900, () => { noise(1.8, 0.7, 1300, 40); tone('sine', 64, 18, 2, 0.7); });
       }
+      // Stage 6's hangar door (door.js): the rival lining up and going through a
+      // projector, the barrier going down and coming back, the door's guns, its
+      // bar of fire, the shutter falling, and the lens.
+      else if (e.type === 'lineup') { tone('sawtooth', 130, 1040, e.time, 0.1); tone('square', 65, 520, e.time, 0.05); }
+      else if (e.type === 'cleave') { noise(0.3, 0.5, 2600, 500); tone('sawtooth', 1400, 200, 0.3, 0.12); }
+      else if (e.type === 'projectorout') { noise(0.5, 0.45, 1800, 120); tone('triangle', 880, 110, 0.5, 0.14); }
+      else if (e.type === 'projectorlit') tone('triangle', 220, 880, 0.3, 0.08);
+      else if (e.type === 'barrierdown') { tone('sawtooth', 660, 70, 0.9, 0.12); noise(0.6, 0.25, 3000, 200); after(300, () => { tone('triangle', 784, 784, 0.12, 0.12); after(110, () => tone('triangle', 1175, 1175, 0.2, 0.12)); }); }
+      else if (e.type === 'barrierup') tone('sawtooth', 70, 660, 0.5, 0.1);
+      else if (e.type === 'batteryaim') tone('sawtooth', 160, 340, CFG.DOOR_VOLLEY_AIM, 0.06);
+      else if (e.type === 'baraim') { tone('sawtooth', 90, 300, CFG.DOOR_BAR_COUNT, 0.05); [0, 0.35, 0.6, 0.8, 0.93].forEach((k) => after(k * CFG.DOOR_BAR_COUNT * 1000, () => tone('square', 880, 880, 0.06, 0.09))); }
+      else if (e.type === 'barfire') { noise(CFG.DOOR_BAR_ON, 0.5, 900, 3000); tone('sawtooth', 220, 110, CFG.DOOR_BAR_ON, 0.12); }
+      else if (e.type === 'fighters') [0, 150, 300].forEach((ms) => after(ms, () => noise(0.25, 0.2, 500, 3000)));
+      else if (e.type === 'doorfalls') { noise(1.2, 0.6, 1500, 60); tone('sine', 120, 30, 1.2, 0.5); after(1300, () => { noise(0.8, 0.7, 2000, 70); tone('sine', 80, 25, 0.8, 0.6); }); }
+      else if (e.type === 'gather' && e.door) gatherUp(e.time, 1.2, 0.1, 0.9);
+      else if (e.type === 'greatlaser' && e.door) { gatherEnd(); noise(CFG.DOOR_BEAM_TIME, 0.45, 600, 2500); tone('sawtooth', 70, 60, CFG.DOOR_BEAM_TIME, 0.18); }
+      else if (e.type === 'finfail') { noise(0.2, 0.3, 4000, 800); tone('triangle', 1600, 400, 0.25, 0.1); }
+      else if (e.type === 'lensspent') tone('sine', 300, 40, 1.2, 0.3);
+      else if (e.type === 'rivallost') { noise(0.9, 0.35, 400, 5000); tone('sawtooth', 660, 110, 0.8, 0.12); }
     }
   }
 
