@@ -35,13 +35,14 @@ export function bite(p, e) {
 // What a hit of the mech's does to an enemy. One that nothing can hurt (`proof`:
 // a relay under its ward, the rival while it is down) takes nothing; one that
 // only counts hits (`tally`: the rival turned on the mech on the way out) pays
-// that much score and takes nothing; anything else loses the hit points. The
-// first relay to go in a window ends the window for the rest at once (hall.js).
-// True if it was hurt.
+// that much score and takes nothing; anything else loses the hit points, and
+// one that is open just now (`amp`: the crab's face while its lens is lit) more
+// than that. The first relay to go in a window ends the window for the rest at
+// once (hall.js). True if it was hurt.
 export function harm(sim, e, amount) {
   if (e.proof) return false;
   if (e.tally) { sim.score += e.tally; return true; }
-  e.hp -= amount;
+  e.hp -= amount * (e.amp || 1);
   if (e.hp <= 0 && e.type === 'relay') for (const q of sim.enemies) if (q.type === 'relay' && q !== e) q.proof = true;
   return true;
 }
@@ -90,19 +91,21 @@ export function meetsLimb(limbs, sh, radius) {
 }
 
 // The mech has run into them: put out sideways, since they stand upright, and
-// its speed into them lost. It is never jerked, only pushed (BODY_SHOVE).
+// its speed into them lost. It is never jerked, only pushed (BODY_SHOVE). A
+// limb that is held out level (`free`: the crab's claws) puts it out whichever
+// way is nearest, over and under too.
 export function pushFromLimbs(limbs, m, dt) {
   const q = pushFromLimbs.q || (pushFromLimbs.q = {});
   for (const l of limbs) {
     nearestOn([l], m, q);
     const deep = CFG.PLAYER_RADIUS - q.gap;
     if (deep <= 0) continue;
-    const ds = m.s - q.s, dx = m.x - q.x, d = Math.hypot(ds, dx);
+    const ds = m.s - q.s, dx = m.x - q.x, dy = l.free ? m.y - q.y : 0, d = Math.hypot(ds, dx, dy);
     if (d < 1e-3) continue;
     const go = Math.min(deep * Math.hypot(ds, dx, m.y - q.y) / d, CFG.BODY_SHOVE * dt);
-    m.s += ds / d * go; m.x += dx / d * go;
-    const into = (m.vs * ds + m.vx * dx) / d;
-    if (into < 0) { m.vs -= into * ds / d; m.vx -= into * dx / d; }
+    m.s += ds / d * go; m.x += dx / d * go; m.y += dy / d * go;
+    const into = (m.vs * ds + m.vx * dx + m.vy * dy) / d;
+    if (into < 0) { m.vs -= into * ds / d; m.vx -= into * dx / d; m.vy -= into * dy / d; }
   }
 }
 

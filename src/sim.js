@@ -480,11 +480,12 @@ function pickTarget(sim) {
 
 // The mech is hit. The energy shield, if it has a charge, takes the whole of
 // one hit for the hull. With the power out there is no shield.
-export function hurt(sim, amount, kind) {
+// through: the energy shield does not take it (the crab's great laser).
+export function hurt(sim, amount, kind, through = false) {
   const p = sim.player;
   p.inv = CFG.HIT_INV;
   p.shieldT = p.shieldRecharge;
-  if (p.shield > 0 && online(p, 'shield')) {
+  if (p.shield > 0 && online(p, 'shield') && !through) {
     p.shield--;
     sim.events.push({ type: 'shield', left: p.shield });
     return;

@@ -7,7 +7,8 @@
 // place built by a file of its own: the coast is src/art/coast.js, the city's
 // streets src/art/city.js. So has an
 // arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
-// and the storm stage 5's engine is fought in src/art/storm.js.
+// the storm stage 5's engine is fought in src/art/storm.js, stage 4's relay
+// hall is src/art/hall.js, and stage 6's core src/art/core.js.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
@@ -20,6 +21,7 @@ import { buildDesert } from './desert.js';
 import { buildPlaza } from './plaza.js';
 import { buildSpace } from './space.js';
 import { buildHall } from './hall.js';
+import { buildCore } from './core.js';
 import { buildStorm } from './storm.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
@@ -516,7 +518,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall' && A.look !== 'storm') {
+  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall' && A.look !== 'storm' && A.look !== 'core') {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -704,6 +706,8 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const place = station ? null : build({ scene, stage, rail, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors, solidMat, glowMat });
   // The relay hall (stage 4's arena) is drawn by a file of its own, into the same heaps.
   const hall = A.look === 'hall' ? buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners, block, lamp, solidMat, glowMat, renderer, lights }) : null;
+  // ...and stage 6's core, where the crab is fought.
+  const core = A.look === 'core' ? buildCore({ scene, stage, tools, Mass, solidMat, renderer, lights, floorY, roofY, wallX }) : null;
 
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
   const lg = new THREE.BufferGeometry();
@@ -727,6 +731,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   function frame(sim, dt, camera, fx) {
     if (place) place.frame(sim, dt, camera, fx);
     if (hall) hall.frame(sim, dt, camera, fx);
+    if (core) core.frame(sim, dt, camera, fx);
     if (!plaza) return;
     const inside = plaza.frame(sim, dt, camera, fx);
     if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }

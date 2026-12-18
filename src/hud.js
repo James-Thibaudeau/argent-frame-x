@@ -12,6 +12,7 @@ import { warning } from './walker.js';
 import { hallWarning } from './hall.js';
 import { locoWarning } from './loco.js';
 import { carWarning } from './battlecar.js';
+import { crabWarning } from './crab.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { trackWarning } from './track.js';
@@ -35,6 +36,8 @@ const FOES = {
   loco: { name: 'Engine', short: 'Engine', end: 'destroyed', where: 'the storm', down: 'Main gun destroyed', clear: 'Engine destroyed, and out of the storm', parts: true },
   // And its mid-boss, fought on the path (held.js): not an arena's.
   battlecar: { name: 'Battle car', short: 'Battle car', end: 'destroyed', where: 'the battle car', down: 'Battle car destroyed', parts: true },
+  // Stage 6's, in the core: its claws, then its face.
+  crab: { name: 'Crab', short: 'Crab', end: 'destroyed', where: 'the core', down: 'Into the core', core: 'The face is open: hit the lens', parts: true },
 };
 
 // What the box says of the hall's dangers (hall.js, hallWarning()) and of those
@@ -58,6 +61,16 @@ const CAR = {
   cut: ['Ram out', 'cut it with the blade'],
   salvo: ['Missile rack', 'dash as they come down'],
   volley: ['Guns turning', 'be ready to dash'],
+};
+// And of the crab's (crab.js, crabWarning()).
+const CRAB = {
+  beam: ['Great laser', 'get behind cover', 'in its shadow: stay there'],
+  fall: ['Claw coming down', 'get out from under it'],
+  snap: ['Claw snapping', 'get off the mark', 'clear of it'],
+  scissors: ['Scissors', 'get over or under the cut', 'clear of the cut'],
+  lasers: ['Claws locked on', 'dash off the line', 'clear of the lines'],
+  aim: ['Claws aiming', 'keep moving'],
+  volley: ['Guns round the lens', 'be ready to dash'],
 };
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
 const TRACK = {
@@ -108,6 +121,7 @@ const TRIALS = {
   hall: (names) => ['Relay hall', `A trial of the fight in the flagship. The rival guards three relays, and while it stands they are warded. Break its guard to put it down, then break a relay before it gets up. ${names.lock}. Then out through the far door, ahead of the fire. It pays nothing.`],
   battlecar: (names) => ['Sorrel Flats', `A trial of the fight on the path, with the battle car. Coming up on it the mech turns to face its side, and holds beside it until it is beaten: you move towards it and away, along it, and up and down. What it fights with comes out of it: three gun ports in its side that fire by turns, two rams that punch out at you, and two missile racks up on its roof. ${names.lock}. Get out from in front of a ram when its plate is marked, then cut it with the blade while it hangs out; get up over the roof's height to hit the racks. Then on into the storm. It pays nothing.`],
   loco: (names) => ['Sorrel Flats', `A trial of the fight with the engine, in the storm. Only its main gun ends it, and the hood over the gun is shut while its drones are up: shoot down the wing, and it opens for a while. The lock is on one part at a time. ${names.lock}. The gun leads you: change course once its line locks. Its shells burst in a ring at the line's end. Its vents scald what is close to its hull. The sand is no floor: there is nowhere to land but the train. It pays nothing.`],
+  crab: (names) => ['The core', `A trial of the fight with the crab, under the rock. It is quick sideways and slow to turn: get round it. Destroy its two claws first; each one lost is thrown, and lies where it lands as cover. The lock is on one part at a time. ${names.lock}. Then its face opens. While the lens gathers it takes more from everything, but get behind cover before it fires: the great laser goes through the shield, and a rod stands only one of them. It pays nothing.`],
   walker: (names) => ['Central plaza', `A trial of the fight with the walker. Its hull turns all shots aside: destroy two legs, then the core in its back. The lock is on one part at a time. ${names.lock}. Every step sends out a ring. Its pulse puts your power out: take cover, or run and jump. Stay within ${CFG.WALKER_RANGE[0]} m, or your shots glance off and missiles come. It pays nothing.`],
 };
 
@@ -193,7 +207,7 @@ export function createHud(stage) {
     // One made of parts has a bar for each of them, the one it is locked on
     // brighter, in place of the one bar: the part that ends it, if it has one,
     // the widest.
-    const parts = fight && boss && boss.parts;
+    const parts = fight && boss && (boss.bars || boss.parts);
     set('parts', parts ? parts.map((e) => (e === boss.core || e === boss.ace ? 'main' : 'part')).join(' ') : '', (v) => {
       el.foeParts.hidden = !v; $('progress').hidden = !!v;
       el.foeParts.textContent = '';
@@ -239,10 +253,11 @@ export function createHud(stage) {
     const shells = !fight && !door && sim.barrages.find((b) => b.t > 0);
     const hallDanger = arena && ((boss && boss.kind === 'hall') || (!boss && sim.leaving && sim.leaving.kind === 'hall')) ? hallWarning(sim) : null;
     const engineDanger = arena && boss && boss.kind === 'loco' ? locoWarning(sim) : null;
+    const crabDanger = arena && boss && boss.kind === 'crab' ? crabWarning(sim) : null;
     const outside = !fight && stage.out ? pathWarning(sim) : null;
     const carDanger = held ? carWarning(sim) : null;
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
+    const danger = arena && (hallDanger || engineDanger || crabDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -275,7 +290,7 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
@@ -345,6 +360,8 @@ export function createHud(stage) {
       else if (e.type === 'acedown') toast('Rival down', 'phase');
       else if (e.type === 'aceup') toast(e.last ? 'It is going: follow it' : 'Rival up', 'phase');
       else if (e.type === 'relay') toast(`${e.name} destroyed`, 'phase');
+      else if (e.type === 'clawoff') toast(`${e.name} destroyed`, 'phase');
+      else if (e.type === 'faceopen' && foe.core) toast(foe.core, 'phase');
       else if (e.type === 'caught') toast('Caught by the fire', 'shield');
       else if (e.type === 'plate') toast(e.crash ? 'Crashed through' : e.look === 'breach' ? 'Hull breached' : 'Bulkhead down', 'phase');
       else if (e.type === 'outside') toast('Through the far door', 'phase');

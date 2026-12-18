@@ -941,7 +941,19 @@ const STORM = {
   train: STORM_TRAIN,
   cover: STORM_TRAIN.filter((c) => c.s1 > -300).map((c) => ({ s: (c.s0 + c.s1) / 2, x: 0, hs: c.len / 2, hx: CAR_HALF, h: c.h, name: c.name, car: c.car })),
 };
-export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM };
+// The core, stage 6's last: the room that drives the asteroid, where the crab
+// is. A drum the size of stage 1's, so that the game ends in a room the size
+// of the one it began in. White and violet. The middle of its floor is a well
+// of grating 50 across with the core's light coming up through it (drawing
+// only: it is floor), and cables as thick as the mech hang from the roof over
+// it. Its cover is six rods in a ring, 12 across and 34 high (rod: which one,
+// for crab.js), which do not last: each stands one of the great laser's beams.
+// Nothing else; the claws the crab loses lie where they fall, and are cover too.
+const CORE = {
+  lead: 200, radius: 150, floorY: -30, topY: 50, look: 'core', boss: 'crab',
+  cover: ring(6, 85, 6, 30).map((c, rod) => ({ ...c, h: 34, name: 'rod', rod })),
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM, core: CORE };
 
 // --- Stage 5: Sorrel Flats ---------------------------------------------------------
 // The desert, by day. The mech comes up on the train from behind, across the
@@ -1241,6 +1253,7 @@ export function makeArena(length, def) {
       y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
       ...(c.name ? { name: c.name } : {}),
       ...(c.relay === undefined ? {} : { relay: c.relay }),
+      ...(c.rod === undefined ? {} : { rod: c.rod }),
       ...(c.car === undefined ? {} : { car: c.car }),
     })),
     // A floor that is not ground (the storm's sand, going by): nothing lands on it.

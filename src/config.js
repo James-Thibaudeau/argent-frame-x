@@ -592,6 +592,119 @@ export const CFG = {
   CAR_SALVO_RISE: 34,       // ...and climb, as they leave
   CAR_SALVO_COAST: 0.5,     // seconds one flies on once it has lost the mech
 
+  // Stage 6's last boss (crab.js): a machine like a crab, the mind that steers
+  // the asteroid, in the room that drives it. Its shell is measured as the
+  // walker's hull is: half sizes from its middle, [forward, right, up], and the
+  // edges taken off. The block the rules have reaches the floor, where its legs
+  // are: there is no room under it. tools/crab_model.mjs has the same shape.
+  CRAB_HULL: [15, 22, 10],
+  CRAB_CUTS: [
+    [1, 1, 0, [15, 14, 0]],     // its corners, seen from above
+    [0, 2, 3, [0, 22, 3]],      // the rim of its carapace, along each side
+    [3, 0, 2, [15, 0, 5]],      // the brow over its face, and the same over its back
+    [0, 1, -1, [0, 22, -4]],    // in towards its belly, where the legs are
+    [1, 0, -1, [15, 0, -4]],    // and under its face and its back
+  ],
+  CRAB_LIFT: 3,             // it stands this much higher on the tips of its legs as the great laser gathers: still no room under it
+  CRAB_BODY: 27,            // what of the room it takes up, round, against the wall and the cover
+  CRAB_SIDE: 40,            // how fast it goes along its width: a little slower than the mech flies
+  CRAB_FORE: 9,             // ...and forward and back
+  CRAB_GRIP: 90,            // how quickly it gets up to either, units/s each second
+  CRAB_TURN: Math.PI / 4,   // radians a second: a quarter of the way round in two seconds
+  CRAB_RANGE: [60, 90],     // how far from the mech it likes to be, at the least and the most: its claws' reach is for a mech that comes in
+  CRAB_ARC: 1.75,           // how far round from straight ahead its claws and its guns can be turned, radians
+  CRAB_ROAM: 95,            // how far from the middle of the room its middle goes, at the most
+  CRAB_INTRO: 2.8,          // seconds it hangs and lands, once the mech is through the gate
+  // Its claws, one each side of its face, held up in front of it. Each is
+  // measured from the shell's middle: where it is hung, and where its tip is at
+  // rest. It is hit on the line between and the pincer at the end.
+  CRAB_SHOULDER: [11, 17, 1],
+  CRAB_TIP: [33, 6, 2],
+  CRAB_CLAW_THICK: [3.6, 4.6],      // half across, at the shoulder and at the pincer
+  CRAB_CLAW_HP: 200,
+  CRAB_CLAW_SCORE: 3000,
+  CRAB_ATTACKS: ['lasers', 'scissors', 'lasers', 'lasers', 'scissors'],    // in turn, while it has a claw
+  CRAB_REST: [1.4, 2.4],    // seconds between one attack and the next, at the least and the most...
+  CRAB_ONE_CLAW: 2 / 3,     // ...and this much of that with one claw gone
+  CRAB_WINDUP: { lasers: 0.9, scissors: 1.3, snap: 0.9, volley: 0.8 },     // seconds of warning
+  // The claw lasers: a line from each claw follows the mech, locks, and the
+  // beam goes down where it locked. The second claw fires a little after the
+  // first, at where the mech will be.
+  CRAB_LASER_LOCK: 0.4,     // of the warning, the last this long locked
+  CRAB_LASER_AGAIN: 0.33,   // the second claw this long after the first
+  CRAB_LASER_TIME: 0.25,    // seconds each burns
+  CRAB_LASER_RADIUS: 1.6,
+  CRAB_LASER_DAMAGE: 1,
+  // The scissors: both claws open wide and fire flat at the mech's height, far
+  // out to each side, and the beams close on it from left and right; with one
+  // claw, a single beam sweeps across. Out of their plane is clear of them.
+  CRAB_SCISSOR_OPEN: 1.25,  // radians out from the line to the mech, each side, where they start
+  CRAB_SCISSOR_TIME: 1.1,   // seconds they take to close
+  CRAB_SCISSOR_RADIUS: 2.2,
+  CRAB_SCISSOR_DAMAGE: 2,
+  CRAB_SCISSOR_REACH: 220,  // they go on to the wall
+  // The snap: for a mech near a claw. The claw draws back, the space in front
+  // of it is marked, and it snaps shut there; then it is stuck shut a while.
+  CRAB_SNAP_NEAR: 25,       // from the claw's tip
+  CRAB_SNAP_REACH: 30,      // how far from its shoulder it snaps, at the most
+  CRAB_SNAP_LOCK: 0.35,     // the mark follows the mech until this long before it snaps
+  CRAB_SNAP_RADIUS: 6.5,
+  CRAB_SNAP_DAMAGE: 2,
+  CRAB_SNAP_STUCK: 1.0,
+  // A claw destroyed is thrown clear, onto a marked circle, and lies there for
+  // the rest of the fight as cover. It leaves a repair.
+  CRAB_THROW: [50, 70],     // how far from the crab it lands, at the least and the most
+  CRAB_THROW_TIME: 1.6,     // seconds from the circle appearing to its landing
+  CRAB_THROW_HIGH: 34,      // how high it goes on the way
+  CRAB_FALLEN: [10, 5, 12], // what it lies there as: half long, half wide, and tall
+  CRAB_FALL_DAMAGE: 2,
+  // The mites: its small enemies, out of hatches along its back, three at a
+  // time and never more than six.
+  CRAB_MITES: 3,
+  CRAB_MITES_MOST: 6,
+  CRAB_MITE_EVERY: 9,       // seconds from one flight of them to the next, with the claws
+  CRAB_MITE_HP: 5,
+  CRAB_MITE_RANGE: [30, 50],        // they keep this far from the mech...
+  CRAB_MITE_SPEED: 55,      // ...and fly this fast at the most
+  CRAB_MITE_ROUND: 0.35,    // radians a second round the mech
+  CRAB_MITE_GAP: 1.0,       // one shot from all of them in any second, no more
+  CRAB_MITE_SHOT: 75,
+  CRAB_HATCHES: [[-9, -8, 9], [-9, 8, 9], [-12, 0, 8.5]],   // on its back, from the shell's middle
+  // Its face: the lens that was behind the hangar door, and from the second
+  // claw gone, the boss's hit points.
+  CRAB_LENS: [16, 0, 1.5],          // the middle of the lens, from the shell's middle: just proud of its front
+  CRAB_FACE_HP: 520,
+  CRAB_FACE_SCORE: 9000,
+  CRAB_FACE_RADIUS: 6,      // what shots and the blade meet
+  CRAB_BACK: 22,            // how fast it backs onto the well when its second claw goes...
+  CRAB_CABLES: 1.6,         // ...the seconds the cables take to come down and take hold of it...
+  CRAB_OPEN: 0.9,           // ...and its face to open
+  CRAB_FACE_ATTACKS: ['volley', 'mites', 'scuttle', 'beam'],    // in turn, beginning with the volley
+  CRAB_FACE_REST: [0.9, 1.5],
+  // The great laser. It gathers as the walker's pulse does, and nothing saves
+  // the mech from it but cover: a mech it can see loses three hull.
+  CRAB_GATHER: 3.8,
+  CRAB_GATHER_TURN: 4,      // while it gathers its face follows the mech, radians a second
+  CRAB_BEAM_TIME: 2,        // seconds it burns, following the mech
+  CRAB_BEAM_RADIUS: 13,     // 26 across
+  CRAB_BEAM_DAMAGE: 3,      // once to a beam; the shield does not take it, nor does a dash save it
+  CRAB_LIT: 1.5,            // while the lens is lit the face takes this much of everything
+  CRAB_SHELL_DAMAGE: 1,     // what the live shell does to a mech that lands on it...
+  CRAB_SHELL_THROW: [40, 22],       // ...and how hard it is thrown off, out and up
+  CRAB_TWICE: 1 / 3,        // with this much of the face left, the beam comes twice:
+  CRAB_TWICE_SCUTTLE: 3,    // ...it scuttles for this long after the first...
+  CRAB_TWICE_GATHER: 2,     // ...and gathers again in this long
+  CRAB_SCUTTLE: [70, 110],  // a scuttle goes this far round, at the least and the most...
+  CRAB_SCUTTLE_TIME: 3.5,   // ...or for this long, whichever is first
+  CRAB_VOLLEY: 8,           // shots, from the small guns round the lens
+  CRAB_VOLLEY_GAP: 0.14,
+  CRAB_SHOT_SPEED: 90,
+  CRAB_GUNS: [[15.2, -5.5, 4.5], [15.2, 5.5, 4.5], [15.2, -6.5, -1.5], [15.2, 6.5, -1.5]],
+  CRAB_HAUL: 40,            // destroyed, the cables draw it back over the well this fast...
+  CRAB_SINK: 14,            // ...and it drops through, at this many units/s each second
+  CRAB_CLAW_SPEED: 70,      // how fast the tip of a claw goes where it is wanted...
+  CRAB_CLAW_SNAP: 320,      // ...and as it snaps
+
   // Score
   KILL_SCORE: 100,
 
@@ -616,7 +729,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

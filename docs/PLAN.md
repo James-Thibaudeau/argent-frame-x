@@ -2716,6 +2716,21 @@ a path on end, the companion's shooting and its acts, and the drop and the
 climb as places. The burn comes last, if at all. The stage goes into
 `STAGES` only when it can be flown.
 
+**Built so far (to be tuned by hand):** the core and the whole of the crab,
+at `?arena=core`, as practice that pays nothing: its walk, the claws and all
+three of their attacks, a claw thrown and lying as cover, the mites, the
+face in its cables, the great laser with the floor lit from the lens and
+every shadow cover throws (worked out for each point of the floor as the
+rules work out whether the lens can see the mech there), the rods burning
+and falling, and its end down the well. A rod that falls drops through its
+socket into the floor, so that nothing is left lying that looks like cover.
+The mites are drawn as the crab's own shell, small, not the drone repainted.
+The test pilot beats it with the rifle in about two minutes, at no threat
+and at full, and at a quarter and two fifths of a second's reactions; doing
+nothing loses. In the browser it draws, has been looked at in each of its
+phases, and is in the gallery (`?show=crab`); it has not been played by
+hand yet. Next: the duel at the dish.
+
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could
 save it, and what that would change; whether the rival's kills should pay
@@ -2889,7 +2904,8 @@ has to hear shots, hits and alarms first. The whole design is
    stage 2: see Stage 3: Veyra by night. Stage 4's path, hall, fight and
    way out are built, to be tuned by hand, and it is earned by clearing
    stage 3: see Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel
-   Flats. Stage 6 is planned: see Stage 6: Starfall.
+   Flats. Stage 6 is planned, and its last boss, the crab in the core, is
+   built (`?arena=core`): see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
