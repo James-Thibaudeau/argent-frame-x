@@ -92,7 +92,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
-  `wreck.js`, `desert.js` for stage 5). So is an arena that is a place of its
+  `wreck.js`, `desert.js` for stage 5, `starfall.js` for stage 6's drop and
+  climb, which builds `rock.js`'s seam). So is an arena that is a place of its
   own (`plaza.js`, stage 4's relay hall, `hall.js`, stage 5's storm,
   `storm.js`, and stage 6's dish and core, `dish.js` and `core.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.

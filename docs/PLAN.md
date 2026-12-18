@@ -2853,19 +2853,49 @@ core's gate: the arenas say where (`pick`), the stage lists them
 (`stage.places`), the run keeps what it had at the last one passed
 (`sim.kept`), and a run is begun from one with `from`. The result card
 names it ("Press R to take the core again"); stage 4's far door is now one
-of these. The drop and the climb are stand-ins: the way to the dish is a
-straight, level stretch of the plateau, and the lift-off a stretch on from
-the rim, both drawn by the dish's place, and then the seam as at
-`?path=door`, where the picture changes at once from the one to the other.
-The test pilot flies it all, dish, rim, door and core, in about four
-minutes at the threat a sixth stage brings; a run taken up at either place
-is the same every time, can be cleared, and with the lost run before it
-never pays more than one clear. In the browser it has been flown through
-by the autopilot, and a run taken up at each place; it has not been played
-by hand yet.
+of these.
 
-Next: a path on end, the companion's shooting and its acts, and the drop and
-the climb as places.
+Then the path on end, and the drop and the climb laid and drawn. The path is
+worked out from its pitch (`pitch(s)` in the stage's definition): 60
+degrees down from the release to the cloud's floor, turning level over the
+pull-out so that the tube's floor lies on the plateau at the gate, level
+across the station, 60 degrees up from just past the far rim, and level
+again along the seam. Up across the tube stays the world's up all along it,
+and the check holds it to that. The drop and the climb are laid at full
+length with the kinds of enemy there already were: flyer waves,
+interceptors and gunships in the release and the burn; the shield's skin as
+a cue (`shieldskin`), and flak under it, laid as the barrage is; in the
+cloud, banks across the way to go over or under (`cloudbank`), mines, and
+gun platforms (`platform`) with a turret on top or underneath; ridges in
+the pull-out with turrets on their peaks (`ridge`); in the rockfall, stones
+in the way (`stone`), some with guns on them, and mines; the biggest waves
+under the asteroid; and a repair before the door. They are drawn as places
+(`src/art/starfall.js`, the stage's `look`). Under the drop is the planet,
+worked out per point as it comes up: its cloud piled into a storm, its
+seas, its cities on the night side, the air thickening and the sun going
+down ahead. Over it are the shield's cells, lit in a ring where the mech
+goes through, with the dish's column of light rising out of the storm to
+them. The burn is a sheath of fire and embers, the flak frames closing on
+their line, the storm its own walls with lightning inside. The dish's place
+draws the pull-out's ridges, the murk thinning out of the cloud's floor,
+and on the lift-off the asteroid growing in the sky with its tail. Past
+that the asteroid is a body of its own in front of the sky, the same size
+(`rockAngle` in `src/art/dish.js`), coming on all the way, its underside
+burning and the ship built into it showing. The stones burn underneath and
+trail fire. At the top the smoke off the rock closes in, and the cliff the
+seam is cut into comes out of it (`src/art/rock.js`, built by starfall.js
+and kept out of sight until then). Not built yet: the burn's heat,
+wreckage and anything else coming down the tube from behind (the stones
+stand still), the split rock, the drop ship, flyers burning, and climbing
+out over the dome's crown. The test pilot flies it all, drop, dish, climb,
+door and core, in four and a half to five and a half minutes at the threat
+a sixth stage brings; a run taken up at either place is the same every
+time, can be cleared, and with the lost run before it never pays more than
+one clear. In the browser it has been flown through by the autopilot,
+section by section; it has not been played by hand yet.
+
+Next: the companion's shooting and its acts; the stones coming down the tube
+and the split rock; the burn last, if at all.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could

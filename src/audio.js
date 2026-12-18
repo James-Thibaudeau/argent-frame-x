@@ -335,6 +335,8 @@ export function createAudio() {
         after(600, () => { noise(2.8, 0.8, 800, 35); tone('sine', 52, 16, 3, 0.8); });
         for (let i = 0; i < 6; i++) after(780 + i * 230, () => noise(0.5, 0.32 - i * 0.04, 1500, 90));
       }
+      // Stage 6's drop through the shield: a crackle, and a ringing fall.
+      else if (e.type === 'shieldskin') { noise(0.7, 0.4, 5200, 900); tone('triangle', 1760, 440, 1.4, 0.07); tone('sine', 220, 70, 0.9, 0.25); }
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
       // Stage 5's engine. Its klaxon as a wing leaves the racks, and each drone
       // going; its hood (hydraulics, and a clank as it is right open); its main

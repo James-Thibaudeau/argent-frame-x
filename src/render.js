@@ -856,6 +856,11 @@ export async function createView(canvas, stage, rail) {
         // Ahead, our ships' beams find the cruiser, and it goes up: the picture shakes as it does.
         world.consume(e);
         later.push({ t: 0.6, run: () => { cam.shake = Math.max(cam.shake, 0.75); flash = Math.max(flash, 0.12); } });
+      } else if (e.type === 'shieldskin') {
+        // Stage 6's drop through the planet's shield: a ring of light runs out
+        // across it from the mech (art/starfall.js), and the picture jolts.
+        world.consume(e);
+        flash = Math.max(flash, 0.35); cam.shake = Math.max(cam.shake, 0.7);
       } else if (e.type === 'flagship') {
         // Behind, the whole ship goes up: the sky lights, and the picture shakes.
         world.consume(e);
