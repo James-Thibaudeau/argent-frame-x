@@ -16,7 +16,8 @@ import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings } from '../src/stage.js';
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
-import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
+import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup, spawn, movePlayerShots, reapEnemies } from '../src/sim.js';
+import { companionAct, companionTarget, companionWarning, theMechs } from '../src/companion.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower, online } from '../src/power.js';
 import { STAND as RUN_STAND, onFoot, streetY, strikes } from '../src/run.js';
@@ -3728,9 +3729,10 @@ for (const throttle of [-1, 0, 1]) {
 
   // --- The rival on the way, and coming up on the door
   let g = createSim(seam, { seed: 3, noEnemies: true }), p = g.player;
-  const ahead0 = g.escort && g.escort.s - p.s;
-  watch(g, 3);
-  ok('the rival flies the seam beside the mech from the start, a little ahead of it', !!g.escort && !g.escort.gone && ahead0 > 20 && g.escort.s - p.s > 20 && Math.abs(g.escort.x) > 3);
+  const ahead0 = g.escort && g.escort.s - p.s, side0 = g.escort && Math.abs(g.escort.x);
+  let behind = Infinity;
+  watch(g, 3, NONE, (h) => { behind = Math.min(behind, h.escort.s - h.player.s); });
+  ok('the rival flies the seam beside the mech from the start, a little ahead of it, and to one side', !!g.escort && !g.escort.gone && ahead0 > 20 && side0 > 3 && behind > 20, `${behind.toFixed(1)} ahead at least`);
   g = bout(); p = g.player;
   let all = watch(g, 1.5);
   let d = g.boss;
@@ -4650,6 +4652,138 @@ for (const throttle of [-1, 0, 1]) {
     ok('...doing nothing from there does not, and the two never pay more than one clear', lost.state === 'dead' && first.kept + done.total <= payout(a.sim, 0).total, `${lost.state}; ${first.kept} + ${done.total}`);
   }
   console.log(`stage 6 test pilot: ${tries.map((q) => `${q.sim.state}, hull ${q.sim.player.hull}/${CFG.HULL}, ${q.sim.kills} kills, ${q.sim.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${st.length}`);
+}
+
+// --- The rival beside the mech on stage 6's climb (companion.js) -------------------
+// From the far rim it flies beside the mech and fights: its lance at what the
+// mech is not shooting (on the lift-off, whatever is on its own line), shots
+// that harm and pay the mech nothing, one wave in three aimed at it, the stone
+// across the rockfall and the seam's frames cut open ahead of the mech, and
+// under the asteroid it rolls over for what comes up from behind.
+{
+  const st = makeStage(6), [D] = st.arenas, level = threat(6, baseParts()), A = st.acts;
+  const from = { place: 0, hull: CFG.HULL, shield: 0, weapon: 2, score: 0, salvage: 0, kills: 0 };
+  ok('stage 6 says what the rival does beside the mech: it helps from short of the rockfall, rolls over under the asteroid, and leads along the seam',
+    !!A && A.help < st.sections.find((q) => q.look === 'rockfall').from && A.help > D.exitS
+    && A.roll[0] > st.sections.find((q) => q.look === 'under').from && A.roll[1] < st.sections.find((q) => q.look === 'seam').from && A.seam < st.sections.find((q) => q.look === 'seam').from
+    && !!PATHS.door && makeStage(1, { path: 'door' }).acts && makeStage(1).acts === null && makeStage(6, { arena: 'dish' }).acts === null);
+
+  // What it picks, set out by hand: one enemy on the mech's aim (and its
+  // target), one well off it, one on the rival's own line that is near the
+  // mech's aim too, and one coming up from behind.
+  {
+    const g = createSim(st, { from, seed: 3, threat: level, noEnemies: true }), p = g.player, r = g.escort;
+    Object.assign(p, { x: 0, y: 0 });
+    Object.assign(r, { s: p.s + 42, x: 7, y: 1.5, rel: 42 });
+    const foe = (ds, x, y, more = {}) => ({ id: g.nextId++, type: 'flyer', hp: 3, radius: CFG.FLYER_RADIUS, s: p.s + ds, x, y, ps: p.s + ds, px: x, py: y, vs: p.speed, vx: 0, vy: 0, flash: 0, ...more });
+    const onAim = foe(100, 0, 0), off = foe(90, -14, 8), itsLine = foe(120, 7, 1.5), behind = foe(-60, 4, 2, { from: 'behind', chase: 'up', rel: -60 });
+    g.enemies.push(onAim, off, itsLine, behind);
+    g.target = onAim;
+    ok('the rival\'s lance: on the lift-off whatever is nearest on its own line, the mech\'s target or not', companionTarget(g, r, 'lift') === onAim);
+    ok('...after that, the nearest of what the mech is not shooting: not its target, nor anything near its aim', companionTarget(g, r, 'help') === off
+      && theMechs(g, onAim) && theMechs(g, itsLine) && !theMechs(g, off));
+    p.locks = [off];
+    ok('...nor what it has locked', companionTarget(g, r, 'help') === null);
+    ok('...and rolled over, what is behind it', companionTarget(g, r, 'roll') === behind);
+  }
+
+  // Its shots are real, and what they bring down pays the mech nothing.
+  {
+    const g = createSim(st, { from, seed: 3, threat: level, noEnemies: true }), p = g.player;
+    const mk = (y) => ({ id: g.nextId++, type: 'flyer', hp: CFG.FLYER_HP, radius: CFG.FLYER_RADIUS, s: p.s + 30, x: 0, y, ps: p.s + 30, px: 0, py: y, vs: 0, vx: 0, vy: 0, flash: 0, salvage: CFG.SALVAGE.flyer });
+    const shot = (e, rival) => ({ s: e.s - 4, x: e.x, y: e.y, ps: e.s - 4, px: e.x, py: e.y, vs: 300, vx: 0, vy: 0, life: 1, dmg: rival ? CFG.COMPANION_DAMAGE : CFG.FLYER_HP, ...(rival ? { rival: true, kind: 'rival' } : {}) });
+    const theirs = mk(5), mine = mk(-5);
+    g.enemies.push(theirs, mine);
+    g.pShots.push(shot(theirs, true), shot(mine, false));
+    const was = { score: g.score, salvage: g.salvage, kills: g.kills };
+    movePlayerShots(g, 1 / 30, []);
+    const ofTheirs = theirs.hp <= 0 && theirs.taken === true && mine.hp <= 0 && mine.taken === false;
+    g.score = was.score; g.salvage = was.salvage; g.kills = was.kills;
+    g.events.length = 0;
+    g.enemies = [theirs];
+    reapEnemies(g);
+    const kill = g.events.find((e) => e.type === 'kill');
+    ok('what the rival\'s lance brings down is its, and pays the mech no score, no salvage and no kill', ofTheirs && g.score === was.score && g.salvage === was.salvage && g.kills === was.kills
+      && !g.enemies.includes(theirs) && !!kill && kill.taken === true);
+    g.enemies = [mine]; reapEnemies(g);
+    ok('...and what the mech\'s brings down still pays', g.kills === was.kills + 1 && g.salvage === was.salvage + CFG.SALVAGE.flyer && g.score > was.score);
+  }
+
+  // One wave in three, by the seed, is aimed at it: every three waves laid, one.
+  {
+    const aimed = (seed, stage) => {
+      const g = createSim(stage, { seed, threat: level }), by = new Map();
+      for (const sp of stage.spawns) {
+        if (sp.wave === undefined) continue;
+        spawn(g, sp);
+        const e = g.enemies.at(-1);
+        if (by.has(sp.wave) && by.get(sp.wave) !== !!e.atRival) return null;
+        by.set(sp.wave, !!e.atRival);
+      }
+      return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+    };
+    const a = aimed(1, st), b = aimed(2, st), threes = (list) => list && list.every((v, i) => i - (i % 3) + 3 > list.length || list.slice(i - (i % 3), i - (i % 3) + 3).filter(Boolean).length === 1);
+    ok('one wave in each three is aimed at the rival beside the mech, which one by the seed', threes(a) && threes(b) && a.join() !== b.join() && a.length > 30, `${a && a.filter(Boolean).length} of ${a && a.length}`);
+    ok('...and none where it does not fly beside the mech', aimed(1, makeStage(4)).every((v) => !v));
+  }
+
+  // Flown from the lift-off: what it does, and the cuts, at the speeds the mech can go.
+  const fly = (seed, how = 'pilot', opts = {}) => {
+    const g = createSim(st, { from, seed, threat: level, ...opts }), o = { sim: g, rfire: 0, back: 0, shrug: 0, taken: 0, mine: 0, hurtR: false, listed: false, targeted: false, crashes: [], cuts: [], at: [], rolled: [], fast: 0, warn: new Set() };
+    const cut = g.obstacles.filter((q) => q.cut);
+    const reached = new Set();
+    for (let i = 0; i < 400 / DT && g.state === 'play' && g.mode !== 'held'; i++) {
+      const input = pilot(g);
+      if (how === 'fast') { input.throttle = 1; input.dash = g.player.boost > 0.3; input.fire = true; }
+      if (how === 'slow') input.throttle = -1;
+      step(g, input, DT);
+      const p = g.player, r = g.escort;
+      o.fast = Math.max(o.fast, p.speed);
+      for (const e of g.events) {
+        if (e.type === 'rfire') { o.rfire++; if (e.back) o.back++; }
+        if (e.type === 'shrug') o.shrug++;
+        if (e.type === 'kill') e.taken ? o.taken++ : o.mine++;
+        if (e.type === 'hurt' && e.kind === 'crash' && cut.some((q) => p.s > q.s0 - 3 && p.s < q.s1 + 3)) o.crashes.push(Math.round(p.s));
+        if (e.type === 'cleave') o.cuts.push({ look: e.look, s: e.s, ahead: e.s - p.s, t: g.t });
+      }
+      g.events.length = 0;
+      if (r && (r.hp !== 1e9)) o.hurtR = true;
+      if (r && g.enemies.includes(r)) o.listed = true;
+      if (r && g.target === r) o.targeted = true;
+      for (const q of cut) if (!reached.has(q) && p.s >= q.s0) { reached.add(q); o.at.push({ look: q.look, k: q.cut.k }); }
+      if (r && !r.job) o.rolled.push([p.s, companionAct(g), r.yaw]);
+      const w = companionWarning(g);
+      if (w) o.warn.add(w.what);
+    }
+    return o;
+  };
+  const tries = [1, 2].map((seed) => fly(seed)), [t1] = tries;
+  ok('flown from the lift-off, the rival\'s lance fires and brings things down that pay the mech nothing, and the mech\'s own still pay', tries.every((q) => q.rfire > 20 && q.taken > 5 && q.mine > q.taken && q.sim.kills === q.mine),
+    tries.map((q) => `${q.rfire} shots, ${q.taken} its, ${q.mine} the mech's`).join('; '));
+  ok('...fire aimed at it stops on it, and it is never hurt, never one of the enemies, and never the mech\'s target', tries.every((q) => q.shrug > 0 && !q.hurtR && !q.listed && !q.targeted));
+  ok('...it cuts the stone across the rockfall and the seam\'s frames, each ahead of the mech, and each is open as the mech comes to it',
+    tries.every((q) => q.cuts.map((c) => c.look).join() === 'split,girder,girder' && q.cuts.every((c) => c.ahead > 20) && q.at.length === 3 && q.at.every((a) => a.k === 1) && !q.crashes.length),
+    tries.map((q) => `${q.cuts.map((c) => `${c.look} ${c.ahead.toFixed(0)} ahead`).join(', ')}; crashes ${q.crashes.join()}`).join(' | '));
+  const backAt = t1.rolled.filter(([, act]) => act === 'roll'), foreAt = t1.rolled.filter(([s, act]) => act !== 'roll' && s > D.exitS + 50);
+  ok('...under the asteroid it rolls over to fly backwards and shoots behind, and otherwise faces the way it goes',
+    backAt.length > 60 && backAt.filter(([, , yaw]) => yaw > 3).length > backAt.length * 0.7 && t1.back > 2 && foreAt.filter(([, , yaw]) => yaw < 0.2).length > foreAt.length * 0.9,
+    `${backAt.length} steps rolled, ${t1.back} shots behind`);
+  ok('...and the box says so: the stone and the frames before and after the cut, and what comes from behind', ['split', 'splitCut', 'girder', 'girderCut', 'behind'].every((w) => t1.warn.has(w)), [...t1.warn].join());
+  const again = fly(1);
+  ok('...the same every time', again.sim.score === t1.sim.score && again.sim.t === t1.sim.t && again.taken === t1.taken && again.rfire === t1.rfire);
+  const fast = fly(4, 'fast'), slow = fly(4, 'slow');
+  ok('...flat out and boosting, and at the slowest, the cuts are still open as the mech comes to them',
+    [fast, slow].every((q) => q.at.length === 3 && q.at.every((a) => a.k === 1) && !q.crashes.length) && fast.fast > CFG.BASE_SPEED * (CFG.THROTTLE_MAX + 0.2),
+    `fast ${fast.fast.toFixed(0)}: ${fast.at.map((a) => a.k.toFixed(2))} crashes ${fast.crashes}; slow: ${slow.at.map((a) => a.k.toFixed(2))} crashes ${slow.crashes}`);
+  // The stone is shut until the rival's cut: the mech cannot go round it, nor through it before.
+  {
+    const o = st.obstacles.find((q) => q.look === 'split'), sec = st.sections[st.sectionIndex(o.s0)];
+    const g = createSim(st, { from, seed: 3, threat: level, noEnemies: true }), q = g.obstacles.find((x) => x.look === 'split');
+    let shut = true;
+    for (let x = -sec.hw; x <= sec.hw; x += 0.5) for (let y = -sec.hh; y <= sec.hh; y += 0.5) if (!inObstacle(q, (q.s0 + q.s1) / 2, x, y, 0)) shut = false;
+    ok('...the stone fills the tube until it is cut, and then it parts on a slant as wide as a way through', shut && o.cut.gw0 === 0 && o.tilt > 0.2 && gapHalfWidth({ ...q, cut: { ...q.cut, k: 1 } }) > CFG.PLAYER_RADIUS * 3);
+  }
+  console.log(`the rival beside the mech: ${tries.map((q) => `${q.rfire} shots, ${q.taken} brought down (the mech ${q.mine}), ${q.shrug} stopped on it`).join(';  ')};  flat out ${fast.fast.toFixed(0)}, cuts ${fast.cuts.map((c) => `${c.look} ${c.ahead.toFixed(0)} ahead`).join(', ')}`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------

@@ -336,6 +336,18 @@ export function createAudio() {
         for (let i = 0; i < 6; i++) after(780 + i * 230, () => noise(0.5, 0.32 - i * 0.04, 1500, 90));
       }
       // Stage 6's drop through the shield: a crackle, and a ringing fall.
+      // The rival beside the mech on stage 6's climb (companion.js): its lance,
+      // fire stopped on it, its roll to fly backwards, and its cut through what
+      // is across the way, drawn back and then through.
+      else if (e.type === 'rfire') { tone('sawtooth', 820, 240, 0.14, 0.045); noise(0.08, 0.06, 3600, 900); }
+      else if (e.type === 'shrug') noise(0.05, 0.05, 5200, 2600);
+      else if (e.type === 'roll') { noise(0.6, 0.18, 400, 3200); tone('sawtooth', 180, 90, 0.5, 0.05); }
+      else if (e.type === 'cutwind') tone('triangle', 330, 990, e.look === 'split' ? 0.35 : 0.3, 0.06);
+      else if (e.type === 'cleave') {
+        noise(0.25, 0.45, 6000, 700); tone('square', 1100, 160, 0.22, 0.12);
+        if (e.look === 'split') { tone('sine', 80, 28, 1.4, 0.5); after(180, () => noise(1.6, 0.45, 600, 60)); }
+        else after(120, () => { noise(0.5, 0.25, 1800, 300); tone('triangle', 260, 140, 0.4, 0.08); });
+      }
       else if (e.type === 'shieldskin') { noise(0.7, 0.4, 5200, 900); tone('triangle', 1760, 440, 1.4, 0.07); tone('sine', 220, 70, 0.9, 0.25); }
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
       // Stage 5's engine. Its klaxon as a wing leaves the racks, and each drone

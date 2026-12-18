@@ -838,14 +838,18 @@ const seamSections = (at) => [
   { from: at + DOOR_AT - 300, kind: 'open', hw: 30, hh: 18, name: 'The hangar door', cue: 'climb', look: 'seam' },
   { from: at + DOOR_AT - 60, kind: 'tunnel', hw: 12, hh: 9, name: 'Inside',          cue: 'drone', look: 'bay' },
 ];
-function seamLayout({ flyerWave, turret, mines, hangar }, at) {
+function seamLayout({ flyerWave, turret, mines, hangar, cut }, at) {
   flyerWave(at + 90, 3);
+  // Frames across the way: a way through each, narrow, until the rival
+  // cuts it wide ahead of the mech (companion.js).
   turret(at + 240, 'left', 0.3);
   turret(at + 300, 'right', -0.3);
   flyerWave(at + 280, 4, 2);
+  cut(at + 320, 3, 0, 0, 7, 5.5, 'girder', 0, 2.4, 2.2);
   mines(at + 400, [[-6, 2], [5, -3], [0, 5]], 7);
   turret(at + 430, 'floor', 0.4, 'repair');      // a repair before the door
   flyerWave(at + 420, 3, -2);
+  cut(at + 445, 3, 2, 1, 7, 5.5, 'girder', 0, 2.4, 2.2);
   hangar(at + DOOR_AT);
 }
 // A path that runs straight and level, from 0 to past its end.
@@ -862,6 +866,7 @@ const SEAM = {
   seed: 37,
   length: DOOR_AT + 600,
   companion: 0,               // from where the rival flies it beside the mech (escape.js)
+  acts: { help: 0, seam: 0 }, // and what it does there (companion.js)
 
   sections: seamSections(0),
   get arena() { return CORE; },
@@ -907,6 +912,10 @@ const STAGE_6 = {
   seed: 37,
   length: SEAM_6 + DOOR_AT + 600,
   companion: LIFT_OFF,
+  // What the rival does beside the mech (companion.js): from `help` it shoots
+  // what the mech is not, while `roll` it flies backwards and takes what comes
+  // from behind, and from `seam` it is further ahead.
+  acts: { help: ROCKFALL - 60, roll: [UNDER + 240, UNDER + 640], seam: SEAM_6 - 200 },
 
   sections: [
     { from: 0,        kind: 'open',   hw: 30, hh: 16, name: 'Release',    look: 'release' },
@@ -943,7 +952,7 @@ const STAGE_6 = {
   },
 
   layout(tools) {
-    const { box, flyerWave, gunship, interceptor, mines, turret, barrage, cue } = tools;
+    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue } = tools;
     // --- Release: out of the drop ship's bay, nose down at the planet. The
     // station's pickets come up to meet the mech: flyers from ahead,
     // interceptors from behind, the first gunship.
@@ -1037,10 +1046,13 @@ const STAGE_6 = {
       gunship(R + 420, 0, 3);
       stone(R + 480, 2, 1, 6);
       stone(R + 540, -16, -8, 5);
-      gunOn(stone(R + 580, 14, -2, 7), 'right');
-      flyerWave(R + 600, 4, -3);
-      mines(R + 660, [[-6, -6], [0, 7], [7, -3]], 9);
-      stone(R + 720, -9, 6, 6);
+      gunOn(stone(R + 570, 14, -2, 7), 'right');
+      // A stone that fills the tube. The rival goes ahead and cuts it in two,
+      // at a slant, and the halves part: the gap is the mech's way through.
+      cut(R + 650, 16, 2, 0, 4.6, 60, 'split', 0.38);
+      flyerWave(R + 680, 4, -3);
+      mines(R + 700, [[-6, -6], [0, 7], [7, -3]], 9);
+      stone(R + 770, -11, 6, 6);
       gunOn(stone(R + 760, 7, -8, 5), 'floor');
       stone(R + 840, 17, 4, 6);
       stone(R + 900, -3, -3, 8);
@@ -1058,8 +1070,13 @@ const STAGE_6 = {
     const U = UNDER;
     flyerWave(U + 60, 4, 2);
     flyerWave(U + 200, 4, -3);
+    // Interceptors up from below, and the rival rolls over to take them; the
+    // mech has what is ahead.
     interceptor(U + 290, 1, 3);
-    interceptor(U + 310, -1, -3);
+    interceptor(U + 300, -1, -3);
+    flyerWave(U + 310, 4, 0);
+    interceptor(U + 340, 1, -2);
+    interceptor(U + 350, -1, 4);
     flyerWave(U + 420, 5, 1);
     gunship(U + 540, 0, 2, 'power');
     flyerWave(U + 730, 4, 3);
@@ -1638,6 +1655,12 @@ export function makeStage(number = 1, opts = {}) {
   // roof of the gap that comes down to its floor instead.
   // tilt: a gap turned that many radians from upright (a slot cut at a slant).
   const gate = (s, gx, gy, gw, gh, closing, look, tilt) => obstacles.push({ kind: 'gate', s0: s, s1: s + 4, gx, gy, gw, gh, closing: closing || null, ...(look ? { look } : {}), ...(tilt ? { tilt } : {}) });
+  // Something the rival cuts open ahead of the mech (companion.js): a gate
+  // len deep whose gap is gw0 by gh0 (nothing, for a stone that fills the
+  // tube) until it is cut, and gw by gh once the cut has parted.
+  const cut = (s, len, gx, gy, gw, gh, look, tilt = 0, gw0 = 0, gh0 = 0) => obstacles.push({
+    kind: 'gate', s0: s, s1: s + len, gx, gy, gw, gh, closing: null, look, ...(tilt ? { tilt } : {}), cut: { gw0, gh0 },
+  });
   // A plate across the whole tube at s, with hit points (plate.js): a target
   // fixed to the world, which comes into reach PLATE_FAR before it. Flown into
   // while it stands it is a crash, and it breaks.
@@ -1669,10 +1692,14 @@ export function makeStage(number = 1, opts = {}) {
   const over = (s, len, x0, x1, look) => lies(s, len, x0, x1, CFG.RUN_OVER, CFG.RUN_TALL + 1, look);
   const tall = (s, len, x0, x1, look) => lies(s, len, x0, x1, 0, CFG.RUN_TALL, look);
 
+  // Waves are numbered in the order they are laid (a gunship is one): which
+  // of them are aimed at the rival beside the mech is by that (sim.js).
+  let waves = 0;
   const flyerWave = (at, n, alt = 0) => {
+    const wave = waves++;
     for (let k = 0; k < n; k++) {
       spawns.push({
-        at: at + k * 22, type: 'flyer',
+        at: at + k * 22, type: 'flyer', wave,
         bx: (k - (n - 1) / 2) * 8, by: alt + (k % 2 ? 3 : -2),
         hold: 54 + 14 * (k % 3),
         ax: 4 + rand() * 3, ay: 2 + rand() * 2.5,
@@ -1685,7 +1712,7 @@ export function makeStage(number = 1, opts = {}) {
   // A heavy flyer. drop: what it leaves when shot down.
   const gunship = (at, bx, by, drop) => {
     spawns.push({
-      at, type: 'gunship', bx, by, hold: 80, drop,
+      at, type: 'gunship', wave: waves++, bx, by, hold: 80, drop,
       ax: 7 + rand() * 3, ay: 2.5 + rand() * 2, wx: 0.45 + rand() * 0.2, wy: 0.6 + rand() * 0.3,
       ph: rand() * 6.28, life: 19, fire: 1.6,
     });
@@ -1801,7 +1828,7 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rand });
+  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1857,6 +1884,7 @@ export function makeStage(number = 1, opts = {}) {
     cars,                                                   // its train, if it has one, as layTrain laid it
     // From where the rival flies its path beside the mech (escape.js), or null.
     companion: opts.arena === undefined && typeof def.companion === 'number' ? def.companion : null,
+    acts: opts.arena === undefined && typeof def.companion === 'number' && def.acts ? def.acts : null,
     roofs: trainRoofs({ cars, obstacles, spawns }),         // what stands on it, for what flies over it (sim.js)
     // The first arena, and all of them. A simulation keeps its own copy of the
     // stage whose `arena` is the one it is in or coming to (sim.js).

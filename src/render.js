@@ -49,6 +49,7 @@ const COL = {
   shot: new THREE.Color(0.45, 1.7, 2.3),
   lance: new THREE.Color(1.9, 1.5, 2.8),
   charged: new THREE.Color(1.5, 2.6, 2.9),
+  rival: new THREE.Color(2.6, 0.9, 0.3),       // the rival's lance beside the mech (companion.js)
   laser: new THREE.Color(0.34, 0.62, 2.7),
   foeLaser: new THREE.Color(2.6, 0.62, 0.16),
   foeLaserLost: new THREE.Color(0.7, 0.2, 0.1),
@@ -834,10 +835,25 @@ export async function createView(canvas, stage, rail) {
         // At the hangar door, at the shutter (art/door.js draws the line).
         if (rival) rival.fired();
         spot(e.s, e.x, e.y, V1); fx.flash(V1, null, 2.6, PAL.emberHot, 0.14, 1.5);
-      } else if (e.type === 'lance') {
-        // The rival's lance at the bulkhead ahead: a flare at its mouth.
+      } else if (e.type === 'lance' || e.type === 'rfire') {
+        // The rival's lance at the bulkhead ahead, or beside the mech at what
+        // it has picked out: a flare at its mouth.
         if (rival) rival.fired();
-        spot(e.s, e.x, e.y, V1); fx.flash(V1, along(e.s, e.x, e.y, p.speed), 2.6, PAL.emberHot, 0.14, 1.5);
+        spot(e.s + (e.back ? -1.5 : 1.5), e.x, e.y, V1); fx.flash(V1, along(e.s, e.x, e.y, p.speed), e.type === 'rfire' ? 1.8 : 2.6, PAL.emberHot, 0.14, 1.5);
+      } else if (e.type === 'shrug') {
+        // Fire aimed at it, stopped on it.
+        spot(e.s, e.x, e.y, V1); fx.sparks(V1, along(e.s, e.x, e.y, p.speed), 8, PAL.emberHot, 18, 0.1, 0.35);
+      } else if (e.type === 'cleave') {
+        // The great blade through what was across the way: a flash down the
+        // cut, sparks off it, and a jolt.
+        const c = Math.cos(e.tilt), n = Math.sin(e.tilt), long = e.look === 'split' ? 14 : 5;
+        for (let i = -2; i <= 2; i++) {
+          spot(e.s, e.x - n * long * i / 2, e.y + c * long * i / 2, V1);
+          fx.flash(V1, null, i ? 3 : 5, PAL.white, 0.16, 1.4);
+          fx.sparks(V1, null, 14, PAL.emberHot, 26, 0.14, 0.7);
+        }
+        world.consume(e);
+        jolt(e, e.look === 'split' ? 0.7 : 0.35, 120);
       } else if (e.type === 'plate') {
         // A plate goes: blown out ahead, or flown through.
         spot(e.s, e.x, e.y, V1);
@@ -1176,7 +1192,9 @@ export async function createView(canvas, stage, rail) {
       // The cut: the great blade drawn back, to the side it will go from, and
       // then swung through the fan.
       const cutting = !!sim.cut && ace.attack === 'cut' && (ace.ai === 'windup' || ace.ai === 'attack');
-      const swing = cutting && sim.cut.state === 'cut';
+      // Beside the mech on stage 6's climb, cutting what is across the way (companion.js).
+      const slash = path ? ace.slash : null;
+      const swing = cutting ? sim.cut.state === 'cut' : !!slash && slash.swing;
       const flying = Math.hypot(ace.vs, ace.vx);
       const aUp = escort ? pathUp : upV;
       spot(ace.s, ace.x, ace.y, V1);
@@ -1191,10 +1209,10 @@ export async function createView(canvas, stage, rail) {
         dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
         ahead, across,
         cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
-        pose: lost ? 'reel' : atDoor && ace.act === 'pinned' ? 'open' : ace.rushing || away ? 'rush' : cutting ? 'cut' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
+        pose: lost ? 'reel' : atDoor && ace.act === 'pinned' ? 'open' : ace.rushing || away ? 'rush' : cutting || slash ? 'cut' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
           : ace.ai === 'shift' ? 'shift' : ace.attack === 'swarm' && (ace.ai === 'windup' || ace.ai === 'attack') ? 'swarm' : null,
         second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
-        blade: swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing, dark: !!ace.dark,
+        blade: slash ? slash.blade : swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing, dark: !!ace.dark,
       });
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
@@ -1212,7 +1230,7 @@ export async function createView(canvas, stage, rail) {
       // locked, and is white-hot as it goes through.
       if (great && !gone && !ace.dark) {
         const locked = cutting && sim.cut.state === 'lock', blink = Math.floor(clock * 20) % 2 ? 1 : 0.5;
-        const heat = swing ? 1.6 : locked ? 1.1 * blink : cutting ? 0.7 : ace.rushing ? 1.2 : winding ? 0.3 + 0.7 * ace.charge : 0.25;
+        const heat = swing ? 1.6 : locked ? 1.1 * blink : cutting ? 0.7 : slash ? 0.3 + 0.8 * ace.charge : ace.rushing ? 1.2 : winding ? 0.3 + 0.7 * ace.charge : 0.25;
         for (const k of [0.35, 0.7, 1]) fx.glow(rival.greatAt(k, V3), 0.5 + 0.9 * heat, swing ? PAL.emberHot : PAL.ember, 0.12 + 0.22 * heat);
       }
       // In the second phase a light sits at the end of each open vane, and
@@ -1400,9 +1418,9 @@ export async function createView(canvas, stage, rail) {
         continue;
       }
       // A charged shot is the same splinter, much fatter the fuller the charge.
-      const lance = sh.kind === 'lance', big = sh.kind === 'charged';
-      const k = big ? 2 + 3 * sh.power : lance ? 2.3 : 1, c = big ? COL.charged : lance ? COL.lance : COL.shot;
-      const long = big ? 1.5 : lance ? 1.7 : 1, age = CFG.SHOT_LIFE - sh.life, young = age < JOIN;
+      const lance = sh.kind === 'lance', big = sh.kind === 'charged', theirs = !!sh.rival;
+      const k = big ? 2 + 3 * sh.power : lance ? 2.3 : theirs ? 1.7 : 1, c = big ? COL.charged : lance ? COL.lance : theirs ? COL.rival : COL.shot;
+      const long = big ? 1.5 : lance ? 1.7 : theirs ? 1.4 : 1, age = CFG.SHOT_LIFE - sh.life, young = !theirs && age < JOIN;
       for (const hand of young && sh.off === 0 ? hands(p) : young && sh.off < 0 ? LEFT : ONE) {
         if (n >= 160) break;
         spot(sh.s, sh.x, sh.y, V1);
@@ -1412,7 +1430,7 @@ export async function createView(canvas, stage, rail) {
         M.identity().lookAt(V1, V3.add(V1), up).setPosition(V1).scale(SC.set(k, k, room));
         pShots.setMatrixAt(n, M); pShots.setColorAt(n, c);
         n++;
-        fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
+        fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance || theirs ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
       }
     }
     done(pShots, n);

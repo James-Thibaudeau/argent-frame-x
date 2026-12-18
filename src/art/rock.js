@@ -14,6 +14,11 @@
 // Ahead stands the wall, with the door's opening in it, and behind the opening
 // a short throat into the bay: everything inside is white and still.
 //
+// Across the seam stand the ship's frames (look 'girder'): girders round a way
+// through, narrow until the rival cuts it wide ahead of the mech
+// (companion.js), when the two leaves either side of the narrow way swing
+// open ahead on hinges at the wide way's sides.
+//
 // The sky is one sphere: stars, the asteroid's own red burning overhead, and
 // behind the mech the planet by night, close, with its cities lit.
 //
@@ -42,7 +47,7 @@ const LIGHT = {
   bay: { fog: [0.5, 0.52, 0.56], near: 120, far: 900, hemi: 1.5, key: 1.3, rim: 0.5, fill: 0.6, env: 1.0, exposure: 1.0 },
 };
 
-export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floorY, wallX, renderer }) {
+export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floorY, wallX, renderer, solidMat }) {
   const { P } = tools;
   const hold = (stage.holds || []).find((h) => h.boss === 'door');
   // The seam begins at the first section drawn as it (stage 6 comes to it
@@ -188,6 +193,65 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
   root.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })),
     strips.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
+  // --- The frames across the seam (look 'girder') ------------------------------------------
+  // The wide way is the gap the rules give once the cut has parted (gw, gh);
+  // the narrow one, before (cut.gw0, cut.gh0). Girders stand all round the
+  // wide way, braced across; each leaf is the half of what is between the two
+  // on its side, hinged at the wide way's edge. They swing open a little ahead
+  // of the gap the rules give, so nothing the mech can fly through is drawn
+  // standing.
+  const frames = [];
+  stage.obstacles.forEach((o, index) => {
+    if (o.look !== 'girder') return;
+    const s0 = o.s0, s1 = o.s1, W = wallX(s0) + 1, B = floorY(s0) - 1, T = stage.tubeHH(s0) + 4, t = 1.1;
+    const x0 = o.gx - o.gw, x1 = o.gx + o.gw, y0 = o.gy - o.gh, y1 = o.gy + o.gh;
+    const beam = (a0, a1, b0, b1, col = PLATE_DARK) => solid.box(cube(s0, s1, a0, a1, b0, b1), col);
+    // From (ax, ay) to (bx, by) across the frame, t thick.
+    const brace = (ax, ay, bx, by) => {
+      const l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l * t * 0.4, ny = (bx - ax) / l * t * 0.4;
+      const c = [];
+      for (const k of [-1, 1]) for (const [x, y] of [[ax, ay], [bx, by]]) for (const ss of [s0 + 0.5, s1 - 0.5]) c.push(P(ss, x + nx * k, y + ny * k));
+      solid.box(c, RIB);
+    };
+    beam(-W, W, y1, y1 + t); beam(-W, W, y0 - t, y0);
+    beam(-W, W, T - t, T); beam(-W, W, B, B + t);
+    beam(x0 - t, x0, B, T); beam(x1, x1 + t, B, T);
+    beam(-W, -W + t, B, T); beam(W - t, W, B, T);
+    for (const [a, b] of [[-W + t, x0 - t], [x0, x1], [x1 + t, W - t]]) {
+      brace(a, y1 + t, b, T - t); brace(b, y1 + t, a, T - t);
+      brace(a, B + t, b, y0 - t); brace(b, B + t, a, y0 - t);
+    }
+    for (const [a, b] of [[-W + t, x0 - t], [x1 + t, W - t]]) { brace(a, y0, b, y1); brace(b, y0, a, y1); }
+    for (const x of [x0 - t / 2, x1 + t / 2]) for (const y of [y1 + t, y0 - t]) glow.box(cube(s0 - 0.3, s1 + 0.3, x - 0.35, x + 0.35, y - 0.35, y + 0.35), RED);
+    // The leaves, in their own space: across from the hinge (u, inward), up
+    // (y, as the tube's), and back down the path (z).
+    const g = new THREE.Group();
+    g.matrixAutoUpdate = false;
+    tools.placeAt((s0 + s1) / 2, 0, 0, g.matrix);
+    root.add(g);
+    const half = (s1 - s0) / 2 - 0.2, gw0 = o.cut ? o.cut.gw0 : 0, gh0 = o.cut ? o.cut.gh0 : 0, gy = o.gy, w = 0.8;
+    const leaves = [-1, 1].map((side) => {
+      const m = new Mass(97 + side), dir = -side, L = o.gw - gw0;
+      const bar = (u0, u1, b0, b1, col = PLATE) => {
+        const c = [];
+        for (const y of [b0, b1]) for (const u of [u0, u1]) for (const z of [half, -half]) c.push([dir * u, y, z]);
+        m.box(c, col);
+      };
+      bar(0, w, y0, y1);                                       // the hinge's stile
+      bar(L - w, L, gy - gh0 - w, gy + gh0 + w);                // beside the narrow way
+      bar(L - w, o.gw, gy + gh0, gy + gh0 + w); bar(L - w, o.gw, gy - gh0 - w, gy - gh0);
+      bar(o.gw - w * 0.6, o.gw, gy + gh0, y1, RIB); bar(o.gw - w * 0.6, o.gw, y0, gy - gh0, RIB);   // where the cut goes
+      bar(0, o.gw, y1 - w, y1); bar(0, o.gw, y0, y0 + w);
+      bar(0, L, gy - 0.35, gy + 0.35, RIB);
+      const pivot = new THREE.Group();
+      pivot.position.set(side < 0 ? x0 : x1, 0, 0);
+      pivot.add(m.mesh(solidMat));
+      g.add(pivot);
+      return { pivot, side };
+    });
+    frames.push({ index, leaves, live: null, of: null });
+  });
+
   // --- The sky ---------------------------------------------------------------------------
   const skyU = { uInside: { value: 0 }, uFlare: { value: 0 } };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 48, 32), new THREE.ShaderMaterial({
@@ -231,6 +295,11 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
   function frame(sim, dt) {
     const p = sim.player;
     flare = Math.max(0, flare - dt * 1.5);
+    for (const f of frames) {
+      if (f.of !== sim) { f.of = sim; f.live = sim.obstacles.find((o) => o.index === f.index) || null; }
+      const k = f.live && f.live.cut ? f.live.cut.k : 0, a = (Math.PI / 2) * smooth(k * 2.5);
+      for (const l of f.leaves) l.pivot.rotation.y = -l.side * a;
+    }
     // While the door's lens burns, everything stays lit from it.
     const d = sim.boss && sim.boss.kind === 'door' ? sim.boss : null;
     if (d && d.lens && d.lens.state === 'fire') flare = Math.max(flare, 0.3);
