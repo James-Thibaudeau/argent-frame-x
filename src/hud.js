@@ -13,6 +13,7 @@ import { hallWarning } from './hall.js';
 import { locoWarning } from './loco.js';
 import { carWarning } from './battlecar.js';
 import { crabWarning } from './crab.js';
+import { dishWarning } from './dish.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { trackWarning } from './track.js';
@@ -73,6 +74,15 @@ const CRAB = {
   aim: ['Claws aiming', 'keep moving'],
   volley: ['Guns round the lens', 'be ready to dash'],
 };
+// And of the rival's at the dish (dish.js, dishWarning()). What comes down off
+// the dish is told as the deck's guns are, by its circle (FALLING).
+const DISH = {
+  cut: ['Great blade', 'over the cut, under it, or out of its reach', 'clear of the cut'],
+  fins: ['Fins locked on', 'dash off the line', 'clear of the lines'],
+  aim: ['Fins aiming', 'keep moving'],
+};
+const FALLING = { panel: ['Panel falling', 'leave the circle'], arm: ['Feed arm coming down', 'get off the strip'], bowl: ['The dish is coming down', 'get out from under it'] };
+
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
 const TRACK = {
   gantry: ['Signal gantry', 'over the beam or under it', 'clear of it'],
@@ -248,18 +258,20 @@ export function createHud(stage) {
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
 
     // The same box warns of a closing door, a falling tree and a barrage; and
-    // in the duel, of the ship's guns (only to a mech in a circle) and lasers;
+    // in the duel, of the ship's guns (only to a mech in a circle) and lasers,
+    // and at the dish of what comes down off it (only to a mech under it);
     // and of what the walker is about to do.
     const door = sim.door && sim.door.distance > 0 ? sim.door : null;
     const shells = !fight && !door && sim.barrages.find((b) => b.t > 0);
     const hallDanger = arena && ((boss && boss.kind === 'hall') || (!boss && sim.leaving && sim.leaving.kind === 'hall')) ? hallWarning(sim) : null;
     const engineDanger = arena && boss && boss.kind === 'loco' ? locoWarning(sim) : null;
     const crabDanger = arena && boss && boss.kind === 'crab' ? crabWarning(sim) : null;
+    const dishDanger = arena && boss && boss.dish ? dishWarning(sim) : null;
     const outside = !fight && stage.out ? pathWarning(sim) : null;
     const carDanger = held ? carWarning(sim) : null;
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || crabDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
-    const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
+    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
+    const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x) && !(m.top < p.y)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
     if (again) { tell = sim.t + again; again = 0; }
@@ -287,11 +299,12 @@ export function createHud(stage) {
     }
     if (circle || homing) {
       const missiles = !circle && sim.eShots.some((sh) => sh.home && sh.kind === 'missile');
-      set('doorTitle', circle ? 'Deck guns' : missiles ? 'Missiles homing' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
-      set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  leave the circle` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
+      const fell = circle && FALLING[circle.panel !== undefined ? 'panel' : circle.arm ? 'arm' : circle.bowl ? 'bowl' : ''];
+      set('doorTitle', fell ? fell[0] : circle ? 'Deck guns' : missiles ? 'Missiles homing' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
+      set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  ${fell ? fell[1] : 'leave the circle'}` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
@@ -359,7 +372,8 @@ export function createHud(stage) {
       else if (e.type === 'uncouple') toast('It lets its cars go', 'phase');
       else if (e.type === 'outofstorm') toast('Out of the storm', 'phase');
       else if (e.type === 'acedown') toast('Rival down', 'phase');
-      else if (e.type === 'aceup') toast(e.last ? 'It is going: follow it' : 'Rival up', 'phase');
+      else if (e.type === 'aceup') toast(e.last ? 'It is going: follow it' : e.away ? 'It is getting up' : 'Rival up', 'phase');
+      else if (e.type === 'rivalgone') toast('The shield is down', 'phase');
       else if (e.type === 'relay') toast(`${e.name} destroyed`, 'phase');
       else if (e.type === 'clawoff') toast(`${e.name} destroyed`, 'phase');
       else if (e.type === 'faceopen' && foe.core) toast(foe.core, 'phase');

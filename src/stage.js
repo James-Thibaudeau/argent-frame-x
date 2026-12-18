@@ -950,10 +950,66 @@ const STORM = {
 // for crab.js), which do not last: each stands one of the great laser's beams.
 // Nothing else; the claws the crab loses lie where they fall, and are cover too.
 const CORE = {
-  lead: 200, radius: 150, floorY: -30, topY: 50, look: 'core', boss: 'crab',
+  lead: 200, radius: 150, floorY: -30, topY: 50, look: 'core', boss: 'crab', music: 'starfall',
   cover: ring(6, 85, 6, 30).map((c, rod) => ({ ...c, h: 34, name: 'rod', rod })),
 };
-export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM, core: CORE };
+// The shield station, stage 6's mid-boss's: a plateau among the peaks at dusk,
+// under the station's own small shield, a dome. In the middle stands the great
+// dish that feeds the planet's shield: its mount, a block a little off the
+// middle, the largest cover there is, and on top of that its bowl, tipped back
+// to face the sky, which is solid too: a roof over the middle of the ground,
+// in boxes off the floor (bowlCover, below; `lift` is how high one's
+// underside is). The rest of the cover is the station's: two generator blocks,
+// long and low with tops to land on, a control bunker, and two small dishes
+// that stop a shot and not much else. `heavy`: what the great blade does not
+// cut through. duel: which of the rival's fights this is (dish.js).
+const DISH = {
+  lead: 200, radius: 120, floorY: -10, shape: 'dome', look: 'dish', boss: 'rival', duel: 'dish', music: 'starfall', cue: 'mid',
+  cover: [
+    { s: CFG.DISH_MOUNT.s, x: CFG.DISH_MOUNT.x, hs: CFG.DISH_MOUNT.half, hx: CFG.DISH_MOUNT.half, h: CFG.DISH_MOUNT.h, name: 'mount', heavy: true },
+    ...bowlCover(),
+    { s: -46, x: 56, hs: 16, hx: 5, h: 8, name: 'generator' },
+    { s: 82, x: -30, hs: 5, hx: 18, h: 8, name: 'generator' },
+    { s: 58, x: 52, hs: 10, hx: 9, h: 10, name: 'bunker' },
+    { s: -62, x: -50, hs: 2, hx: 2, h: 12, name: 'minidish' },
+    { s: 26, x: 74, hs: 2, hx: 2, h: 12, name: 'minidish' },
+  ],
+};
+export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM, core: CORE, dish: DISH };
+
+// A point of the dish's bowl, from the middle of the arena and up from its
+// floor: `u` along it away from the gate and `v` across it, both from its
+// vertex, and `h` off its face towards the sky (0 is the face itself, minus
+// its thickness the underside). The face is a paraboloid DISH_BOWL.depth deep
+// at its rim; the whole is tipped back by `tilt`, towards the gate.
+export function bowlAt(u, v, h, out = { s: 0, x: 0, y: 0 }) {
+  const B = CFG.DISH_BOWL, M = CFG.DISH_MOUNT, c = Math.cos(B.tilt), n = Math.sin(B.tilt);
+  const lift = B.depth * (u * u + v * v) / (B.radius * B.radius) + h;
+  out.s = M.s + u * c - lift * n; out.x = M.x + v; out.y = B.vertex + u * n + lift * c;
+  return out;
+}
+
+// The bowl as the rules have it: a grid of boxes, each as deep as the shell is
+// where it is, from its underside to its face.
+function bowlCover() {
+  const B = CFG.DISH_BOWL, M = CFG.DISH_MOUNT, cells = new Map(), P = { s: 0, x: 0, y: 0 };
+  for (let u = -B.radius; u <= B.radius + 1e-9; u += 0.5) {
+    for (let v = -B.radius; v <= B.radius + 1e-9; v += 0.5) {
+      if (u * u + v * v > B.radius * B.radius) continue;
+      for (const h of [0, -B.thick]) {
+        bowlAt(u, v, h, P);
+        const i = Math.round((P.s - M.s) / B.cell), k = Math.round((P.x - M.x) / B.cell), key = `${i},${k}`;
+        let c = cells.get(key);
+        if (!c) cells.set(key, c = { s0: Infinity, s1: -Infinity, x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+        c.s0 = Math.min(c.s0, P.s); c.s1 = Math.max(c.s1, P.s); c.x0 = Math.min(c.x0, P.x); c.x1 = Math.max(c.x1, P.x);
+        c.y0 = Math.min(c.y0, P.y); c.y1 = Math.max(c.y1, P.y);
+      }
+    }
+  }
+  return [...cells.values()].filter((c) => c.s1 - c.s0 > 0.4 && c.x1 - c.x0 > 0.4).map((c) => ({
+    s: (c.s0 + c.s1) / 2, x: (c.x0 + c.x1) / 2, hs: (c.s1 - c.s0) / 2, hx: (c.x1 - c.x0) / 2, lift: c.y0, h: Math.max(c.y1, c.y0 + B.thick), name: 'bowl', heavy: true,
+  }));
+}
 
 // --- Stage 5: Sorrel Flats ---------------------------------------------------------
 // The desert, by day. The mech comes up on the train from behind, across the
@@ -1220,7 +1276,9 @@ export const STAGE_NAMES = STAGES.map((def) => def.name);
 // the middle of the arena (s away from the gate, x to the right as you come
 // in), half its length along s and half its width along x, and how tall it
 // is. Leave `h` out and it reaches the roof. `name`, if it has one, is for
-// the scenery.
+// the scenery. `lift`, if it has one, is how far its underside is off the
+// floor: something that stands over the ground (the dish's bowl) rather than
+// on it.
 
 // `count` square pillars to the roof, in a ring `radius` from the middle, each
 // `half` wide either way, the first `turn` degrees round from straight ahead.
@@ -1252,11 +1310,13 @@ export function makeArena(length, def) {
     shape,
     look: def.look || 'drum',
     boss: def.boss,
+    ...(def.duel ? { duel: def.duel } : {}),
     // Solid boxes, in the arena's own coordinates, for everything that meets them.
     cover: def.cover.map((c) => ({
       kind: 'box', s0: cs + c.s - c.hs, s1: cs + c.s + c.hs, x0: cx + c.x - c.hx, x1: cx + c.x + c.hx,
-      y0: def.floorY, y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
+      y0: def.floorY + (c.lift || 0), y1: c.h === undefined ? topY : Math.min(topY, def.floorY + c.h),
       ...(c.name ? { name: c.name } : {}),
+      ...(c.heavy ? { heavy: true } : {}),
       ...(c.relay === undefined ? {} : { relay: c.relay }),
       ...(c.rod === undefined ? {} : { rod: c.rod }),
       ...(c.car === undefined ? {} : { car: c.car }),

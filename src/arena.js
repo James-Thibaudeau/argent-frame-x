@@ -277,6 +277,7 @@ export function stepArena(sim, input, dt) {
     if (left) { sim.enemies = sim.enemies.filter((e) => !left.includes(e)); sim.target = null; }
     sim.boss = null;
     sim.beam = null;
+    sim.cut = null;
     sim.lines.length = 0;
     sim.eShots.length = 0;
     sim.guns.length = 0;
@@ -367,7 +368,9 @@ export function turn(face, s, x, most) {
 // Cover is solid. A body that has got into a piece is put out through the
 // nearest face and loses its speed into it. The top is a face too, and a floor
 // like the arena's own: a body stands ARENA_STAND above it. (A piece that
-// reaches the roof, near enough, has no top to stand on.) `body` is the mech
+// reaches the roof, near enough, has no top to stand on.) A piece off the
+// floor (the dish's bowl) has an underside as well, and there is room under
+// it: a body's middle stays its radius below that. `body` is the mech
 // or anything that moves as it does, already kept in the drum by confine().
 // Returns the height of what is under its feet, the floor or a top, or null
 // if it is in the air.
@@ -379,12 +382,15 @@ export function solid(body, a, obstacles) {
     if (toS0 <= 0 || toS1 <= 0 || toX0 <= 0 || toX1 <= 0) continue;
     const toTop = o.y1 + STAND > a.topY - R ? Infinity : (o.y1 + STAND) - body.y;
     if (toTop < -EPS) continue;             // clear above it
+    const toBottom = o.y0 > a.floorY + EPS ? body.y - (o.y0 - R) : Infinity;
+    if (toBottom < -EPS) continue;          // clear under it
     if (toTop > EPS) {
-      const least = Math.min(toS0, toS1, toX0, toX1, toTop);
+      const least = Math.min(toS0, toS1, toX0, toX1, toTop, toBottom);
       if (least === toS0) { body.s = o.s0 - R; if (body.vs > 0) body.vs = 0; continue; }
       if (least === toS1) { body.s = o.s1 + R; if (body.vs < 0) body.vs = 0; continue; }
       if (least === toX0) { body.x = o.x0 - R; if (body.vx > 0) body.vx = 0; continue; }
       if (least === toX1) { body.x = o.x1 + R; if (body.vx < 0) body.vx = 0; continue; }
+      if (least === toBottom) { body.y = o.y0 - R; if (body.vy > 0) body.vy = 0; continue; }
       body.y = o.y1 + STAND; if (body.vy < 0) body.vy = 0;
     }
     ground = o.y1;
@@ -419,7 +425,7 @@ export function reachLength(obstacles, line, max = 400) {
   let grown = GROWN.get(obstacles);
   if (!grown) {
     const R = CFG.PLAYER_RADIUS - 1e-3;
-    grown = obstacles.map((o) => ({ s0: o.s0 - R, s1: o.s1 + R, x0: o.x0 - R, x1: o.x1 + R, y0: o.y0, y1: o.y1 + CFG.ARENA_STAND - 1e-3 }));
+    grown = obstacles.map((o) => ({ s0: o.s0 - R, s1: o.s1 + R, x0: o.x0 - R, x1: o.x1 + R, y0: o.y0 - R, y1: o.y1 + CFG.ARENA_STAND - 1e-3 }));
     GROWN.set(obstacles, grown);
   }
   return beamLength(grown, line, max);

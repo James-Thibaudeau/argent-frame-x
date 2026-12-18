@@ -37,7 +37,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -86,7 +86,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
   `wreck.js`, `desert.js` for stage 5). So is an arena that is a place of its
   own (`plaza.js`, stage 4's relay hall, `hall.js`, stage 5's storm,
-  `storm.js`, and stage 6's core, `core.js`). Every obstacle a
+  `storm.js`, and stage 6's dish and core, `dish.js` and `core.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
   Something that happens in the scenery as the mech passes a point is a cue,
   laid with `cue()`: the simulation makes it an event in `sim.events`.
@@ -105,6 +105,17 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   end. The cars let go are drawn moved back by `loco.shed`, and are a new
   `sim.arenaObstacles` array each step while they go. `locoWarning()` is
   what the HUD's box says of it.
+- Stage 6's mid-boss is the rival a third time, at the dish (`ARENAS.dish`,
+  tried with `?arena=dish`; drawn by `src/art/dish.js`, the cut by
+  `src/art/cut.js`). It is still the rival (`src/rival.js`, `kind: 'rival'`),
+  with `dish` set because the arena's definition has `duel: 'dish'`;
+  `src/dish.js` owns what is new: the cut (`sim.cut`), and what the fight does
+  to the dish (`sim.dish`). Its fins are `src/fins.js`, shared with the hall.
+  Cover can be off the floor (`lift`: the bowl, as boxes) and `heavy` (what
+  the cut does not go through); `sim.stops` is what cover stopped of the
+  enemy's shots last step. What comes down off the dish is marked in
+  `sim.guns` (`panel`, `arm`, `bowl`). The dish falls only at the end, and
+  the same way every time, not by what hits it.
 - Stage 6's last boss is the crab (`src/crab.js`, `kind: 'crab'`), fought in
   the core (`ARENAS.core`, tried with `?arena=core`; drawn by
   `src/art/core.js`, the crab itself and its beams by `src/art/crab.js`). Its

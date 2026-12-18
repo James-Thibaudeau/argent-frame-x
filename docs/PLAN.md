@@ -330,8 +330,9 @@ models.
   (`src/art/rival.js`, seen in the gallery), and is in the game with both
   its phases (see Stage 2, What it needs built): charcoal
   and red, a beaked helm under one tall horn, shoulder cowls that hang to a
-  point, a blade down each forearm, a tail, clawed feet, four vanes on the
-  back set in an X, and a lance rifle in the right hand.
+  point, a blade down each forearm (at the dish the two are locked into one
+  great blade, carried in the left hand), a tail, clawed feet, four vanes on
+  the back set in an X, and a lance rifle in the right hand.
 
 ## The six stages
 
@@ -2116,7 +2117,7 @@ has to be seen; whether shots read in daylight; where the train is going
 and what it carries, which is stage 6's question (an answer is proposed
 there); all the numbers; the names.
 
-## Stage 6: Starfall (planned, not built)
+## Stage 6: Starfall (the dish and the crab built; the paths planned)
 
 The last stage, on the evening of the day stage 5 is fought in, and the
 biggest: three stretches of path and three fights. The mech is dropped from a
@@ -2783,7 +2784,34 @@ The test pilot beats it with the rifle in about two minutes, at no threat
 and at full, and at a quarter and two fifths of a second's reactions; doing
 nothing loses. In the browser it draws, has been looked at in each of its
 phases, and is in the gallery (`?show=crab`); it has not been played by
-hand yet. Next: the duel at the dish.
+hand yet.
+
+And the duel at the dish, at `?arena=dish`, as practice that pays nothing:
+the station on its plateau at dusk under its dome, the peaks round it and the
+cloud below; the mount, and the bowl as a roof the mech can fly under; the
+rival with the deck's hit points and a fifth more, two fins above half and
+four below. Its attacks go in turn, the cut last of four in each half: the
+volley, the rush, the volley and the cut, and below half the swarm, the
+rush, the cut and the volley. The cut is drawn as a fan at the blade's height
+and on the ground, with a wall at its reach, and a sheet of light behind the
+blade as it goes through; if the mech is more than 18 off, the rival lunges
+in first, and the fan follows the mech until 0.45 seconds before the cut,
+when it locks. The great blade is on the rival's model (`edge` is the
+forearm blade alone, `great` the two locked, made in `tools/rival_model.mjs`)
+and its swing is a pose in the gallery (`?show=rival&pose=cut`). Built as
+well: the panels shaken off the bowl, the feed arm coming down at half and
+lying as cover, and the end, which is as written above: the rival thrown
+into the mount, the bowl coming down on its shadow, the repair and the power
+pickup in the wreck, the rival getting up and going straight up, and the
+shield going dark from overhead until the asteroid shows. The HUD's box
+tells of the cut and of what is coming down, and each of those has its sound.
+The test pilot beats it with the rifle alone in about seventy-five seconds at
+no threat and two minutes at full, and so does a pilot with a quarter or two
+fifths of a second's reactions at threat 8; doing nothing loses it, and the
+dish stays up until the rival is beaten. In the browser it has been looked at
+through the fight and the fall; it has not been played by hand yet.
+
+Next: the hangar door, on a practice path in `PATHS`.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could
@@ -2958,8 +2986,9 @@ has to hear shots, hits and alarms first. The whole design is
    stage 2: see Stage 3: Veyra by night. Stage 4's path, hall, fight and
    way out are built, to be tuned by hand, and it is earned by clearing
    stage 3: see Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel
-   Flats. Stage 6 is planned, and its last boss, the crab in the core, is
-   built (`?arena=core`): see Stage 6: Starfall.
+   Flats. Stage 6 is planned, and its two arena fights are built: the
+   rival at the dish (`?arena=dish`) and its last boss, the crab in the core
+   (`?arena=core`): see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet

@@ -8,7 +8,8 @@
 // streets src/art/city.js. So has an
 // arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
 // the storm stage 5's engine is fought in src/art/storm.js, stage 4's relay
-// hall is src/art/hall.js, and stage 6's core src/art/core.js.
+// hall is src/art/hall.js, and stage 6's core src/art/core.js and its shield
+// station, where the dish is, src/art/dish.js.
 
 import * as THREE from 'three';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
@@ -22,6 +23,7 @@ import { buildPlaza } from './plaza.js';
 import { buildSpace } from './space.js';
 import { buildHall } from './hall.js';
 import { buildCore } from './core.js';
+import { buildDish } from './dish.js';
 import { buildStorm } from './storm.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
@@ -518,7 +520,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (A.look !== 'deck' && A.look !== 'plaza' && A.look !== 'hall' && A.look !== 'storm' && A.look !== 'core') {
+  if (!['deck', 'plaza', 'hall', 'storm', 'core', 'dish'].includes(A.look)) {
     const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
     const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
     const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
@@ -724,7 +726,8 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // the path ran through is to be seen.
   const outside = scene.children.filter((o) => !before.has(o));
   const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
-    : A.look === 'storm' ? buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat }) : null;
+    : A.look === 'storm' ? buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat })
+    : A.look === 'dish' ? buildDish({ scene, stage, renderer, lights, tools }) : null;
   let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
@@ -738,9 +741,10 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
   }
   // foe: how much of its paint and of its lamps an enemy shows in this light.
-  // dusty: whether dust hangs in the arena's air; the plaza has rain instead, and the storm its sand.
-  // consume(e): a one-off event the place shows (the flagship going up).
-  const consume = (e) => { if (place && place.consume) place.consume(e); };
+  // dusty: whether dust hangs in the arena's air; the plaza has rain instead,
+  // the storm its sand, and the dish's plateau is in the open.
+  // consume(e): a one-off event the place shows (the flagship going up, the dish shaken).
+  const consume = (e) => { if (place && place.consume) place.consume(e); if (plaza && plaza.consume) plaza.consume(e); };
   // haze: how strong the heat haze is (post.js), where the place has one.
   return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; } };
 }
