@@ -51,7 +51,9 @@ opening and shutting; `&pose=stand` holds it shut, `&pose=open` open,
 turning after something moving along its side, its rams marked and punching
 by turns and its racks' tubes warming; `&pose=stand` shows it shut up,
 `&pose=down` with its weapons gone and burning, and `&boost=1` makes it the
-wreck.
+wreck. `?show=crab` is stage 6's crab, let down onto the floor and stepping
+round after something going round it; `&pose=stand` holds it still and
+`&pose=open` takes its claws off and opens its face.
 
 ## Controls
 
@@ -280,6 +282,22 @@ It plays with the phone either way up, but is laid out for it on its side.
   the roof's height can hit. Each weapon gone shortens its rests. Beaten, its
   magazines go and it rolls on burning, and the mech turns back along the path
   and starts to gain again.
+- **The crab,** stage 6's last boss, built first (by itself, as practice that
+  pays nothing: `?arena=core`; the stage is not in the menu yet). A machine
+  like a crab in the room that drives the asteroid, white and violet, with six
+  rods round a lit well. Its shell turns everything aside; it goes sideways
+  quickly and turns slowly, and behind it nothing of its own or of the mech's
+  reaches. First its two claws, each locked and destroyed on its own: lines
+  that lock and fire a third of a second apart, the scissors (two beams flat
+  at the mech's height that close on it: climb or dive out of their plane),
+  and the snap for a mech that comes close, after which the claw is stuck for a
+  second. Its mites come out of its back. A claw destroyed is thrown onto a
+  marked circle and lies there as cover. Then the face: held in its cables, it
+  opens on a lens, and the great laser gathers for 3.8 seconds, lighting the
+  floor from the lens with what cover shadows left dark. A mech it can see
+  loses three hull, shield or dash or not; only cover saves it. A rod it burns
+  drops into the floor; a claw stands every beam. Below a third the beam
+  comes twice.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -358,7 +376,13 @@ place on the approach and nothing in its way there, the things by the track
 train's speed whatever the throttle, a crash to fly into, their lines and what
 the HUD says, and the test pilot past them all untouched), the heat haze
 (strongest at noon, none in the storm, and nothing drawn without its depth),
-and that the test pilot clears it and doing nothing does not. It also checks the progression: what each
+and that the test pilot clears it and doing nothing does not. On stage 6, so
+far only the crab in the core: its shell and claws, that it is slow to turn
+and harmless from behind, its lines, scissors and snap and what saves the mech
+from each, a claw thrown clear and lying as cover, the mites, the face, and
+the great laser over the whole floor (three hull anywhere it can see, nothing
+behind a rod or a claw, a rod gone after one beam), and that the test pilots
+beat it and doing nothing does not. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. It cannot see the picture or
@@ -381,6 +405,7 @@ hear the sound: look at those in the browser.
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
+| `src/crab.js` | Stage 6's last boss, the crab: its shell and sideways walk, its claws (their lines, the scissors and the snap) and a claw thrown clear to lie as cover, its mites, its face in its cables, the great laser and what can see the mech, a rod falling, its end down the well, and what the HUD says of it; no three.js |
 | `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it, turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
 | `src/battlecar.js` | Stage 5's mid-boss, the battle car: its ports, rams and racks coming out of it, the volley, the salvo, the rams' punches, what can be hurt when, its end, and what the HUD says of it; no three.js |
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
@@ -407,6 +432,8 @@ hear the sound: look at those in the browser.
 | `src/art/space.js` | Stage 4's place: the sky (stars, the planet's night side, the sun coming up), the fleets and what flies between them, fighters round the way, the edge shown where the mech nears it, the ships of the line and their batteries' guns and fire, the flagship's flank, its breach and its plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
 | `src/art/wreck.js` | Stage 4's cruiser, blown apart ahead of the mech: our beams on it, its middle going up section by section from stern to bow, its two sides drifting off torn open, the fragments, and what was its middle in the way (keel beams, chunks of hull, plates of armour) |
 | `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
+| `src/art/core.js` | Stage 6's core: the white drum with its roof and shaft, the well and its grating (which opens at the end), the six rods and their sockets, a rod burning and dropping into the floor, the room's lamps going down as the lens gathers, and the floor lit from the lens with every shadow cover throws |
+| `src/art/crab.js` | The crab put together from its models: its legs stepping by themselves, its claws reaching where the simulation has them, a claw lost, thrown and lying, the face's shutters, the cables, its mites (its own shape, small), and its beams and marks: the claws' lines, the scissors and their height round the wall, the snap's mark, the circle a claw comes down on, and the great laser gathering and burning |
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
 | `src/art/plaza.js` | The walker's arena: the building fronts with their lit windows and signs, the wet paving and what it reflects, the great tower, the cover, the rain, the cloud and searchlights, and the lights going out with the mech's power |
 | `src/art/storm.js` | Stage 5's arena: the sandstorm the engine is fought in, the sand and the track going by, the storm's wall and its lid with the sun in it, the top of the storm, the train's cars, the sand in the air and the plume under the mech |
@@ -443,6 +470,7 @@ hear the sound: look at those in the browser.
 | `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
 | `tools/walker_model.mjs` | The walker as numbers; writes `walker.forma` and exports its GLBs |
 | `tools/loco_model.mjs` | The engine as numbers; writes `loco.forma` and exports its GLBs |
+| `tools/crab_model.mjs` | The crab as numbers; writes `crab.forma` and exports its GLBs |
 | `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
@@ -499,6 +527,13 @@ And the engine: `node tools/loco_model.mjs --export` rewrites
 size. Its hull is cut from the block the rules use (`LOCO_HULL` and
 `LOCO_CUTS` in `src/config.js`), and its gun is modelled about the point it
 turns on (`LOCO_TURRET`): after changing those, export again.
+
+And the crab: `node tools/crab_model.mjs --export` rewrites
+`assets/models/src/crab.forma` and exports `crab_*.glb`, at a sixth of its
+size. Its shell is cut to the block the rules use (`CRAB_HULL` and
+`CRAB_CUTS` in `src/config.js`); the lengths of its legs and arms, where its
+hips are and the jaw's hinge are in `src/art/crab.js` too, and the two must
+agree.
 
 The models have no texture coordinates. The mech's panel seams, studs and
 wear are two tiling textures drawn in code (`src/art/surface.js`) and laid on

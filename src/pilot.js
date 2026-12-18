@@ -15,7 +15,11 @@
 // of the sweep, gets behind cover while the pulse gathers, and on foot, if it
 // is caught, jumps the rings and keeps out from under the feet; and when that
 // is down it lands on its back, cuts at the core and gets over the legs that
-// come across. On the path with the power out it runs: round, over and under
+// come across. Against the crab it fights the claws from out of their reach,
+// gets off a claw's line when it locks, out of the scissors' plane, out of a
+// snap and from under a claw coming down; and when the lens gathers it keeps
+// the rifle on the face as long as it can spare, then goes to the nearest
+// shadow and stays there. It leaves the mites alone. On the path with the power out it runs: round, over and under
 // what lies in the way, and out from under what is coming down, with its blade
 // swinging by itself at the lancers. It leaves the rifle firing by itself (`auto`), and never
 // charges a shot or launches the lasers, nor swings the blade but there and at
@@ -33,6 +37,7 @@ import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
 import { flailDue } from './fallen.js';
 import { inFront } from './battlecar.js';
+import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
 import { trackAhead } from './track.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -58,6 +63,7 @@ function arenaPilot(sim, slow, aloof) {
   if (!boss) return input;
   if (sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.target && sim.target.type === 'relay') return atTheRelay(sim, input, slow);
   input.auto = true;
+  if (boss.kind === 'crab') return crabPilot(sim, input, slow);
   // Circle one way, then the other, at about 70 units (less where the arena
   // is small), bobbing with the boss. One made of parts it circles by the part
   // it is locked on, low enough to shoot in under the hull, or, when that is
@@ -107,6 +113,144 @@ function arenaPilot(sim, slow, aloof) {
   if (sim.lines.length) offTheLines(sim, input, slow);
   if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
   return input;
+}
+
+// The crab. Every way is asked for as a direction over the floor (go), the
+// arena's controls being towards what it is locked on and across.
+const CRABS = new WeakMap();
+function crabPilot(sim, input, slow) {
+  const p = sim.player, a = sim.stage.arena, c = sim.boss, seen0 = slow ? slow.reaction : 0, floor = a.floorY;
+  const go = (s, x, k = 1) => {
+    const l = Math.hypot(s, x) || 1;
+    input.throttle = (s * p.face.s + x * p.face.x) / l * k; input.x = (x * p.face.s - s * p.face.x) / l * k;
+  };
+  let mind = CRABS.get(sim);
+  if (!mind) CRABS.set(sim, mind = { hide: null, of: null, way: 1, wayT: 0 });
+  // Round it, one way and then the other, at a range: out of the claws' reach,
+  // or nearer the face. Level with what it is locked on.
+  const mark = sim.target || c, claw = mark.type === 'claw';
+  const far = claw ? Math.hypot(mark.tip.s - p.s, mark.tip.x - p.x) : Math.hypot(mark.s - p.s, mark.x - p.x);
+  const want = claw ? CFG.CRAB_SNAP_NEAR + 18 : 58;
+  if (sim.t > mind.wayT) { mind.way = -mind.way; mind.wayT = sim.t + 4 + 3 * ((sim.t * 7.3) % 1); }
+  input.x = mind.way;
+  input.throttle = clamp((far - want) / 10, -1, 1);
+  input.y = clamp((Math.max(floor + 8, mark.y) + 5 * Math.sin(sim.t * 0.9) - p.y) / 3, -1, 1);
+  // Shots about to arrive: a dash.
+  let threat = false;
+  for (const sh of sim.eShots) if (approach(sim, sh, near) && near.t < 0.22 + seen0 && near.miss < 2) { threat = true; break; }
+  // A claw's line locked on it: off it, square to it, with a dash.
+  for (const L of sim.lines) {
+    if (!L.claw || L.kind !== 'laser' || L.state !== 'lock' || beamDistance(L, p) > LASER_CLEAR + 1.5) continue;
+    const ws = p.s - L.s, wx = p.x - L.x, k = ws * L.ds + wx * L.dx;
+    let os = ws - L.ds * k, ox = wx - L.dx * k;
+    if (Math.hypot(os, ox) < 0.3) { os = -L.dx; ox = L.ds; }
+    go(os, ox);
+    if (L.t < 0.2 + seen0) threat = true;
+  }
+  // The scissors: out of their plane, down if there is room, else up.
+  const cut = c.cut;
+  if (cut && (cut.locked || c.actT < 0.6 + seen0)) {
+    const down = cut.y - floor > SCISSOR_CLEAR + CFG.ARENA_STAND + 4;
+    input.y = Math.abs(p.y - cut.y) > SCISSOR_CLEAR + 3 ? 0 : down && p.y <= cut.y ? -1 : 1;
+  }
+  // A snap: out of the mark.
+  const m = c.mark;
+  if (m && Math.hypot(p.s - m.s, p.x - m.x, p.y - m.y) < CFG.CRAB_SNAP_RADIUS + 5) {
+    go(p.s - m.s || 1, p.x - m.x);
+    if (m.locked && c.actT < 0.15 + seen0) threat = true;
+  }
+  // A claw coming down: out from under it.
+  for (const q of c.thrown) {
+    const o = q.box, cs = (o.s0 + o.s1) / 2, cx = (o.x0 + o.x1) / 2;
+    if (Math.abs(p.s - cs) < (o.s1 - o.s0) / 2 + 6 && Math.abs(p.x - cx) < (o.x1 - o.x0) / 2 + 6 && p.y < o.y1 + 8) go(p.s - cs || 1, p.x - cx);
+  }
+  // The great laser: on the face while there is time, then into the nearest
+  // shadow, and down on the floor there. Its shell is live: never onto that.
+  const z = c.laser;
+  if (z) {
+    if (mind.of !== z) { mind.of = z; mind.hide = null; }
+    const stand = { s: 0, x: 0, y: floor + CFG.ARENA_STAND };
+    if (!mind.hide || seen(sim, c, Object.assign(stand, mind.hide))) mind.hide = shadow(sim, c);
+    const to = mind.hide;
+    if (to) {
+      const d = Math.hypot(to.s - p.s, to.x - p.x), need = d / CFG.ARENA_SPEED + Math.abs(p.y - to.y) / CFG.ARENA_SPEED + 0.6 + seen0;
+      if (z.state === 'fire' || z.t < need + 0.4) {
+        const by = roundCover(sim, p, to);
+        go(by.s - p.s, by.x - p.x, by === to ? Math.min(1, d / 5) : 1);
+        input.y = clamp((to.y - p.y) / 3, -1, 1);
+        if (!p.boosting && d > 40 && z.t < need) input.dash = !p.dashHeld && p.boost >= CFG.BOOST_MIN_START;
+        else input.dash = p.boosting && d > 12;
+        if (input.dash && !p.boosting) { input.throttle = 0; input.x = 0; input.y = 0; go(to.s - p.s, to.x - p.x); }
+        // There, the mites come round at it: a shot about to arrive, a dash
+        // along the shadow, away from the lens (deeper in it), or back to the
+        // cover if the wall is behind.
+        else if (d < 6 && threat && p.dashCd <= 0 && !p.dashHeld) {
+          const L = lensOf(c), ws = p.s - L.s, wx = p.x - L.x, wl = Math.hypot(ws, wx) || 1;
+          const deeper = Math.hypot(p.s + ws / wl * 22 - a.cs, p.x + wx / wl * 22 - a.cx) < a.radius - 4;
+          go(deeper ? ws : -ws, deeper ? wx : -wx);
+          input.dash = true;
+        }
+        return input;
+      }
+    }
+  }
+  input.dash = threat && p.dashCd <= 0 && !p.dashHeld;
+  return input;
+}
+
+// The nearest place on the floor that the lens cannot see: just behind each
+// piece of cover, as seen from the lens, a claw before a rod (a rod stands
+// only one beam).
+function shadow(sim, c) {
+  const p = sim.player, a = sim.stage.arena, y = a.floorY + CFG.ARENA_STAND, lens = lensOf(c);
+  let best = null, least = Infinity;
+  for (const o of sim.arenaObstacles) {
+    const s = (o.s0 + o.s1) / 2, x = (o.x0 + o.x1) / 2, ds = s - lens.s, dx = x - lens.x, d = Math.hypot(ds, dx) || 1;
+    const out = Math.min((o.s1 - o.s0) / 2 / Math.max(1e-6, Math.abs(ds / d)), (o.x1 - o.x0) / 2 / Math.max(1e-6, Math.abs(dx / d)));
+    const at = { s: s + ds / d * (out + 3.5), x: x + dx / d * (out + 3.5), y };
+    if (Math.hypot(at.s - a.cs, at.x - a.cx) > a.radius - 3 || seen(sim, c, at)) continue;
+    const far = Math.hypot(at.s - p.s, at.x - p.x) + (o.rod !== undefined ? 25 : 0);
+    if (far < least) { least = far; best = at; }
+  }
+  return best;
+}
+
+// The way to `to` over the floor: straight, or, if a piece of cover stands
+// in the way, by whichever of its corners it can see makes the way shortest.
+// (The crab's cover is too tall to go over in the time.)
+function roundCover(sim, p, to) {
+  const ds = to.s - p.s, dx = to.x - p.x, m = CFG.PLAYER_RADIUS + 0.4;
+  const cuts = (o, e, fs, fx, ls, lx) => {        // does p→(p + l) cross box o, grown by e?
+    let t0 = 0, t1 = 1;
+    for (const [d, q, lo, hi] of [[ls, fs, o.s0 - e, o.s1 + e], [lx, fx, o.x0 - e, o.x1 + e]]) {
+      if (Math.abs(d) < 1e-9) { if (q <= lo || q >= hi) return Infinity; continue; }
+      let u = (lo - q) / d, v = (hi - q) / d;
+      if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+    }
+    return t0 < t1 ? t0 : Infinity;
+  };
+  let first = null, at = Infinity;
+  for (const o of sim.arenaObstacles) {
+    if (o.y1 < p.y - CFG.ARENA_STAND) continue;
+    const t = cuts(o, m, p.s, p.x, ds, dx);
+    if (t < at) { at = t; first = o; }
+  }
+  if (!first) return to;
+  // Its corners, in order round it: to one it can see, and on to the next
+  // if that one cannot see the place either.
+  const e = m + 1.5, o = first;
+  const k = [[o.s0 - e, o.x0 - e], [o.s0 - e, o.x1 + e], [o.s1 + e, o.x1 + e], [o.s1 + e, o.x0 - e]];
+  const sees = (q, r, grow) => cuts(o, grow, q[0], q[1], r[0] - q[0], r[1] - q[1]) === Infinity;
+  const there = [to.s, to.x], here = [p.s, p.x], len = (q, r) => Math.hypot(r[0] - q[0], r[1] - q[1]);
+  let best = to, least = Infinity;
+  k.forEach((q, i) => {
+    if (len(here, q) < 1 || !sees(here, q, 0)) return;
+    let way = sees(q, there, m) ? len(here, q) + len(q, there) : Infinity;
+    for (const j of [(i + 1) % 4, (i + 3) % 4]) if (sees(k[j], there, m)) way = Math.min(way, len(here, q) + len(q, k[j]) + len(k[j], there));
+    if (way < least) { least = way; best = { s: q[0], x: q[1] }; }
+  });
+  return best;
 }
 
 // Locked fin lines that it is on: a dash square to the first of them, across

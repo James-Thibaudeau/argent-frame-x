@@ -14,10 +14,12 @@ import { buildRival, RIVAL_MODELS } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import './sim.js';                       // before any boss: they import each other
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
+import { buildCrab, CRAB_MODELS } from './art/crab.js';
 import { buildBattlecar, restingCar } from './art/battlecar.js';
 import { solidMaterial } from './art/world.js';
 import { walker } from './walker.js';
 import { loco as engine } from './loco.js';
+import { crab } from './crab.js';
 import { createFx } from './art/fx.js';
 import { makeStage } from './stage.js';
 import { streetY } from './run.js';
@@ -140,6 +142,39 @@ SHOWS.engine = async () => {
       L.blown = !!o.boost; L.sand = o.boost ? 0 : 1;
       L.vent = o.pose === 'fly' ? { side: Math.floor(t / 3) % 3 - 1, state: t % 3 > 1.5 ? 'scald' : 'mark', k: (t % 1.5) / 1.5 } : null;
       rig.animate(L, dt, fx, camera.position);
+      fx.update(dt);
+    },
+  };
+};
+// Stage 6's crab, let down off its cables onto the floor and stepping round
+// after something going round it, its claws on that. pose=stand holds it
+// still once it is down; pose=open takes its claws off and opens its face,
+// held in its cables. It does not attack here.
+SHOWS.crab = async () => {
+  const loaded = await loadModels(CRAB_MODELS, PAINT), stage = makeStage(1, { arena: 'core' }), a = stage.arena;
+  const mech = { s: a.cs + 75, x: a.cx, y: a.floorY + 14, vs: 0, vx: 0, vy: 0, power: true, inv: 1, hull: 6, riding: null };
+  const sim = { stage, seed: 1, threat: 0, pace: 1, nextId: 1, state: 'play', mode: 'arena', events: [], enemies: [], target: null, lines: [], eShots: [], pickups: [], arenaObstacles: [...a.cover], player: mech };
+  const fresh = () => { sim.enemies = []; sim.lines = []; sim.arenaObstacles = [...a.cover]; const c = crab.spawn(sim, a); sim.boss = c; sim.enemies.push(...c.parts); return c; };
+  let c = fresh(), was = state.pose;
+  const fx = createFx(scene);
+  const rig = buildCrab(loaded, { up: new THREE.Vector3(0, 1, 0), arena: a, spot: (s, x, y, out) => out.set(x - a.cx, y - a.floorY, a.cs - s), placeAt: (s, x, y, m) => m.makeTranslation(x - a.cx, y - a.floorY, a.cs - s) });
+  const at = new THREE.Vector3();
+  return {
+    object: rig.root, radius: 40, floorY: 0, ground: 7, lookY: 12,
+    update(dt, t, o) {
+      if (o.pose !== was) { c = fresh(); was = o.pose; }
+      const a0 = o.pose === 'stand' ? 0 : t * 0.25;
+      mech.s = a.cs + Math.cos(a0) * 75; mech.x = a.cx + Math.sin(a0) * 75;
+      if (o.pose === 'open' && c.landed && c.claws.some((e) => !e.gone)) sim.enemies = sim.enemies.filter((e) => e.type !== 'claw');
+      const still = o.pose === 'stand' && c.landed && c.ai === 'fight';
+      for (let k = dt; k > 0 && !still; k -= 1 / 120) {
+        crab.step(sim, c, Math.min(k, 1 / 120));
+        c.act = 'rest'; c.actT = 1e9; c.attack = null; c.miteT = 1e9; c.laser = null;
+        for (const L of c.lines) L.len = 0;
+      }
+      sim.events.length = 0; sim.eShots.length = 0;
+      rig.animate(c, dt, fx, at.set(mech.x - a.cx, mech.y - a.floorY, a.cs - mech.s));
+      rig.marks(c, dt, t, fx);
       fx.update(dt);
     },
   };

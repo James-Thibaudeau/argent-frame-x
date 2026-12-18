@@ -37,7 +37,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -85,8 +85,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
   `wreck.js`, `desert.js` for stage 5). So is an arena that is a place of its
-  own (`plaza.js`, stage 4's relay hall, `hall.js`, and stage 5's storm,
-  `storm.js`). Every obstacle a
+  own (`plaza.js`, stage 4's relay hall, `hall.js`, stage 5's storm,
+  `storm.js`, and stage 6's core, `core.js`). Every obstacle a
   stage lays has a `look` its place's file draws, and the check holds it to that.
   Something that happens in the scenery as the mech passes a point is a cue,
   laid with `cue()`: the simulation makes it an event in `sim.events`.
@@ -105,6 +105,21 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   end. The cars let go are drawn moved back by `loco.shed`, and are a new
   `sim.arenaObstacles` array each step while they go. `locoWarning()` is
   what the HUD's box says of it.
+- Stage 6's last boss is the crab (`src/crab.js`, `kind: 'crab'`), fought in
+  the core (`ARENAS.core`, tried with `?arena=core`; drawn by
+  `src/art/core.js`, the crab itself and its beams by `src/art/crab.js`). Its
+  parts are its two claws (`c.claws`, `type` `'claw'`), its mites while they
+  live (`mite` set), and from the second claw gone its face (`c.face`, the
+  `core`); `c.bars` is what the HUD shows bars for. The claws' lines are
+  `sim.lines` with `claw` set. The great laser is `c.laser`, and whether the
+  lens can see the mech is `seen()`: the rules, the HUD's box and the floor's
+  light and shadows all ask it (the floor works it out per point on the GPU
+  the same way, against the same boxes). The room's rods are cover with `rod`
+  set; one the beam burnt goes in `c.felled` and out of
+  `sim.arenaObstacles`. A claw destroyed is `c.thrown` while it flies and then
+  a box in `c.fallen` and in `sim.arenaObstacles`, with `claw` set.
+  `crabWarning()` is what the HUD's box says of it. The stage is not in
+  `STAGES` yet.
 - A fight on the path: a stage's `holds`, laid with `battlecar()` in
   `src/stage.js`. Coming up on one the level is held there until its boss is
   beaten (`src/held.js`): `sim.mode` is `'held'` and `sim.hold` is the one
@@ -200,6 +215,11 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   and its gun is made about the point it turns on (`LOCO_TURRET`): after
   changing those, export again. The wheels' size and the hood's hinges are in
   `src/art/loco.js` as well; keep the two in step.
+- The crab's is too, by `tools/crab_model.mjs` (`--export` as above), at a
+  sixth of its size. Its shell is cut to `CRAB_HULL` and `CRAB_CUTS` in
+  `src/config.js`: after changing those, export again. The lengths of its legs
+  and arms, its hips and its jaw's hinge are in `src/art/crab.js` as well;
+  keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
