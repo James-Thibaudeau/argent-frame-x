@@ -1,0 +1,722 @@
+// dish.js (art) — stage 6's shield station, where the rival is fought the third
+// time (its rules are src/dish.js; the arena is DISH in src/stage.js):
+// a plateau among the peaks at dusk, under the station's own small shield, a
+// dome, with the great dish in the middle. world.js calls buildDish for an
+// arena whose `look` is 'dish', and hides whatever the path ran through while
+// the mech is in here.
+//
+// What is drawn:
+//   The sky at dusk, the sun just down to one side, and across the whole of it
+//     the planet's shield, a lattice of pale cells. At half, cells overhead
+//     begin to go dark; when the dish is down they all go, outward from
+//     overhead, and the asteroid is there: a second moon with a tail, growing.
+//   The plateau: plating round the dish and rock beyond, its edge dropping to a
+//     sea of cloud, and the peaks standing out of that.
+//   The dome: the station's shield, faint cells, out once the dish is down.
+//   The dish: its mount (the lower part of which is left as a stump), the bowl
+//     of panels on top, tipped back, the feed arm over it, and the column of
+//     light it sends up, which flickers when the dish is shaken, thins once the
+//     arm is gone, and goes out as it falls. Panels come off (sim.guns, marked
+//     `panel`) and lie where they land; the arm comes down across its strip
+//     and lies there; the bowl comes down face first and lies there.
+//   The rest of the cover: two generators, the bunker and two small dishes.
+//
+// Built in the arena's own space, as the plaza is: x to the right as you come
+// in, y up as on the path, z towards the gate, its middle at x = z = 0. A
+// point (s, x) of the rules is (x, y, -s) here.
+
+import * as THREE from 'three';
+import { CFG } from '../config.js';
+import { bowlAt } from '../stage.js';
+import { dress } from './surface.js';
+
+const TAU = Math.PI * 2;
+const lerp = (a, b, k) => a + (b - a) * k;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth = (k) => k * k * (3 - 2 * k);
+
+// A small seeded generator: the station is the same every time.
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
+
+// Rock: grey-brown, blotched, cracked.
+function rockPicture(rnd) {
+  const N = 512, g = canvas(N, N);
+  g.fillStyle = '#4a423f'; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 700; i++) {
+    const r = 6 + rnd() * 70, v = rnd() < 0.5 ? 0 : 255, x = rnd() * N, y = rnd() * N, e = 0.4 + rnd(), a = rnd() * 3;
+    g.fillStyle = `rgba(${v},${v},${v},${0.03 + rnd() * 0.07})`;
+    for (const dx of [0, -N, N]) for (const dy of [0, -N, N]) { g.beginPath(); g.ellipse(x + dx, y + dy, r, r * e, a, 0, TAU); g.fill(); }
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1.2;
+  for (let i = 0; i < 60; i++) {
+    let x = rnd() * N, y = rnd() * N;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 8; k++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; g.lineTo(x, y); }
+    g.stroke();
+  }
+  return g.canvas;
+}
+// Plating: big plates with seams, bolts, and a little rust.
+function platePicture(rnd) {
+  const N = 512, g = canvas(N, N), P = 128;
+  g.fillStyle = '#5b5e66'; g.fillRect(0, 0, N, N);
+  for (let y = 0; y < N; y += P) for (let x = 0; x < N; x += P) {
+    const v = 80 + rnd() * 26;
+    g.fillStyle = `rgb(${v},${v + 2},${v + 8})`; g.fillRect(x + 2, y + 2, P - 4, P - 4);
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    for (const [bx, by] of [[8, 8], [P - 10, 8], [8, P - 10], [P - 10, P - 10]]) g.fillRect(x + bx, y + by, 3, 3);
+    if (rnd() < 0.3) { g.fillStyle = `rgba(110,60,30,${0.1 + rnd() * 0.15})`; g.fillRect(x + rnd() * P * 0.6, y + rnd() * P * 0.6, 20 + rnd() * 50, 10 + rnd() * 40); }
+  }
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${rnd() * 0.08})`; g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 16, 1 + rnd() * 3); }
+  return g.canvas;
+}
+
+// The sky: dusk, the planet's shield across it, and what it was keeping off.
+const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const SKY_FRAG = `
+  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim;
+  varying vec3 vDir;
+  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+  float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+  void main() {
+    vec3 d = normalize(vDir);
+    float h = d.y, toSun = max(dot(d, uSun), 0.0);
+    // Orange at the foot of the sky, violet above it, deep blue overhead; the
+    // sun's own glow low down on its side.
+    vec3 col = mix(vec3(0.62, 0.25, 0.13), vec3(0.2, 0.09, 0.2), smoothstep(-0.02, 0.22, h));
+    col = mix(col, vec3(0.025, 0.03, 0.085), smoothstep(0.18, 0.8, h));
+    col += vec3(1.1, 0.42, 0.12) * pow(toSun, 6.0) * (1.0 - smoothstep(-0.05, 0.45, h)) * 0.9;
+    col += vec3(1.6, 0.8, 0.35) * pow(toSun, 90.0) * (1.0 - smoothstep(-0.03, 0.08, h));
+    col = mix(col, vec3(0.2, 0.11, 0.16), smoothstep(0.0, -0.12, h));
+    // Stars, high up, where the shield is out or thin.
+    float st = hash(floor(d.xz / max(h, 0.05) * 160.0)), twinkle = 0.6 + 0.4 * sin(uTime * 3.0 + st * 40.0);
+    col += vec3(0.8, 0.85, 1.0) * step(0.9975, st) * smoothstep(0.35, 0.8, h) * twinkle * (0.25 + 0.75 * uSeen);
+    col *= uDim;
+    // The shield: a ceiling of cells high over the world.
+    if (h > 0.03) {
+      vec2 p = d.xz / h * 5.0;
+      vec2 r = vec2(1.0, 1.7320508), hr = r * 0.5;
+      vec2 a = mod(p, r) - hr, b = mod(p - hr, r) - hr;
+      vec2 gv = dot(a, a) < dot(b, b) ? a : b, id = p - gv;
+      float edge = 0.5 - hexDist(gv), w = fwidth(edge) * 1.5 + 0.012;
+      float line = 1.0 - smoothstep(0.0, w, edge);
+      float cell = hash(id * 0.37 + 4.1), far = length(id);
+      // Lost: some near overhead once the arm is down (uGone), and all of
+      // them, outward from overhead, once the dish is (uDark).
+      float lost = max(step(cell, uGone * (1.0 - smoothstep(3.0, 14.0, far))), step(far + cell * 3.5, uDark));
+      float fade = smoothstep(0.03, 0.3, h) * (1.0 - lost);
+      float shimmer = 0.85 + 0.15 * sin(uTime * 1.3 + cell * 30.0);
+      col += vec3(0.42, 0.62, 0.95) * (line * 0.09 + 0.012 + 0.012 * cell) * fade * shimmer;
+    }
+    // The asteroid, once the shield is out: rock with a burning rim and a tail
+    // thrown up behind it.
+    if (uSeen > 0.001) {
+      vec3 t1 = normalize(cross(uRock, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uRock);
+      float rr = 0.045 * uGrow;
+      vec2 lc = vec2(dot(d, t1), dot(d, t2)) / rr;
+      float ahead = dot(d, uRock), l = length(lc);
+      if (ahead > 0.0) {
+        float disc = 1.0 - smoothstep(0.92, 1.04, l);
+        vec2 sl = normalize(vec2(dot(uSun, t1), dot(uSun, t2)) + 1e-4);
+        float lit = clamp(0.35 + 0.65 * dot(lc, sl) + 0.4 * sqrt(max(0.0, 1.0 - l * l)), 0.08, 1.0);
+        float n = noise(lc * 2.4 + 7.0) * 0.6 + noise(lc * 6.0) * 0.4;
+        vec3 rock = vec3(0.32, 0.27, 0.25) * (0.5 + 0.7 * n) * lit;
+        rock += vec3(1.6, 0.6, 0.15) * smoothstep(0.7, 1.0, l) * max(0.0, -lc.y) * 1.2;
+        float along = lc.y, tail = along > 0.0 ? exp(-along / 9.0) * exp(-pow(lc.x / (0.9 + along * 0.22), 2.0)) : 0.0;
+        tail *= 1.0 - disc;
+        col = mix(col, rock, disc * uSeen);
+        col += vec3(1.0, 0.55, 0.3) * tail * 0.4 * uSeen;
+        col += vec3(1.2, 0.5, 0.2) * exp(-max(0.0, l - 1.0) * 1.6) * (1.0 - disc) * 0.22 * uSeen;
+      }
+    }
+    gl_FragColor = vec4(col, 1.0);
+  }`;
+
+// The dome: the station's own small shield. Cells, brighter low down and at
+// the edge of what is seen, a line of light where it meets the ground.
+const DOME_VERT = 'varying vec3 vAt; varying vec3 vN; varying vec3 vV; void main() { vAt = position; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
+const DOME_FRAG = `
+  uniform float uOn, uTime, uR; varying vec3 vAt; varying vec3 vN; varying vec3 vV;
+  float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+  void main() {
+    vec3 d = normalize(vAt);
+    vec2 p = vec2(atan(d.x, d.z) * 9.0, asin(clamp(d.y, -1.0, 1.0)) * 9.0);
+    vec2 r = vec2(1.0, 1.7320508), hr = r * 0.5;
+    vec2 a = mod(p, r) - hr, b = mod(p - hr, r) - hr;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    float edge = 0.5 - hexDist(gv), w = fwidth(edge) * 1.5 + 0.01;
+    float line = 1.0 - smoothstep(0.0, w, edge);
+    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+    float low = 1.0 - smoothstep(0.0, 0.5, d.y), foot = exp(-vAt.y * 0.8);
+    float k = (line * (0.012 + 0.03 * low) + rim * 0.035 + foot * 0.5) * uOn;
+    gl_FragColor = vec4(vec3(0.35, 0.75, 1.15) * k, 1.0);
+  }`;
+
+// The column of light the dish sends up: soft at its edges, with light
+// running up it.
+const BEAM_VERT = 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
+const BEAM_FRAG = `
+  uniform float uOn, uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  void main() {
+    float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+    float run = 0.75 + 0.25 * sin(vUv.y * 900.0 - uTime * 14.0);
+    float foot = smoothstep(0.0, 0.004, vUv.y) * (1.0 - smoothstep(0.4, 1.0, vUv.y));
+    gl_FragColor = vec4(vec3(0.3, 0.5, 0.8) * soft * run * foot * uOn, 1.0);
+  }`;
+
+export function buildDish({ scene, stage, renderer, lights, tools }) {
+  const A = stage.arena, Y = A.floorY, R = A.radius;
+  const B = CFG.DISH_BOWL, M = CFG.DISH_MOUNT;
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  tools.placeAt(A.cs, A.cx, 0, root.matrix);
+  root.visible = false;
+  scene.add(root);
+  const inverse = root.matrix.clone().invert();
+  const rnd = seeded(6060);
+  const L = (s, x, y) => new THREE.Vector3(x, y, -s);
+  const add = (m, order) => { if (order !== undefined) m.renderOrder = order; m.frustumCulled = false; root.add(m); return m; };
+  const texture = (c, repeat = 1, srgb = true) => {
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const shared = { uTime: { value: 0 } };
+
+  // Materials. What is built is painted in code: dark plating, pale dish.
+  const metal = dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.5 }), { scale: 0.09, bump: 0.8, tint: 0.35, rough: 0.4, wear: 0.15, bare: 0x8a8d96 });
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const coloured = (geo, col) => {
+    const n = geo.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.set(col, i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return geo;
+  };
+  // A box from its corners' extremes, in the rules' terms: s, x from the middle; y as the path's.
+  const block = (s0, s1, x0, x1, y0, y1, col) => coloured(new THREE.BoxGeometry(x1 - x0, y1 - y0, s1 - s0).translate((x0 + x1) / 2, (y0 + y1) / 2, -(s0 + s1) / 2), col);
+  const merge = (list) => {
+    const geos = list.map((g) => (g.index ? g.toNonIndexed() : g));
+    let n = 0; for (const g of geos) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    let o = 0;
+    for (const g of geos) {
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3);
+      o += g.attributes.position.count;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, o * 3), 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor.subarray(0, o * 3), 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col.subarray(0, o * 3), 3));
+    return out;
+  };
+  const DARK = [0.16, 0.17, 0.2], STEEL = [0.32, 0.33, 0.37], PALE = [0.66, 0.67, 0.7], RED = [0.4, 0.09, 0.07], YELLOW = [0.75, 0.5, 0.08];
+  const AMBER_LAMP = [2.6, 1.3, 0.4], RED_LAMP = [3, 0.35, 0.25], CYAN_LAMP = [0.5, 1.8, 2.6];
+
+  // --- The sky ---------------------------------------------------------------------
+  const sun = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
+  const rockDir = new THREE.Vector3(-0.35, 0.78, -0.52).normalize();
+  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: rockDir }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 } };
+  const sky = add(new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 32), new THREE.ShaderMaterial({
+    uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
+  })), -10);
+
+  // --- The plateau, the cloud below it and the peaks --------------------------------
+  const PLATE = 104, EDGE = 560, DROP = 320;
+  const plating = new THREE.MeshStandardMaterial({ map: texture(platePicture(rnd), 1), color: 0xb8bcc6, metalness: 0.5, roughness: 0.62 });
+  const plateGeo = new THREE.CircleGeometry(PLATE, 96).rotateX(-Math.PI / 2);
+  { const uv = plateGeo.attributes.uv, pos = plateGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 14, pos.getZ(i) / 14); }
+  add(new THREE.Mesh(plateGeo.translate(0, Y, 0), plating));
+  const rock = new THREE.MeshStandardMaterial({ map: texture(rockPicture(rnd), 1), color: 0x9a8e88, metalness: 0.05, roughness: 0.95 });
+  const ringGeo = new THREE.RingGeometry(PLATE, EDGE, 128, 8).rotateX(-Math.PI / 2);
+  { const uv = ringGeo.attributes.uv, pos = ringGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 40, pos.getZ(i) / 40); }
+  add(new THREE.Mesh(ringGeo.translate(0, Y, 0), rock));
+  // The plateau's edge: a ragged cliff down into the cloud.
+  {
+    const SEG = 160, pos = [], uv = [];
+    const lip = (a) => EDGE + 14 * Math.sin(a * 7) + 9 * Math.sin(a * 17 + 1);
+    for (let i = 0; i < SEG; i++) {
+      const a0 = i / SEG * TAU, a1 = (i + 1) / SEG * TAU, r0 = lip(a0), r1 = lip(a1);
+      const p = (r, a, y) => [r * Math.sin(a), y, -r * Math.cos(a)];
+      const q = [p(r0, a0, Y), p(r1, a1, Y), p(r1 + 40, a1, Y - DROP), p(r0 + 40, a0, Y - DROP)];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push((k === 1 || k === 2 ? i + 1 : i) * 0.6, k >= 2 ? 8 : 0); }
+      // and a skirt of rock from the ring's edge out to the lip
+      const s = [p(EDGE, a0, Y + 0.01), p(EDGE, a1, Y + 0.01), p(r1, a1, Y + 0.01), p(r0, a0, Y + 0.01)];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...s[k]); uv.push(s[k][0] / 40, s[k][2] / 40); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const m = add(new THREE.Mesh(g, rock));
+    m.material.side = THREE.DoubleSide;
+  }
+  // The sea of cloud, lit from the sun's side, out to the horizon.
+  const CLOUD_Y = Y - DROP + 30;
+  add(new THREE.Mesh(new THREE.CircleGeometry(4800, 96).rotateX(-Math.PI / 2).translate(0, CLOUD_Y, 0), new THREE.ShaderMaterial({
+    uniforms: { ...shared, uSun: { value: sun }, uDim: skyU.uDim }, fog: false,
+    vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uSun; uniform float uTime, uDim; varying vec3 vAt;
+      float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+      void main() {
+        vec2 p = vAt.xz * 0.004 + vec2(uTime * 0.003, 0.0);
+        float n = fbm(p + 0.8 * fbm(p * 1.8));
+        vec3 d = normalize(vec3(vAt.x, 0.0, vAt.z));
+        float toSun = max(dot(d, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0), r = length(vAt.xz);
+        vec3 col = mix(vec3(0.09, 0.06, 0.12), vec3(0.42, 0.2, 0.2), smoothstep(0.35, 0.8, n));
+        col += vec3(0.7, 0.3, 0.1) * pow(toSun, 3.0) * smoothstep(0.4, 0.85, n);
+        vec3 far = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
+        col = mix(col, far, smoothstep(900.0, 4200.0, r));
+        gl_FragColor = vec4(col * uDim, 1.0);
+      }`,
+  })));
+  // The peaks: two ranges of them round the horizon, out of the cloud, each a
+  // band whose top is the ridgeline. Dark rock; snow streaked down from the
+  // ridges, pink in the last light away from the sun, and towards it the
+  // ridges lit from behind. The far range is hazier.
+  const RIDGE_FRAG = `
+    uniform vec3 uSun; uniform float uFar, uDim; varying vec3 vAt; varying float vUp;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+    void main() {
+      vec3 d = normalize(vec3(vAt.x, 0.0, vAt.z));
+      float toSun = max(dot(d, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0), a = atan(vAt.x, vAt.z);
+      float streak = noise(vec2(a * 90.0, vUp * 5.0)) * 0.6 + noise(vec2(a * 340.0, vUp * 14.0)) * 0.4;
+      float snow = smoothstep(0.7, 0.85, streak * 0.55 + vUp * 0.75);
+      vec3 rock = mix(vec3(0.035, 0.03, 0.05), vec3(0.075, 0.05, 0.08), vUp);
+      vec3 glow = mix(vec3(0.6, 0.34, 0.4), vec3(0.2, 0.18, 0.28), toSun);
+      vec3 col = mix(rock, glow * (0.3 + 0.7 * vUp), snow * 0.8);
+      col += vec3(1.3, 0.55, 0.2) * pow(toSun, 6.0) * smoothstep(0.9, 1.0, vUp) * 0.8;
+      vec3 haze = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
+      col = mix(col, haze, uFar * (1.0 - 0.5 * vUp) + (1.0 - uFar) * (1.0 - smoothstep(0.0, 0.35, vUp)) * 0.7);
+      gl_FragColor = vec4(col * uDim, 1.0);
+    }`;
+  const ridge = (dist, low, high, far, seed) => {
+    const N = 720, pos = [], up = [];
+    const r2 = seeded(seed), ph = Array.from({ length: 8 }, () => r2() * TAU);
+    const tall = (a) => {
+      let v = 0, amp = 1, k = 3;
+      for (let i = 0; i < 8; i++) { v += amp * Math.abs(Math.sin(a * k + ph[i])); amp *= 0.55; k *= 2.1; }
+      return low + (high - low) * Math.pow(v / 2.1, 1.6);
+    };
+    for (let i = 0; i < N; i++) {
+      const a0 = i / N * TAU, a1 = (i + 1) / N * TAU, h0 = tall(a0), h1 = tall(a1);
+      const p = (a, y) => [dist * Math.sin(a), y, -dist * Math.cos(a)];
+      const q = [p(a0, CLOUD_Y - 40), p(a1, CLOUD_Y - 40), p(a1, CLOUD_Y + h1), p(a0, CLOUD_Y + h0)], u = [0, 0, 1, 1];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); up.push(u[k]); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('up', new THREE.Float32BufferAttribute(up, 1));
+    return add(new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uSun: { value: sun }, uFar: { value: far }, uDim: skyU.uDim }, side: THREE.DoubleSide, fog: false,
+      vertexShader: 'attribute float up; varying vec3 vAt; varying float vUp; void main() { vAt = position; vUp = up; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: RIDGE_FRAG,
+    })), -6);
+  };
+  ridge(3600, 120, 900, 0.55, 71);
+  ridge(2100, 40, 620, 0.12, 29);
+
+  // --- The dome --------------------------------------------------------------------------
+  const domeU = { ...shared, uOn: { value: 1 }, uR: { value: R } };
+  add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 32, 0, TAU, 0, Math.PI / 2).translate(0, Y, 0), new THREE.ShaderMaterial({
+    uniforms: domeU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: DOME_VERT.replace('vAt = position;', `vAt = position - vec3(0.0, ${Y.toFixed(2)}, 0.0);`), fragmentShader: DOME_FRAG,
+  })), 2);
+
+  // --- The station's cover --------------------------------------------------------------
+  const geos = [], lamps = [];
+  const lampBox = (s0, s1, x0, x1, y0, y1, col) => lamps.push(block(s0, s1, x0, x1, y0, y1, col));
+  const coverOf = (name) => A.cover.filter((o) => o.name === name).map((o) => ({ s0: o.s0 - A.cs, s1: o.s1 - A.cs, x0: o.x0 - A.cx, x1: o.x1 - A.cx, h: o.y1 - Y }));
+  for (const g of coverOf('generator')) {
+    // Long and low: a ribbed housing, a deck on top with its coils let into
+    // it, and vents along the sides that glow.
+    const along = g.s1 - g.s0 > g.x1 - g.x0;
+    geos.push(block(g.s0, g.s1, g.x0, g.x1, Y, Y + g.h - 0.6, STEEL), block(g.s0 - 0.3, g.s1 + 0.3, g.x0 - 0.3, g.x1 + 0.3, Y + g.h - 0.6, Y + g.h, DARK));
+    geos.push(block(g.s0 - 0.5, g.s1 + 0.5, g.x0 - 0.5, g.x1 + 0.5, Y, Y + 0.8, DARK));
+    const n = 4, len = along ? g.s1 - g.s0 : g.x1 - g.x0;
+    for (let k = 0; k < n; k++) {
+      const c = (k + 0.5) / n * len;
+      if (along) { lampBox(g.s0 + c - 2, g.s0 + c + 2, (g.x0 + g.x1) / 2 - 2, (g.x0 + g.x1) / 2 + 2, Y + g.h, Y + g.h + 0.05, CYAN_LAMP); lampBox(g.s0 + c - 2.5, g.s0 + c + 2.5, g.x0 - 0.12, g.x0, Y + 2, Y + 3, CYAN_LAMP); lampBox(g.s0 + c - 2.5, g.s0 + c + 2.5, g.x1, g.x1 + 0.12, Y + 2, Y + 3, CYAN_LAMP); }
+      else { lampBox((g.s0 + g.s1) / 2 - 2, (g.s0 + g.s1) / 2 + 2, g.x0 + c - 2, g.x0 + c + 2, Y + g.h, Y + g.h + 0.05, CYAN_LAMP); lampBox(g.s0 - 0.12, g.s0, g.x0 + c - 2.5, g.x0 + c + 2.5, Y + 2, Y + 3, CYAN_LAMP); lampBox(g.s1, g.s1 + 0.12, g.x0 + c - 2.5, g.x0 + c + 2.5, Y + 2, Y + 3, CYAN_LAMP); }
+    }
+    // Fins down its sides.
+    for (let c = 1; c < len; c += 2) {
+      if (along) for (const x of [g.x0 - 0.35, g.x1]) geos.push(block(g.s0 + c - 0.15, g.s0 + c + 0.15, x, x + 0.35, Y + 3.4, Y + g.h - 1, DARK));
+      else for (const s of [g.s0 - 0.35, g.s1]) geos.push(block(s, s + 0.35, g.x0 + c - 0.15, g.x0 + c + 0.15, Y + 3.4, Y + g.h - 1, DARK));
+    }
+  }
+  for (const b of coverOf('bunker')) {
+    // Low and thick, its roof sloped to an edge, slit windows lit warm, a door.
+    geos.push(block(b.s0, b.s1, b.x0, b.x1, Y, Y + b.h - 1.2, [0.36, 0.35, 0.34]), block(b.s0 + 0.8, b.s1 - 0.8, b.x0 + 0.8, b.x1 - 0.8, Y + b.h - 1.2, Y + b.h, [0.3, 0.29, 0.28]));
+    for (const s of [b.s0 - 0.1, b.s1]) for (let x = b.x0 + 2; x < b.x1 - 3; x += 4.5) lampBox(s, s + 0.1, x, x + 2.8, Y + b.h - 3.4, Y + b.h - 2.8, AMBER_LAMP);
+    for (const x of [b.x0 - 0.1, b.x1]) for (let s = b.s0 + 2; s < b.s1 - 3; s += 4.5) lampBox(s, s + 2.8, x, x + 0.1, Y + b.h - 3.4, Y + b.h - 2.8, AMBER_LAMP);
+    geos.push(block(b.s0 - 0.4, b.s0, -1.6 + (b.x0 + b.x1) / 2, 1.6 + (b.x0 + b.x1) / 2, Y, Y + 3.6, DARK));
+    lampBox(b.s0 - 0.5, b.s0 - 0.4, -1.6 + (b.x0 + b.x1) / 2, 1.6 + (b.x0 + b.x1) / 2, Y + 3.6, Y + 3.9, AMBER_LAMP);
+    geos.push(block(b.s0 + 2, b.s0 + 2.4, b.x1 - 2.4, b.x1 - 2, Y + b.h, Y + b.h + 3, STEEL));
+    lampBox(b.s0 + 2, b.s0 + 2.4, b.x1 - 2.4, b.x1 - 2, Y + b.h + 3, Y + b.h + 3.4, RED_LAMP);
+  }
+  for (const d of coverOf('minidish')) {
+    // A lattice mast with a small dish on top, turned to the sky.
+    const cs = (d.s0 + d.s1) / 2, cx = (d.x0 + d.x1) / 2;
+    for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) geos.push(block(cs + i * 1.6 - 0.2, cs + i * 1.6 + 0.2, cx + j * 1.6 - 0.2, cx + j * 1.6 + 0.2, Y, Y + d.h - 2, STEEL));
+    for (let y = 2; y < d.h - 2; y += 2.5) geos.push(block(d.s0, d.s1, d.x0, d.x1, Y + y, Y + y + 0.25, DARK));
+    geos.push(block(d.s0 + 0.5, d.s1 - 0.5, d.x0 + 0.5, d.x1 - 0.5, Y + d.h - 2, Y + d.h - 1.2, DARK));
+    const head = coloured(new THREE.SphereGeometry(5, 20, 4, 0, TAU, Math.PI * 0.8, Math.PI * 0.2), PALE);
+    head.translate(0, 4.6, 0).rotateX(-0.5).translate(cx, Y + d.h - 0.6, -cs);
+    geos.push(head);
+    lampBox(cs - 0.2, cs + 0.2, cx - 0.2, cx + 0.2, Y + d.h + 1.3, Y + d.h + 1.8, RED_LAMP);
+  }
+  // Paint on the plating: a ring round the mount, and lines out to the station's blocks.
+  const paint = (s0, s1, x0, x1, col) => lamps.push(block(s0, s1, x0, x1, Y + 0.02, Y + 0.05, col));
+  for (let i = 0; i < 64; i++) {
+    const a0 = i / 64 * TAU, a1 = a0 + TAU / 64 * 0.6, r = 21;
+    if (i % 2) continue;
+    const p = (a) => [M.s + r * Math.cos(a), M.x + r * Math.sin(a)];
+    const [s0, x0] = p(a0), [s1, x1] = p(a1);
+    paint(Math.min(s0, s1) - 0.25, Math.max(s0, s1) + 0.25, Math.min(x0, x1) - 0.25, Math.max(x0, x1) + 0.25, [0.5, 0.33, 0.05]);
+  }
+  for (const [s0, s1, x0, x1] of [[-100, -30, -0.4, 0.4], [30, 100, -0.4, 0.4], [-0.4, 0.4, 20, 100], [-0.4, 0.4, -100, -20]]) paint(s0, s1, x0, x1, [0.3, 0.3, 0.32]);
+  // The line of light where the dome meets the ground.
+  const footMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.2, 1.9), side: THREE.DoubleSide });
+  {
+    const SEG = 128, pos = [];
+    for (let i = 0; i < SEG; i++) {
+      const a0 = i / SEG * TAU, a1 = (i + 1) / SEG * TAU, p = (r, a) => [r * Math.sin(a), Y + 0.06, -r * Math.cos(a)];
+      const q = [p(R - 0.3, a0), p(R + 0.3, a0), p(R + 0.3, a1), p(R - 0.3, a1)];
+      for (const k of [0, 1, 2, 0, 2, 3]) pos.push(...q[k]);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    add(new THREE.Mesh(g, footMat));
+  }
+
+  // --- The mount: plated, ribbed, red lamps at its corners. The part above
+  // DISH_STUMP is a piece of its own, which gives when the rival is thrown
+  // into it and is gone once the bowl is down.
+  const STUMP = CFG.DISH_STUMP, ms0 = M.s - M.half, ms1 = M.s + M.half, mx0 = M.x - M.half, mx1 = M.x + M.half;
+  const mountPiece = (y0, y1) => {
+    const parts = [block(ms0, ms1, mx0, mx1, Y + y0, Y + y1, STEEL)];
+    // A buttress down each corner.
+    const span = (lo, hi, k) => (k > 0 ? [hi - 2.2, hi + 0.6] : [lo - 0.6, lo + 2.2]);
+    for (const k of [-1, 1]) for (const j of [-1, 1]) parts.push(block(...span(ms0, ms1, k), ...span(mx0, mx1, j), Y + y0, Y + y1, DARK));
+    for (let y = y0 + 4; y < y1 - 1; y += 6) parts.push(block(ms0 - 0.3, ms1 + 0.3, mx0 - 0.3, mx1 + 0.3, Y + y, Y + y + 0.5, DARK));
+    return parts;
+  };
+  geos.push(...mountPiece(0, STUMP));
+  geos.push(block(ms0 - 0.5, ms0, M.x - 2.2, M.x + 2.2, Y, Y + 5.5, DARK));                  // a door, on the gate's side
+  lampBox(ms0 - 0.6, ms0 - 0.5, M.x - 2.2, M.x + 2.2, Y + 5.5, Y + 5.8, AMBER_LAMP);
+  add(new THREE.Mesh(merge(geos), metal));
+  add(new THREE.Mesh(merge(lamps), lampMat));
+
+  // The upper mount turns about the middle of its foot, where it gives.
+  const upper = new THREE.Group();
+  upper.position.copy(L(M.s, M.x, Y + STUMP));
+  root.add(upper);
+  {
+    const parts = mountPiece(STUMP, M.h).map((g) => g.translate(-M.x, -(Y + STUMP), M.s));
+    // The yoke on top that holds the bowl, and the lamps.
+    parts.push(coloured(new THREE.CylinderGeometry(4.2, 6, B.vertex - M.h + 0.5, 24).translate(0, M.h - STUMP + (B.vertex - M.h) / 2, 0), DARK));
+    for (const j of [-1, 1]) parts.push(coloured(new THREE.BoxGeometry(1.6, 9, 5).translate(j * 5.4, M.h - STUMP + 3.5, 0), STEEL));
+    upper.add(new THREE.Mesh(merge(parts), metal));
+    const lit = [];
+    for (const k of [-1, 1]) for (const j of [-1, 1]) lit.push(coloured(new THREE.BoxGeometry(0.8, 0.8, 0.8).translate(j * (M.half + 0.2), M.h - STUMP + 0.4, -k * (M.half + 0.2)), RED_LAMP));
+    upper.add(new THREE.Mesh(merge(lit), lampMat));
+  }
+  upper.traverse((o) => { o.frustumCulled = false; });
+  // Broken off: what is left on the stump once the rest has gone.
+  const shards = new THREE.Group();
+  {
+    const parts = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * TAU, w = 2 + rnd() * 4, h = 1.5 + rnd() * 5;
+      const g = coloured(new THREE.BoxGeometry(w, h, 1.4), i % 3 ? STEEL : DARK).rotateZ((rnd() - 0.5) * 0.7).rotateY(a);
+      g.translate(Math.sin(a) * (M.half - 2) + M.x, Y + STUMP + h / 2 - 0.6, -(Math.cos(a) * (M.half - 2) + M.s));
+      parts.push(g);
+    }
+    shards.add(new THREE.Mesh(merge(parts), metal));
+    shards.visible = false;
+    shards.traverse((o) => { o.frustumCulled = false; });
+    root.add(shards);
+  }
+
+  // --- The bowl ---------------------------------------------------------------------
+  // Made in its own frame, the vertex at the middle, its axis up, u along -z
+  // and v along x (so that turned by the tilt about x it is where bowlAt has
+  // it), and turned and placed as a whole.
+  const bowl = new THREE.Group();
+  root.add(bowl);
+  const BR = B.radius, lift = (u, v) => B.depth * (u * u + v * v) / (BR * BR);
+  const local = (u, v, h) => new THREE.Vector3(v, lift(u, v) + h, -u);
+  const normalAt = (u, v) => new THREE.Vector3(-2 * B.depth * v / (BR * BR), 1, -2 * B.depth * u / (BR * BR)).normalize();
+  // The shell: its face set back under the panels, dark, and its underside,
+  // ribbed; a rim round its edge.
+  {
+    const RINGS = 18, SEG = 72, face = [], under = [];
+    for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEG; j++) {
+      const r0 = i / RINGS * BR, r1 = (i + 1) / RINGS * BR, a0 = j / SEG * TAU, a1 = (j + 1) / SEG * TAU;
+      const P = (r, a, h) => local(r * Math.cos(a), r * Math.sin(a), h);
+      const q = [P(r0, a0, -0.25), P(r1, a0, -0.25), P(r1, a1, -0.25), P(r0, a1, -0.25)];
+      for (const k of [0, 2, 1, 0, 3, 2]) face.push(q[k].x, q[k].y, q[k].z);
+      const w = [P(r0, a0, -B.thick), P(r1, a0, -B.thick), P(r1, a1, -B.thick), P(r0, a1, -B.thick)];
+      for (const k of [0, 1, 2, 0, 2, 3]) under.push(w[k].x, w[k].y, w[k].z);
+      if (i === RINGS - 1) {
+        const e = [P(BR, a0, -B.thick), P(BR, a1, -B.thick), P(BR, a1, 0.3), P(BR, a0, 0.3)];
+        for (const k of [0, 1, 2, 0, 2, 3]) under.push(e[k].x, e[k].y, e[k].z);
+      }
+    }
+    const geo = (pos, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return coloured(g, col); };
+    const shell = new THREE.Mesh(merge([geo(face, [0.07, 0.075, 0.09]), geo(under, [0.27, 0.28, 0.31])]), dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide }), { scale: 0.1, bump: 0.6, tint: 0.3, rough: 0.3, wear: 0.1 }));
+    bowl.add(shell);
+    // Ribs under it, out from the hub, and the hub.
+    const ribs = [];
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * TAU;
+      for (let i = 0; i < 10; i++) {
+        const r0 = 3 + i / 10 * (BR - 3), r1 = 3 + (i + 1) / 10 * (BR - 3);
+        const p0 = local(r0 * Math.cos(a), r0 * Math.sin(a), -B.thick), p1 = local(r1 * Math.cos(a), r1 * Math.sin(a), -B.thick);
+        const g = new THREE.BoxGeometry(0.7, 0.8, p0.distanceTo(p1) + 0.1);
+        const m = new THREE.Matrix4().lookAt(p0, p1, new THREE.Vector3(0, 1, 0)).setPosition(p0.clone().add(p1).multiplyScalar(0.5).add(new THREE.Vector3(0, -0.35, 0)));
+        ribs.push(coloured(g.applyMatrix4(m), DARK));
+      }
+    }
+    ribs.push(coloured(new THREE.CylinderGeometry(4, 4.4, 3, 24).translate(0, -1.6, 0), DARK));
+    ribs.push(coloured(new THREE.TorusGeometry(BR + 0.1, 0.55, 6, 96).rotateX(Math.PI / 2).translate(0, B.depth + 0.1, 0), STEEL));
+    bowl.add(new THREE.Mesh(merge(ribs), metal));
+    const rimLamps = [];
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; rimLamps.push(coloured(new THREE.BoxGeometry(0.7, 0.7, 0.7).translate(Math.sin(a) * (BR + 0.3), B.depth + 0.7, -Math.cos(a) * (BR + 0.3)), RED_LAMP)); }
+    bowl.add(new THREE.Mesh(merge(rimLamps), lampMat));
+  }
+  // The panels: a grid of them over the face, pale, each turned to the face
+  // where it is. One comes off for each panel the rules let go.
+  const CELL = 5, cells = [];
+  for (let u = -BR + CELL / 2; u < BR; u += CELL) for (let v = -BR + CELL / 2; v < BR; v += CELL) if (Math.hypot(u, v) < BR - CELL * 0.45) cells.push({ u, v, gone: false });
+  const panelGeo = new THREE.BoxGeometry(CELL * 0.94, 0.18, CELL * 0.94);
+  const panelMat = dress(new THREE.MeshStandardMaterial({ color: 0xd8dbe2, metalness: 0.3, roughness: 0.42 }), { scale: 0.18, bump: 0.5, tint: 0.2, rough: 0.2, wear: 0.05 });
+  const panels = new THREE.InstancedMesh(panelGeo, panelMat, cells.length);
+  const PM = new THREE.Matrix4(), PQ = new THREE.Quaternion(), PS = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Vector3();
+  const panelPose = (c, out) => out.compose(local(c.u, c.v, 0.05), PQ.setFromUnitVectors(UP, normalAt(c.u, c.v)), PS);
+  const tint = new THREE.Color();
+  cells.forEach((c, i) => { panels.setMatrixAt(i, panelPose(c, PM)); panels.setColorAt(i, tint.setScalar(0.85 + 0.15 * rnd())); });
+  panels.frustumCulled = false;
+  bowl.add(panels);
+  bowl.traverse((o) => { o.frustumCulled = false; });
+  const VERTEX = L(M.s, M.x, Y + B.vertex);
+  bowl.position.copy(VERTEX); bowl.rotation.x = B.tilt;
+  bowl.updateMatrix();
+  const bowlRest = bowl.matrix.clone().invert();       // from where the bowl stands to its own frame
+
+  // Panels coming down (one per mark: from the bowl to the ground) and lying.
+  const MOST = 60;
+  const loose = new THREE.InstancedMesh(panelGeo, panelMat, MOST);
+  loose.count = 0; loose.frustumCulled = false;
+  root.add(loose);
+  const falling = new Map(), lying = [];   // falling: mark id → { from, to, spin }; lying: matrices
+  const W = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+  // The cell over a point of the ground, of those still on the bowl.
+  function cellOver(s, x) {
+    let best = -1, least = Infinity;
+    const P = { s: 0, x: 0, y: 0 };
+    cells.forEach((c, i) => {
+      if (c.gone) return;
+      bowlAt(c.u, c.v, 0, P);
+      const d = Math.hypot(P.s - s, P.x - x);
+      if (d < least) { least = d; best = i; }
+    });
+    return best;
+  }
+
+  // --- The feed arm: a boom from the rim up to the focus, with the horn there.
+  const FOCUS = BR * BR / (4 * B.depth);
+  const armRoot0 = (() => { const p = bowlAt(0, -BR, 0); return L(p.s, p.x, Y + p.y); })();
+  const armTip0 = (() => { const p = bowlAt(0, 0, FOCUS); return L(p.s, p.x, Y + p.y); })();
+  const ARM = CFG.DISH_ARM, armRoot1 = L(ARM.s, ARM.x + ARM.hx, Y + ARM.h / 2), armTip1 = L(ARM.s, ARM.x - ARM.hx, Y + ARM.h / 2);
+  const armLen = armRoot0.distanceTo(armTip0);
+  const arm = new THREE.Group();
+  root.add(arm);
+  {
+    // Made along -z from its root: four rails, braced, a horn at the end.
+    const parts = [], H = 1.6;
+    for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(coloured(new THREE.BoxGeometry(0.35, 0.35, armLen).translate(i * H, j * H, -armLen / 2), STEEL));
+    for (let z = 2; z < armLen - 2; z += 3.2) {
+      parts.push(coloured(new THREE.BoxGeometry(2 * H, 0.22, 0.22).translate(0, H, -z), DARK), coloured(new THREE.BoxGeometry(2 * H, 0.22, 0.22).translate(0, -H, -z), DARK));
+      parts.push(coloured(new THREE.BoxGeometry(0.22, 2 * H, 0.22).translate(H, 0, -z), DARK), coloured(new THREE.BoxGeometry(0.22, 2 * H, 0.22).translate(-H, 0, -z), DARK));
+    }
+    parts.push(coloured(new THREE.CylinderGeometry(1.2, 2.6, 4, 16).rotateX(-Math.PI / 2).translate(0, 0, -armLen + 1.5), PALE));
+    parts.push(coloured(new THREE.BoxGeometry(4, 4, 2).translate(0, 0, -armLen + 4.2), DARK));
+    arm.add(new THREE.Mesh(merge(parts), metal));
+    arm.add(new THREE.Mesh(coloured(new THREE.TorusGeometry(1.6, 0.18, 6, 20).translate(0, 0, -armLen - 0.4), CYAN_LAMP), lampMat));
+    arm.traverse((o) => { o.frustumCulled = false; });
+  }
+  const placeArm = (rootAt, dir) => { arm.position.copy(rootAt); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir); };
+  const dir0 = armTip0.clone().sub(armRoot0).normalize(), dir1 = armTip1.clone().sub(armRoot1).normalize();
+  placeArm(armRoot0, dir0);
+
+  // --- The column of light, from the face of the bowl along its axis.
+  const beamU = { ...shared, uOn: { value: 1 } };
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({
+    uniforms: beamU, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  }));
+  beam.frustumCulled = false; beam.renderOrder = 3;
+  bowl.add(beam);
+  const BEAM_R = 2.2, BEAM_LONG = 4800;
+  beam.position.set(0, 1, 0); beam.scale.set(BEAM_R, BEAM_LONG, BEAM_R);
+
+  // --- The light, while the mech is in here; what it was is put back after.
+  const FOG = new THREE.Color(0.2, 0.11, 0.16);
+  const was = {
+    fog: scene.fog.color.clone(), near: scene.fog.near, far: scene.fog.far, back: scene.background ? scene.background.clone() : null, env: scene.environmentIntensity, expo: renderer.toneMappingExposure,
+    hemi: lights.hemi.color.clone(), ground: lights.hemi.groundColor.clone(), hemiI: lights.hemi.intensity,
+    key: lights.key.color.clone(), keyI: lights.key.intensity, keyAt: lights.key.position.clone(), rim: lights.rim.color.clone(), rimI: lights.rim.intensity, rimAt: lights.rim.position.clone(), fillI: lights.fill.intensity,
+  };
+  const dir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(root.matrix);
+  const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7);
+  let inside = false, clock = 0, flick = 0, armT = -1, gone = 0;
+
+  function enter() {
+    root.visible = true;
+    lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
+    lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
+    lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
+  }
+  function leave() {
+    root.visible = false;
+    scene.fog.color.copy(was.fog); scene.fog.near = was.near; scene.fog.far = was.far; if (was.back) scene.background.copy(was.back);
+    scene.environmentIntensity = was.env; renderer.toneMappingExposure = was.expo;
+    lights.hemi.color.copy(was.hemi); lights.hemi.groundColor.copy(was.ground); lights.hemi.intensity = was.hemiI;
+    lights.key.color.copy(was.key); lights.key.intensity = was.keyI; lights.key.position.copy(was.keyAt);
+    lights.rim.color.copy(was.rim); lights.rim.intensity = was.rimI; lights.rim.position.copy(was.rimAt); lights.fill.intensity = was.fillI;
+  }
+
+  // A one-off from the simulation.
+  function consume(e) {
+    if (e.type === 'dishshake') flick = 1;
+  }
+
+  // Once a picture. Returns whether the mech is in here.
+  function frame(sim, dt, camera, fx) {
+    const here = sim.mode === 'arena' && sim.player.s > A.entryS - 60;
+    if (here !== inside) { inside = here; if (here) enter(); else leave(); }
+    if (!inside) return false;
+    clock += dt;
+    shared.uTime.value = clock % 1000;
+    const d = sim.dish || { arm: 'up', fall: 'up', downT: -1 };
+    const since = d.fall === 'down' ? sim.t - d.downT : -1;
+
+    // The light: dusk, and darker once the shield is out.
+    gone = since < 0 ? 0 : Math.min(1, since / 3);
+    scene.fog.color.copy(FOG).multiplyScalar(1 - 0.35 * gone); scene.fog.near = 320; scene.fog.far = 5200;
+    if (scene.background) scene.background.copy(scene.fog.color);
+    scene.environmentIntensity = lerp(0.5, 0.35, gone);
+    renderer.toneMappingExposure = 1.15;
+    lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.key.intensity = lerp(1.35, 1.1, gone); lights.rim.intensity = 0.7; lights.fill.intensity = 0.25;
+
+    // The sky: cells go overhead once the arm is down, and all of them once the dish is.
+    if (d.arm !== 'up' && armT < 0) armT = clock;
+    skyU.uGone.value = armT < 0 ? 0 : Math.min(0.45, (clock - armT) / 40);
+    skyU.uDark.value = since < 0 ? 0 : since * since * 6;
+    skyU.uSeen.value = since < 0 ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
+    skyU.uGrow.value = 1 + Math.max(0, since) * 0.006;
+    skyU.uDim.value = 1 - 0.25 * gone;
+
+    // The dome goes out with the dish, flickering.
+    domeU.uOn.value = since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 3 ? 1 : 0.2) * (1 - since / 1.2) : 0;
+    footMat.color.setRGB(0.35, 1.2, 1.9).multiplyScalar(domeU.uOn.value);
+
+    // The column: it flickers when the dish is shaken, thins and stutters once
+    // the arm is down, and goes out as the dish falls.
+    flick = Math.max(0, flick - dt * 4);
+    const thin = d.arm === 'up' ? 1 : 0.45, stutter = d.arm === 'up' ? 1 : (Math.sin(clock * 37) > -0.6 ? 1 : 0.15);
+    const fall = d.fall === 'up' ? 1 : d.fall === 'thrown' ? 0.8 : d.fall === 'give' ? (Math.floor(clock * 30) % 2 ? 0.6 : 0.1) : 0;
+    beamU.uOn.value = (1 - 0.7 * flick) * stutter * fall;
+    beam.visible = beamU.uOn.value > 0.01;
+    beam.scale.set(BEAM_R * thin, BEAM_LONG, BEAM_R * thin);
+
+    // Panels: one off the bowl for each new mark, falling to where it lands,
+    // and then lying there.
+    const seen = new Set();
+    for (const m of sim.guns) {
+      if (m.panel === undefined) continue;
+      seen.add(m.id);
+      if (!falling.has(m.id)) {
+        const i = cellOver(m.s - A.cs, m.x - A.cx);
+        if (i >= 0) { cells[i].gone = true; panels.setMatrixAt(i, PM.makeScale(0, 0, 0)); panels.instanceMatrix.needsUpdate = true; }
+        const from = new THREE.Matrix4();
+        if (i >= 0) bowl.updateMatrix(), from.multiplyMatrices(bowl.matrix, panelPose(cells[i], PM));
+        else from.makeTranslation(m.x - A.cx, m.top, -(m.s - A.cs));
+        falling.set(m.id, { m, from, to: L(m.s - A.cs, m.x - A.cx, Y + 0.3), spin: [(rnd() - 0.5) * 6, (rnd() - 0.5) * 6, (rnd() - 0.5) * 6] });
+      }
+    }
+    let n = 0;
+    for (const [id, f] of falling) {
+      if (!seen.has(id)) {
+        // Down: it lies where it landed, a little askew.
+        falling.delete(id);
+        if (lying.length < MOST - 8) lying.push(new THREE.Matrix4().compose(f.to, Q.setFromEuler(E.set((rnd() - 0.5) * 0.25, rnd() * TAU, (rnd() - 0.5) * 0.25)), PS));
+        continue;
+      }
+      const k = clamp(1 - f.m.t / f.m.fuse, 0, 1), drop = Math.max(0, (k - 0.08) / 0.92) ** 2;
+      f.from.decompose(W, Q, SC);
+      W.lerp(f.to, drop);
+      Q.multiply(QS.setFromEuler(E.set(f.spin[0] * drop, f.spin[1] * drop, f.spin[2] * drop)));
+      const shake = k < 0.08 ? 0.15 * Math.sin(clock * 60) : 0;
+      loose.setMatrixAt(n++, PM.compose(W.add(V0.set(shake, 0, 0)), Q, PS));
+    }
+    for (const mtx of lying) loose.setMatrixAt(n++, mtx);
+    loose.count = n; loose.instanceMatrix.needsUpdate = true;
+
+    // The mount gives; the bowl comes down face first beyond it, and lies there.
+    const bowlMark = sim.guns.find((m) => m.bowl);
+    const [fs, fx_] = CFG.DISH_FALL_AT;
+    if (d.fall === 'down') {
+      setBowl(1, fs, fx_);
+      upper.visible = false; shards.visible = true;
+    } else if (d.fall === 'falling' && bowlMark) {
+      const k = clamp(1 - bowlMark.t / bowlMark.fuse, 0, 1);
+      setBowl(k, fs, fx_);
+      upper.visible = true; shards.visible = k > 0.3;
+      upper.rotation.set(-0.08 - 0.2 * k, 0, 0.05 * k); upper.scale.set(1, Math.max(0.02, 1 - 1.4 * k), 1);
+    } else if (d.fall === 'give') {
+      const j = 0.01 * Math.sin(clock * 40);
+      upper.rotation.set(-0.08 + j, 0, 0.03); upper.scale.set(1, 0.97, 1);
+      bowl.position.copy(VERTEX).add(V0.set(0, -0.8, -0.6)); bowl.rotation.set(B.tilt - 0.1 + j, 0, 0.02);
+    } else {
+      upper.rotation.set(0, 0, 0); upper.scale.set(1, 1, 1); upper.visible = true; shards.visible = false;
+      bowl.position.copy(VERTEX); bowl.rotation.set(B.tilt, 0, 0);
+    }
+    // The arm: up, coming down across its strip, or lying there. (One still
+    // up when the bowl goes comes down with it.)
+    const armMark = sim.guns.find((m) => m.arm);
+    if (d.arm === 'up' && d.fall !== 'up' && d.fall !== 'thrown') {
+      placeArm(armRoot0, dir0); arm.updateMatrix(); bowl.updateMatrix();
+      PM.multiplyMatrices(bowl.matrix, bowlRest).multiply(arm.matrix).decompose(arm.position, arm.quaternion, SC);
+    } else if (d.arm === 'down') placeArm(armRoot1, dir1);
+    else if (armMark) {
+      const k = clamp(1 - armMark.t / armMark.fuse, 0, 1), e = k * k;
+      placeArm(V0.copy(armRoot0).lerp(armRoot1, e), V1.copy(dir0).lerp(dir1, e).add(V2.set(0, Math.sin(k * Math.PI) * 0.6, 0)).normalize());
+    } else placeArm(armRoot0, dir0);
+
+    // Red lamps blink; the station's lamps go with the shield.
+    lampMat.color.setScalar(since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 2 ? 1 : 0.3) : 0.35);
+    return here;
+  }
+  // The bowl, k of the way through its fall: turned over face first, beyond
+  // the mount, the turn leading the drop, so that its rim stays clear of the
+  // ground on the way.
+  function setBowl(k, fs, fx_) {
+    const e = smooth(k);
+    bowl.rotation.set(lerp(B.tilt, -Math.PI, e), 0, 0.04 * Math.sin(k * Math.PI));
+    const s = lerp(M.s, fs, e), x = lerp(M.x, fx_, e), y = lerp(B.vertex, B.depth + 0.4, k * k) + 14 * Math.sin(Math.PI * k);
+    bowl.position.copy(L(s, x, Y + y));
+  }
+  const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), SC = new THREE.Vector3(), QS = new THREE.Quaternion();
+
+  return { frame, consume, sky };
+}

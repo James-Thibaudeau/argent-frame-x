@@ -285,6 +285,22 @@ It plays with the phone either way up, but is laid out for it on its side.
   the roof's height can hit. Each weapon gone shortens its rests. Beaten, its
   magazines go and it rolls on burning, and the mech turns back along the path
   and starts to gain again.
+- **The rival at the dish,** stage 6's mid-boss (by itself, as practice that
+  pays nothing: `?arena=dish`). On a plateau among the peaks at dusk, under
+  the shield station's great dish: its mount is the largest cover, and its
+  bowl is a roof over the middle of the ground. The rival has the deck's
+  attacks and the hall's fins (two flying, four below half), and a great
+  blade, its two forearm blades locked into one. With it comes the cut: a fan
+  a third of a circle and 30 deep is marked in front of it, follows the mech,
+  and locks, and the blade goes through it flat at the rival's height, for 2
+  hull to anything within 6 of that height. Climb over it, drop under it, be
+  out of its reach, or behind the mount; low cover does not stop it, and the
+  blade will not parry it. Afterwards the rival is open. Below half it cuts
+  twice. Every shot or rush the dish stops shakes a panel loose onto a marked
+  circle (1 hull); at half the feed arm comes down across a marked strip (2
+  hull) and lies there as cover. Beaten, the rival is thrown into the mount,
+  the bowl comes down on its shadow (2 hull), the rival gets up and goes
+  straight up, and the planet's shield goes dark until the asteroid shows.
 - **The crab,** stage 6's last boss, built first (by itself, as practice that
   pays nothing: `?arena=core`; the stage is not in the menu yet). A machine
   like a crab in the room that drives the asteroid, white and violet, with six
@@ -380,7 +396,15 @@ train's speed whatever the throttle, a crash to fly into, their lines and what
 the HUD says, and the test pilot past them all untouched), the heat haze
 (strongest at noon, none in the storm, and nothing drawn without its depth),
 and that the test pilot clears it and doing nothing does not. On stage 6, so
-far only the crab in the core: its shell and claws, that it is slow to turn
+far the two arena fights. At the dish: the mount and the bowl over the
+ground (with room under it, and its underside solid), the rival's hit points
+and fins, the cut (what it costs in the fan and at its height, and nothing
+over it, under it, out of its reach, out of a fan that has locked, or behind
+the mount, while low cover is no help and the blade does not parry it, and
+twice below half), the panels, the arm at half, and the end (the dish falls
+only then, its shadow, the wreck, and the fight not won until the rival has
+gone), and that the test pilots win it with the rifle and doing nothing does
+not. In the core, the crab: its shell and claws, that it is slow to turn
 and harmless from behind, its lines, scissors and snap and what saves the mech
 from each, a claw thrown clear and lying as cover, the mites, the face, and
 the great laser over the whole floor (three hull anywhere it can see, nothing
@@ -408,6 +432,8 @@ hear the sound: look at those in the browser.
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings, its rake), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
+| `src/dish.js` | Stage 6's mid-boss, the rival at the dish: what it comes back with (the cut, and its fins), what the fight does to the dish (the panels, the feed arm, the fall), its end and going, and what the HUD says of it; rival.js still steps its frame; no three.js |
+| `src/fins.js` | The rival's fins, flown off its back: their flights, lines and wards, in the relay hall and at the dish; no three.js |
 | `src/crab.js` | Stage 6's last boss, the crab: its shell and sideways walk, its claws (their lines, the scissors and the snap) and a claw thrown clear to lie as cover, its mites, its face in its cables, the great laser and what can see the mech, a rod falling, its end down the well, and what the HUD says of it; no three.js |
 | `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it, turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
 | `src/battlecar.js` | Stage 5's mid-boss, the battle car: its ports, rams and racks coming out of it, the volley, the salvo, the rams' punches, what can be hurt when, its end, and what the HUD says of it; no three.js |
@@ -435,6 +461,8 @@ hear the sound: look at those in the browser.
 | `src/art/space.js` | Stage 4's place: the sky (stars, the planet's night side, the sun coming up), the fleets and what flies between them, fighters round the way, the edge shown where the mech nears it, the ships of the line and their batteries' guns and fire, the flagship's flank, its breach and its plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
 | `src/art/wreck.js` | Stage 4's cruiser, blown apart ahead of the mech: our beams on it, its middle going up section by section from stern to bow, its two sides drifting off torn open, the fragments, and what was its middle in the way (keel beams, chunks of hull, plates of armour) |
 | `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
+| `src/art/dish.js` | Stage 6's shield station: the dusk sky and the shield's lattice (going dark at the end) with the asteroid behind it, the peaks, the cloud below the plateau, the station's dome, its generators, bunker and small dishes, and the great dish: its mount, its bowl with panels that come off and fall, the feed arm, the column of light, and its fall |
+| `src/art/cut.js` | The rival's cut at the dish: its fan at the blade's height and on the ground, the wall at its reach, and the sheet of light behind the blade |
 | `src/art/core.js` | Stage 6's core: the white drum with its roof and shaft, the well and its grating (which opens at the end), the six rods and their sockets, a rod burning and dropping into the floor, the room's lamps going down as the lens gathers, and the floor lit from the lens with every shadow cover throws |
 | `src/art/crab.js` | The crab put together from its models: its legs stepping by themselves, its claws reaching where the simulation has them, a claw lost, thrown and lying, the face's shutters, the cables, its mites (its own shape, small), and its beams and marks: the claws' lines, the scissors and their height round the wall, the snap's mark, the circle a claw comes down on, and the great laser gathering and burning |
 | `src/art/fire.js` | The fire behind on the way out: its wall of flame, its light, its embers |
@@ -450,7 +478,7 @@ hear the sound: look at those in the browser.
 | `src/art/lancer.js` | The lancers and their shields put together from their models, how they stand, aim, thrust and reel, the strip each marks, and the pieces of one that is down |
 | `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
 | `src/art/circles.js` | A circle on the ground where something is about to come down |
-| `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay |
+| `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay; at the dish, the circles and strip of what comes down off it |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
 | `src/art/post.js` | Bloom, speed blur, colour grade, and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth |
@@ -476,7 +504,7 @@ hear the sound: look at those in the browser.
 | `tools/crab_model.mjs` | The crab as numbers; writes `crab.forma` and exports its GLBs |
 | `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
-| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks), and where its joints are |
+| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
 | `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |
@@ -513,7 +541,10 @@ The rival's frame is made the same way: `node tools/rival_model.mjs --export`
 rewrites `assets/models/src/rival.forma` and exports every `rival_*.glb`. Its
 joint positions are set in that script, which lists them at the top of
 `rival.forma` and writes them, in the game's axes, to
-`src/art/rival_joints.js` for the rig in `src/art/rival.js`.
+`src/art/rival_joints.js` for the rig in `src/art/rival.js`. The blade down
+each forearm is a part of its own (`rival_edge`), so that at the dish it can
+be put away for the great blade (`rival_great`, the two locked into one, held
+in the left fist).
 
 So is the walker: `node tools/walker_model.mjs --export` rewrites
 `assets/models/src/walker.forma` and exports `walker_*.glb`, at a sixth of the

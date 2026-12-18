@@ -40,6 +40,7 @@ import { RAKE_CLEAR, offRake, rakeDue } from './loco.js';
 import { flailDue } from './fallen.js';
 import { inFront } from './battlecar.js';
 import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
+import { cutHits, inMark } from './dish.js';
 import { trackAhead } from './track.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -62,7 +63,8 @@ function arenaPilot(sim, slow, aloof) {
   if (!sim.boss && a.exitS) return forTheDoor(sim, input);
   // The hall's rival is fought as the deck's was; while it is down, to the relay.
   const boss = sim.boss && sim.boss.kind === 'hall' ? sim.boss.ace : sim.boss;
-  if (!boss) return input;
+  // Over, at the dish: out from under what is coming down.
+  if (!boss) { if (sim.guns.length && sim.leaving) keepClear(sim, input, slow ? slow.reaction : 0, sim.leaving); return input; }
   if (sim.boss.kind === 'hall' && sim.boss.state === 'down' && sim.target && sim.target.type === 'relay') return atTheRelay(sim, input, slow);
   input.auto = true;
   if (boss.kind === 'crab') return crabPilot(sim, input, slow);
@@ -107,6 +109,8 @@ function arenaPilot(sim, slow, aloof) {
     if (Math.abs(off) > 0.5) input.x = off > 0 ? 1 : -1;
     input.throttle = 0;
   }
+  // The great blade's fan, at the dish: over it, or under it if there is room.
+  if (sim.cut && boss.dish) overTheCut(sim, input, slow);
   if (boss.kind === 'walker') {
     const near = boss.core && !aloof && mount(sim, input);
     mindWalker(sim, input, threat, mind, near);
@@ -258,6 +262,21 @@ function roundCover(sim, p, to) {
 
 // Locked fin lines that it is on: a dash square to the first of them, across
 // the flat and away from the middle of the others.
+// The rival's cut: once its fan has been marked a moment (later, for a pilot
+// with a reaction time), out of the blade's height, the way there is room, and
+// back from it; and no dash, which would not take it high enough.
+function overTheCut(sim, input, slow) {
+  const p = sim.player, a = sim.stage.arena, b = sim.boss, cut = sim.cut, seen = slow ? slow.reaction : 0;
+  if (b.ai === 'windup' && b.windup - b.aiT < seen) return;
+  const wide = { ...cut, reach: cut.reach + 4, y: cut.y };
+  const near = (dy) => cutHits(sim, wide, { s: p.s, x: p.x, y: p.y + dy });
+  if (!near(0) && !near(2) && !near(-2)) return;
+  const under = cut.y - CFG.CUT_HIGH - 1.5 > a.floorY + CFG.ARENA_STAND && p.y < cut.y;
+  input.y = under ? -1 : 1;
+  input.throttle = -1;
+  input.dash = false;
+}
+
 function offTheLines(sim, input, slow) {
   const p = sim.player, seen = slow ? slow.reaction : 0;
   for (const L of sim.lines) {
@@ -405,14 +424,24 @@ function hiding(sim, pulse) {
 // (Moving as the stick moves it: round `boss`, what the mech is facing.)
 function keepClear(sim, input, reaction, boss = sim.boss) {
   const p = sim.player, H = 1 / 30;
-  const marks = sim.guns.filter((m) => CFG.RIVAL_GUN_FUSE - m.t >= reaction);
+  // Only what is coming down on it: a panel that comes off the dish over its head, not under its feet.
+  const marks = sim.guns.filter((m) => (m.fuse || CFG.RIVAL_GUN_FUSE) - m.t >= reaction && (m.top === undefined || p.y < m.top + 4));
   if (!marks.length) return;
   const last = Math.max(...marks.map((m) => m.t));
+  const near = (m, s, x) => (m.x0 !== undefined ? inMark({ s0: m.s0 - 1.5, s1: m.s1 + 1.5, x0: m.x0 - 1.5, x1: m.x1 + 1.5 }, s, x) : Math.hypot(s - m.s, x - m.x) < (m.r || CFG.RIVAL_GUN_RADIUS) + 1.5);
+  // The dish's own bowl is too big to dodge round: straight out of it, at once.
+  const big = marks.find((m) => m.bowl && near(m, p.s, p.x));
+  if (big) {
+    const ds = p.s - big.s, dx = p.x - big.x, l = Math.hypot(ds, dx) || 1;
+    input.throttle = (ds * p.face.s + dx * p.face.x) / l; input.x = (dx * p.face.s - ds * p.face.x) / l;
+    if (p.boost > 0.3) input.dash = !p.dashHeld && !p.boosting;
+    return;
+  }
   const caught = (x, th) => {
     let s = p.s, px = p.x, vs = p.vs, vx = p.vx;
     const l = Math.max(1, Math.hypot(x, th)), top = CFG.ARENA_SPEED / l, most = CFG.ARENA_ACCEL * H;
     for (let t = 0; t <= last + H; t += H) {
-      if (marks.some((m) => Math.abs(m.t - t) <= H && Math.hypot(s - m.s, px - m.x) < CFG.RIVAL_GUN_RADIUS + 1.5)) return true;
+      if (marks.some((m) => Math.abs(m.t - t) <= H && near(m, s, px))) return true;
       const ds = boss.s - s, dx = boss.x - px, d = Math.hypot(ds, dx) || 1;
       let as = (ds * th - dx * x) / d * top - vs, ax = (dx * th + ds * x) / d * top - vx;
       const al = Math.hypot(as, ax);

@@ -44,11 +44,17 @@
 // Stage 4's hall fight (hall.js) runs this same frame, marked `hall`: there its
 // phase is the hall's to set, it has no guns, and it holds off while its fins
 // are out (`hold`).
+//
+// Stage 6's duel at the dish runs it too, marked `dish` (dish.js): its fins
+// fly as in the hall, it has no guns, its turns of attacks include the cut
+// (the great blade), and beaten it does not reel off through the shield but
+// is thrown into the dish's mount (leaveDish).
 
 import { CFG } from './config.js';
 import { hurt } from './sim.js';
 import { between, confine, draw, solid, reachLength } from './arena.js';
 import { steerFoes } from './lasers.js';
+import { DISH_ATTACKS, atDish, beginCut, leaveDish, rushStopped, stepDish, swingCut, windCut } from './dish.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = [null, ['volley', 'rush'], ['swarm', 'rush', 'volley']];     // by phase, in turn
@@ -98,6 +104,8 @@ function spawn(sim, a) {
   boss.dodgeT = between(boss, CFG.RIVAL_DODGE);
   boss.planT = between(boss, CFG.RIVAL_GROUND) * 0.5;
   boss.height = between(boss, CFG.RIVAL_HEIGHT);
+  // At the dish it is the third fight's (dish.js).
+  if (a.duel === 'dish') atDish(sim, a, boss);
   return boss;
 }
 
@@ -111,12 +119,13 @@ function sidestep(sim, boss) {
 // How much of a first phase's time something takes now.
 const quick = (boss, what) => (boss.phase === 2 ? CFG.RIVAL_QUICK[what] : 1);
 
-// again: this is the second of two rushes, and its warning is shorter.
+// again: this is the second of two rushes (or cuts), and its warning is shorter.
 function beginWindup(sim, boss, attack, again = false) {
   boss.ai = 'windup';
   boss.attack = attack;
-  boss.aiT = boss.windup = again ? CFG.RIVAL_AGAIN : CFG.RIVAL_WINDUP[attack] * quick(boss, 'windup');
+  boss.aiT = boss.windup = again ? (attack === 'cut' ? CFG.CUT_AGAIN : CFG.RIVAL_AGAIN) : CFG.RIVAL_WINDUP[attack] * quick(boss, 'windup');
   sim.events.push({ type: 'windup', attack, time: boss.windup, again });
+  if (attack === 'cut') beginCut(sim, boss, again);
   if (attack === 'rush') {
     boss.again = boss.phase === 2 && !again;
     boss.lead = boss.rushes++ % 2;
@@ -174,14 +183,15 @@ function aimRush(sim, boss) {
   beam.len = Math.max(0, len);
 }
 
-// The rush is over, however it ended: it is open.
-function open(sim, boss, parried) {
+// The rush (or the cut) is over, however it ended: it is open, for `time`.
+function open(sim, boss, parried, time = parried ? CFG.RIVAL_OPEN_PARRIED : CFG.RIVAL_OPEN) {
   boss.rushing = false; boss.parried = false; boss.again = false;
   boss.reeling = parried;
   boss.ai = 'open';
-  boss.aiT = parried ? CFG.RIVAL_OPEN_PARRIED : CFG.RIVAL_OPEN;
+  boss.aiT = time;
   boss.charge = 0;
   sim.beam = null;
+  sim.cut = null;
   sim.events.push({ type: 'open', s: boss.s, x: boss.x, y: boss.y, parried });
 }
 
@@ -228,7 +238,7 @@ function fireLance(sim, boss, lead) {
   at.s = p.s; at.x = p.x; at.y = p.y;
   for (let pass = 0; pass < 3; pass++) ahead(boss, p, Math.hypot(at.s - s, at.x - x, at.y - y) / speed * lead, at);
   const ds = at.s - s, dx = at.x - x, dy = at.y - y, d = Math.hypot(ds, dx, dy) || 1;
-  sim.eShots.push({ s, x, y, ps: s, px: x, py: y, vs: ds / d * speed, vx: dx / d * speed, vy: dy / d * speed, life: 4 });
+  sim.eShots.push({ s, x, y, ps: s, px: x, py: y, vs: ds / d * speed, vx: dx / d * speed, vy: dy / d * speed, life: 4, rival: true });
   sim.events.push({ type: 'efire', s, x, y });
 }
 
@@ -253,7 +263,11 @@ function launchWave(sim, boss) {
 
 // --- The ship's guns --------------------------------------------------------------
 // Is something at (s, x) in this circle?
-export function underGun(m, s, x) { return Math.hypot(s - m.s, x - m.x) < CFG.RIVAL_GUN_RADIUS; }
+// What else comes down on a circle has its own radius (`r`); a strip is s0..x1.
+export function underGun(m, s, x) {
+  if (m.x0 !== undefined) return s > m.s0 && s < m.s1 && x > m.x0 && x < m.x1;
+  return Math.hypot(s - m.s, x - m.x) < (m.r || CFG.RIVAL_GUN_RADIUS);
+}
 
 // A salvo is one circle where the mech is, one where it will be if it keeps on
 // as it is going, and one somewhere near.
@@ -298,13 +312,19 @@ function step(sim, boss, dt) {
   boss.t += dt;
   boss.aiT -= dt;
   steerFoes(sim, boss, dt);
-  if (!boss.hall) stepGuns(sim, boss, dt);       // the hall has no guns: its arcs are hall.js's
+  if (boss.dish) stepDish(sim, boss, dt);       // its fins, and what comes down off the dish
+  else if (!boss.hall) stepGuns(sim, boss, dt); // the hall has no guns: its arcs are hall.js's
 
   // It keeps turned towards the mech, except down its line once that has
   // locked. After a rush it is slow to come round: the mech has its back.
   const ds = p.s - boss.s, dx = p.x - boss.x, flat = Math.hypot(ds, dx);
+  // Down its fan, too, once that has locked. At the dish it waits facing the
+  // mount, and turns round only as it moves.
   const along = boss.attack === 'rush' && (boss.ai === 'attack' || (boss.ai === 'windup' && sim.beam && sim.beam.state === 'lock'));
+  const cutting = boss.attack === 'cut' && sim.cut && sim.cut.state !== 'aim' && (boss.ai === 'windup' || boss.ai === 'attack');
   if (along) { const l = Math.hypot(sim.beam.ds, sim.beam.dx); if (l > 0.05) turnTo(boss.face, sim.beam.ds / l, sim.beam.dx / l, CFG.RIVAL_FACE * dt); }
+  else if (cutting) turnTo(boss.face, sim.cut.ds, sim.cut.dx, CFG.RIVAL_FACE * dt);
+  else if (boss.dish && boss.ai === 'intro' && boss.aiT > 0.5) { /* its back to the mech */ }
   else if (flat > 3) turnTo(boss.face, ds / flat, dx / flat, (boss.ai === 'open' && !boss.reeling ? CFG.RIVAL_OPEN_FACE : CFG.RIVAL_FACE) * dt);
   const fs = boss.face.s, fx = boss.face.x;      // forward, flat
   const rs = -fx, rx = fs;                       // right, flat
@@ -339,9 +359,10 @@ function step(sim, boss, dt) {
     if (!boss.hold) boss.restT -= dt;
     if (boss.restT <= 0 && boss.dashT <= 0 && !boss.hold) {
       // In turn; but a rush needs room, and a line that reaches the mech.
-      const turns = ATTACKS[boss.phase];
+      const turns = (boss.dish ? DISH_ATTACKS : ATTACKS)[boss.phase];
       let attack = turns[boss.next++ % turns.length];
       const far = Math.hypot(ds, dx, p.y - boss.y);
+      if (attack === 'cut' && flat > CFG.CUT_RANGE) attack = 'volley';
       if (attack === 'rush') {
         const line = { s: boss.s, x: boss.x, y: boss.y, ds: ds / (far || 1), dx: dx / (far || 1), dy: (p.y - boss.y) / (far || 1) };
         if (far < CFG.RIVAL_RUSH_RANGE[0] || far > CFG.RIVAL_RUSH_RANGE[1] || reachLength(sim.arenaObstacles, line) < far - 0.5) attack = 'volley';
@@ -361,6 +382,9 @@ function step(sim, boss, dt) {
     } else if (boss.attack === 'swarm') {
       moving = true;
       if (boss.aiT <= 0) { boss.ai = 'attack'; boss.waves = CFG.RIVAL_SWARM_WAVES; boss.waveT = 0; }
+    } else if (boss.attack === 'cut') {
+      // The great blade drawn back, still, the fan marked (dish.js).
+      if (windCut(sim, boss)) boss.ai = 'attack';
     } else {
       const beam = sim.beam;
       if (boss.aiT > CFG.RIVAL_RUSH_LOCK) aimRush(sim, boss);
@@ -390,6 +414,13 @@ function step(sim, boss, dt) {
     if (boss.waves > 0 && boss.waveT <= 0) { launchWave(sim, boss); boss.waves--; boss.waveT = CFG.RIVAL_SWARM_GAP; }
     // It waits for the last of them before it thinks of anything else.
     if (boss.waves <= 0 && !sim.eShots.some((sh) => sh.home)) { boss.ai = 'recover'; boss.aiT = 0.3; }
+  } else if (boss.ai === 'attack' && boss.attack === 'cut') {
+    // Through the fan; in the second phase back through it again.
+    boss.charge = 1;
+    if (swingCut(sim, boss, dt)) {
+      if (boss.phase === 2 && !sim.cut.again) beginWindup(sim, boss, 'cut', true);
+      else open(sim, boss, false, CFG.CUT_OPEN);
+    }
   } else if (boss.ai === 'recover') {
     moving = true;
     boss.charge = 0;
@@ -435,6 +466,7 @@ function step(sim, boss, dt) {
         const keep = blocked ? 0 : CFG.RIVAL_RUSH_SKID;
         boss.vs = beam.ds * keep; boss.vx = beam.dx * keep; boss.vy = beam.dy * keep;
         if (blocked) sim.events.push({ type: 'spark', s: boss.s, x: boss.x, y: boss.y });
+        if (blocked && boss.dish) rushStopped(sim, boss);
         if (boss.again) {
           boss.rushing = false; boss.charge = 0;
           boss.ai = 'wheel'; boss.aiT = CFG.RIVAL_WHEEL;
@@ -526,6 +558,7 @@ function step(sim, boss, dt) {
 // Beaten: it reels where it is, then goes, up and away from the mech and out
 // through the shield. Nothing holds it in any more.
 function leave(sim, boss, dt) {
+  if (boss.dish) { leaveDish(sim, boss, dt); return; }
   const p = sim.player, a = sim.stage.arena;
   boss.ps = boss.s; boss.px = boss.x; boss.py = boss.y;
   boss.flash = Math.max(0, boss.flash - dt);

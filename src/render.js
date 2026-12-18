@@ -30,6 +30,8 @@ import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
 import { createGuns } from './art/guns.js';
+import { createCut } from './art/cut.js';
+import { bladeAngle } from './dish.js';
 import { createLancers, LANCER_MODELS } from './art/lancer.js';
 import { createFalls } from './art/falls.js';
 import { createShock } from './art/shock.js';
@@ -104,8 +106,10 @@ export async function createView(canvas, stage, rail) {
   const post = createPost(renderer, scene, camera);
 
   // The rival's frame and the walker are loaded only where they are fought.
-  // The relay hall's fight is the rival's too, and its fins are its vanes.
+  // The relay hall's fight is the rival's too, and its fins are its vanes. So
+  // is the duel at stage 6's dish (dished), with its great blade.
   const halled = stage.arena.boss === 'hall', duel = stage.arena.boss === 'rival' || halled;
+  const dished = stage.arena.duel === 'dish';
   const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
   const engined = stage.arena.boss === 'loco', cored = stage.arena.boss === 'crab';
   // A fight on the path: the battle car, where the stage lays it.
@@ -131,7 +135,7 @@ export async function createView(canvas, stage, rail) {
 
   // --- The rival's frame, where it is the boss ---------------------------------
   const rival = duel ? buildRival(models) : null;
-  if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); }
+  if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); rival.wield(dished); }
   const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
@@ -151,12 +155,14 @@ export async function createView(canvas, stage, rail) {
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
+  const cutFan = dished ? createCut(scene, { spot, up: upV }) : null;
   const shock = stalked ? createShock(scene, A, { placeAt, spot }) : null;
   // A stage with a way out from its arena has the fire behind on it.
   const fire = stage.out ? createFire(scene, stage, { placeAt, spot }) : null;
   // The hall's fins: the rival's four vanes, each drawn on its own while it is
   // off its back. The lines they lock and fire down are beams of their own.
-  const fins = halled ? [0, 1, 2, 3].map(() => {
+  // The rival has them at the dish as well.
+  const fins = halled || dished ? [0, 1, 2, 3].map(() => {
     const g = new THREE.Group();
     for (const bin of ['armor', 'frame', 'glow']) if (models.rival_back[bin]) g.add(new THREE.Mesh(models.rival_back[bin], rival.mats[bin]));
     g.matrixAutoUpdate = false; g.visible = false;
@@ -210,7 +216,7 @@ export async function createView(canvas, stage, rail) {
   for (const m of [beamMesh, beamCore]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
   // The fins' lines (sim.lines): the same, one each, and a core for when they
   // fire. The engine's gun has two at most, in its second phase.
-  const finLines = halled || engined ? [0, 1, 2, 3].slice(0, halled ? 4 : 2).map(() => {
+  const finLines = halled || dished || engined ? [0, 1, 2, 3].slice(0, engined ? 2 : 4).map(() => {
     const line = new THREE.Mesh(beamGeo, beamMat()), core = new THREE.Mesh(beamGeo, beamMat());
     for (const m of [line, core]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); }
     return { line, core };
@@ -705,6 +711,53 @@ export async function createView(canvas, stage, rail) {
         fx.explosion(V1, null, e.r * 0.34, PAL.ember); fx.dust(V1, pathUp, 26, COL.wet, e.r * 5, 1.8); fx.sparks(V1, null, 30, PAL.amber, 34, 0.15, 0.9);
         jolt(e, e.r / 8, 30);
       }
+      // --- Stage 6: the dish. What comes off it is drawn by the place
+      // (art/dish.js); here, the sparks and the dust and the jolt.
+      else if (e.type === 'dishshake') {
+        spot(e.s, e.x, e.y, V1); fx.sparks(V1, null, 16, PAL.amber, 26, 0.12, 0.5); fx.ring(V1, null, 4, PAL.emberHot, 0.25, 1.1);
+        world.consume(e);
+      } else if (e.type === 'panelmark' || e.type === 'armbreak' || e.type === 'dishmark') {
+        if (e.type !== 'dishmark') { spot(e.s, e.x, e.y, V1); fx.sparks(V1, null, e.type === 'armbreak' ? 40 : 14, PAL.amber, 30, 0.15, 0.8); }
+        if (e.type === 'armbreak') jolt(e, 0.5, 60);
+        world.consume(e);
+      } else if (e.type === 'panelland') {
+        spot(e.s, e.x, e.y + 0.5, V1);
+        fx.dust(V1, upV, 18, COL.dust, 18, 1.2); fx.sparks(V1, null, 20, PAL.amber, 30, 0.14, 0.6);
+        fx.ring(V1, null, CFG.PANEL_RADIUS * 1.3, COL.dust, 0.4, 0.8);
+        jolt(e, 0.4, 40);
+        world.consume(e);
+      } else if (e.type === 'armdown') {
+        // The feed arm comes down full length across the plating.
+        for (let k = -1; k <= 1; k += 0.25) fx.dust(spot(e.s, e.x + k * CFG.DISH_ARM.hx, e.y + 0.6, V1), upV, 14, COL.dust, 20, 1.8);
+        fx.sparks(spot(e.s, e.x, e.y + 2, V1), null, 30, PAL.amber, 36, 0.16, 0.9);
+        jolt(e, 1, 70);
+        world.consume(e);
+      } else if (e.type === 'mountgive') {
+        // The mount buckles where the rival went into it.
+        spot(e.s, e.x, e.y, V1);
+        fx.flash(V1, null, 6, PAL.emberHot, 0.25, 1.3); fx.sparks(V1, null, 40, PAL.amber, 40, 0.18, 0.9);
+        fx.dust(V1, upV, 20, COL.dust, 20, 1.6);
+        jolt(e, 0.9, 80);
+        world.consume(e);
+      } else if (e.type === 'dishdown') {
+        // The bowl comes down: dust all round it, and the ground shakes.
+        const at = spot(e.s, e.x, e.y + 1, new THREE.Vector3());
+        for (let i = 0; i < 12; i++) {
+          const a = i / 12 * Math.PI * 2, r = CFG.DISH_FALL_AT[2] * 0.9;
+          fx.dust(spot(e.s + Math.cos(a) * r, e.x + Math.sin(a) * r, e.y + 1, V1), upV, 16, COL.dust, 30, 2.6);
+        }
+        fx.explosion(at, null, 12, PAL.ember); fx.sparks(at, null, 50, PAL.amber, 50, 0.2, 1.2);
+        later.push({ t: 0.25, run: () => fx.dust(at, upV, 40, COL.dust, 46, 3) });
+        cam.shake = Math.max(cam.shake, 1.4); flash = Math.max(flash, 0.25);
+        world.consume(e);
+      } else if (e.type === 'cutlock') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 5, PAL.emberHot, 0.3, 1.2);
+      } else if (e.type === 'cut') {
+        // The great blade goes through: a flash off its edge, and a jolt.
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 5, PAL.emberHot, 0.2, 1.2);
+        if (rival) { fx.flash(rival.greatAt(1, V3), null, 3, PAL.white, 0.12, 1.3); fx.sparks(V3, null, 16, PAL.emberHot, 30, 0.12, 0.4); }
+        jolt(e, 0.45, 40);
+      }
       // --- Stage 4: the hall, and the way out.
       else if (e.type === 'acedown') {
         // The rival is down: it drops, its fins with it, and its wards go out.
@@ -1065,6 +1118,10 @@ export async function createView(canvas, stage, rail) {
     if (ace) {
       const gone = ace.ai === 'gone' || ace.act === 'away', away = gone && ace.aiT <= 0 || ace.act === 'away';
       const winding = ace.ai === 'windup' && ace.attack === 'rush';
+      // The cut: the great blade drawn back, to the side it will go from, and
+      // then swung through the fan.
+      const cutting = !!sim.cut && ace.attack === 'cut' && (ace.ai === 'windup' || ace.ai === 'attack');
+      const swing = cutting && sim.cut.state === 'cut';
       const flying = Math.hypot(ace.vs, ace.vx);
       const aUp = escort ? pathUp : upV;
       spot(ace.s, ace.x, ace.y, V1);
@@ -1079,20 +1136,29 @@ export async function createView(canvas, stage, rail) {
         dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
         ahead, across,
         cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
-        pose: ace.rushing || away ? 'rush' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
+        pose: ace.rushing || away ? 'rush' : cutting ? 'cut' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
           : ace.ai === 'shift' ? 'shift' : ace.attack === 'swarm' && (ace.ai === 'windup' || ace.ai === 'attack') ? 'swarm' : null,
         second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
+        blade: swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing,
       });
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
       const push = fast || escort ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
       fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
       if (ace.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
-      // Its forearm blades light as it coils, and burn all the way down the rush.
+      // Its forearm blades light as it coils, and burn all the way down the rush
+      // (at the dish, where they are the great blade, that does instead).
       const lit = ace.rushing || ace.ai === 'cut' ? 1 : winding ? ace.charge : 0;
-      if (lit > 0) {
+      if (lit > 0 && !dished) {
         const quick = sim.beam && sim.beam.state === 'lock' && Math.floor(clock * 20) % 2 ? 1.5 : 1;
         for (let i = 0; i < 2; i++) fx.glow(rival.bladeAt(i, V3), (0.6 + 0.8 * lit) * quick, PAL.emberHot, 0.2 + 0.35 * lit);
+      }
+      // The great blade's seam burns as it is drawn back, beats once the cut is
+      // locked, and is white-hot as it goes through.
+      if (dished && !gone) {
+        const locked = cutting && sim.cut.state === 'lock', blink = Math.floor(clock * 20) % 2 ? 1 : 0.5;
+        const heat = swing ? 1.6 : locked ? 1.1 * blink : cutting ? 0.7 : ace.rushing ? 1.2 : winding ? 0.3 + 0.7 * ace.charge : 0.25;
+        for (const k of [0.35, 0.7, 1]) fx.glow(rival.greatAt(k, V3), 0.5 + 0.9 * heat, swing ? PAL.emberHot : PAL.ember, 0.12 + 0.22 * heat);
       }
       // In the second phase a light sits at the end of each open vane, and
       // swells as the swarm gathers there.
@@ -1109,7 +1175,8 @@ export async function createView(canvas, stage, rail) {
     // rig hidden. Over a relay it turns slowly, point down; flown out, it points
     // down its line; dropped, it lies flat where it fell.
     if (fins) {
-      const fl = hallB && arena ? hallB.fins : null;
+      const dishB = [boss, sim.leaving].find((b) => b && b.kind === 'rival' && b.dish);
+      const fl = hallB && arena ? hallB.fins : dishB && arena ? dishB.fins : null;
       for (let i = 0; i < 4; i++) {
         const f = fl && fl[i], g = fins[i], vane = rival.vanes[i % 2][i < 2 ? 'high' : 'low'];
         const off = !!f && f.state !== 'gone' && !(f.state === 'home' && f.docked);
@@ -1233,8 +1300,11 @@ export async function createView(canvas, stage, rail) {
       else beamMesh.material.color.setRGB(1.0, 0.14, 0.1);
     }
 
-    // The circles the ship's guns are about to hit, or a broken relay's arcs.
+    // The circles the ship's guns are about to hit, or a broken relay's arcs,
+    // or what is coming off the dish.
     if (guns) guns.frame(sim, clock, fx, camera.position);
+    // The fan the rival's cut is about to go through.
+    if (cutFan) cutFan.frame(sim, dt, clock, A.floorY);
     // The fire behind, on the way out of the hall.
     if (fire) fire.frame(sim, dt, clock, fx);
 

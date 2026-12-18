@@ -129,7 +129,11 @@ export function createSim(stage, opts = {}) {
     boss: null,               // the arena's boss while it lives
     leaving: null,            // a boss that was beaten but not destroyed, while it goes
     beam: null,               // the boss's beam while it aims or fires
-    guns: [],                 // circles the ship's guns are about to hit: { id, s, x, t: seconds left } (see rival.js)
+    cut: null,                // the rival's great blade, at the dish: the fan it is about to cut through (dish.js)
+    dish: null,               // the station's dish, at stage 6's mid-boss: what the fight has done to it (dish.js)
+    stops: null,              // where the enemy's shots met cover this step, where something wants to know (dish.js)
+    guns: [],                 // circles the ship's guns are about to hit: { id, s, x, t: seconds left } (see rival.js);
+                              // with `r`, `fuse` and `top`, something else coming down on one (dish.js), or with s0..x1 on a strip
     waves: [],                // rings running out over the paving from the walker's feet: { s, x, r, done } (see walker.js)
     pulse: null,              // the walker's shockwave, while it gathers and while it runs
     clearT: 0,                // counts down after the boss falls
@@ -918,7 +922,7 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     // One that bursts where its line ends (the engine's shells) is not stopped
     // by cover: what fired it sees to that (loco.js).
     if (!dead && !sh.bursts) {
-      for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; break; }
+      for (const o of obstacles) if (inObstacle(o, sh.s, sh.x, sh.y, 0)) { dead = true; if (sim.stops) sim.stops.push({ sh, o }); break; }
     }
     if (dead) sim.eShots.splice(i, 1);
   }

@@ -7,7 +7,9 @@
 // sidestepping, and its attacks: the lance kicking as it fires, coiled before
 // a rush, laid out along the rush with its forearm blades leading, spent
 // afterwards, and thrown back when it is parried. In its second phase the four
-// vanes stand open for good, and its lamps burn hotter.
+// vanes stand open for good, and its lamps burn hotter. At stage 6's dish
+// (wield) its forearm blades are locked into the great blade, carried in its
+// left hand, and it has the cut: the blade drawn back, then swung flat.
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
@@ -17,7 +19,7 @@ import { MATS } from './materials.js';
 import { mirrored } from './models.js';
 import { RIVAL_JOINTS as J } from './rival_joints.js';
 
-export const RIVAL_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'weapon', 'thigh', 'shin', 'foot', 'back'].map((n) => `rival_${n}`);
+export const RIVAL_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'edge', 'great', 'weapon', 'thigh', 'shin', 'foot', 'back'].map((n) => `rival_${n}`);
 
 const SCALE = 0.8, LIFT = -J.SOLE * SCALE - 2.5;
 const O = [0, 0, 0];
@@ -57,7 +59,7 @@ export function buildRival(models) {
   head.scale.setScalar(1.1);
 
   const R = {}, L = {};
-  for (const name of ['upper', 'fore', 'thigh', 'shin', 'foot', 'back']) { R[name] = m(name); L[name] = mirrored(m(name)); }
+  for (const name of ['upper', 'fore', 'edge', 'great', 'thigh', 'shin', 'foot', 'back']) { R[name] = m(name); L[name] = mirrored(m(name)); }
 
   const arms = [], legs = [], vanes = [];
   for (const side of [1, -1]) {
@@ -68,7 +70,11 @@ export function buildRival(models) {
     const fore = segment(upper, at(J.SHOULDER), at(J.ELBOW), P.fore, mats);
     // The lance is held in the right hand.
     const weapon = side > 0 ? segment(fore, at(J.ELBOW), at(J.ELBOW), m('weapon'), mats) : null;
-    arms.push({ side, upper, fore, weapon });
+    // Its blade, and in the other hand the great blade, put away until wielded.
+    const edge = segment(fore, at(J.ELBOW), at(J.ELBOW), P.edge, mats);
+    const great = side < 0 ? segment(fore, at(J.ELBOW), at(J.ELBOW), P.great, mats) : null;
+    if (great) { great.visible = false; upper.rotation.order = 'YXZ'; }
+    arms.push({ side, upper, fore, weapon, edge, great });
 
     const hip = segment(body, O, at(J.HIP), P.thigh, mats);
     const knee = segment(hip, at(J.HIP), at(J.KNEE), P.shin, mats);
@@ -81,6 +87,7 @@ export function buildRival(models) {
     low.scale.setScalar(0.8);
     vanes.push({ side, high, low });
   }
+  const greatArm = arms.find((a) => a.great);
   // The far end of a vane, in its own space: where its light gathers.
   const tip = new THREE.Vector3();
   for (const bin of ['armor', 'frame', 'glow']) {
@@ -118,9 +125,11 @@ export function buildRival(models) {
   // pose: 'wind' (coiling for a rush, as far as `charge`, 0..1) | 'rush' |
   // 'open' (spent after one) | 'reel' (thrown back) | 'shift' (its vanes
   // opening, into the second phase) | 'swarm' (its lasers gathering and
-  // going), with rise: the angle of its rush above level, in radians; and
+  // going) | 'cut' (the great blade drawn back and swung: blade, where it is,
+  // -1 round to its left and 1 to its right, and swing: true while it goes
+  // through), with rise: the angle of its rush above level, in radians; and
   // second: true in its second phase }.
-  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0, shift: 0, swarm: 0, second: 0 };
+  const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0, shift: 0, swarm: 0, second: 0, cut: 0, blade: -1 };
   function fired() { state.kick = 1; }
   function animate(st) {
     const dt = st.dt;
@@ -233,6 +242,28 @@ export function buildRival(models) {
       body.rotation.x = lerp(body.rotation.x, body.rotation.x - 0.3, swarm);
       head.rotation.x = lerp(head.rotation.x, 0.3, swarm);
     }
+    const cut = state.cut = lerp(state.cut, st.pose === 'cut' ? 1 : 0, ease(st.pose === 'cut' ? 16 : 6, dt));
+    if (st.pose === 'cut') state.blade = lerp(state.blade, st.blade ?? -1, ease(st.swing ? 70 : 12, dt));
+    if (cut > 0.001 && greatArm.great.visible) {
+      // Braced low, the chest turned into the cut, and the great blade held
+      // out flat at the end of a straight arm, swung round the shoulder from
+      // one side to the other. The lance is held back out of the way.
+      const a = state.blade * (Math.PI / 2 + 0.25);
+      body.rotation.x = lerp(body.rotation.x, -0.12, cut);
+      body.position.y -= 0.22 * cut * g;
+      torso.rotation.y = -a * 0.4 * cut;
+      head.rotation.y = a * 0.3 * cut;
+      const arm = greatArm;
+      toward(arm.upper, 1.25, -0.1, cut); arm.upper.rotation.y = -a * 0.8 * cut;
+      toward(arm.fore, -1.2, 0.05, cut);
+      toward(lance.upper, -0.35, 0.55, cut); toward(lance.fore, -0.7, -0.1, cut);
+      for (const leg of legs) {
+        leg.hip.rotation.x = lerp(leg.hip.rotation.x, leg.side > 0 ? 0.55 : -0.25, cut * g);
+        leg.hip.rotation.z = lerp(leg.hip.rotation.z, leg.side * 0.2, cut * g);
+        leg.knee.rotation.x = lerp(leg.knee.rotation.x, leg.side > 0 ? -0.9 : -0.35, cut * g);
+        leg.ankle.rotation.x = lerp(leg.ankle.rotation.x, leg.side > 0 ? 0.35 : 0.3, cut * g);
+      }
+    } else { torso.rotation.y = 0; head.rotation.y = 0; greatArm.upper.rotation.y = 0; }
     // Its lamps: hotter in the second phase, and flaring as that begins.
     mats.glow.color.setScalar(1 + 0.4 * second + 1.0 * shift + 0.3 * swarm);
     // The vanes snap wide for a rush and when it is thrown back, and hang when
@@ -249,9 +280,17 @@ export function buildRival(models) {
   function thrustAt(out) { return torso.localToWorld(out.set(0, 0.75, 0.75)); }
   // Where a forearm's blade is, in the world: 0 the lance arm, 1 the other.
   function bladeAt(i, out) { return arms[i].fore.localToWorld(out.set(0, -0.9, -0.2)); }
+  // A point along the great blade, in the world: 0 at the guard, 1 its tip.
+  function greatAt(k, out) { return greatArm.fore.localToWorld(out.set(0, -0.01, -1.4 - 4.55 * k)); }
+  // Take up the great blade (stage 6's dish), the forearm blades locked into
+  // it, or put it away again.
+  function wield(on) {
+    greatArm.great.visible = on;
+    for (const arm of arms) arm.edge.visible = !on;
+  }
   // Where the end of a vane is: 0 and 1 the long pair, 2 and 3 the short.
   function vaneAt(i, out) { const v = vanes[i % 2]; return (i < 2 ? v.high : v.low).localToWorld(out.copy(tip)); }
 
   // tip: the far end of a vane in its own space, for a vane drawn off the rig (stage 4's fins).
-  return { root, body, torso, head, arms, legs, vanes, mats, tip, stand, animate, fired, thrustAt, bladeAt, vaneAt };
+  return { root, body, torso, head, arms, legs, vanes, mats, tip, stand, animate, fired, thrustAt, bladeAt, greatAt, wield, vaneAt };
 }

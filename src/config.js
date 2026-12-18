@@ -209,7 +209,7 @@ export const CFG = {
   RIVAL_HEIGHT: [7, 18],    // how high over the floor it flies
   // Its attacks. The wind-ups are the warning, and threat does not shorten them
   RIVAL_REST: [1.3, 2.4],   // seconds between one attack and the next (least, most)
-  RIVAL_WINDUP: { volley: 0.55, rush: 1.0, swarm: 1.0 },   // the swarm is the second phase's
+  RIVAL_WINDUP: { volley: 0.55, rush: 1.0, swarm: 1.0, cut: 1.25 },   // the swarm is the second phase's; the cut, the great blade's, only at the dish
   RIVAL_VOLLEY: 5,          // shots in a lance volley
   RIVAL_SHOT_SPEED: 100,
   RIVAL_SHOT_GAP: 0.16,     // seconds between them
@@ -601,6 +601,55 @@ export const CFG = {
   CAR_SALVO_RISE: 34,       // ...and climb, as they leave
   CAR_SALVO_COAST: 0.5,     // seconds one flies on once it has lost the mech
 
+  // Stage 6's mid-boss (dish.js): the rival a third and last time, at the
+  // shield station, under its great dish, with its fins and a great blade.
+  DISH_HP: 1.2,             // of RIVAL_HP: the deck's and a fifth more
+  DISH_SCORE: 12000,
+  DISH_START: [-4.5, -4],   // where it stands as the mech comes in, from the middle: at the mount's foot, facing it
+  DISH_FINS: 4.5,           // seconds into the fight before its fins first fly
+  // The dish: its mount, a block standing a little off the middle of the
+  // arena (`s`, `x`, half its width, and how tall), and its bowl on top,
+  // tipped back to face the sky and the gate. The bowl is measured from the
+  // lowest point of its face (`vertex`, over the middle of the mount, this
+  // high); `tilt` is in radians; the rules have it as a grid of boxes `cell`
+  // across, off the floor. src/art/dish.js draws it from the same numbers.
+  DISH_MOUNT: { s: 12, x: -4, half: 12, h: 34 },
+  DISH_BOWL: { radius: 35, depth: 9, tilt: 0.42, vertex: 41, thick: 1.6, cell: 10 },
+  // The cut, with the great blade: it lunges in, draws the blade back with a
+  // fan marked in front of it, and cuts flat through the fan at its own height.
+  CUT_RANGE: 46,            // it cuts at a mech no further off than this, flat...
+  CUT_CLOSE: 18,            // ...and lunges in first if it is further than this
+  CUT_LOCK: 0.45,           // the fan stops following the mech this long before the cut
+  CUT_SWEEP: 0.2,           // seconds the blade takes through the fan
+  CUT_REACH: 30,            // how deep the fan is
+  CUT_HALF: Math.PI / 3,    // half its width: the fan is a third of a circle
+  CUT_HIGH: 6,              // it hurts what is this near its height, above or below
+  CUT_DAMAGE: 2,
+  CUT_OPEN: 1.6,            // seconds it is open after: slow to recover, as from a rush
+  CUT_AGAIN: 0.75,          // the second phase's second cut, on the way back: its warning, CUT_LOCK of it locked
+  // The dish is hurt by the fight: every lance shot and every rush the mount
+  // or the bowl stops brings a panel down off the bowl, onto a marked circle.
+  PANEL_FUSE: 1.6,
+  PANEL_RADIUS: 7,
+  PANEL_DAMAGE: 1,
+  PANEL_GAP: 0.3,           // what shakes it within this long of the last brings down nothing more
+  // At half its hit points the feed arm over the bowl breaks and comes down
+  // across the ground on a marked strip, and lies there as cover.
+  DISH_ARM: { s: 6, x: -64, hs: 2.5, hx: 22, h: 5 },   // where it lies, from the middle: long and low
+  ARM_FUSE: 1.8,
+  ARM_DAMAGE: 2,
+  // The end. Beaten, the rival is thrown back into the mount, the mount gives,
+  // and the bowl comes down on a marked circle, then lies there.
+  DISH_THROWN: 1.0,         // seconds it is carried to the mount
+  DISH_GIVE: 0.9,           // ...the mount giving
+  DISH_FALL: 2.4,           // ...the bowl's circle, before it lands
+  DISH_FALL_AT: [46, -4, 34],       // where the bowl comes down, from the middle, and the circle's radius
+  DISH_FALL_DAMAGE: 2,
+  DISH_WRECK: [27, 27, 9],  // what the bowl lies there as: half long, half wide, and tall
+  DISH_STUMP: 12,           // ...and how tall the mount is after
+  DISH_UP: 1.8,             // seconds after it lands before the rival gets up out of the wreck...
+  DISH_LOOK: 2.6,           // ...and looks up at the sky, before it goes
+
   // Stage 6's last boss (crab.js): a machine like a crab, the mind that steers
   // the asteroid, in the room that drives it. Its shell is measured as the
   // walker's hull is: half sizes from its middle, [forward, right, up], and the
@@ -738,7 +787,7 @@ export const CFG = {
   BLADE_DAMAGE: [0, 6, 9, 13],          // what one swing does to each thing it cuts
 
   // Salvage: what a run pays, to spend in the hangar
-  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200 },
+  SALVAGE: { flyer: 3, turret: 3, mine: 2, gunship: 14, lancer: 5, shield: 2, boss: 80, rival: 120, dish: 150, leg: 30, core: 90, relay: 40, plate: 20, engine: 160, tower: 15, car: 50, claw: 45, face: 200 },
   SALVAGE_RANK: { S: 120, A: 70, B: 30, C: 0 },   // added for clearing the stage
   SALVAGE_KEPT: 0.5,        // of what was gathered, if the mech is lost
   RANK_SCORE: { S: 15000, A: 11000, B: 7500 },

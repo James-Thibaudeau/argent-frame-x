@@ -74,20 +74,34 @@ const SHOWS = {
   },
   // The rival's frame: standing, as it runs and flies in the duel, or in one
   // of its attacks' poses (pose=wind, rush, open, reel, shift or swarm); B
-  // shows its second phase. Its models are
-  // loaded when it is first asked for.
+  // shows its second phase. pose=cut has it take up stage 6's great blade and
+  // cut, over and over: drawn back, through, and back the other way; with
+  // swing=0..1 it is held that far through. Its models are loaded when it is
+  // first asked for.
   async rival() {
     const rival = buildRival(await loadModels(RIVAL_MODELS, PAINT));
     let cycle = 0;
     return {
-      object: rival.root, radius: 3.6, floorY: -2.5,
+      object: rival.root, radius: 4.4, floorY: -2.5,
       update(dt, t, o) {
-        const run = o.pose === 'run', fly = o.pose === 'fly', attack = ['wind', 'rush', 'open', 'reel', 'shift', 'swarm'].includes(o.pose);
+        const run = o.pose === 'run', fly = o.pose === 'fly', cut = o.pose === 'cut', attack = ['wind', 'rush', 'open', 'reel', 'shift', 'swarm', 'cut'].includes(o.pose);
+        rival.wield(cut);
         if (!run && !fly && !attack) { rival.stand(t); return; }
         if (run) cycle += dt * 50 / 4.5 * Math.PI;
+        // The cut's beat: drawn back, through to the right, held, and back again.
+        let blade = -1, swing = false;
+        if (cut && o.swing > 0 && o.swing < 1) blade = 2 * o.swing - 1;
+        else if (cut) {
+          const k = t % 2.6;
+          if (k < 0.9) blade = -1;
+          else if (k < 1.1) { blade = -1 + 2 * (k - 0.9) / 0.2; swing = true; }
+          else if (k < 1.6) blade = 1;
+          else if (k < 1.8) { blade = 1 - 2 * (k - 1.6) / 0.2; swing = true; }
+          else blade = -1;
+        }
         rival.animate({
-          dt, grounded: run || o.pose === 'wind' || o.pose === 'open' || o.pose === 'shift', ahead: run ? 50 : fly ? 38 : 0, across: 0, climb: 0, top: 50, cycle, wait: false,
-          pose: attack ? o.pose : null, charge: 1, rise: 0, second: !!o.boost,
+          dt, grounded: run || o.pose === 'wind' || o.pose === 'open' || o.pose === 'shift' || cut, ahead: run ? 50 : fly ? 38 : 0, across: 0, climb: 0, top: 50, cycle, wait: false,
+          pose: attack ? o.pose : null, charge: 1, rise: 0, second: !!o.boost, blade, swing,
         });
       },
     };

@@ -299,6 +299,27 @@ export function createAudio() {
       else if (e.type === 'finland') noise(0.1, 0.12, 2600, 700);
       else if (e.type === 'arcmark') { tone('square', 140, 160, CFG.RIVAL_GUN_FUSE, 0.025); noise(CFG.RIVAL_GUN_FUSE, 0.04, 5200, 6000); }
       else if (e.type === 'arcland') { noise(0.3, 0.4, 7000, 900); tone('square', 220, 60, 0.25, 0.12); }
+      // The dish: the great blade drawn back (a long ringing rise), its fan
+      // locked (two pips, low), and the cut; a shot or a rush stopped by the
+      // dish, a panel shaken loose (whistling for as long as its circle is
+      // there) and landing; the feed arm breaking off and coming down; the
+      // mount giving, the bowl's shadow, and the bowl coming down; the rival
+      // going straight up, and the shield going out above.
+      else if (e.type === 'windup' && e.attack === 'cut') { tone('sawtooth', 160, 640, e.time, 0.08); tone('triangle', 1320, 1980, e.time, 0.05); noise(e.time, 0.05, 2400, 7000); }
+      else if (e.type === 'cutlock') [0, 110].forEach((ms) => after(ms, () => tone('square', 740, 740, 0.08, 0.16)));
+      else if (e.type === 'cut') { noise(0.5, 0.6, 8000, 600); tone('sawtooth', 1500, 120, 0.4, 0.16); tone('triangle', 2960, 2900, 0.7, 0.07); tone('sine', 140, 40, 0.4, 0.3); }
+      else if (e.type === 'dishshake') { tone('triangle', 430 + 60 * Math.random(), 380, 0.5, 0.08); noise(0.2, 0.18, 1600, 400); }
+      else if (e.type === 'panelmark') tone('sine', 2100, 380, CFG.PANEL_FUSE, 0.05);
+      else if (e.type === 'panelland') { noise(0.4, 0.34, 2600, 200); tone('square', 330, 90, 0.2, 0.1); tone('sine', 150, 45, 0.3, 0.2); }
+      else if (e.type === 'armbreak') { tone('sawtooth', 240, 60, 0.9, 0.12); noise(0.5, 0.3, 3000, 400); tone('sine', 1500, 300, CFG.ARM_FUSE, 0.05); }
+      else if (e.type === 'armdown') { noise(0.9, 0.55, 900, 50); tone('sine', 110, 26, 0.8, 0.5); after(150, () => noise(0.5, 0.25, 3200, 600)); }
+      else if (e.type === 'mountgive') { tone('sawtooth', 80, 34, 1.2, 0.2); noise(1.0, 0.35, 500, 80); [0, 180, 420].forEach((ms) => after(ms, () => noise(0.15, 0.3, 5200, 1500))); }
+      else if (e.type === 'dishmark') { tone('sine', 1300, 140, CFG.DISH_FALL, 0.07); noise(CFG.DISH_FALL, 0.12, 200, 1400); }
+      else if (e.type === 'dishdown') {
+        noise(2.2, 0.85, 700, 30); tone('sine', 70, 16, 2.4, 0.85); tone('sawtooth', 220, 40, 1.2, 0.12);
+        for (let i = 0; i < 5; i++) after(250 + i * 220, () => noise(0.4, 0.3 - i * 0.04, 2400, 300));
+      }
+      else if (e.type === 'rivalgone') { tone('triangle', 1760, 220, 2.6, 0.08); noise(2.4, 0.12, 6000, 300); }
       // The far door cut open; the way out. The rival's lance at the bulkhead,
       // its cut through the slot; the fire catching the mech, and burning it.
       else if (e.type === 'dooropen' || e.type === 'slotcut') { noise(0.6, 0.4, 900, 4000); tone('sawtooth', 300, 900, 0.4, 0.08); }

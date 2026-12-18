@@ -11,7 +11,8 @@
 // gorget, shoulder cowls that hang to a point at the elbow under an outward
 // spike, a blade down each forearm that runs past the fist, a spike at each
 // knee, a tail blade, two-clawed feet with a heel spur, and four long vanes on
-// the back set in an X. Charcoal and red armour, pale horn and spikes, amber
+// the back set in an X. For stage 6 its two forearm blades lock into one, the
+// great blade, held in its empty hand. Charcoal and red armour, pale horn and spikes, amber
 // lamps.
 //
 // The helpers are tools/model_kit.mjs. Everything is in Forma's space: x to the
@@ -262,17 +263,49 @@ const part = (name, groups) => parts.push([name, groups.filter((g) => g[1].lengt
       // what holds the blade
       box(0.1, 0.16, 0.12, [1.2, 0.1, -0.02], 0.02), box(0.1, 0.14, 0.1, [1.2, 0.62, -0.02], 0.02),
     ]],
-    ['steel', [
-      cyl(0.11, 0.05, 'y', [1.06, 1.02, -0.02], 20),
-      fin(smooth([[-0.62, -0.02, 'c'], [-0.1, 0.13], [0.6, 0.12], [1.2, 0.06], [1.86, -0.04, 'c'], [1.2, -0.13], [0.6, -0.17], [-0.1, -0.17]], 2), 'side', 1.235, 1.265, 0.012),
-    ]],
+    ['steel', [cyl(0.11, 0.05, 'y', [1.06, 1.02, -0.02], 20)]],
     ['char', [tube(fore, { ...F, capBot: 0.06, count: 8 })]],
     ['red', [
       plate(fore, { ...F, grow: 0.03, t: 0.05, count: 8, view: 'top', a: -0.02, b: 0.4, outline: [[0.95, 0.0], [1.17, 0.0], [1.19, 0.5], [1.06, 0.96], [0.93, 0.5]] }),
       // knuckle plate
       tube([[1.1, 1.06, -0.02, 0.13, 0.12, 0.125, 0.06, 0.01], [1.3, 1.06, -0.03, 0.11, 0.1, 0.1, 0.05, 0.01]], { p: 3.4, axis: 'y', count: 3, segs: 24, capTop: 0.03 }),
     ]],
-    ['ember', [box(0.012, 1.1, 0.02, [1.268, 0.7, -0.03])]],
+  ]);
+}
+
+// EDGE: the forearm's blade, a part of its own so that it can be taken off
+// the arm: from behind the elbow to well past the fist, standing off the
+// outside of the forearm in the holders above, with a line of light down it.
+part('edge', [
+  ['steel', [fin(smooth([[-0.62, -0.02, 'c'], [-0.1, 0.13], [0.6, 0.12], [1.2, 0.06], [1.86, -0.04, 'c'], [1.2, -0.13], [0.6, -0.17], [-0.1, -0.17]], 2), 'side', 1.235, 1.265, 0.012)]],
+  ['ember', [box(0.012, 1.1, 0.02, [1.268, 0.7, -0.03])]],
+]);
+
+// GREAT: the great blade, stage 6's: the two forearm blades locked together
+// edge to edge into one, as long as the frame is tall, held in the fist. Made
+// in the right hand, about the elbow, and carried in the left. Its flat lies
+// level while the forearm does, so that a cut swung flat leads with an edge:
+// two long halves either side of a seam that burns, a guard, and the two
+// blades' roots swept back from it as prongs.
+{
+  const X = GRIP[0], Z = GRIP[2];
+  const half = (tip) => smooth([[X + 0.005, 1.36, 'c'], [X + 0.2, 1.44], [X + 0.29, 2.2], [X + 0.28, 3.5], [X + 0.2, 4.7], [X + 0.08, tip - 0.35], [X + 0.005, tip, 'c']], 2);
+  const outer = half(5.95), inner = half(5.7).map(([x, y, c]) => (c ? [2 * X - x, y, c] : [2 * X - x, y]));
+  part('great', [
+    ['steel', [
+      fin(outer, 'top', Z - 0.05, Z + 0.04, 0.03),
+      fin(inner, 'top', Z - 0.05, Z + 0.04, 0.03),
+    ]],
+    ['frame', [
+      cyl(0.045, 0.5, 'y', [X, 1.12, Z], 12),                        // the grip, through the fist
+      box(0.5, 0.1, 0.13, [X, 1.34, Z], 0.02),                       // the guard
+    ]],
+    ['red', [
+      ball(0.06, [X, 0.86, Z]),                                       // the pommel
+      fin([[X + 0.22, 1.3], [X + 0.32, 1.38], [X + 0.4, 1.0], [X + 0.3, 1.04]], 'top', Z - 0.04, Z + 0.03, 0.012),
+      fin([[X - 0.22, 1.3], [X - 0.32, 1.38], [X - 0.4, 1.0], [X - 0.3, 1.04]], 'top', Z - 0.04, Z + 0.03, 0.012),
+    ]],
+    ['ember', [box(0.025, 4.0, 0.11, [X, 3.45, Z - 0.005])]],
   ]);
 }
 
