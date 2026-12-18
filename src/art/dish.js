@@ -20,6 +20,10 @@
 //     `panel`) and lie where they land; the arm comes down across its strip
 //     and lies there; the bowl comes down face first and lies there.
 //   The rest of the cover: two generators, the bunker and two small dishes.
+//   On stage 6's path: the high country the drop pulls out over, with the
+//     ridges laid across the way (look 'ridge'), and the cloud's floor the
+//     mech comes out of. Up the lift-off the asteroid grows as the climb's
+//     does (rockAngle), and past it art/starfall.js draws it, in this sky.
 //
 // Built in the arena's own space, as the plaza is: x to the right as you come
 // in, y up as on the path, z towards the gate, its middle at x = z = 0. A
@@ -75,10 +79,20 @@ function platePicture(rnd) {
   return g.canvas;
 }
 
+// The asteroid in the sky: where it is, and how big it looks (its radius, in
+// radians) with the mech at s on the path, `rim` its far rim: as the station
+// first sees it, and growing all the way up the climb to fill the sky at the
+// seam. Stage 6's climb (art/starfall.js) draws it the same.
+export const ROCK_DIR = new THREE.Vector3(-0.12, 0.8, -0.58).normalize();
+export const ROCK_SEEN = 0.045, ROCK_GROW = 0.00081;
+export const rockAngle = (s, rim) => ROCK_SEEN * Math.exp(ROCK_GROW * Math.max(0, s - rim));
+
 // The sky: dusk, the planet's shield across it, and what it was keeping off.
-const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const SKY_FRAG = `
-  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim;
+// uDisc: whether the asteroid is drawn (the climb, art/starfall.js, draws it a little
+// smaller, behind a body of its own, so that only its glow and its tail show).
+export const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+export const SKY_FRAG = `
+  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim, uDisc;
   varying vec3 vDir;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -115,7 +129,7 @@ const SKY_FRAG = `
     }
     // The asteroid, once the shield is out: rock with a burning rim and a tail
     // thrown up behind it.
-    if (uSeen > 0.001) {
+    if (uSeen * uDisc > 0.001) {
       vec3 t1 = normalize(cross(uRock, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uRock);
       float rr = 0.045 * uGrow;
       vec2 lc = vec2(dot(d, t1), dot(d, t2)) / rr;
@@ -127,7 +141,7 @@ const SKY_FRAG = `
         float n = noise(lc * 2.4 + 7.0) * 0.6 + noise(lc * 6.0) * 0.4;
         vec3 rock = vec3(0.32, 0.27, 0.25) * (0.5 + 0.7 * n) * lit;
         rock += vec3(1.6, 0.6, 0.15) * smoothstep(0.7, 1.0, l) * max(0.0, -lc.y) * 1.2;
-        float along = lc.y, tail = along > 0.0 ? exp(-along / 9.0) * exp(-pow(lc.x / (0.9 + along * 0.22), 2.0)) : 0.0;
+        float along = lc.y, wide = lc.x / (0.9 + max(along, 0.0) * 0.22), tail = along > 0.0 ? exp(-along / 9.0) * exp(-wide * wide) : 0.0;
         tail *= 1.0 - disc;
         col = mix(col, rock, disc * uSeen);
         col += vec3(1.0, 0.55, 0.3) * tail * 0.4 * uSeen;
@@ -221,8 +235,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
 
   // --- The sky ---------------------------------------------------------------------
   const sun = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
-  const rockDir = new THREE.Vector3(-0.35, 0.78, -0.52).normalize();
-  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: rockDir }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 } };
+  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: ROCK_DIR }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 }, uDisc: { value: 1 } };
   const sky = add(new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 32), new THREE.ShaderMaterial({
     uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
   })), -10);
@@ -324,6 +337,55 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   };
   ridge(3600, 120, 900, 0.55, 71);
   ridge(2100, 40, 620, 0.12, 29);
+
+  // --- The high country under the pull-out (stage 6's path): the ridges laid
+  // across the way (look 'ridge'), each a crest as high as its box and as long,
+  // reaching out past the way where the box does and ending in a sheer face
+  // where it does not, its sides running down into the cloud. Built in the
+  // world and brought into this place's own space.
+  {
+    const pos = [], uv = [];
+    const local = (s, x, y) => new THREE.Vector3().fromArray(tools.P(s, x, y)).applyMatrix4(inverse);
+    const quad = (a, b, c, d) => {
+      for (const q of [a, b, c, a, c, d]) { pos.push(q.x, q.y, q.z); uv.push((q.x + q.z) / 40, q.y / 40); }
+    };
+    const r2 = seeded(4242);
+    for (const o of stage.obstacles.filter((q) => q.look === 'ridge')) {
+      const wide = 34, out = 240;
+      const xa = o.x0 < -wide ? -out : o.x0, xb = o.x1 > wide ? out : o.x1;
+      const ph = r2() * TAU;
+      // The crest at x: the box's top over the box, rising off the way where it reaches out.
+      const top = (x) => o.y1 + (x < o.x0 ? (o.x0 - x) * 0.35 : x > o.x1 ? (x - o.x1) * 0.35 : 0) + (x < o.x0 || x > o.x1 ? 6 * Math.abs(Math.sin(x * 0.05 + ph)) : -0.4 * Math.abs(Math.sin(x * 0.4 + ph)));
+      const N = Math.ceil((xb - xa) / 6), sec = [];
+      for (let i = 0; i <= N; i++) {
+        const x = xa + (xb - xa) * i / N, y = top(x);
+        const f = local(o.s0, x, y), b = local(o.s1, x, y);
+        const fall = Math.max(40, y - (CLOUD_Y - 30)), spread = 0.38 + 0.12 * Math.sin(x * 0.11 + ph);
+        // its two sides down into the cloud, out along the way and back
+        const fb = f.clone(), bb = b.clone();
+        fb.y = CLOUD_Y - 30; fb.z += fall * spread; bb.y = CLOUD_Y - 30; bb.z -= fall * spread;
+        sec.push([fb, f, b, bb]);
+      }
+      for (let i = 0; i < N; i++) {
+        const [a0, a1, a2, a3] = sec[i], [b0, b1, b2, b3] = sec[i + 1];
+        quad(a0, b0, b1, a1); quad(a1, b1, b2, a2); quad(a2, b2, b3, a3);
+      }
+      // A sheer face where it ends in the way.
+      for (const [k, x] of [[0, xa], [N, xb]]) {
+        if (Math.abs(x) >= out) continue;
+        const [q0, q1, q2, q3] = sec[k];
+        quad(q0, q1, q2, q3);
+      }
+    }
+    if (pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const m = add(new THREE.Mesh(g, rock.clone()));
+      m.material.side = THREE.DoubleSide; m.material.flatShading = true;
+    }
+  }
 
   // --- The dome --------------------------------------------------------------------------
   const domeU = { ...shared, uOn: { value: 1 }, uR: { value: R } };
@@ -570,7 +632,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   beam.position.set(0, 1, 0); beam.scale.set(BEAM_R, BEAM_LONG, BEAM_R);
 
   // --- The light, while the mech is in here; what it was is put back after.
-  const FOG = new THREE.Color(0.2, 0.11, 0.16);
+  const FOG = new THREE.Color(0.2, 0.11, 0.16), MURK = new THREE.Color(0.32, 0.2, 0.2);
   const was = {
     fog: scene.fog.color.clone(), near: scene.fog.near, far: scene.fog.far, back: scene.background ? scene.background.clone() : null, env: scene.environmentIntensity, expo: renderer.toneMappingExposure,
     hemi: lights.hemi.color.clone(), ground: lights.hemi.groundColor.clone(), hemiI: lights.hemi.intensity,
@@ -579,6 +641,8 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   const dir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(root.matrix);
   const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7);
   let inside = false, clock = 0, flick = 0, armT = -1, gone = 0;
+  // Where the way in comes out of cloud: the first stretch drawn as this place.
+  const outOf = (stage.sections.find((q) => q.look === 'dish' && q.from < A.entryS) || {}).from;
 
   function enter() { root.visible = true; }
   function leave() {
@@ -607,11 +671,16 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     clock += dt;
     shared.uTime.value = clock % 1000;
     const d = sim.dish || { arm: 'up', fall: 'up', downT: -1 };
-    const since = d.fall === 'down' ? sim.t - d.downT : -1;
+    // Past the far rim the dish is down and the shield out, however the run got there.
+    const past = sim.mode !== 'arena' && !!A.exitS && s > A.exitS;
+    const since = d.fall === 'down' ? sim.t - d.downT : past ? 60 : -1;
 
     // The light: dusk, and darker once the shield is out.
     gone = since < 0 ? 0 : Math.min(1, since / 3);
-    scene.fog.color.copy(FOG).multiplyScalar(1 - 0.35 * gone); scene.fog.near = 320; scene.fog.far = 5200;
+    // Coming out of the cloud on the way in (stage 6), the cloud's murk thins.
+    const murk = sim.mode === 'arena' || s >= A.entryS || !outOf ? 0 : 1 - smooth(clamp((s - outOf) / 170, 0, 1));
+    scene.fog.color.copy(FOG).multiplyScalar(1 - 0.35 * gone).lerp(MURK, murk);
+    scene.fog.near = lerp(320, 6, murk); scene.fog.far = lerp(5200, 240, murk);
     if (scene.background) scene.background.copy(scene.fog.color);
     scene.environmentIntensity = lerp(0.5, 0.35, gone);
     renderer.toneMappingExposure = 1.15;
@@ -623,10 +692,12 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
 
     // The sky: cells go overhead once the arm is down, and all of them once the dish is.
     if (d.arm !== 'up' && armT < 0) armT = clock;
-    skyU.uGone.value = armT < 0 ? 0 : Math.min(0.45, (clock - armT) / 40);
+    skyU.uGone.value = past ? 0.45 : armT < 0 ? 0 : Math.min(0.45, (clock - armT) / 40);
     skyU.uDark.value = since < 0 ? 0 : since * since * 6;
     skyU.uSeen.value = since < 0 ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
-    skyU.uGrow.value = 1 + Math.max(0, since) * 0.006;
+    // The rock: it grows as it comes, and on the climb past the far rim, as the mech goes up to it.
+    skyU.uGrow.value = Math.max(Math.min(1.1, 1 + Math.max(0, since) * 0.006),
+      past ? rockAngle(s, A.exitS) / ROCK_SEEN : 0);
     skyU.uDim.value = 1 - 0.25 * gone;
 
     // The dome goes out with the dish, flickering.

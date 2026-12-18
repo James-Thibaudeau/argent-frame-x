@@ -5,7 +5,8 @@
 // drum, or the carrier's flight deck. Everything that never moves is merged
 // into a few big meshes. A stage that is not the station (stage.look) has its
 // place built by a file of its own: the coast is src/art/coast.js, the city's
-// streets src/art/city.js, stage 6's seam and hangar door src/art/rock.js. So has an
+// streets src/art/city.js, stage 6's drop and climb src/art/starfall.js, and
+// its seam and hangar door src/art/rock.js (which starfall.js builds). So has an
 // arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
 // the storm stage 5's engine is fought in src/art/storm.js, stage 4's relay
 // hall is src/art/hall.js, and stage 6's core src/art/core.js and its shield
@@ -26,6 +27,7 @@ import { buildCore } from './core.js';
 import { buildDish } from './dish.js';
 import { buildStorm } from './storm.js';
 import { buildRock } from './rock.js';
+import { buildStarfall } from './starfall.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
 const DECK = 420;             // how far the hull reaches either side of the path
@@ -296,7 +298,7 @@ export function solidMaterial(renderer) {
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const { sectionValue } = stage;   // this stage's own sections
-  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert, rock: buildRock }[stage.look], station = !build;
+  const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert, rock: buildRock, starfall: buildStarfall }[stage.look], station = !build;
   const solidMat = solidMaterial(renderer);
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const lineMat = new THREE.LineBasicMaterial({ vertexColors: true });
@@ -731,8 +733,9 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   scene.add(sky);
 
   // An arena that is a place apart: while the mech is in it, nothing of what
-  // the path ran through is to be seen.
-  const outside = scene.children.filter((o) => !before.has(o));
+  // the path ran through is to be seen, but what is marked as seen from both
+  // (userData.both: stage 6's stones, ahead of the lift-off).
+  const outside = scene.children.filter((o) => !before.has(o) && !o.userData.both);
   const apart = plazaAt && plazaAt.arena.look;
   const plaza = apart === 'plaza' ? buildPlaza({ scene, stage: plazaAt, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
     : apart === 'storm' ? buildStorm({ scene, stage: plazaAt, renderer, lights, tools, Mass, solidMat, glowMat })

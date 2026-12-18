@@ -4556,8 +4556,53 @@ for (const throttle of [-1, 0, 1]) {
   ok('...its arenas are the dish on the way and the core at the end', st.arenas.length === 2 && st.arena === D && D.duel === 'dish' && D.rim && D.boss === 'rival'
     && C.boss === 'crab' && C.look === 'core' && !C.exitS && !st.out && D.exitS < st.sections.find((q) => q.look === 'seam').from);
   const lift = st.sections.find((q) => q.name === 'Lift-off');
-  ok('...the dish is crossed straight and level, and the lift-off begins at its far rim, where the rival comes to fly beside', st.railPoints.every((q) => q[0] === 0 && q[1] === 0)
-    && !!lift && lift.from === D.exitS && st.companion === D.exitS && st.sections.filter((q) => q.from <= D.exitS).every((q) => q.look === 'dish'));
+  ok('...the lift-off begins at its far rim, where the rival comes to fly beside', !!lift && lift.from === D.exitS && st.companion === D.exitS);
+
+  // The path stands on end: 60 degrees down from the release to the cloud's
+  // floor, level over the plateau and across the station, 60 degrees up from
+  // past the rim to the seam, and level along it. Up across the tube is still
+  // up in the world, and the path never turns aside.
+  {
+    const track = makeRail(st.railPoints, 2, C.entryS), f = makeFrame(), w = [0, 0, 0];
+    const sec = (name) => st.sections.find((q) => q.name === name), seam = st.sections.find((q) => q.look === 'seam');
+    const pitchAt = (s) => Math.asin(track.frame(s, f).t[1]) * 180 / Math.PI;
+    const over = (a, b, test) => { for (let s = a; s <= b; s += 5) if (!test(pitchAt(s), s)) return s; return null; };
+    const steep = (sign) => (deg) => Math.abs(deg - sign * 60) < 0.5;
+    const flat = (deg) => Math.abs(deg) < 0.2;
+    const bad = [
+      ['down on end', over(0, sec('Cloud').from + 400, steep(-1))],
+      ['level from the plateau across the station', over(D.entryS - 300, D.exitS + 30, flat)],
+      ['up on end', over(sec('Rockfall').from, seam.from - 420, steep(1))],
+      ['level along the seam', over(seam.from, C.entryS, flat)],
+    ].filter(([, s]) => s !== null);
+    ok('stage 6\'s path stands on end: down through the drop, level across the station, up through the climb, level along the seam', !bad.length,
+      bad.map(([what, s]) => `${what} at ${s}: ${pitchAt(s).toFixed(1)} degrees`).join('; '));
+    let upMost = 1, aside = 0;
+    for (let s = 0; s < C.entryS; s += 5) { track.frame(s, f); upMost = Math.min(upMost, f.u[1]); aside = Math.max(aside, Math.abs(f.t[0]), Math.abs(f.r[1])); }
+    ok('...up across the tube is up in the world all along it, and it never turns aside', upMost > 0.49 && aside < 1e-6, `up ${upMost.toFixed(3)}, aside ${aside}`);
+    // The plateau is where the drop levels out: the tube's floor is on it
+    // over the station, and higher everywhere before and after.
+    const floorAt = (s) => track.toWorld(s, 0, -(st.tubeHH(s) + FLOOR_MARGIN), w)[1];
+    let low = Infinity;
+    for (let s = 0; s < C.entryS; s += 5) if (s < D.entryS - 260 || s > D.exitS) low = Math.min(low, floorAt(s) - D.floorY);
+    ok('...the tube\'s floor lies on the plateau over the station, and above it everywhere else', Math.abs(floorAt(D.entryS) - D.floorY) < 0.01 && low > -0.01
+      && track.toWorld(0, 0, 0, w)[1] > 2000, `${floorAt(D.entryS).toFixed(2)}; lowest ${low.toFixed(2)}; starts ${w[1].toFixed(0)} up`);
+    ok('...the station\'s place draws the pull-out and the lift-off, the sky the rest of the drop and the climb', st.sections.every((q) => (q.from >= sec('Pull-out').from && q.from < sec('Rockfall').from) === (q.look === 'dish')));
+  }
+  // Everything in its way is something its places draw: the drop and the climb
+  // (art/starfall.js), the plateau (art/dish.js) and the seam (art/rock.js);
+  // every part of the way has its light in one of them; and the drop goes
+  // through the shield where the place shows it.
+  {
+    const files = ['starfall', 'dish', 'rock'].map((n) => readFileSync(path.join(root, `src/art/${n}.js`), 'utf8')), drawn = files.join('\n');
+    const looks = [...new Set(st.obstacles.map((o) => o.look))];
+    ok('stage 6: everything in its way is something its places draw', st.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`)), looks.join());
+    ok('...and every part of the way is lit by one of them', st.look === 'starfall' && st.sections.every((q) => new RegExp(`\\b${q.look}: \\{ fog`).test(drawn) || (q.look === 'dish' && files[1].includes("look === 'dish'"))),
+      st.sections.map((q) => q.look).join());
+    const skin = st.cues.filter((c) => c.type === 'shieldskin'), shield = st.sections.find((q) => q.look === 'shield');
+    const after = st.sections[st.sections.indexOf(shield) + 1];
+    ok('...the drop goes through the shield once, in its stretch, and the place shows it', skin.length === 1 && skin[0].at >= shield.from && skin[0].at < after.from && files[0].includes("'shieldskin'"));
+  }
   ok('...a run can be taken up again at the lift-off and at the core\'s gate', JSON.stringify(st.places) === JSON.stringify([
     { arena: 0, at: 'out', s: D.exitS, name: 'the lift-off' }, { arena: 1, at: 'gate', s: C.entryS, name: 'the core' }]), JSON.stringify(st.places));
 

@@ -17,7 +17,10 @@
 // The sky is one sphere: stars, the asteroid's own red burning overhead, and
 // behind the mech the planet by night, close, with its cities lit.
 //
-// Everything is placed in path coordinates, and made once.
+// Everything is placed in path coordinates, and made once. What it makes of its
+// own is in `root`, so that stage 6, which comes to the seam up a long climb,
+// can keep it out of sight until it is near (art/starfall.js); what it adds to
+// the heaps it is handed is the caller's.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -48,6 +51,8 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
   const DOOR = hold ? hold.door : stage.length, GATE = stage.arenas.at(-1).entryS;
   const OPEN = (stage.sections.find((q) => q.kind === 'open' && q.from >= SEAM) || { from: DOOR }).from;
   const HW = CFG.DOOR_W / 2 + 1, HH = CFG.DOOR_H / 2 + 1;       // the opening in the wall
+  const root = new THREE.Group();
+  scene.add(root);
   let seed = 61;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const DS = 6, S0 = SEAM - 260;
@@ -101,6 +106,49 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
     glow.box(cube(s - 0.5, s + 0.5, sx - 0.5, sx + 0.5, DECK + sh, DECK + sh + 0.6), RED);
   }
 
+  // The ground the trench is cut into, either side out of sight, at its walls'
+  // tops: bare rock on the left, the ship's plating on the right. Where the
+  // trench begins, the cliff it is cut into, going down out of sight: stage 6
+  // comes up that face and in over its lip.
+  const FAR = 900, lip = (s) => ground(s) + wallUp(s);
+  const SKIRT = OPEN - 150;      // where the walls begin to sink, and the ground with them, in a step down
+  for (let s = S0; s < SKIRT; s += DS * 2) {
+    const t = Math.min(s + DS * 2, SKIRT), ya = lip(s) - 0.8, yb = lip(t) - 0.8, up = P(s, 0, ya + 60);
+    const la = -(wallX(s) + 0.18 * wallUp(s) + 0.5), lb = -(wallX(t) + 0.18 * wallUp(t) + 0.5);
+    stone.quad(P(s, -FAR, ya), P(t, -FAR, yb), P(t, lb, yb), P(s, la, ya), Math.floor(s / 30) % 2 ? ROCK : ROCK_DARK, up);
+    solid.quad(P(s, wallX(s), ya + 0.8), P(t, wallX(t), yb + 0.8), P(t, FAR, yb + 0.8), P(s, FAR, ya + 0.8), Math.floor(s / 36) % 2 ? PLATE : PLATE_DARK, up);
+    if (Math.floor(s / DS) % 10 === 0) for (const x of [60, 140, 260]) glow.box(cube(s, s + 1, wallX(s) + x, wallX(s) + x + 1, ya + 0.8, ya + 1.5), RED);
+  }
+  {
+    const y = lip(SKIRT), w = wallX(SKIRT) + 8, ahead = P(SKIRT + 60, 0, DECK);
+    stone.quad(P(SKIRT, -FAR, DECK - 2), P(SKIRT, -w, DECK - 2), P(SKIRT, -w, y), P(SKIRT, -FAR, y), ROCK_DARK, ahead);
+    solid.quad(P(SKIRT, w, DECK - 2), P(SKIRT, FAR, DECK - 2), P(SKIRT, FAR, y), P(SKIRT, w, y), PLATE_DARK, ahead);
+  }
+  {
+    const f = floorY(S0), top = lip(S0), w = wallX(S0), deep = f - 1400, below = P(S0 - 80, 0, f - 200);
+    const N = 18, xs = Array.from({ length: N + 1 }, (_, i) => -FAR + (2 * FAR) * i / N);
+    // Rock to the left of the trench and under it, plate to its right, each lumped a little.
+    for (let i = 0; i < N; i++) {
+      const xa = xs[i], xb = xs[i + 1], ja = lump(xa * 3, 2) * 3, jb = lump(xb * 3, 2) * 3;
+      const ta = xa < -w || xa > w ? top : f, tb = xb < -w || xb > w ? top : f;
+      if (xa < -w && xb > -w) {        // the edge of the trench's left wall
+        stone.quad(P(S0 + ja, xa, deep), P(S0 + jb, -w, deep), P(S0, -w, top), P(S0 + ja, xa, top), ROCK_DARK, below);
+        stone.quad(P(S0 + jb, -w, deep), P(S0 + jb, xb, deep), P(S0, xb, f), P(S0, -w, f), ROCK, below);
+        continue;
+      }
+      if (xa < w && xb > w) {
+        stone.quad(P(S0 + ja, xa, deep), P(S0 + jb, w, deep), P(S0, w, f), P(S0, xa, f), ROCK, below);
+        solid.quad(P(S0, w, deep), P(S0, xb, deep), P(S0, xb, top), P(S0, w, top), PLATE_DARK, below);
+        continue;
+      }
+      if (xb <= w && xa >= -w) stone.quad(P(S0 + ja, xa, deep), P(S0 + jb, xb, deep), P(S0, xb, f), P(S0, xa, f), ROCK, below);
+      else if (xa >= w) solid.quad(P(S0, xa, deep), P(S0, xb, deep), P(S0, xb, top), P(S0, xa, top), i % 2 ? PLATE : PLATE_DARK, below);
+      else stone.quad(P(S0 + ja, xa, deep), P(S0 + jb, xb, deep), P(S0, xb, tb), P(S0, xa, ta), i % 2 ? ROCK : ROCK_DARK, below);
+    }
+    // Red lamps down the plate's face.
+    for (const x of [w + 30, w + 120, w + 260, w + 480]) for (let y = top - 12; y > deep + 100; y -= 90) glow.box(cube(S0 - 0.6, S0, x, x + 1.4, y, y + 1.4), RED);
+  }
+
   // --- The wall, and the opening in it ---------------------------------------------
   // Its face looks back down the path; the opening is the door's, a little over.
   const back = P(DOOR - 50, 0, 0), face = (x0, x1, y0, y1, col) => solid.quad(P(DOOR, x0, y0), P(DOOR, x1, y0), P(DOOR, x1, y1), P(DOOR, x0, y1), col, back);
@@ -136,8 +184,8 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
       for (const k of [-1, 1]) strips.quad(P(s, k * (wa - 0.05), fa + 0.6), P(t, k * (wb - 0.05), fb + 0.6), P(t, k * (wb - 0.05), fb + 1.0), P(s, k * (wa - 0.05), fa + 1.0), STRIP.map((v) => v * 0.5), mid);
     }
   }
-  scene.add(stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.05, flatShading: true })));
-  scene.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })),
+  root.add(stone.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.05, flatShading: true })));
+  root.add(white.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 })),
     strips.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
   // --- The sky ---------------------------------------------------------------------------
@@ -210,5 +258,5 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
   }
   // The lens firing whitens everything.
   function consume(e) { if (e.type === 'greatlaser' && e.door) flare = 1; }
-  return { sky, frame, consume, foe: { tint: 1, lamp: 1.2 } };
+  return { sky, frame, consume, root, foe: { tint: 1, lamp: 1.2 } };
 }

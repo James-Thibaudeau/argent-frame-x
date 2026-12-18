@@ -844,7 +844,7 @@ function seamLayout({ flyerWave, turret, mines, hangar }, at) {
   turret(at + 300, 'right', -0.3);
   flyerWave(at + 280, 4, 2);
   mines(at + 400, [[-6, 2], [5, -3], [0, 5]], 7);
-  turret(at + 430, 'floor', 0.4);
+  turret(at + 430, 'floor', 0.4, 'repair');      // a repair before the door
   flyerWave(at + 420, 3, -2);
   hangar(at + DOOR_AT);
 }
@@ -873,50 +873,197 @@ const SEAM = {
 export const PATHS = { street: STREET, train: TRAIN, door: SEAM };
 
 // --- Stage 6: Starfall, put together (not in the menu yet) --------------------------
-// Its two fights and the hangar door between them, on one path: the station
-// and its dish in the middle of it (DISH, below), with its far rim the way on,
-// and the core at its end. What leads to each is a stand-in for now: the drop
-// is only its last stretch, the pull-out in over the plateau to the station's
-// gate, and the climb only the lift-off up from it, until the drop and the
-// climb are places of their own. Then the seam, the door and the bay, as on
-// ?path=door. The rival is the station's fight, and from its far rim it flies
-// beside the mech. A run lost past the far rim can be picked up there, and one
-// lost to the crab at the core's gate (`pick` on each arena: escape.js).
-// The path runs straight and level; the station's plateau is the tube's floor
-// on either side of it (PLATEAU_HH).
-const PULL_OUT = 600;                         // where the drop ends: the station's gate is DISH.lead past it
+// Its two fights and the hangar door between them, on one path that stands on
+// end. The drop: out of a ship in low orbit and down at the planet, nose first,
+// through the shield's skin and a storm front, levelling out of the cloud's
+// floor over the high country to the station and its dish (DISH, below), an
+// arena in the middle of the path with its far rim the way on. The climb: up
+// again from the rim, on end, through the stones that run ahead of the
+// asteroid and under it, levelling into the seam; then the door and the bay, as
+// on ?path=door, and the core at the end. The rival is the station's fight,
+// and from its far rim it flies beside the mech. A run lost past the far rim
+// can be picked up there, and one lost to the crab at the core's gate (`pick`
+// on each arena: escape.js). Over the plateau the tube's floor is the ground
+// (PLATEAU_HH).
+//
+// look: 'release', 'burn', 'shield', 'cloud', 'rockfall' and 'under' are
+// the sky's (src/art/starfall.js); 'dish', the station's place
+// (src/art/dish.js); 'seam' and 'bay', the rock's (src/art/rock.js).
+const PULL_OUT = 3500;                        // where the drop ends: the station's gate is DISH.lead past it
 const LIFT_OFF = PULL_OUT + 200 + 2 * 120;    // its far rim: the gate, and the station's width (DISH, below)
-const SEAM_6 = LIFT_OFF + 560;                // where the seam begins, past the plateau's edge
+const ROCKFALL = LIFT_OFF + 900, UNDER = LIFT_OFF + 2200;
+const SEAM_6 = LIFT_OFF + 3200;               // where the seam begins, and the climb is level again
 const PLATEAU_HH = 8.5;                       // the tube's half-height over the plateau, which puts its floor on it
+// The path on end: STEEP radians from level, down through the drop and up
+// through the climb. Each turn between that and level takes TURN, eased: the
+// drop's ends where the plateau begins, and the climb's begins just past the rim.
+const STEEP = Math.PI / 3, TURN = 400, LEVEL_6 = 3260, CLIMB_6 = LIFT_OFF + 40;
 const STAGE_6 = {
   number: 6,
   name: 'Starfall',
   music: 'starfall',
   brief: 'Stop the rival at the shield station. Then up, to meet what is coming down.',
-  look: 'rock',
+  look: 'starfall',
   seed: 37,
   length: SEAM_6 + DOOR_AT + 600,
   companion: LIFT_OFF,
 
-  // look 'dish': the station's place draws it (src/art/dish.js); 'seam' and
-  // 'bay', the rock's (src/art/rock.js).
   sections: [
-    { from: 0,        kind: 'open', hw: 26, hh: PLATEAU_HH, name: 'Pull-out', look: 'dish' },
-    { from: LIFT_OFF, kind: 'open', hw: 28, hh: PLATEAU_HH, name: 'Lift-off', cue: 'climb', look: 'dish' },
+    { from: 0,        kind: 'open',   hw: 30, hh: 16, name: 'Release',    look: 'release' },
+    { from: 800,      kind: 'open',   hw: 22, hh: 12, name: 'The burn',   look: 'burn' },
+    { from: 1800,     kind: 'open',   hw: 26, hh: 14, name: 'The shield', look: 'shield' },
+    { from: 2300,     kind: 'canyon', hw: 16, hh: 11, name: 'Cloud',      look: 'cloud' },
+    { from: 2900,     kind: 'open',   hw: 26, hh: PLATEAU_HH, name: 'Pull-out', look: 'dish' },
+    { from: LIFT_OFF, kind: 'open',   hw: 28, hh: PLATEAU_HH, name: 'Lift-off', cue: 'climb', look: 'dish' },
+    { from: ROCKFALL, kind: 'open',   hw: 26, hh: 14, name: 'Rockfall',   cue: 'climb', look: 'rockfall' },
+    { from: UNDER,    kind: 'open',   hw: 30, hh: 15, name: 'Under it',   cue: 'climb', look: 'under' },
     ...seamSections(SEAM_6),
   ],
   get arenas() { return [{ ...DISH, at: PULL_OUT }, CORE]; },
-  path: straight,
+
+  // How steep the path is at s, in radians up from level: down on end to the
+  // pull-out, level over the plateau and across the station, up on end from
+  // just past its far rim, and level again into the seam.
+  pitch(s) {
+    const ease = (a) => smooth((s - a) / TURN);
+    return STEEP * (-1 + ease(LEVEL_6 - TURN) + ease(CLIMB_6) - ease(SEAM_6 - TURN));
+  },
+  // Straight ahead all the way, and as high as it goes: the plateau is level
+  // with the path where it crosses the station.
+  path() {
+    const STEP = 20, points = [];
+    let y = 0, z = 0;
+    for (let s = 0; s <= this.length + 900; s += STEP) {
+      points.push([0, y, z]);
+      const a = this.pitch(s + STEP / 2);
+      y += Math.sin(a) * STEP; z -= Math.cos(a) * STEP;
+    }
+    const level = points[(PULL_OUT + 200) / STEP][1];
+    return points.map(([x, py, pz]) => [x, py - level, pz]);
+  },
 
   layout(tools) {
-    const { flyerWave, gunship } = tools;
-    // The station's pickets, coming up to meet the mech over the cloud.
-    flyerWave(120, 3);
-    flyerWave(300, 4, 2);
-    gunship(420, 0, 1);
-    // Off the plateau with the rival: what the stone sends down first.
+    const { box, flyerWave, gunship, interceptor, mines, turret, barrage, cue } = tools;
+    // --- Release: out of the drop ship's bay, nose down at the planet. The
+    // station's pickets come up to meet the mech: flyers from ahead,
+    // interceptors from behind, the first gunship.
+    flyerWave(160, 3);
+    flyerWave(330, 3, 3);
+    interceptor(450, 1, 2);
+    flyerWave(560, 3, -3);
+    gunship(690, 0, 2);
+
+    // --- The burn: into the air, the sky going from black to blue. Flyers
+    // from ahead, more interceptors from behind.
+    flyerWave(920, 3, -1);
+    interceptor(1060, -1);
+    flyerWave(1220, 3, -2);
+    interceptor(1380, 1, 3);
+    flyerWave(1520, 4, 0);
+    gunship(1660, -6, 1);
+
+    // --- The shield: its skin comes up and the mech goes through it (the cue:
+    // light, and a jolt, and no harm). Under it the station's guns have the
+    // range: flak, laid as the carrier's barrage is. Gunships; a power pickup.
+    cue(1850, 'shieldskin', { s: 1850 });
+    flyerWave(1860, 3, 3);
+    gunship(1900, 6, 2, 'power');
+    barrage(2010, { gap: 1 });
+    barrage(2200, { pair: true });
+
+    // --- Cloud: down through a storm front, its towers the walls. Banks of
+    // cloud across the way to go over or under, mines strung between them,
+    // gun platforms holding station. A repair near the end.
+    {
+      const edge = 16 + WALL_MARGIN + 6;
+      const bank = (s, y0, y1) => box(s, 8, -edge, edge, y0, y1, 'cloudbank');
+      // A gun platform: a deck with a turret on top, or one under it as well.
+      const platform = (s, x, y, under, drop) => {
+        box(s, 10, x - 5, x + 5, y - 2, y + 2, 'platform');
+        turret(s + 5, 'floor', [x, y + 2.6], drop);
+        if (under) turret(s + 5, 'roof', [x, y - 2.6]);
+      };
+      bank(2380, -3, 1.5);
+      flyerWave(2400, 3, 2);
+      platform(2460, -8, 5, false);
+      mines(2500, [[-9, -6], [0, 6], [9, -2]], 10);
+      bank(2560, 2, 11 + FLOOR_MARGIN + 2);
+      platform(2610, 8, -4, true);
+      bank(2660, -11 - FLOOR_MARGIN - 2, -3);
+      mines(2690, [[-6, 5], [7, 3]], 12);
+      platform(2740, -7, -1, true);
+      bank(2780, -2, 3);
+      platform(2830, 6, 6, false, 'repair');
+    }
+
+    // --- Pull-out: out of the cloud's floor over the high country, and the
+    // path levels. Ridges to clear, turrets on the peaks, the last escorts;
+    // the column of light from the dish ahead, and in low over the plateau to
+    // the station's gate.
+    {
+      const f = -(PLATEAU_HH + FLOOR_MARGIN), edge = 26 + WALL_MARGIN + 10;
+      const ridge = (s, len, x0, x1, top) => { box(s, len, x0, x1, f - 60, f + top, 'ridge'); return { s: s + len / 2, top: f + top }; };
+      const peak = (r, x) => turret(r.s, 'floor', [x, r.top + 0.6]);
+      flyerWave(2950, 3, 2);
+      peak(ridge(3090, 16, -edge, 6, 5), -12);
+      gunship(3110, 4, 3);
+      ridge(3150, 14, -4, edge, 6.5);
+      peak(ridge(3205, 18, -edge, edge, 4), 10);
+      flyerWave(3240, 4, 1);
+    }
+
+    // --- Lift-off: up from the plateau, the path on end again, with the rival
+    // beside the mech. The first of what the stone carries comes down.
     flyerWave(LIFT_OFF + 140, 4);
     flyerWave(LIFT_OFF + 340, 3, -2);
+    flyerWave(LIFT_OFF + 560, 4, 3);
+    gunship(LIFT_OFF + 720, 0, 1);
+
+    // --- Rockfall: the stones that run ahead of the big one, burning. The
+    // big ones are gone round; some have guns on them. Mines among them,
+    // gunships, and a repair.
+    {
+      const stone = (s, x, y, r, len = 2 * r) => { box(s, len, x - r, x + r, y - r, y + r, 'stone'); return { s: s + len / 2, x, y, r }; };
+      // A turret on a stone: on its top, or on its left or right face.
+      const gunOn = (q, where, drop) => turret(q.s, where, where === 'floor' ? [q.x, q.y + q.r + 0.6] : where === 'right' ? [q.x - q.r - 0.6, q.y] : [q.x + q.r + 0.6, q.y], drop);
+      const R = ROCKFALL;
+      flyerWave(R - 20, 3, 4);
+      stone(R + 120, -12, 4, 7);
+      stone(R + 200, 11, -5, 6);
+      gunOn(stone(R + 270, -4, -9, 4), 'floor');
+      mines(R + 300, [[-8, 5], [6, 8]], 10);
+      gunOn(stone(R + 360, -14, 0, 8), 'left');
+      stone(R + 380, 12, 7, 5);
+      gunship(R + 420, 0, 3);
+      stone(R + 480, 2, 1, 6);
+      stone(R + 540, -16, -8, 5);
+      gunOn(stone(R + 580, 14, -2, 7), 'right');
+      flyerWave(R + 600, 4, -3);
+      mines(R + 660, [[-6, -6], [0, 7], [7, -3]], 9);
+      stone(R + 720, -9, 6, 6);
+      gunOn(stone(R + 760, 7, -8, 5), 'floor');
+      stone(R + 840, 17, 4, 6);
+      stone(R + 900, -3, -3, 8);
+      flyerWave(R + 960, 3, 4);
+      gunOn(stone(R + 1010, -13, 5, 6), 'left');
+      stone(R + 1060, 10, 2, 6);
+      mines(R + 1110, [[-4, -7], [5, 6]], 10);
+      gunOn(stone(R + 1170, 1, -7, 6), 'floor', 'repair');
+      stone(R + 1220, -15, -6, 5);
+    }
+
+    // --- Under it: it fills the sky, and it is not all rock. The biggest
+    // waves of the game come out of it, and interceptors up from below. A
+    // power pickup.
+    const U = UNDER;
+    flyerWave(U + 60, 4, 2);
+    flyerWave(U + 200, 4, -3);
+    interceptor(U + 290, 1, 3);
+    interceptor(U + 310, -1, -3);
+    flyerWave(U + 420, 5, 1);
+    gunship(U + 540, 0, 2, 'power');
+    flyerWave(U + 730, 4, 3);
+
     seamLayout(tools, SEAM_6);
   },
 };
