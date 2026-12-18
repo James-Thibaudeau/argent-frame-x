@@ -26,6 +26,8 @@ import { buildLoco, LOCO_MODELS } from './art/loco.js';
 import { buildCrab, CRAB_MODELS } from './art/crab.js';
 import { standing } from './loco.js';
 import { buildBattlecar, restingCar } from './art/battlecar.js';
+import { buildDoor } from './art/door.js';
+import { DECK } from './art/rock.js';
 import { createFoes } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
@@ -112,9 +114,13 @@ export async function createView(canvas, stage, rail) {
   const dished = stage.arena.duel === 'dish';
   const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
   const engined = stage.arena.boss === 'loco', cored = stage.arena.boss === 'crab';
-  // A fight on the path: the battle car, where the stage lays it.
+  // A fight on the path: the battle car, where the stage lays it, or stage 6's
+  // hangar door. The rival flies stage 6's seam with the mech (companion), with
+  // its great blade, and fights at the door beside it, its fins its ward.
   const carHold = (stage.holds || []).find((h) => h.boss === 'battlecar') || null;
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
+  const doorHold = (stage.holds || []).find((h) => h.boss === 'door') || null;
+  const companion = !!stage.companion || !!doorHold, great = dished || companion;
+  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
@@ -134,8 +140,8 @@ export async function createView(canvas, stage, rail) {
   scene.add(mech.root);
 
   // --- The rival's frame, where it is the boss ---------------------------------
-  const rival = duel ? buildRival(models) : null;
-  if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); rival.wield(dished); }
+  const rival = duel || companion ? buildRival(models) : null;
+  if (rival) { rival.root.matrixAutoUpdate = false; rival.root.visible = false; scene.add(rival.root); rival.wield(great); }
   const giant = stalked ? buildWalker(models, { spot, up: upV }) : null;
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
@@ -152,6 +158,8 @@ export async function createView(canvas, stage, rail) {
   // approach as far short of that as the rest of the train is drawn (stage.lag).
   let carAtRest = carHold ? restingCar(carHold) : null, restLag = 0;
   if (battle) scene.add(battle.root);
+  const doorArt = doorHold ? buildDoor({ solidMat: world.solidMat, placeAt, hold: doorHold }) : null;
+  if (doorArt) scene.add(doorArt.root);
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
   const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
@@ -161,8 +169,8 @@ export async function createView(canvas, stage, rail) {
   const fire = stage.out ? createFire(scene, stage, { placeAt, spot }) : null;
   // The hall's fins: the rival's four vanes, each drawn on its own while it is
   // off its back. The lines they lock and fire down are beams of their own.
-  // The rival has them at the dish as well.
-  const fins = halled || dished ? [0, 1, 2, 3].map(() => {
+  // The rival has them at the dish as well, and at the hangar door.
+  const fins = halled || dished || doorHold ? [0, 1, 2, 3].map(() => {
     const g = new THREE.Group();
     for (const bin of ['armor', 'frame', 'glow']) if (models.rival_back[bin]) g.add(new THREE.Mesh(models.rival_back[bin], rival.mats[bin]));
     g.matrixAutoUpdate = false; g.visible = false;
@@ -323,6 +331,7 @@ export async function createView(canvas, stage, rail) {
     const aside = (e) => (e.x === p.x ? (e.s % 2 < 1 ? 1 : -1) : Math.sign(e.x - p.x));      // which way is out of the mech's way
     placeAt(p.s, p.x, p.y, mech.root.matrix);      // it has moved since the last picture, and its muzzles with it
     for (const e of events) {
+      if (doorArt && !arena) doorArt.consume(e, fx, camera.position);
       if (e.type === 'fire') mech.kick();
       else if (e.type === 'chargefire') {
         // The charged shot leaves: the rifle kicks, and the gathered light bursts.
@@ -816,6 +825,10 @@ export async function createView(canvas, stage, rail) {
       } else if (e.type === 'slotcut') {
         spot(e.s - 0.5, e.x, e.y, V1);
         fx.flash(V1, null, 5, PAL.white, 0.2, 1.4); fx.sparks(V1, along(e.s, e.x, e.y, p.speed * 0.3), 30, PAL.emberHot, 30, 0.14, 0.6);
+      } else if (e.type === 'lance' && e.door) {
+        // At the hangar door, at the shutter (art/door.js draws the line).
+        if (rival) rival.fired();
+        spot(e.s, e.x, e.y, V1); fx.flash(V1, null, 2.6, PAL.emberHot, 0.14, 1.5);
       } else if (e.type === 'lance') {
         // The rival's lance at the bulkhead ahead: a flare at its mouth.
         if (rival) rival.fired();
@@ -883,6 +896,24 @@ export async function createView(canvas, stage, rail) {
         // The beam: the room lights up and shakes.
         spot(e.s, e.x, e.y, V1); fx.flash(V1, null, 40, PAL.white, 0.35, 1.6);
         cam.shake = Math.max(cam.shake, 1.1); flash = Math.max(flash, 0.45);
+      // --- The hangar door (art/door.js draws most of it): the rival through a
+      // projector, the shutter going and landing, the fins burning out, and
+      // the rival thrown back past the mech, dark.
+      } else if (e.type === 'cleave') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 14, PAL.emberHot, 0.4, 1.3); fx.flash(V1, null, 6, PAL.white, 0.15, 1.4);
+        jolt(e, 0.5, 60);
+      } else if (e.type === 'barrierdown') jolt(e, 0.25, 80);
+      else if (e.type === 'barfire') cam.shake = Math.max(cam.shake, 0.35);
+      else if (e.type === 'doorfalls' && doorArt) {
+        jolt(e, 0.7, 120); flash = Math.max(flash, 0.25);
+        later.push({ t: 1.3, run: () => { const at = doorArt.shutterAt(new THREE.Vector3()); fx.dust(at, pathUp, 50, COL.dust, 40, 2.6); fx.sparks(at, null, 30, PAL.amber, 30, 0.14, 0.6); cam.shake = Math.max(cam.shake, 0.9); } });
+      } else if (e.type === 'finfail') {
+        spot(e.s, e.x, e.y, V1); fx.explosion(V1, null, 3, PAL.white); fx.sparks(V1, null, 16, PAL.violet, 26, 0.12, 0.5);
+      } else if (e.type === 'lensspent') {
+        spot(e.s, e.x, e.y, V1); fx.ring(V1, null, 40, PAL.violet, 0.8, 1.2);
+      } else if (e.type === 'rivallost') {
+        spot(e.s, e.x, e.y, V1); fx.explosion(V1, null, 6, PAL.white); fx.ring(V1, null, 16, PAL.white, 0.5, 1.4);
+        cam.shake = Math.max(cam.shake, 0.6);
       } else if (e.type === 'shellthrow') {
         spot(e.s, e.x, e.y, V1); fx.flash(V1, null, 5, PAL.violet, 0.2, 1.4); fx.sparks(V1, null, 24, PAL.white, 30, 0.14, 0.5);
         cam.shake = Math.max(cam.shake, 0.8);
@@ -924,6 +955,8 @@ export async function createView(canvas, stage, rail) {
     // Held at a fight on the path (held.js): the mech is free in the room
     // beside the car, as in an arena, but on the path, turned to face the car.
     const held = sim.mode === 'held', loose = arena || held;
+    // Held in a box before a wall (stage 6's hangar door) the camera stays behind the mech.
+    const boxed = held && !!sim.hold && !!sim.hold.box, sideHeld = held && !boxed;
     if (sim.hold) heldAt = sim.hold;
     const boss = sim.boss;
     clock += dt;
@@ -1028,7 +1061,7 @@ export async function createView(canvas, stage, rail) {
 
     // Drop-line, ring and a dark patch on the floor below, or on the piece of
     // cover the mech is over.
-    let under = arena ? A.floorY : p.power ? floorY(p.s) : Math.max(floorY(p.s), p.groundY);
+    let under = arena ? A.floorY : boxed ? DECK : p.power ? floorY(p.s) : Math.max(floorY(p.s), p.groundY);
     if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
     // Held over the car: its roof, or a tower's top, or the sand off its end.
     if (held) for (const o of sim.hold.boxes) if (p.s > o.s0 && p.s < o.s1 && p.x >= o.x0 && p.x <= o.x1 && o.y1 < p.y + 0.5) under = Math.max(under, o.y1);
@@ -1059,6 +1092,7 @@ export async function createView(canvas, stage, rail) {
     spot(p.s, p.x, p.y, V2);
     for (const e of sim.enemies) {
       if (e.of === 'battlecar') continue;            // the battle car's weapons: art/battlecar.js
+      if (e.of === 'door' && e.type !== 'flyer') continue;   // the door's projectors and shutter: art/door.js
       // Against a bright sky the place asks for them dark, with their lamps up.
       const kind = VARIANT[e.variant], big = kind ? kind.size : 1, lamp = (kind ? kind.lamp : 1) * world.foe.lamp;
       const hot = e.flash > 0, tint = hot ? COL.hot : FOE_TINT.copy(kind ? kind.tint : COL.white).multiplyScalar(world.foe.tint);
@@ -1115,8 +1149,13 @@ export async function createView(canvas, stage, rail) {
     const ace = duelling ? boss : hallB && arena ? hallB.ace : escort
       || (sim.leaving && sim.leaving.kind === 'rival' && sim.state === 'play' ? sim.leaving : null);
     if (rival) rival.root.visible = !!ace;
+    // At the hangar door it flies in the box as in an arena; thrown back at the
+    // end, it reels, dark.
+    const doorB = held && boss && boss.kind === 'door' ? boss : null;
     if (ace) {
-      const gone = ace.ai === 'gone' || ace.act === 'away', away = gone && ace.aiT <= 0 || ace.act === 'away';
+      const atDoor = !!doorB && ace === doorB.ace, lost = atDoor && ace.act === 'lost';
+      const finsOut = atDoor && doorB.fins.some((f) => f.state !== 'home'), path = !!escort && !atDoor;
+      const gone = ace.ai === 'gone' || ace.act === 'away', away = !lost && (gone && ace.aiT <= 0 || ace.act === 'away');
       const winding = ace.ai === 'windup' && ace.attack === 'rush';
       // The cut: the great blade drawn back, to the side it will go from, and
       // then swung through the fan.
@@ -1130,45 +1169,45 @@ export async function createView(canvas, stage, rail) {
       rival.root.matrixWorldNeedsUpdate = true;
       // On the path it goes as fast as the mech: it flies flat out, whichever
       // way it faces, and only its own way across shows.
-      const ahead = escort ? (ace.face.s > 0 ? 0.9 : -0.25) * CFG.ARENA_SPEED : ace.face.s * ace.vs + ace.face.x * ace.vx;
-      const across = escort ? ace.vx * Math.sign(ace.face.s || 1) : -ace.face.x * ace.vs + ace.face.s * ace.vx;
+      const ahead = path ? (ace.face.s > 0 ? 0.9 : -0.25) * CFG.ARENA_SPEED : ace.face.s * ace.vs + ace.face.x * ace.vx;
+      const across = path ? ace.vx * Math.sign(ace.face.s || 1) : -ace.face.x * ace.vs + ace.face.s * ace.vx;
       rival.animate({
         dt, grounded: ace.grounded, top: CFG.ARENA_SPEED, climb: ace.vy,
         ahead, across,
         cycle: ace.stride / CFG.ARENA_STRIDE * Math.PI, wait: ace.ai === 'intro',
-        pose: ace.rushing || away ? 'rush' : cutting ? 'cut' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
+        pose: lost ? 'reel' : atDoor && ace.act === 'pinned' ? 'open' : ace.rushing || away ? 'rush' : cutting ? 'cut' : winding || ace.ai === 'cut' ? 'wind' : gone || ace.ai === 'down' || (ace.ai === 'open' && ace.reeling) ? 'reel' : ace.ai === 'open' ? 'open'
           : ace.ai === 'shift' ? 'shift' : ace.attack === 'swarm' && (ace.ai === 'windup' || ace.ai === 'attack') ? 'swarm' : null,
         second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
-        blade: swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing,
+        blade: swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing, dark: !!ace.dark,
       });
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
       const push = fast || escort ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
-      fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
+      if (!ace.dark) fx.glow(rival.thrustAt(V3), 2.2 * push + 0.15 * Math.sin(clock * 37), PAL.ember, 0.5 * push);
       if (ace.flash > 0) fx.glow(V1, 5, COL.white, 0.35);
       // Its forearm blades light as it coils, and burn all the way down the rush
       // (at the dish, where they are the great blade, that does instead).
       const lit = ace.rushing || ace.ai === 'cut' ? 1 : winding ? ace.charge : 0;
-      if (lit > 0 && !dished) {
+      if (lit > 0 && !great) {
         const quick = sim.beam && sim.beam.state === 'lock' && Math.floor(clock * 20) % 2 ? 1.5 : 1;
         for (let i = 0; i < 2; i++) fx.glow(rival.bladeAt(i, V3), (0.6 + 0.8 * lit) * quick, PAL.emberHot, 0.2 + 0.35 * lit);
       }
       // The great blade's seam burns as it is drawn back, beats once the cut is
       // locked, and is white-hot as it goes through.
-      if (dished && !gone) {
+      if (great && !gone && !ace.dark) {
         const locked = cutting && sim.cut.state === 'lock', blink = Math.floor(clock * 20) % 2 ? 1 : 0.5;
         const heat = swing ? 1.6 : locked ? 1.1 * blink : cutting ? 0.7 : ace.rushing ? 1.2 : winding ? 0.3 + 0.7 * ace.charge : 0.25;
         for (const k of [0.35, 0.7, 1]) fx.glow(rival.greatAt(k, V3), 0.5 + 0.9 * heat, swing ? PAL.emberHot : PAL.ember, 0.12 + 0.22 * heat);
       }
       // In the second phase a light sits at the end of each open vane, and
       // swells as the swarm gathers there.
-      if (ace.phase === 2) {
+      if (ace.phase === 2 && !finsOut && !ace.dark) {
         const gather = ace.attack === 'swarm' && ace.ai === 'windup' ? ace.charge : 0;
         for (let i = 0; i < 4; i++) fx.glow(rival.vaneAt(i, V3), 0.45 + 1.2 * gather + 0.06 * Math.sin(clock * 31 + i), PAL.ember, 0.2 + 0.35 * gather);
       }
       // What it leaves behind it at speed: a thin line of fading light. (Kept
       // dim: a rush comes straight at the camera, and these pile up on screen.)
-      if (fast) fx.flash(rival.thrustAt(V3), escort ? along(ace.s, ace.x, ace.y, p.speed) : null, 1.3, PAL.ember, 0.16, 0.45);
+      if (fast && !ace.dark) fx.flash(rival.thrustAt(V3), path ? along(ace.s, ace.x, ace.y, p.speed) : null, 1.3, PAL.ember, 0.16, 0.45);
     }
 
     // Its fins: each drawn where it is while off its back, and its vane on the
@@ -1176,7 +1215,7 @@ export async function createView(canvas, stage, rail) {
     // down its line; dropped, it lies flat where it fell.
     if (fins) {
       const dishB = [boss, sim.leaving].find((b) => b && b.kind === 'rival' && b.dish);
-      const fl = hallB && arena ? hallB.fins : dishB && arena ? dishB.fins : null;
+      const fl = hallB && arena ? hallB.fins : dishB && arena ? dishB.fins : doorB ? doorB.fins : null;
       for (let i = 0; i < 4; i++) {
         const f = fl && fl[i], g = fins[i], vane = rival.vanes[i % 2][i < 2 ? 'high' : 'low'];
         const off = !!f && f.state !== 'gone' && !(f.state === 'home' && f.docked);
@@ -1187,6 +1226,8 @@ export async function createView(canvas, stage, rail) {
         let spin = 0;
         if (f.line) spot(f.s + f.line.ds, f.x + f.line.dx, f.y + f.line.dy, V3).sub(V1).normalize();
         else if (f.state === 'ward') { V3.copy(upV).negate(); spin = clock * 1.3 + i; }
+        // The door's ward: out round the rival's middle, pointing out and towards the lens.
+        else if (f.state === 'shield' && doorB) { spot(doorB.ace.s, doorB.ace.x, doorB.ace.y, V3); V3.subVectors(V1, V3).normalize(); spin = 0; }
         else if (f.state === 'lie' || f.state === 'fall') { spot(f.s + Math.cos(i * 2.1), f.x + Math.sin(i * 2.1), f.y, V3).sub(V1).normalize(); spin = Math.PI / 2; }
         else { spot(f.s + f.vs * 0.01, f.x + f.vx * 0.01, f.y + f.vy * 0.01, V3).sub(V1); if (V3.lengthSq() < 1e-8) V3.copy(upV); V3.normalize(); spin = clock * 4; }
         QF.setFromUnitVectors(finTip, V3).premultiply(QS.setFromAxisAngle(V3, spin));
@@ -1195,7 +1236,7 @@ export async function createView(canvas, stage, rail) {
         g.matrixWorldNeedsUpdate = true;
         // Its light: cold over a relay, hot as it aims, a flare when it fires.
         const tipAt = V2.copy(V1).addScaledVector(V3, finLen * FIN_SCALE * 0.5);
-        if (f.state === 'ward') fx.glow(tipAt, 1.4 + 0.2 * Math.sin(clock * 9 + i), COL.laser, 0.4);
+        if (f.state === 'ward' || f.state === 'shield') fx.glow(tipAt, 1.4 + 0.2 * Math.sin(clock * 9 + i), COL.laser, 0.4);
         else if (f.state === 'aim' || f.state === 'lock') fx.glow(tipAt, f.state === 'lock' ? 2.2 : 1.4, PAL.emberHot, f.state === 'lock' && Math.floor(clock * 20) % 2 ? 0.7 : 0.35);
         else if (f.state !== 'lie') fx.glow(tipAt, 0.9, PAL.ember, 0.25);
       }
@@ -1245,6 +1286,12 @@ export async function createView(canvas, stage, rail) {
       const car = resting ? carAtRest : h.foe || carAtRest;
       battle.root.visible = !arena;
       if (!arena) battle.animate(car, dt, fx);
+    }
+    // --- The hangar door: its shutter, projectors and barrier, its guns, its bar
+    // and its lens, as the simulation has them (art/door.js).
+    if (doorArt) {
+      doorArt.root.visible = !arena;
+      if (!arena) doorArt.animate(sim, sim.holds[doorHold.index], dt, fx, camera.position);
     }
     // What it does to the paving, and what it is preparing. The air shakes as
     // the pulse gathers.
@@ -1514,9 +1561,9 @@ export async function createView(canvas, stage, rail) {
     // with speed. In the arena it hangs in the air around the mech, so there
     // is something to see yourself moving against.
     const da = dustGeo.attributes.position.array;
-    if (held || heldDust > 0) {
+    if (sideHeld || heldDust > 0) {
       // Held at the car, what is in the air goes back past at the train's speed.
-      heldDust = held ? 1 : heldDust - dt;
+      heldDust = sideHeld ? 1 : heldDust - dt;
       const v = CFG.SAND_SPEED * CFG.BASE_SPEED, q = heldAt.room;
       for (let i = 0; i < DUST; i++) {
         const d = dust[i];
@@ -1529,14 +1576,14 @@ export async function createView(canvas, stage, rail) {
         rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
         rail.toWorld(d.s + v * 0.04, d.x, d.y, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
       }
-    } else if (arena) {
+    } else if (arena || boxed) {
       const ks = -p.vs * 0.05, kx = -p.vx * 0.05, ky = -p.vy * 0.05;
       for (let i = 0; i < DUST; i++) {
         const d = dust[i];
         if (Math.abs(d.s - p.s) > 140 || Math.abs(d.x - p.x) > 140 || Math.abs(d.y - p.y) > 60) {
           d.s = p.s + (dustRand() * 2 - 1) * 140;
           d.x = p.x + (dustRand() * 2 - 1) * 140;
-          d.y = clamp(p.y + (dustRand() * 2 - 1) * 60, A.floorY + 1, A.topY);
+          d.y = arena ? clamp(p.y + (dustRand() * 2 - 1) * 60, A.floorY + 1, A.topY) : clamp(p.y + (dustRand() * 2 - 1) * 60, DECK + 1, 60);
         }
         rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
         rail.toWorld(d.s + ks, d.x + kx, d.y + ky + 0.25, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
@@ -1601,10 +1648,10 @@ export async function createView(canvas, stage, rail) {
     // car: behind it, out on the car's right, and a little above, looking
     // across at the car's side and leaning along it towards what is locked. It
     // swings round to there over about a second, and back after.
-    cam.held = lerp(cam.held || 0, held ? 1 : 0, ease(held ? 2.6 : 3.2, dt));
+    cam.held = lerp(cam.held || 0, sideHeld ? 1 : 0, ease(sideHeld ? 2.6 : 3.2, dt));
     if (cam.held > 0.001 && heldAt) {
-      const to = held && sim.target ? sim.target : null;
-      if (cam.held < 0.02 && held) cam.hs = 0;
+      const to = sideHeld && sim.target ? sim.target : null;
+      if (cam.held < 0.02 && sideHeld) cam.hs = 0;
       cam.hs = lerp(cam.hs || 0, to ? clamp((to.s - p.s) * 0.5, -HELD_LEAN, HELD_LEAN) : 0, ease(2.5, dt));
       cam.hy = lerp(cam.hy || 0, to ? clamp((to.y - p.y) * 0.3, -6, 8) : 0, ease(2.5, dt));
       spot(p.s + cam.hs * 0.2, p.x + HELD_BACK, p.y + HELD_LIFT, sPos);

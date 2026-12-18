@@ -13,6 +13,7 @@ import { hallWarning } from './hall.js';
 import { locoWarning } from './loco.js';
 import { carWarning } from './battlecar.js';
 import { crabWarning } from './crab.js';
+import { doorWarning } from './door.js';
 import { dishWarning } from './dish.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
@@ -37,6 +38,9 @@ const FOES = {
   loco: { name: 'Engine', short: 'Engine', end: 'destroyed', where: 'the storm', down: 'Main gun destroyed', clear: 'Engine destroyed, and out of the storm', parts: true },
   // And its mid-boss, fought on the path (held.js): not an arena's.
   battlecar: { name: 'Battle car', short: 'Battle car', end: 'destroyed', where: 'the battle car', down: 'Battle car destroyed', parts: true },
+  // Stage 6's hangar door, fought on the path with the rival (door.js): its
+  // projectors and its shutter, and then the lens behind.
+  door: { name: 'Hangar door', short: 'Door', end: 'broken', where: 'the hangar door', down: 'Into the ship', parts: true },
   // Stage 6's, in the core: its claws, then its face.
   crab: { name: 'Crab', short: 'Crab', end: 'destroyed', where: 'the core', down: 'Into the core', core: 'The face is open: hit the lens', parts: true },
 };
@@ -63,6 +67,18 @@ const CAR = {
   cut: ['Ram out', 'cut it with the blade'],
   salvo: ['Missile rack', 'dash as they come down'],
   volley: ['Guns turning', 'be ready to dash'],
+};
+// And of the hangar door's (door.js, doorWarning()): the lens's two ways
+// (gathering, burning) and the bar's (flat, upright) are told apart.
+const DOOR = {
+  lens: ['Lens gathering', 'get into the rival\'s shadow', 'in its shadow: stay there'],
+  beam: ['Great laser', 'get into the rival\'s shadow', 'in its shadow: stay there'],
+  bar: ['Bar of fire', 'climb or dive off the line', 'clear of it'],
+  upright: ['Bar of fire', 'get off the line to one side', 'clear of it'],
+  rush: ['Rival lining up', 'take out the other projector', 'yours has to go with it'],
+  window: ['Barrier down', 'everything on the shutter'],
+  volley: ['Battery turning', 'be ready to dash'],
+  two: ['The door takes two', 'one projector is yours, one the rival\'s'],
 };
 // And of the crab's (crab.js, crabWarning()).
 const CRAB = {
@@ -130,6 +146,7 @@ const TRIALS = {
   path: (names) => ['Blackout', `A trial of stage 3's run. The power goes, yours and theirs: run the street until it is back. ${names.run}. Orange edges say which way past a wreck. ${names.cuts} down lancers, and a way through roadblocks. Get out of the circles: wreckage is coming down. The walker is at the end. It pays nothing.`],
   rival: () => ['Carrier deck', 'A trial of the fight with the rival ace. A swing of the blade as its rush arrives turns it aside. It pays nothing.'],
   hall: (names) => ['Relay hall', `A trial of the fight in the flagship. The rival guards three relays, and while it stands they are warded. Break its guard to put it down, then break a relay before it gets up. ${names.lock}. Then out through the far door, ahead of the fire. It pays nothing.`],
+  door: (names) => ['Starfall', `A trial of the hangar door, at the end of the seam, with the rival beside you. The mech holds in front of the door until it is down: you move as in an arena. A barrier over the shutter is held by two projectors, and it falls only while both are out: as the rival lines up on one, put out the other. ${names.lock}. Then everything on the shutter, until the barrier is back. Its batteries fire by turns, at you and at the rival; get off the line of a bar of fire; shoot down its fighters. Behind the shutter is a lens: get into the rival's shadow before it fires. It pays nothing.`],
   battlecar: (names) => ['Sorrel Flats', `A trial of the fight on the path, with the battle car. Coming up on it the mech turns to face its side, and holds beside it until it is beaten: you move towards it and away, along it, and up and down. What it fights with comes out of it: three gun ports in its side that fire by turns, two rams that punch out at you, and two missile racks up on its roof. ${names.lock}. Get out from in front of a ram when its plate is marked, then cut it with the blade while it hangs out; get up over the roof's height to hit the racks. Then on into the storm. It pays nothing.`],
   loco: (names) => ['Sorrel Flats', `A trial of the fight with the engine, in the storm. Only its main gun ends it, and the hood over the gun is shut while its drones are up: shoot down the wing, and it opens for a while. The lock is on one part at a time. ${names.lock}. The gun leads you: change course once its line locks. Its shells burst in a ring at the line's end. Every third turn it rakes all the way round at your height: climb or dive off the red sheet, or put a car between. Its vents scald what is close to its hull. The sand is no floor: there is nowhere to land but the train. It pays nothing.`],
   crab: (names) => ['The core', `A trial of the fight with the crab, under the rock. It is quick sideways and slow to turn: get round it. Destroy its two claws first; each one lost is thrown, and lies where it lands as cover. The lock is on one part at a time. ${names.lock}. Then its face opens. While the lens gathers it takes more from everything, but get behind cover before it fires: the great laser goes through the shield, and a rod stands only one of them. It pays nothing.`],
@@ -219,7 +236,7 @@ export function createHud(stage) {
     // brighter, in place of the one bar: the part that ends it, if it has one,
     // the widest.
     const parts = fight && boss && (boss.bars || boss.parts);
-    set('parts', parts ? parts.map((e) => (e === boss.core || e === boss.ace ? 'main' : 'part')).join(' ') : '', (v) => {
+    set('parts', parts ? parts.map((e) => (e === boss.core || e === boss.ace || e === boss.shutter ? 'main' : 'part')).join(' ') : '', (v) => {
       el.foeParts.hidden = !v; $('progress').hidden = !!v;
       el.foeParts.textContent = '';
       forgetParts();
@@ -238,15 +255,17 @@ export function createHud(stage) {
       const k = e === boss.ace && down ? boss.windowT / CFG.HALL_DOWN : e.gone ? 0 : e.hp / e.maxHp;
       set(`part${i}`, Math.round(Math.max(0, k) * 100), (v) => { bar.firstChild.style.width = `${v}%`; bar.classList.toggle('gone', v <= 0 && !(e === boss.ace && down)); });
       set(`partOn${i}`, sim.target === e, (v) => { bar.classList.toggle('on', v); });
-      set(`partWard${i}`, !!e.proof && (e.type === 'relay' || e.type === 'gun'), (v) => { bar.classList.toggle('ward', v); });
+      set(`partWard${i}`, !!e.proof && (e.type === 'relay' || e.type === 'gun' || e.type === 'shutter'), (v) => { bar.classList.toggle('ward', v); });
       set(`partWindow${i}`, e === boss.ace && down, (v) => { bar.classList.toggle('window', v); });
-      // The engine's hood is open: under the gun's bar, how long for.
-      const open = e.type === 'gun' && boss.state === 'window';
-      set(`partRun${i}`, open ? Math.round(Math.max(0, boss.stateT / CFG.LOCO_WINDOW) * 100) : -1, (v) => { bar.classList.toggle('running', v >= 0); if (v >= 0) bar.lastChild.style.width = `${v}%`; });
+      // The engine's hood is open, or the door's barrier down: under the gun's
+      // bar or the shutter's, how long for.
+      const open = (e.type === 'gun' && boss.state === 'window') || (e.type === 'shutter' && boss.window > 0);
+      const run = e.type === 'shutter' ? boss.window / CFG.DOOR_WINDOW : boss.stateT / CFG.LOCO_WINDOW;
+      set(`partRun${i}`, open ? Math.round(Math.max(0, run) * 100) : -1, (v) => { bar.classList.toggle('running', v >= 0); if (v >= 0) bar.lastChild.style.width = `${v}%`; });
     });
     const on = parts && sim.target && sim.target.name;
     const name = on ? `${here.short} · ${sim.target.type === 'leg' ? `${on} leg` : sim.target.type === 'relay' ? on : on.toLowerCase()}` : here.short;
-    const label = fight ? (boss ? (down ? `${on || here.short} · the rival is down` : boss.phase === 2 || (boss.ace && boss.ace.phase === 2) ? `${name} · second phase` : name) : `${here.short} ${here.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
+    const label = fight ? (boss ? (boss.kind === 'door' && boss.broken ? `${here.short} · the lens` : down ? `${on || here.short} · the rival is down` : boss.phase === 2 || (boss.kind === 'hall' && boss.ace.phase === 2) ? `${name} · second phase` : name) : `${here.short} ${here.end}`) : stage.sections[stage.sectionIndex(p.s)].name;
     set('section', label, (v) => { el.section.textContent = v; });
     const fill = fight ? Math.min(1, p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST)) : (p.mult - CFG.THROTTLE_MIN) / range;
     set('throttle', Math.round(fill * 200), (v) => { el.throttle.style.height = `${v / 2}%`; });
@@ -269,8 +288,9 @@ export function createHud(stage) {
     const dishDanger = arena && boss && boss.dish ? dishWarning(sim) : null;
     const outside = !fight && stage.out ? pathWarning(sim) : null;
     const carDanger = held ? carWarning(sim) : null;
+    const doorDanger = held && boss && boss.kind === 'door' ? doorWarning(sim) : null;
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || (!door && !shells && (outside || trackDanger));
+    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || doorDanger || (!door && !shells && (outside || trackDanger));
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x) && !(m.top < p.y)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -304,7 +324,8 @@ export function createHud(stage) {
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  ${fell ? fell[1] : 'leave the circle'}` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
     if (danger) {
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[danger.what];
+      const what = danger === doorDanger ? (danger.what === 'lens' && danger.fire ? 'beam' : danger.what === 'bar' && danger.upright ? 'upright' : danger.what) : danger.what;
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : DANGERS)[what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });

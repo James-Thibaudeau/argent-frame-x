@@ -77,10 +77,11 @@ pause and result cards and in the HUD's notes.
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
 | 1 – 8 | Jump to a section (the boss arena is the last: 6 on stage 1, 7 on stages 2 and 3). On stage 4 the relay hall comes after 6, and 7 or 8 is a practice run of the way out, picked up at the hall's far door |
-| Tab or U | Against the walker: move the lock on to its next leg, or its core |
+| Tab or U | Against the walker: move the lock on to its next leg, or its core. At the battle car and the hangar door: on to its next part |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
 | 0 | On stage 1: the same for stage 3's run through the blackout, on a practice street that leads to the plaza (`?path=street`) |
+| W / S | At the hangar door: nearer to it and further off (`?path=door`) |
 | ↑ or E | Against the walker, with the mech's power out: jump (W, if V has swapped them) |
 | W / S | Running the street with the power out: jump, slide |
 | O | In those three, for trying it out: cut the mech's power for a few seconds, or bring it back |
@@ -301,6 +302,22 @@ It plays with the phone either way up, but is laid out for it on its side.
   hull) and lies there as cover. Beaten, the rival is thrown into the mount,
   the bowl comes down on its shadow (2 hull), the rival gets up and goes
   straight up, and the planet's shield goes dark until the asteroid shows.
+- **The hangar door,** stage 6's set piece before the ship (by itself, as
+  practice that pays nothing: `?path=door`). Along the seam where the ship is
+  built into the rock, with the rival flying beside the mech, to a wall of
+  plating with a shutter in it. The level is held in a box before the wall,
+  seen from behind: W / S nearer and further, A / D and the throttle keys
+  across and up, and the lock moved between the door's three parts. Two
+  projectors hold a barrier over it; one put out alone is lit again by the
+  other three seconds later. About every ten seconds the rival lines up on
+  its projector and goes through it: put the other out within three seconds
+  of that and the barrier is down for six, and everything hurts the shutter.
+  The door's batteries fire volleys, a bar of light comes across the box
+  flat or upright, and fighters come from its bays. The shutter falls in the
+  third window, and behind it is a lens. The rival comes between it and the
+  mech, its fins make a ward, and the mech is safe only in the shadow behind
+  it; out of it, three hull. The fins fail one by one, the rival is thrown
+  back dark towards the planet, and the mech goes on in.
 - **The crab,** stage 6's last boss, built first (by itself, as practice that
   pays nothing: `?arena=core`; the stage is not in the menu yet). A machine
   like a crab in the room that drives the asteroid, white and violet, with six
@@ -433,9 +450,10 @@ hear the sound: look at those in the browser.
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings, its rake), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
 | `src/dish.js` | Stage 6's mid-boss, the rival at the dish: what it comes back with (the cut, and its fins), what the fight does to the dish (the panels, the feed arm, the fall), its end and going, and what the HUD says of it; rival.js still steps its frame; no three.js |
+| `src/door.js` | Stage 6's hangar door, a fight held on the path: its three parts (the projectors and the shutter), the barrier and the bar of light, the rival's rush on its projector and the window, the volleys, the bar and the fighters, the lens behind the shutter, the rival's ward and the shadow it throws, the fins failing, the rival lost, and what the HUD says of it; no three.js |
 | `src/fins.js` | The rival's fins, flown off its back: their flights, lines and wards, in the relay hall and at the dish; no three.js |
 | `src/crab.js` | Stage 6's last boss, the crab: its shell and sideways walk, its claws (their lines, the scissors and the snap) and a claw thrown clear to lie as cover, its mites, its face in its cables, the great laser and what can see the mech, a rod falling, its end down the well, and what the HUD says of it; no three.js |
-| `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it, turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
+| `src/held.js` | A fight on the path: the level held at a place until its boss is beaten, the mech drawn out into the room beside it (or kept in a box in front of it, facing it, for a `box` hold), turned to face it and moved towards it, along it and up, the lock moved along it, and the end; no three.js |
 | `src/battlecar.js` | Stage 5's mid-boss, the battle car: its ports, rams and racks coming out of it, the volley, the salvo, the rams' punches, what can be hurt when, its end, and what the HUD says of it; no three.js |
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
@@ -462,6 +480,8 @@ hear the sound: look at those in the browser.
 | `src/art/wreck.js` | Stage 4's cruiser, blown apart ahead of the mech: our beams on it, its middle going up section by section from stern to bow, its two sides drifting off torn open, the fragments, and what was its middle in the way (keel beams, chunks of hull, plates of armour) |
 | `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
 | `src/art/dish.js` | Stage 6's shield station: the dusk sky and the shield's lattice (going dark at the end) with the asteroid behind it, the peaks, the cloud below the plateau, the station's dome, its generators, bunker and small dishes, and the great dish: its mount, its bowl with panels that come off and fall, the feed arm, the column of light, and its fall |
+| `src/art/rock.js` | Stage 6's seam and the way in: the trench where the ship is built into the rock (bare rock down one side, plating with red lamps down the other, the weld between), the ship's side, the wall the door is in, the throat and the white bay, the asteroid's sky with the planet behind, and the light going from red outside to white in |
+| `src/art/door.js` | The hangar door, made in code: the shutter and its fall, the projectors and the barrier's cells, the batteries turning to aim, the bays and their hatches, the bar of light (a line flat or upright, then a bar of fire), and the lens: gathering, its shaft to the rival's ward, the light streaming round the shadow, the shadow's edge, the mark where the mech is, and the lens sinking when spent |
 | `src/art/cut.js` | The rival's cut at the dish: its fan at the blade's height and on the ground, the wall at its reach, and the sheet of light behind the blade |
 | `src/art/core.js` | Stage 6's core: the white drum with its roof and shaft, the well and its grating (which opens at the end), the six rods and their sockets, a rod burning and dropping into the floor, the room's lamps going down as the lens gathers, and the floor lit from the lens with every shadow cover throws |
 | `src/art/crab.js` | The crab put together from its models: its legs stepping by themselves, its claws reaching where the simulation has them, a claw lost, thrown and lying, the face's shutters, the cables, its mites (its own shape, small), and its beams and marks: the claws' lines, the scissors and their height round the wall, the snap's mark, the circle a claw comes down on, and the great laser gathering and burning |

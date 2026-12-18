@@ -823,9 +823,48 @@ const TRAIN = {
     flyerWave(CAR_AT + CFG.CAR_LONG + 320, 5, -1);
   },
 };
+// Stage 6's hangar door, at the end of the seam, where the ship is built into
+// the rock: the rival flies it with the mech, and is first to the door. Then
+// the bay and the shaft down to the core, where nothing shoots, and the crab.
+// The path runs straight and level.
+const DOOR_AT = 760;
+const SEAM = {
+  number: 6,
+  name: 'Starfall',
+  music: 'starfall',
+  look: 'rock',
+  seed: 37,
+  length: DOOR_AT + 600,
+  companion: true,            // the rival flies it beside the mech (escape.js)
+
+  sections: [
+    { from: 0,             kind: 'canyon', hw: 15, hh: 11, name: 'The seam',        cue: 'climb' },
+    { from: DOOR_AT - 300, kind: 'open',   hw: 30, hh: 18, name: 'The hangar door', cue: 'climb' },
+    { from: DOOR_AT - 60,  kind: 'tunnel', hw: 12, hh: 9,  name: 'Inside',          cue: 'drone', look: 'bay' },
+  ],
+  get arena() { return CORE; },
+
+  path() {
+    const points = [];
+    for (let s = 0; s <= this.length + 900; s += 60) points.push([0, 0, -s]);
+    return points;
+  },
+
+  layout(tools) {
+    const { flyerWave, turret, mines, hangar } = tools;
+    flyerWave(90, 3);
+    turret(240, 'left', 0.3);
+    turret(300, 'right', -0.3);
+    flyerWave(280, 4, 2);
+    mines(400, [[-6, 2], [5, -3], [0, 5]], 7);
+    turret(430, 'floor', 0.4);
+    flyerWave(420, 3, -2);
+    hangar(DOOR_AT);
+  },
+};
 // Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by
-// itself, and stage 5's battle car.
-export const PATHS = { street: STREET, train: TRAIN };
+// itself, stage 5's battle car, and stage 6's hangar door.
+export const PATHS = { street: STREET, train: TRAIN, door: SEAM };
 
 const smooth = (k) => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
 
@@ -1486,6 +1525,20 @@ export function makeStage(number = 1, opts = {}) {
     });
   };
 
+  // The hangar door (door.js), in a wall of plating across the path at `at`: a
+  // fight on the path as the battle car's, but in front of the mech. The mech
+  // is kept in a box before the wall (DOOR_BOX: `box`, so the room is the
+  // bounds of its middle), facing it, and the level is held DOOR_HOLD short of
+  // it. The wall itself is scenery: the box ends short of it, and the tube is
+  // through the door by the time the mech goes on.
+  const hangar = (at) => {
+    const [near, far, hw, hh] = CFG.DOOR_BOX;
+    holds.push({
+      index: holds.length, s: at - CFG.DOOR_HOLD, boss: 'door', door: at, box: true, face: { s: 1, x: 0 }, cue: 'door',
+      room: { s0: at - far, s1: at - near, x0: -hw, x1: hw, y0: -hh, y1: hh },
+    });
+  };
+
   // A train (stage 5's), as layTrain lays it: each car a box standing on the
   // floor down the middle of the tube (look 'car', `car`: which of the stage's
   // cars it is), in steps where the floor is not level in the tube under it,
@@ -1521,7 +1574,7 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, train, bytrack, rand });
+  def.layout({ box, gate, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rand });
 
   obstacles.sort((a, b) => a.s0 - b.s0);
   spawns.sort((a, b) => a.at - b.at);
@@ -1561,6 +1614,7 @@ export function makeStage(number = 1, opts = {}) {
     // short of its place its train is drawn, with the mech at s (drawing only).
     ...(def.ground ? { ground: (s) => def.ground(s), lag: (s) => def.lag(s) } : {}),
     cars,                                                   // its train, if it has one, as layTrain laid it
+    companion: !!def.companion,                             // the rival flies its path beside the mech (escape.js)
     roofs: trainRoofs({ cars, obstacles, spawns }),         // what stands on it, for what flies over it (sim.js)
     arena, out, escort,
     trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,

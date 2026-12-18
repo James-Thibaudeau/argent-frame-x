@@ -16,7 +16,7 @@ import { makeLancer, stepLancer } from './lancer.js';
 import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
 import { stepBatteries } from './broadside.js';
-import { pickUp, stepEscort, stepFire } from './escape.js';
+import { makeEscort, pickUp, stepEscort, stepFire } from './escape.js';
 import { roofOver } from './stage.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -161,6 +161,9 @@ export function createSim(stage, opts = {}) {
   while (sim.trackIdx < stage.track.length && stage.track[sim.trackIdx].at < startS) sim.trackIdx++;
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
+  // A path the rival flies beside the mech: it is there from the start, unless
+  // the run begins past where it is lost (the hangar door, door.js).
+  if (stage.companion && !opts.door && !opts.startArena && !stage.holds.some((h) => h.boss === 'door' && startS > h.room.s1)) sim.escort = makeEscort(sim, null);
   if (opts.door) pickUp(sim, opts.door);
   else if (opts.startArena) {
     sim.player.s = sim.player.ps = stage.arena.entryS;

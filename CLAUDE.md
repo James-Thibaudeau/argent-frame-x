@@ -37,7 +37,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/door.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -131,6 +131,18 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   a box in `c.fallen` and in `sim.arenaObstacles`, with `claw` set.
   `crabWarning()` is what the HUD's box says of it. The stage is not in
   `STAGES` yet.
+- Stage 6's hangar door is a fight on the path (below) in a box: `hangar()` in
+  `src/stage.js` lays it with `box` and `face` set, so the mech is kept in
+  front of the door, facing it, with the chase camera, and W / S are nearer
+  and further. It is tried with `?path=door` (`PATHS.door`, along the seam,
+  `look: 'rock'`, drawn by `src/art/rock.js`; the door itself by
+  `src/art/door.js`). The rules are `src/door.js` (`kind: 'door'`): its parts
+  are the two projectors and the shutter, the barrier is up while either
+  projector is, and the rival beside the mech (`companion` on the path, so
+  `sim.escort`) puts out one of them on its rush. The great laser behind the
+  shutter is `boss.lens`; whether the mech is in the rival's shadow is
+  `shaded()`, which the drawing asks too. `doorWarning()` is what the HUD's
+  box says of it.
 - A fight on the path: a stage's `holds`, laid with `battlecar()` in
   `src/stage.js`. Coming up on one the level is held there until its boss is
   beaten (`src/held.js`): `sim.mode` is `'held'` and `sim.hold` is the one

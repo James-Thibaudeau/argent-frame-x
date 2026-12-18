@@ -141,6 +141,9 @@ export function controlText(device) {
       lock: `${b(PAD.LOCK)} moves it`,
       lockNote: `${b(PAD.LOCK)} moves the lock`,
       heldNote: 'Facing the car until it is beaten',
+      doorHeld: 'Holding at the door until it is down',
+      doorNote: 'The door takes two: put out one projector as the rival goes through the other',
+      box: `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} nearer, further`,
       arena: () => `Left stick moves · ${b(PAD.FASTER)} ${b(PAD.SLOWER)} up, down`,
       jump: () => `${b(PAD.FASTER)} jumps`,
       run: `${b(PAD.FASTER)} jumps  ·  ${b(PAD.SLOWER)} slides`,
@@ -175,6 +178,9 @@ export function controlText(device) {
       lock: 'The Lock button moves it',
       lockNote: '',                              // its button is there to see
       heldNote: 'Facing the car until it is beaten',
+      doorHeld: 'Holding at the door until it is down',
+      doorNote: 'The door takes two: put out one projector as the rival goes through the other',
+      box: '',                                   // the rocker says nearer
       arena: () => '',                           // the buttons say what they do
       jump: () => '▲ jumps',
       run: 'Left thumb: up jumps, down slides',
@@ -216,6 +222,9 @@ export function controlText(device) {
     lock: 'Tab moves it',
     lockNote: 'Tab moves the lock',
     heldNote: 'Facing the car until it is beaten',
+    doorHeld: 'Holding at the door until it is down',
+    doorNote: 'The door takes two: put out one projector as the rival goes through the other',
+    box: 'W A S D move · ↑ ↓ nearer, further',
     arena: (swapped) => (swapped ? 'W S up, down · ↑ ↓ forward, back' : 'W S forward, back · ↑ ↓ up, down'),
     jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
     run: 'W jumps  ·  S slides',
@@ -225,10 +234,11 @@ export function controlText(device) {
 
 // The words on the touch screen's rocker, which does a different job in each
 // view: the throttle on the path, depth in the side-on view, height in the
-// arena (and at a fight on the path, which has an arena's controls), and the
-// jump there while the power is out ('foot').
+// arena (and at a fight on the path, which has an arena's controls), the
+// jump there while the power is out ('foot'), and nearer and further in the
+// box in front of the hangar door ('box').
 export function rockerLabel(view) {
-  return view === 'arena' ? 'Climb' : view === 'foot' ? 'Jump' : view === 'side' ? 'Depth' : 'Speed';
+  return view === 'arena' ? 'Climb' : view === 'foot' ? 'Jump' : view === 'side' ? 'Depth' : view === 'box' ? 'Nearer' : 'Speed';
 }
 
 // What the touch screen's dash button shows of the mech (sim.player), each

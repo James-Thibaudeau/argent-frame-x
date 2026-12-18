@@ -44,6 +44,7 @@ import { hall } from './hall.js';
 import { loco } from './loco.js';
 import { battlecar } from './battlecar.js';
 import { crab } from './crab.js';
+import { door } from './door.js';
 import { leaveArena, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
@@ -51,8 +52,8 @@ import { drop, jump, run, stepPower } from './power.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // The bosses, by the name an arena's definition gives (or a stage's, for one
-// fought on the path: the battle car, held.js).
-export const BOSSES = { warden, rival, walker, hall, loco, battlecar, crab };
+// fought on the path: the battle car and the hangar door, held.js).
+export const BOSSES = { warden, rival, walker, hall, loco, battlecar, crab, door };
 
 // A boss's own run of random numbers (`seed`), begun from the simulation's, so
 // that a fight is the same every time whatever else has drawn numbers before it.
