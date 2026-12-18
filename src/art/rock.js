@@ -42,12 +42,15 @@ const LIGHT = {
 export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floorY, wallX, renderer }) {
   const { P } = tools;
   const hold = (stage.holds || []).find((h) => h.boss === 'door');
-  const DOOR = hold ? hold.door : stage.length, GATE = stage.arena.entryS;
-  const OPEN = (stage.sections.find((q) => q.kind === 'open') || { from: DOOR }).from;
+  // The seam begins at the first section drawn as it (stage 6 comes to it
+  // after the dish); the bay ends at the last arena's gate.
+  const SEAM = (stage.sections.find((q) => q.look === 'seam') || { from: 0 }).from;
+  const DOOR = hold ? hold.door : stage.length, GATE = stage.arenas.at(-1).entryS;
+  const OPEN = (stage.sections.find((q) => q.kind === 'open' && q.from >= SEAM) || { from: DOOR }).from;
   const HW = CFG.DOOR_W / 2 + 1, HH = CFG.DOOR_H / 2 + 1;       // the opening in the wall
   let seed = 61;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const DS = 6, S0 = -260;
+  const DS = 6, S0 = SEAM - 260;
   const lump = (s, k) => 1.6 * Math.sin(s * 0.071 + k * 0.31) + 1.1 * Math.sin(s * 0.19 + 1.3 + k * 0.5) + 0.7 * Math.sin(s * 0.43 + k);
   // Bare rock has no panelling and no lamps: a heap of its own, faceted.
   const stone = new Mass(63);

@@ -96,6 +96,7 @@ const DISH = {
   cut: ['Great blade', 'over the cut, under it, or out of its reach', 'clear of the cut'],
   fins: ['Fins locked on', 'dash off the line', 'clear of the lines'],
   aim: ['Fins aiming', 'keep moving'],
+  out: ['Way on', 'over the far rim'],
 };
 const FALLING = { panel: ['Panel falling', 'leave the circle'], arm: ['Feed arm coming down', 'get off the strip'], bowl: ['The dish is coming down', 'get out from under it'] };
 
@@ -154,7 +155,9 @@ const TRIALS = {
 };
 
 export function createHud(stage) {
-  const foe = FOES[stage.arena.boss] || FOES.warden;
+  // The boss of the arena the run is at (a stage may have two: stage.arenas).
+  const foeOf = (sim) => FOES[(sim ? sim.stage : stage).arena.boss] || FOES.warden;
+  let foe = foeOf(null);
   $('warningName').textContent = foe.name;
   const stageNo = String(stage.number).padStart(2, '0');
   $('splashRight').textContent = `Stage ${stageNo} · ${stage.name}`;
@@ -197,6 +200,7 @@ export function createHud(stage) {
   // jump: what jumps now, in words, where the mech could, and on the path what slides.
   function update(sim, notes, bossScreen, jump = '') {
     const p = sim.player;
+    foe = foeOf(sim);
     const arena = sim.mode === 'arena';
     // Held at a fight on the path, the HUD is a boss fight's, but the boss is
     // the path's own, not the arena's.
@@ -285,7 +289,9 @@ export function createHud(stage) {
     const hallDanger = arena && ((boss && boss.kind === 'hall') || (!boss && sim.leaving && sim.leaving.kind === 'hall')) ? hallWarning(sim) : null;
     const engineDanger = arena && boss && boss.kind === 'loco' ? locoWarning(sim) : null;
     const crabDanger = arena && boss && boss.kind === 'crab' ? crabWarning(sim) : null;
-    const dishDanger = arena && boss && boss.dish ? dishWarning(sim) : null;
+    // At the dish, the way on once the rival has gone, unless something is coming down on the mech.
+    const falling = arena && sim.guns.some((m) => underGun(m, p.s, p.x) && !(m.top < p.y));
+    const dishDanger = arena && ((boss && boss.dish) || (!boss && !falling && sim.exit && sim.stage.arena.rim)) ? dishWarning(sim) : null;
     const outside = !fight && stage.out ? pathWarning(sim) : null;
     const carDanger = held ? carWarning(sim) : null;
     const doorDanger = held && boss && boss.kind === 'door' ? doorWarning(sim) : null;
@@ -375,7 +381,8 @@ export function createHud(stage) {
   let tell = 0, again = 0, felled = 0;       // felled: lancers cut down in this run
 
   // Events from the simulation that have something to say.
-  function consume(events) {
+  function consume(events, sim) {
+    if (sim) foe = foeOf(sim);
     for (const e of events) {
       if (e.type === 'hurt') { flash(); again = Math.max(again, 4); }
       else if (e.type === 'blackout') again = 9;
@@ -400,7 +407,7 @@ export function createHud(stage) {
       else if (e.type === 'faceopen' && foe.core) toast(foe.core, 'phase');
       else if (e.type === 'caught') toast('Caught by the fire', 'shield');
       else if (e.type === 'plate') toast(e.crash ? 'Crashed through' : e.look === 'breach' ? 'Hull breached' : 'Bulkhead down', 'phase');
-      else if (e.type === 'outside') toast('Through the far door', 'phase');
+      else if (e.type === 'outside') toast(e.rim ? 'Over the rim' : 'Through the far door', 'phase');
       else if (e.type === 'bossdown' && e.held) toast((FOES[e.kind] || foe).down, 'phase');
       else if (e.type === 'bossdown' && foe.down) toast(foe.down, 'phase');
       else if (e.type === 'powerback') toast(e.inTurn ? 'Thrusters back' : 'Power back', 'power');
@@ -438,7 +445,8 @@ export function createHud(stage) {
     el.device.textContent = words.title;
     el.keys.textContent = '';
     for (const row of words.rows) {
-      if ((row.only === 'parts' && !foe.parts) || (row.only === 'power' && !foe.power) || (row.only === 'trial' && !stage.trial) || (row.only === 'foot' && !stage.sections.some((q) => q.foot))) continue;
+      const any = (k) => stage.arenas.some((a) => (FOES[a.boss] || FOES.warden)[k]);
+      if ((row.only === 'parts' && !any('parts')) || (row.only === 'power' && !any('power')) || (row.only === 'trial' && !stage.trial) || (row.only === 'foot' && !stage.sections.some((q) => q.foot))) continue;
       const dt = document.createElement('dt'), dd = document.createElement('dd');
       if (row.label) { dt.textContent = row.label; dt.className = 'plain'; }
       else for (const k of row.keys) {
@@ -549,15 +557,17 @@ export function createHud(stage) {
       return;
     }
     if (!kind) return;
+    foe = foeOf(sim);
     const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar', stages = kind === 'stages';
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       stages: ['Stages', '', names.stagesKeys],
-      title: stage.trial ? [...TRIALS[stage.trial === 'path' ? (stage.holds.length ? stage.holds[0].boss : 'path') : stage.arena.boss](names), names.launch]
+      title: stage.trial === 'stage' ? [stage.name, `${stage.brief} It is still being put together: it pays nothing.`, names.launch]
+        : stage.trial ? [...TRIALS[stage.trial === 'path' ? (stage.holds.length ? stage.holds[0].boss : 'path') : stage.arena.boss](names), names.launch]
         : [stage.name, stage.brief, names.launch],
       pause: ['Paused', '', names.resume],
-      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', more && more.door ? names.wayOut : names.retry],
+      dead: ['Mech lost', sim ? `Down in ${sim.mode === 'arena' ? foe.where : stage.sections[stage.sectionIndex(sim.player.s)].name}` : '', more && more.again ? names.takeAgain(more.again) : names.retry],
       clear: ['Stage clear', `${foe.clear || `${foe.name} ${foe.end}`}${more && more.opened ? ` · ${more.opened} is open` : ''}`, names.again],
     }[kind];
     el.overlay.classList.toggle('title', front);
@@ -584,9 +594,11 @@ export function createHud(stage) {
     el.restart.hidden = front || stages || hangar;
     el.toStages.hidden = stages;
     el.toHangar.hidden = kind === 'pause' || hangar;
-    const wayOut = kind === 'dead' && more && more.door;
-    el.whole.hidden = !wayOut;
-    el.restart.textContent = kind === 'pause' ? 'Restart' : wayOut ? 'Way out again' : kind === 'dead' ? 'Try again' : 'Fly it again';
+    // Lost past one of the stage's places: that place again, or the whole stage.
+    const place = kind === 'dead' && more && more.again;
+    el.whole.hidden = !place;
+    const named = place && place.replace(/^the /, '');
+    el.restart.textContent = kind === 'pause' ? 'Restart' : place ? `${named[0].toUpperCase()}${named.slice(1)} again` : kind === 'dead' ? 'Try again' : 'Fly it again';
     el.kicker.hidden = !front;
     el.help.hidden = over || hangar || stages;
     el.results.hidden = !over;

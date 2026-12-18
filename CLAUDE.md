@@ -80,7 +80,15 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   with `home` set, steered by `steerFoes()` in `src/lasers.js`.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
-  the next: `src/save.js`). Its `look` says what draws it: the
+  the next: `src/save.js`). One put together but not in the menu yet is in
+  `COMING` (stage 6), and is practice (`trial: 'stage'`).
+- A stage's arenas are a list in order along the path (`stage.arenas`;
+  `stage.arena` is the first). Each sim has a copy of the stage of its own,
+  `sim.stage`, whose `arena` is the one the run is at, moved on to the next
+  as the mech leaves one: in the rules, the HUD and the drawing, use
+  `sim.stage.arena`. A place drawn for an arena (`world.js`) is handed the
+  stage as if that arena were its only one, and is in it only while
+  `sim.stage.arena` is that one. Its `look` says what draws it: the
   station is `src/art/world.js`, and any other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
@@ -115,7 +123,9 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   the cut does not go through); `sim.stops` is what cover stopped of the
   enemy's shots last step. What comes down off the dish is marked in
   `sim.guns` (`panel`, `arm`, `bowl`). The dish falls only at the end, and
-  the same way every time, not by what hits it.
+  the same way every time, not by what hits it. The arena has `rim`: once
+  the rival has gone the way on opens (`sim.exit`) over its far rim
+  (`exitS`), and the mech crossing it is handed to the path.
 - Stage 6's last boss is the crab (`src/crab.js`, `kind: 'crab'`), fought in
   the core (`ARENAS.core`, tried with `?arena=core`; drawn by
   `src/art/core.js`, the crab itself and its beams by `src/art/crab.js`). Its
@@ -129,8 +139,13 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   set; one the beam burnt goes in `c.felled` and out of
   `sim.arenaObstacles`. A claw destroyed is `c.thrown` while it flies and then
   a box in `c.fallen` and in `sim.arenaObstacles`, with `claw` set.
-  `crabWarning()` is what the HUD's box says of it. The stage is not in
-  `STAGES` yet.
+  `crabWarning()` is what the HUD's box says of it.
+- Stage 6 is put together (`STAGE_6` in `src/stage.js`, in `COMING`): the
+  dish in the middle of the path, the hangar door held on it and the core at
+  the end. The rival flies beside the mech from `stage.companion` (the
+  lift-off). The way in and the lift-off are drawn by the dish's place
+  (sections with `look: 'dish'`), the seam by `src/art/rock.js` from its
+  first section with `look: 'seam'`.
 - Stage 6's hangar door is a fight on the path (below) in a box: `hangar()` in
   `src/stage.js` lays it with `box` and `face` set, so the mech is kept in
   front of the door, facing it, with the chase camera, and W / S are nearer
@@ -191,9 +206,14 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `ace`, `relays` and `fins`; a relay is only hurt through `harm()` in
   `src/body.js`), and the way out is `src/escape.js`: the fire behind
   (`sim.fire`), the rival flying ahead (`sim.escort`), what the mech had at the
-  door (`sim.outside`), and a run picked up there (`opts.door`, `sim.picked`).
+  door (`sim.outside`), and a run picked up there (`opts.from`, `sim.picked`).
   `sim.lost` is how many tries were lost on the way out: it costs rank, and
   `payout(sim, banked)` keeps the two runs from paying more than one clear.
+- Where a run lost late can be taken up again is a stage's `places`, from
+  each arena's `pick` (`out`: just past its way on; `gate`: at its gate):
+  stage 4's far door, stage 6's lift-off and the core's gate. `sim.kept` is
+  what the mech had at the last one passed, and a run is begun from one with
+  `opts.from` (`sim.picked`); the result card offers it (`src/main.js`).
 - The simulation is handed a loadout and a threat rating (`src/parts.js`) and
   knows nothing of the save. Only `src/main.js` reads and writes the save.
 - A change to what the save holds raises `SAVE_VERSION` and adds a step to

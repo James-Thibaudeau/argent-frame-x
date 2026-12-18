@@ -63,8 +63,9 @@ const MINDS = new WeakMap();
 function arenaPilot(sim, slow, aloof) {
   const p = sim.player, a = sim.stage.arena;
   const input = { x: 0, y: 0, throttle: 0, fire: false, auto: false, dash: false };
-  // The hall's fight is over: for the far door, and through it.
-  if (!sim.boss && a.exitS) return forTheDoor(sim, input);
+  // The hall's fight is over: for the far door, and through it. Or the dish's,
+  // and its way on is open: over the far rim.
+  if (!sim.boss && a.exitS && (!a.rim || (sim.exit && sim.exit.open >= 1))) return forTheDoor(sim, input);
   // The hall's rival is fought as the deck's was; while it is down, to the relay.
   const boss = sim.boss && sim.boss.kind === 'hall' ? sim.boss.ace : sim.boss;
   // Over, at the dish: out from under what is coming down.
@@ -326,10 +327,12 @@ function atTheRelay(sim, input, slow) {
   return input;
 }
 
-// To the far door: there and through, boosting where it can.
+// To the far door: there and through, boosting where it can. (Over a rim
+// there is no door: it is open, and the way is straight across.)
 function forTheDoor(sim, input) {
   const p = sim.player, a = sim.stage.arena;
-  const ts = a.exitS + 10, tx = a.cx, ty = a.floorY + CFG.ARENA_STAND + 2;
+  // (Over the dish's rim, high enough to clear the wreck of it.)
+  const ts = a.exitS + 10, tx = a.cx, ty = a.floorY + (a.rim ? 16 : CFG.ARENA_STAND + 2);
   const open = sim.exit && sim.exit.open >= 1;
   // Out from the wall until it is open, then straight in.
   const s = (open ? ts : a.exitS - 14) - p.s, x = tx - p.x, l = Math.hypot(s, x) || 1;

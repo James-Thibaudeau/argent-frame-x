@@ -580,12 +580,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7);
   let inside = false, clock = 0, flick = 0, armT = -1, gone = 0;
 
-  function enter() {
-    root.visible = true;
-    lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
-    lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
-    lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
-  }
+  function enter() { root.visible = true; }
   function leave() {
     root.visible = false;
     scene.fog.color.copy(was.fog); scene.fog.near = was.near; scene.fog.far = was.far; if (was.back) scene.background.copy(was.back);
@@ -600,9 +595,13 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     if (e.type === 'dishshake') flick = 1;
   }
 
-  // Once a picture. Returns whether the mech is in here.
+  // Once a picture. Returns whether the mech is in here: in this arena, or
+  // on a stretch of the path drawn as the plateau (stage 6's way in and its
+  // lift-off, look 'dish'), or past its far rim where the stage ends there.
   function frame(sim, dt, camera, fx) {
-    const here = sim.mode === 'arena' && sim.player.s > A.entryS - 60;
+    const s = sim.player.s, last = stage.arenas.at(-1) === A;
+    const here = sim.mode === 'arena' ? sim.stage.arena === A && s > A.entryS - 60
+      : stage.sections[stage.sectionIndex(s)].look === 'dish' || (last && !!A.exitS && s >= A.exitS);
     if (here !== inside) { inside = here; if (here) enter(); else leave(); }
     if (!inside) return false;
     clock += dt;
@@ -617,6 +616,10 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     scene.environmentIntensity = lerp(0.5, 0.35, gone);
     renderer.toneMappingExposure = 1.15;
     lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.key.intensity = lerp(1.35, 1.1, gone); lights.rim.intensity = 0.7; lights.fill.intensity = 0.25;
+    // Set each picture: on the path the place before it sets them too.
+    lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
+    lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
+    lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
 
     // The sky: cells go overhead once the arm is down, and all of them once the dish is.
     if (d.arm !== 'up' && armT < 0) armT = clock;

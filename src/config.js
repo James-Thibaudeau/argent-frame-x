@@ -439,6 +439,7 @@ export const CFG = {
   // The rival on the way out, ahead of the mech
   ESCORT_LEAD: 42,          // how far ahead it flies
   ESCORT_SIDE: 7,           // ...and to which side
+  ESCORT_DROP: 70,          // how high above that it comes down from, joining the mech off the dish's rim (stage 6)
   ESCORT_LANCE: 6,          // what each shot of its lance does to a plate
   ESCORT_HIT_SCORE: 20,     // a hit on it while it is turned on the mech pays this, and does nothing else
   ESCORT_RUSH_AIM: 0.6,     // its rush's line follows the mech this long...

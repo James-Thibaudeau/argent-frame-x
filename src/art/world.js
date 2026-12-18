@@ -295,7 +295,7 @@ export function solidMaterial(renderer) {
 
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
-  const A = stage.arena, { sectionValue } = stage;   // this stage's own sections
+  const { sectionValue } = stage;   // this stage's own sections
   const build = { coast: buildCoast, city: buildCity, space: buildSpace, desert: buildDesert, rock: buildRock }[stage.look], station = !build;
   const solidMat = solidMaterial(renderer);
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -315,7 +315,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     const f = floorY(s), wall = sectionValue(s, 'wall'), roof = sectionValue(s, 'roof');
     return f + wall * (roofY(s) - f + (1 - roof) * 9);
   };
-  const S0 = -260, S1 = A.entryS, DS = 8;
+  const S0 = -260, S1 = stage.arenas.at(-1).entryS, DS = 8;
 
   const corners = (s0, s1, x0, x1, y0, y1) => [P(s0, x0, y0), P(s1, x0, y0), P(s0, x1, y0), P(s1, x1, y0), P(s0, x0, y1), P(s1, x0, y1), P(s0, x1, y1), P(s1, x1, y1)];
   const block = (s0, s1, x0, x1, y0, y1, col) => solid.box(corners(s0, s1, x0, x1, y0, y1), col);
@@ -521,196 +521,203 @@ export function createWorld(scene, stage, rail, renderer, lights) {
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
-  if (!['deck', 'plaza', 'hall', 'storm', 'core', 'dish'].includes(A.look)) {
-    const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
-    const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
-    const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
-    const planar = (pts) => pts.map((p) => [p[0] / TILE, p[2] / TILE]);
-    const gw = wallX(A.entryS), gTop = roofY(A.entryS) + 4, gHalf = Math.asin(gw / R);
-    const inGate = (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < gHalf;
-    const rings = [0, 12, 30, 55, 80, 105, 130, R];
-    for (let i = 0; i < SEG; i++) {
-      const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU, am = (a0 + a1) / 2;
-      // Floor.
-      for (let k = 0; k < rings.length - 1; k++) {
-        const q = [AP(rings[k], a0, A.floorY), AP(rings[k + 1], a0, A.floorY), AP(rings[k + 1], a1, A.floorY), AP(rings[k], a1, A.floorY)];
-        const shade = 0.66 + 0.12 * (k % 2);
-        solid.quad(q[0], q[1], q[2], q[3], [shade, shade * 1.02, shade * 1.08], above, false, planar(q));
+  // Each arena of the stage that is drawn here (most are places of their own).
+  for (const A of stage.arenas) {
+    if (!['deck', 'plaza', 'hall', 'storm', 'core', 'dish'].includes(A.look)) {
+      const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
+      const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
+      const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
+      const planar = (pts) => pts.map((p) => [p[0] / TILE, p[2] / TILE]);
+      const gw = wallX(A.entryS), gTop = roofY(A.entryS) + 4, gHalf = Math.asin(gw / R);
+      const inGate = (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < gHalf;
+      const rings = [0, 12, 30, 55, 80, 105, 130, R];
+      for (let i = 0; i < SEG; i++) {
+        const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU, am = (a0 + a1) / 2;
+        // Floor.
+        for (let k = 0; k < rings.length - 1; k++) {
+          const q = [AP(rings[k], a0, A.floorY), AP(rings[k + 1], a0, A.floorY), AP(rings[k + 1], a1, A.floorY), AP(rings[k], a1, A.floorY)];
+          const shade = 0.66 + 0.12 * (k % 2);
+          solid.quad(q[0], q[1], q[2], q[3], [shade, shade * 1.02, shade * 1.08], above, false, planar(q));
+        }
+        // Wall: inside, outside and the top. Over the gate only the lintel.
+        const lo = inGate(am) ? gTop : A.floorY, u0 = a0 * R / TILE, u1 = a1 * R / TILE;
+        const uvs = [[u0, lo / TILE], [u1, lo / TILE], [u1, A.topY / TILE], [u0, A.topY / TILE]];
+        solid.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [0.5, 0.52, 0.6], centre, false, uvs);
+        solid.quad(AP(OUT, a0, Math.max(lo, deckY)), AP(OUT, a1, Math.max(lo, deckY)), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [0.45, 0.47, 0.52], centre, true, uvs);
+        solid.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [0.5, 0.52, 0.58], above);
+        if (inGate(am)) solid.quad(AP(R, a0, gTop), AP(OUT, a0, gTop), AP(OUT, a1, gTop), AP(R, a1, gTop), [0.4, 0.42, 0.48], centre);
+        // The hull outside, as far as the path's own deck reaches.
+        const reach = (a) => (Math.cos(a) < -0.001 ? Math.min(640, (A.cs - A.entryS) / -Math.cos(a)) : 640);
+        if (reach(a0) > OUT + 1 && reach(a1) > OUT + 1) {
+          const q = [AP(OUT, a0, deckY), AP(reach(a0), a0, deckY), AP(reach(a1), a1, deckY), AP(OUT, a1, deckY)];
+          solid.quad(q[0], q[1], q[2], q[3], [0.56, 0.58, 0.62], above, false, planar(q));
+        }
+        // Lights: rings on the floor, bands round the wall, a strip up it every other panel.
+        for (const r of [30, 60, 90, 120, R - 0.4]) glow.quad(AP(r - 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a1, A.floorY + 0.06), AP(r - 0.12, a1, A.floorY + 0.06), r > 140 ? LINE_HOT : LINE);
+        for (const [y, col] of [[A.floorY + 14, VIOLET], [A.topY - 0.3, LINE_HOT], [(A.floorY + A.topY) / 2 + 8, LINE]]) {
+          if (y > lo) glow.quad(AP(R - 0.1, a0, y - 0.18), AP(R - 0.1, a1, y - 0.18), AP(R - 0.1, a1, y + 0.18), AP(R - 0.1, a0, y + 0.18), col);
+        }
+        if (i % 2 === 0 && !inGate(am)) {
+          const b0 = a0 + 0.004, b1 = a0 + 0.012;
+          glow.quad(AP(R - 0.12, b0, A.floorY + 1), AP(R - 0.12, b1, A.floorY + 1), AP(R - 0.12, b1, A.topY - 1), AP(R - 0.12, b0, A.topY - 1), i % 8 === 0 ? VIOLET : LINE);
+          // A rib standing off the wall.
+          solid.box([AP(R - 1.6, a0, A.floorY), AP(R, a0, A.floorY), AP(R - 1.6, a0 + 0.02, A.floorY), AP(R, a0 + 0.02, A.floorY),
+            AP(R - 0.5, a0, A.topY), AP(R, a0, A.topY), AP(R - 0.5, a0 + 0.02, A.topY), AP(R, a0 + 0.02, A.topY)], [0.42, 0.44, 0.52]);
+        }
+        if (i % 4 === 0) glow.quad(AP(12, a0 - 0.002, A.floorY + 0.05), AP(12, a0 + 0.002, A.floorY + 0.05), AP(R, a0 + 0.0008, A.floorY + 0.05), AP(R, a0 - 0.0008, A.floorY + 0.05), LINE);
+        // A great ring hanging over it.
+        const hr = 104, hy = A.topY + 30;
+        solid.box([AP(hr - 5, a0, hy), AP(hr + 5, a0, hy), AP(hr - 5, a1, hy), AP(hr + 5, a1, hy), AP(hr - 3, a0, hy + 6), AP(hr + 3, a0, hy + 6), AP(hr - 3, a1, hy + 6), AP(hr + 3, a1, hy + 6)], [0.4, 0.42, 0.5]);
+        if (i % 3) glow.quad(AP(hr - 0.6, a0, hy - 0.05), AP(hr + 0.6, a0, hy - 0.05), AP(hr + 0.6, a1, hy - 0.05), AP(hr - 0.6, a1, hy - 0.05), VIOLET);
       }
-      // Wall: inside, outside and the top. Over the gate only the lintel.
-      const lo = inGate(am) ? gTop : A.floorY, u0 = a0 * R / TILE, u1 = a1 * R / TILE;
-      const uvs = [[u0, lo / TILE], [u1, lo / TILE], [u1, A.topY / TILE], [u0, A.topY / TILE]];
-      solid.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [0.5, 0.52, 0.6], centre, false, uvs);
-      solid.quad(AP(OUT, a0, Math.max(lo, deckY)), AP(OUT, a1, Math.max(lo, deckY)), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [0.45, 0.47, 0.52], centre, true, uvs);
-      solid.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [0.5, 0.52, 0.58], above);
-      if (inGate(am)) solid.quad(AP(R, a0, gTop), AP(OUT, a0, gTop), AP(OUT, a1, gTop), AP(R, a1, gTop), [0.4, 0.42, 0.48], centre);
-      // The hull outside, as far as the path's own deck reaches.
-      const reach = (a) => (Math.cos(a) < -0.001 ? Math.min(640, (A.cs - A.entryS) / -Math.cos(a)) : 640);
-      if (reach(a0) > OUT + 1 && reach(a1) > OUT + 1) {
-        const q = [AP(OUT, a0, deckY), AP(reach(a0), a0, deckY), AP(reach(a1), a1, deckY), AP(OUT, a1, deckY)];
-        solid.quad(q[0], q[1], q[2], q[3], [0.56, 0.58, 0.62], above, false, planar(q));
+      // The middle of the floor: a lit well under the boss.
+      for (let i = 0; i < 48; i++) {
+        const a0 = (i / 48) * TAU, a1 = ((i + 1) / 48) * TAU;
+        glow.quad(AP(11.6, a0, A.floorY + 0.07), AP(12.4, a0, A.floorY + 0.07), AP(12.4, a1, A.floorY + 0.07), AP(11.6, a1, A.floorY + 0.07), VIOLET);
       }
-      // Lights: rings on the floor, bands round the wall, a strip up it every other panel.
-      for (const r of [30, 60, 90, 120, R - 0.4]) glow.quad(AP(r - 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a1, A.floorY + 0.06), AP(r - 0.12, a1, A.floorY + 0.06), r > 140 ? LINE_HOT : LINE);
-      for (const [y, col] of [[A.floorY + 14, VIOLET], [A.topY - 0.3, LINE_HOT], [(A.floorY + A.topY) / 2 + 8, LINE]]) {
-        if (y > lo) glow.quad(AP(R - 0.1, a0, y - 0.18), AP(R - 0.1, a1, y - 0.18), AP(R - 0.1, a1, y + 0.18), AP(R - 0.1, a0, y + 0.18), col);
+      // The gate: a frame of green light on the inside.
+      const gs = A.entryS + 2.2, t = 0.4;
+      lamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); lamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
+      lamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
+      // A ramp of floor from the path's end down into the drum.
+      solid.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
+      // Cover: boxes of any size. A band of light near the foot, one near the
+      // top, and one between on those tall enough to have a between.
+      for (const o of A.cover) {
+        const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
+        solid.box(c, HAZARD);
+        outline(c, AMBER);
+        const tall = o.y1 - o.y0;
+        for (const y of [o.y0 + 6, o.y0 + 30, o.y1 - 6]) {
+          if (y < o.y0 + 2 || y > o.y1 - 2 || (y === o.y0 + 30 && tall < 60)) continue;
+          lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
+        }
+        block(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
       }
-      if (i % 2 === 0 && !inGate(am)) {
-        const b0 = a0 + 0.004, b1 = a0 + 0.012;
-        glow.quad(AP(R - 0.12, b0, A.floorY + 1), AP(R - 0.12, b1, A.floorY + 1), AP(R - 0.12, b1, A.topY - 1), AP(R - 0.12, b0, A.topY - 1), i % 8 === 0 ? VIOLET : LINE);
-        // A rib standing off the wall.
-        solid.box([AP(R - 1.6, a0, A.floorY), AP(R, a0, A.floorY), AP(R - 1.6, a0 + 0.02, A.floorY), AP(R, a0 + 0.02, A.floorY),
-          AP(R - 0.5, a0, A.topY), AP(R, a0, A.topY), AP(R - 0.5, a0 + 0.02, A.topY), AP(R, a0 + 0.02, A.topY)], [0.42, 0.44, 0.52]);
-      }
-      if (i % 4 === 0) glow.quad(AP(12, a0 - 0.002, A.floorY + 0.05), AP(12, a0 + 0.002, A.floorY + 0.05), AP(R, a0 + 0.0008, A.floorY + 0.05), AP(R, a0 - 0.0008, A.floorY + 0.05), LINE);
-      // A great ring hanging over it.
-      const hr = 104, hy = A.topY + 30;
-      solid.box([AP(hr - 5, a0, hy), AP(hr + 5, a0, hy), AP(hr - 5, a1, hy), AP(hr + 5, a1, hy), AP(hr - 3, a0, hy + 6), AP(hr + 3, a0, hy + 6), AP(hr - 3, a1, hy + 6), AP(hr + 3, a1, hy + 6)], [0.4, 0.42, 0.5]);
-      if (i % 3) glow.quad(AP(hr - 0.6, a0, hy - 0.05), AP(hr + 0.6, a0, hy - 0.05), AP(hr + 0.6, a1, hy - 0.05), AP(hr - 0.6, a1, hy - 0.05), VIOLET);
-    }
-    // The middle of the floor: a lit well under the boss.
-    for (let i = 0; i < 48; i++) {
-      const a0 = (i / 48) * TAU, a1 = ((i + 1) / 48) * TAU;
-      glow.quad(AP(11.6, a0, A.floorY + 0.07), AP(12.4, a0, A.floorY + 0.07), AP(12.4, a1, A.floorY + 0.07), AP(11.6, a1, A.floorY + 0.07), VIOLET);
-    }
-    // The gate: a frame of green light on the inside.
-    const gs = A.entryS + 2.2, t = 0.4;
-    lamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); lamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
-    lamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
-    // A ramp of floor from the path's end down into the drum.
-    solid.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
-    // Cover: boxes of any size. A band of light near the foot, one near the
-    // top, and one between on those tall enough to have a between.
-    for (const o of A.cover) {
-      const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
-      solid.box(c, HAZARD);
-      outline(c, AMBER);
-      const tall = o.y1 - o.y0;
-      for (const y of [o.y0 + 6, o.y0 + 30, o.y1 - 6]) {
-        if (y < o.y0 + 2 || y > o.y1 - 2 || (y === o.y0 + 30 && tall < 60)) continue;
-        lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
-      }
-      block(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
-    }
-  }
-
-  // --- The arena as a carrier's flight deck, at night: dark plating with painted
-  // lines, the sea a long way below its edge, floodlights on masts, and the
-  // ship's shield over it all as a dome of faint lines. Its cover is the
-  // ship's own, drawn by name.
-  if (A.look === 'deck') {
-    const R = A.radius, RIM = R + 12, SEG = 96, Y = A.floorY, SEA_Y = Y - 16;
-    const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
-    const L = (s, x, y) => P(A.cs + s, A.cx + x, y);        // measured from the middle of the deck
-    const above = P(A.cs, A.cx, 1e4), centre = P(A.cs, A.cx, Y);
-    const planar = (pts) => pts.map((q) => [q[0] / TILE, q[2] / TILE]);
-    const STEEL = [0.28, 0.29, 0.34], HULL = [0.12, 0.13, 0.16], TOWER = [0.3, 0.31, 0.36];
-    const PAINT = [0.5, 0.5, 0.46], YELLOW = [0.7, 0.46, 0.05], SEA = [0.012, 0.024, 0.04], WAKE = [0.03, 0.06, 0.09];
-    const SHIELD = [0.2, 1.0, 1.5], MESH = [0.035, 0.16, 0.26], FLOOD = [2.6, 2.5, 2.2];
-    // A painted mark lying on the deck.
-    const paint = (s0, s1, x0, x1, col) => glow.quad(L(s0, x0, Y + 0.05), L(s1, x0, Y + 0.05), L(s1, x1, Y + 0.05), L(s0, x1, Y + 0.05), col);
-    const arc = (r0, r1, a0, a1, y, col) => glow.quad(AP(r0, a0, y), AP(r1, a0, y), AP(r1, a1, y), AP(r0, a1, y), col);
-
-    const rings = [0, 15, 32, 50, 70, R, RIM];
-    for (let i = 0; i < SEG; i++) {
-      const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU;
-      // The plating, out past the shield to the deck's edge.
-      for (let k = 0; k < rings.length - 1; k++) {
-        const q = [AP(rings[k], a0, Y), AP(rings[k + 1], a0, Y), AP(rings[k + 1], a1, Y), AP(rings[k], a1, Y)];
-        const shade = 1 + 0.14 * (k % 2);
-        solid.quad(q[0], q[1], q[2], q[3], [STEEL[0] * shade, STEEL[1] * shade, STEEL[2] * shade], above, false, planar(q));
-      }
-      // The ship's side, down to the water, and the water.
-      solid.quad(AP(RIM, a0, SEA_Y), AP(RIM, a1, SEA_Y), AP(RIM, a1, Y), AP(RIM, a0, Y), HULL, centre, true);
-      if (station) arc(RIM, 1400, a0, a1, SEA_Y, SEA);       // the coast has a sea of its own
-      // Where the shield meets the deck, a line of light; inside it, the
-      // deck's edge painted in dashes.
-      arc(R - 0.15, R + 0.15, a0, a1, Y + 0.07, SHIELD);
-      if (i % 2 === 0) arc(R - 5.4, R - 5, a0, a1, Y + 0.05, YELLOW);
-      // The landing circle.
-      arc(11.7, 12.1, a0, a1, Y + 0.05, PAINT);
-    }
-    // The wake, astern (the gate's side), and a few lines of foam beside it.
-    for (const [x0, x1] of station ? [[-26, 26], [-70, -62], [58, 66]] : []) {
-      glow.quad(L(-RIM, x0, SEA_Y + 0.05), L(-1300, x0 * 3, SEA_Y + 0.05), L(-1300, x1 * 3, SEA_Y + 0.05), L(-RIM, x1, SEA_Y + 0.05), WAKE);
-    }
-    // The runway: a dashed middle line and two long edges.
-    for (let s = -78; s < 78; s += 13) if (Math.abs(s + 4) > 16) paint(s, s + 8, -0.3, 0.3, PAINT);
-    for (const x of [-15, 15]) paint(-84, 84, x - 0.14, x + 0.14, PAINT);
-    for (const s of [-60, 60]) paint(s - 0.2, s + 0.2, -15, 15, YELLOW);
-
-    // The shield: lines up it and rings round it, brighter low down.
-    const dome = (az, el) => P(A.cs + R * Math.cos(el) * Math.cos(az), A.cx + R * Math.cos(el) * Math.sin(az), Y + R * Math.sin(el));
-    const lit = (el) => { const k = 1 - 0.75 * el / (Math.PI / 2); return [MESH[0] * k, MESH[1] * k, MESH[2] * k]; };
-    for (let m = 0; m < 24; m++) {
-      for (let j = 0; j < 12; j++) seg(dome(m / 24 * TAU, j / 12 * Math.PI / 2), dome(m / 24 * TAU, (j + 1) / 12 * Math.PI / 2), lit(j / 12 * Math.PI / 2));
-    }
-    for (const el of [0.2, 0.42, 0.66, 0.92, 1.2]) {
-      for (let i = 0; i < 72; i++) seg(dome(i / 72 * TAU, el), dome((i + 1) / 72 * TAU, el), lit(el));
     }
 
-    // Floodlights on masts round the edge, clear of the way in.
-    for (let k = 0; k < 6; k++) {
-      const a = Math.PI / 6 + k * Math.PI / 3, s = (R + 6) * Math.cos(a), x = (R + 6) * Math.sin(a);
-      solid.box([L(s - 0.5, x - 0.5, Y), L(s + 0.5, x - 0.5, Y), L(s - 0.5, x + 0.5, Y), L(s + 0.5, x + 0.5, Y),
-        L(s - 0.3, x - 0.3, Y + 34), L(s + 0.3, x - 0.3, Y + 34), L(s - 0.3, x + 0.3, Y + 34), L(s + 0.3, x + 0.3, Y + 34)], HULL);
-      glow.box([L(s - 1.6, x - 1.6, Y + 34), L(s + 1.6, x - 1.6, Y + 34), L(s - 1.6, x + 1.6, Y + 34), L(s + 1.6, x + 1.6, Y + 34),
-        L(s - 1.6, x - 1.6, Y + 35.2), L(s + 1.6, x - 1.6, Y + 35.2), L(s - 1.6, x + 1.6, Y + 35.2), L(s + 1.6, x + 1.6, Y + 35.2)], FLOOD);
-    }
+    // --- The arena as a carrier's flight deck, at night: dark plating with painted
+    // lines, the sea a long way below its edge, floodlights on masts, and the
+    // ship's shield over it all as a dome of faint lines. Its cover is the
+    // ship's own, drawn by name.
+    if (A.look === 'deck') {
+      const R = A.radius, RIM = R + 12, SEG = 96, Y = A.floorY, SEA_Y = Y - 16;
+      const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
+      const L = (s, x, y) => P(A.cs + s, A.cx + x, y);        // measured from the middle of the deck
+      const above = P(A.cs, A.cx, 1e4), centre = P(A.cs, A.cx, Y);
+      const planar = (pts) => pts.map((q) => [q[0] / TILE, q[2] / TILE]);
+      const STEEL = [0.28, 0.29, 0.34], HULL = [0.12, 0.13, 0.16], TOWER = [0.3, 0.31, 0.36];
+      const PAINT = [0.5, 0.5, 0.46], YELLOW = [0.7, 0.46, 0.05], SEA = [0.012, 0.024, 0.04], WAKE = [0.03, 0.06, 0.09];
+      const SHIELD = [0.2, 1.0, 1.5], MESH = [0.035, 0.16, 0.26], FLOOD = [2.6, 2.5, 2.2];
+      // A painted mark lying on the deck.
+      const paint = (s0, s1, x0, x1, col) => glow.quad(L(s0, x0, Y + 0.05), L(s1, x0, Y + 0.05), L(s1, x1, Y + 0.05), L(s0, x1, Y + 0.05), col);
+      const arc = (r0, r1, a0, a1, y, col) => glow.quad(AP(r0, a0, y), AP(r1, a0, y), AP(r1, a1, y), AP(r0, a1, y), col);
 
-    // Cover.
-    for (const o of A.cover) {
-      const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1), ms = (o.s0 + o.s1) / 2, mx = (o.x0 + o.x1) / 2;
-      // A yellow line on the deck round its foot.
-      for (const [s0, s1, x0, x1] of [[o.s0 - 1.6, o.s1 + 1.6, o.x0 - 1.6, o.x0 - 1.3], [o.s0 - 1.6, o.s1 + 1.6, o.x1 + 1.3, o.x1 + 1.6],
-        [o.s0 - 1.6, o.s0 - 1.3, o.x0 - 1.3, o.x1 + 1.3], [o.s1 + 1.3, o.s1 + 1.6, o.x0 - 1.3, o.x1 + 1.3]]) {
-        glow.quad(P(s0, x0, Y + 0.05), P(s1, x0, Y + 0.05), P(s1, x1, Y + 0.05), P(s0, x1, Y + 0.05), YELLOW);
+      const rings = [0, 15, 32, 50, 70, R, RIM];
+      for (let i = 0; i < SEG; i++) {
+        const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU;
+        // The plating, out past the shield to the deck's edge.
+        for (let k = 0; k < rings.length - 1; k++) {
+          const q = [AP(rings[k], a0, Y), AP(rings[k + 1], a0, Y), AP(rings[k + 1], a1, Y), AP(rings[k], a1, Y)];
+          const shade = 1 + 0.14 * (k % 2);
+          solid.quad(q[0], q[1], q[2], q[3], [STEEL[0] * shade, STEEL[1] * shade, STEEL[2] * shade], above, false, planar(q));
+        }
+        // The ship's side, down to the water, and the water.
+        solid.quad(AP(RIM, a0, SEA_Y), AP(RIM, a1, SEA_Y), AP(RIM, a1, Y), AP(RIM, a0, Y), HULL, centre, true);
+        if (station) arc(RIM, 1400, a0, a1, SEA_Y, SEA);       // the coast has a sea of its own
+        // Where the shield meets the deck, a line of light; inside it, the
+        // deck's edge painted in dashes.
+        arc(R - 0.15, R + 0.15, a0, a1, Y + 0.07, SHIELD);
+        if (i % 2 === 0) arc(R - 5.4, R - 5, a0, a1, Y + 0.05, YELLOW);
+        // The landing circle.
+        arc(11.7, 12.1, a0, a1, Y + 0.05, PAINT);
       }
-      if (o.name === 'island') {
-        // The tower: rows of lit windows, the bridge's along the top, a mast.
-        solid.box(c, TOWER);
-        outline(c, LINE);
-        for (let y = o.y0 + 6; y < o.y1 - 7; y += 5) {
-          for (let s = o.s0 + 2; s < o.s1 - 2; s += 4) {
-            if (rand() < 0.25) continue;
-            lamp(s, s + 2.2, o.x0 - 0.06, o.x1 + 0.06, y, y + 0.9, WINDOW);
+      // The wake, astern (the gate's side), and a few lines of foam beside it.
+      for (const [x0, x1] of station ? [[-26, 26], [-70, -62], [58, 66]] : []) {
+        glow.quad(L(-RIM, x0, SEA_Y + 0.05), L(-1300, x0 * 3, SEA_Y + 0.05), L(-1300, x1 * 3, SEA_Y + 0.05), L(-RIM, x1, SEA_Y + 0.05), WAKE);
+      }
+      // The runway: a dashed middle line and two long edges.
+      for (let s = -78; s < 78; s += 13) if (Math.abs(s + 4) > 16) paint(s, s + 8, -0.3, 0.3, PAINT);
+      for (const x of [-15, 15]) paint(-84, 84, x - 0.14, x + 0.14, PAINT);
+      for (const s of [-60, 60]) paint(s - 0.2, s + 0.2, -15, 15, YELLOW);
+
+      // The shield: lines up it and rings round it, brighter low down.
+      const dome = (az, el) => P(A.cs + R * Math.cos(el) * Math.cos(az), A.cx + R * Math.cos(el) * Math.sin(az), Y + R * Math.sin(el));
+      const lit = (el) => { const k = 1 - 0.75 * el / (Math.PI / 2); return [MESH[0] * k, MESH[1] * k, MESH[2] * k]; };
+      for (let m = 0; m < 24; m++) {
+        for (let j = 0; j < 12; j++) seg(dome(m / 24 * TAU, j / 12 * Math.PI / 2), dome(m / 24 * TAU, (j + 1) / 12 * Math.PI / 2), lit(j / 12 * Math.PI / 2));
+      }
+      for (const el of [0.2, 0.42, 0.66, 0.92, 1.2]) {
+        for (let i = 0; i < 72; i++) seg(dome(i / 72 * TAU, el), dome((i + 1) / 72 * TAU, el), lit(el));
+      }
+
+      // Floodlights on masts round the edge, clear of the way in.
+      for (let k = 0; k < 6; k++) {
+        const a = Math.PI / 6 + k * Math.PI / 3, s = (R + 6) * Math.cos(a), x = (R + 6) * Math.sin(a);
+        solid.box([L(s - 0.5, x - 0.5, Y), L(s + 0.5, x - 0.5, Y), L(s - 0.5, x + 0.5, Y), L(s + 0.5, x + 0.5, Y),
+          L(s - 0.3, x - 0.3, Y + 34), L(s + 0.3, x - 0.3, Y + 34), L(s - 0.3, x + 0.3, Y + 34), L(s + 0.3, x + 0.3, Y + 34)], HULL);
+        glow.box([L(s - 1.6, x - 1.6, Y + 34), L(s + 1.6, x - 1.6, Y + 34), L(s - 1.6, x + 1.6, Y + 34), L(s + 1.6, x + 1.6, Y + 34),
+          L(s - 1.6, x - 1.6, Y + 35.2), L(s + 1.6, x - 1.6, Y + 35.2), L(s - 1.6, x + 1.6, Y + 35.2), L(s + 1.6, x + 1.6, Y + 35.2)], FLOOD);
+      }
+
+      // Cover.
+      for (const o of A.cover) {
+        const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1), ms = (o.s0 + o.s1) / 2, mx = (o.x0 + o.x1) / 2;
+        // A yellow line on the deck round its foot.
+        for (const [s0, s1, x0, x1] of [[o.s0 - 1.6, o.s1 + 1.6, o.x0 - 1.6, o.x0 - 1.3], [o.s0 - 1.6, o.s1 + 1.6, o.x1 + 1.3, o.x1 + 1.6],
+          [o.s0 - 1.6, o.s0 - 1.3, o.x0 - 1.3, o.x1 + 1.3], [o.s1 + 1.3, o.s1 + 1.6, o.x0 - 1.3, o.x1 + 1.3]]) {
+          glow.quad(P(s0, x0, Y + 0.05), P(s1, x0, Y + 0.05), P(s1, x1, Y + 0.05), P(s0, x1, Y + 0.05), YELLOW);
+        }
+        if (o.name === 'island') {
+          // The tower: rows of lit windows, the bridge's along the top, a mast.
+          solid.box(c, TOWER);
+          outline(c, LINE);
+          for (let y = o.y0 + 6; y < o.y1 - 7; y += 5) {
+            for (let s = o.s0 + 2; s < o.s1 - 2; s += 4) {
+              if (rand() < 0.25) continue;
+              lamp(s, s + 2.2, o.x0 - 0.06, o.x1 + 0.06, y, y + 0.9, WINDOW);
+            }
           }
+          lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, o.y1 - 4.2, o.y1 - 2.8, COOL);
+          // The mast stands at the far corner, out of the way of anything that
+          // lands up here: it is thin, and nothing stops at it.
+          const as = o.s1 - 1.2, ax = o.x1 - 1.2;
+          block(as - 0.4, as + 0.4, ax - 0.4, ax + 0.4, o.y1, o.y1 + 12, HULL);
+          block(as - 2.4, as + 0.4, ax - 0.2, ax + 0.2, o.y1 + 8, o.y1 + 8.4, HULL);
+          lamp(as - 0.3, as + 0.3, ax - 0.3, ax + 0.3, o.y1 + 12, o.y1 + 12.6, RED);
+        } else if (o.name === 'deflector') {
+          // A plate raised out of the deck, its top edge lit.
+          solid.box(c, HAZARD);
+          outline(c, AMBER);
+          lamp(o.s0 - 0.06, o.s1 + 0.06, o.x0, o.x1, o.y1 - 0.5, o.y1 - 0.15, AMBER);
+        } else if (o.name === 'craft') {
+          // Two parked craft, one on the other: hulls, stub wings, a lamp on each tail.
+          const h = (o.y1 - o.y0) / 2;
+          for (let k = 0; k < 2; k++) {
+            const y0 = o.y0 + k * h, y1 = y0 + h, n = k ? 1 : 0.3;
+            block(o.s0 + n, o.s1 - n, o.x0 + 1.6 + n, o.x1 - 1.6 - n, y0, y1 - 0.25, k ? [0.24, 0.1, 0.1] : [0.17, 0.18, 0.21]);
+            block(ms - 3 + k, ms + 2 + k, o.x0 + 0.15, o.x1 - 0.15, y0 + h * 0.35, y0 + h * 0.6, HULL);
+            lamp(o.s0 + n - 0.05, o.s0 + n + 0.25, mx - 0.5, mx + 0.5, y1 - 1.4, y1 - 0.9, k ? RED : AMBER);
+          }
+          outline(c, [0.16, 0.2, 0.26]);
+        } else {
+          solid.box(c, HAZARD);
+          outline(c, AMBER);
         }
-        lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, o.y1 - 4.2, o.y1 - 2.8, COOL);
-        // The mast stands at the far corner, out of the way of anything that
-        // lands up here: it is thin, and nothing stops at it.
-        const as = o.s1 - 1.2, ax = o.x1 - 1.2;
-        block(as - 0.4, as + 0.4, ax - 0.4, ax + 0.4, o.y1, o.y1 + 12, HULL);
-        block(as - 2.4, as + 0.4, ax - 0.2, ax + 0.2, o.y1 + 8, o.y1 + 8.4, HULL);
-        lamp(as - 0.3, as + 0.3, ax - 0.3, ax + 0.3, o.y1 + 12, o.y1 + 12.6, RED);
-      } else if (o.name === 'deflector') {
-        // A plate raised out of the deck, its top edge lit.
-        solid.box(c, HAZARD);
-        outline(c, AMBER);
-        lamp(o.s0 - 0.06, o.s1 + 0.06, o.x0, o.x1, o.y1 - 0.5, o.y1 - 0.15, AMBER);
-      } else if (o.name === 'craft') {
-        // Two parked craft, one on the other: hulls, stub wings, a lamp on each tail.
-        const h = (o.y1 - o.y0) / 2;
-        for (let k = 0; k < 2; k++) {
-          const y0 = o.y0 + k * h, y1 = y0 + h, n = k ? 1 : 0.3;
-          block(o.s0 + n, o.s1 - n, o.x0 + 1.6 + n, o.x1 - 1.6 - n, y0, y1 - 0.25, k ? [0.24, 0.1, 0.1] : [0.17, 0.18, 0.21]);
-          block(ms - 3 + k, ms + 2 + k, o.x0 + 0.15, o.x1 - 0.15, y0 + h * 0.35, y0 + h * 0.6, HULL);
-          lamp(o.s0 + n - 0.05, o.s0 + n + 0.25, mx - 0.5, mx + 0.5, y1 - 1.4, y1 - 0.9, k ? RED : AMBER);
-        }
-        outline(c, [0.16, 0.2, 0.26]);
-      } else {
-        solid.box(c, HAZARD);
-        outline(c, AMBER);
       }
     }
   }
 
   // A place of its own adds to the same heaps before they are made into meshes.
   const place = station ? null : build({ scene, stage, rail, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors, solidMat, glowMat });
-  // The relay hall (stage 4's arena) is drawn by a file of its own, into the same heaps.
-  const hall = A.look === 'hall' ? buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners, block, lamp, solidMat, glowMat, renderer, lights }) : null;
+  // An arena that is a place of its own is drawn by a file of its own, handed
+  // the stage as if that arena were its only one (a stage may have two: stage 6's).
+  const arenaAt = (look) => { const a = stage.arenas.find((q) => q.look === look); return a ? { ...stage, arena: a } : null; };
+  // The relay hall (stage 4's arena), into the same heaps...
+  const hallAt = arenaAt('hall'), coreAt = arenaAt('core'), plazaAt = arenaAt('plaza') || arenaAt('storm') || arenaAt('dish');
+  const hall = hallAt ? buildHall({ scene, stage: hallAt, tools, Mass, solid, glow, seg, corners, block, lamp, solidMat, glowMat, renderer, lights }) : null;
   // ...and stage 6's core, where the crab is fought.
-  const core = A.look === 'core' ? buildCore({ scene, stage, tools, Mass, solidMat, renderer, lights, floorY, roofY, wallX }) : null;
+  const core = coreAt ? buildCore({ scene, stage: coreAt, tools, Mass, solidMat, renderer, lights, floorY, roofY, wallX }) : null;
 
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
   const lg = new THREE.BufferGeometry();
@@ -726,9 +733,10 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // An arena that is a place apart: while the mech is in it, nothing of what
   // the path ran through is to be seen.
   const outside = scene.children.filter((o) => !before.has(o));
-  const plaza = A.look === 'plaza' ? buildPlaza({ scene, stage, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
-    : A.look === 'storm' ? buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat })
-    : A.look === 'dish' ? buildDish({ scene, stage, renderer, lights, tools }) : null;
+  const apart = plazaAt && plazaAt.arena.look;
+  const plaza = apart === 'plaza' ? buildPlaza({ scene, stage: plazaAt, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
+    : apart === 'storm' ? buildStorm({ scene, stage: plazaAt, renderer, lights, tools, Mass, solidMat, glowMat })
+    : apart === 'dish' ? buildDish({ scene, stage: plazaAt, renderer, lights, tools }) : null;
   let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
