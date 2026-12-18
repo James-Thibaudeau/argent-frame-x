@@ -2344,7 +2344,9 @@ hold again.
   planet is behind and falls away; the asteroid is ahead and comes on.
 - **The stones** are fixed to nothing. They come down the tube at a speed
   of their own on top of the level's, as stage 5's things by the track do,
-  each with a line that runs ahead of it. The big ones are gone round. The
+  each with a line that runs ahead of it. They come all together, from short
+  of the rockfall, so none of them ever meets another, and what is on them
+  and among them comes with them (built). The big ones are gone round. The
   small ones have hit points and break to the rifle, and a charged shot
   goes through a file of them. A stone with guns on it carries the turret.
 - **The throttle up here** is what it is everywhere: speed pays and
@@ -2904,8 +2906,25 @@ until its cut swings the leaves open. Flat out and boosting, and at the
 slowest, each cut is open as the mech comes to it. In the test pilot's runs
 from the lift-off it brings down about one enemy in six.
 
+The stones come down (`src/rockfall.js`, laid inside `rockfall()`). From
+200 short of the rockfall, everything in it comes down the tube together at
+half the level's base speed on top of the level's, whatever the throttle:
+the big stones, the stone the rival cuts, the guns on stones, the mines,
+and the small stones. So nothing in it ever meets anything else, and nothing
+that stands still lies among it. Each is laid where the mech meets it at 1.0;
+flat out each is met further on and arrives faster, and at the slowest
+nearer. The small stones (an enemy, `'stone'`) are in files along their way.
+They break to the rifle, a full charge goes through a file of four, and one
+flown into is a crash. Each stone has its line, a streak of dashes down the
+tube ahead of it, brighter when the mech is in its way. The HUD's box says
+"Stone coming down" with the seconds to it once the line has reached the
+mech. The rival's cut is timed by how fast the stone closes, and is still
+open in time flat out and at the slowest. The test pilot goes round the big
+ones, and gets off the line of a small one it has not broken by the time it
+is close. It breaks ten or eleven of the nineteen, and the rival a few more.
+
 Not built yet: the burn's heat, wreckage and anything else coming down the
-tube from behind (the stones stand still), the drop ship, flyers burning,
+tube from behind, the drop ship, flyers burning,
 and climbing out over the dome's crown. The test pilot flies it all, drop, dish, climb,
 door and core, in four and a half to five and a half minutes at the threat
 a sixth stage brings; a run taken up at either place is the same every
@@ -2913,10 +2932,10 @@ time, can be cleared, and with the lost run before it never pays more than
 one clear. In the browser it has been flown through by the autopilot,
 section by section; it has not been played by hand yet.
 
-Next: the stones coming down the tube, at a speed of their own, each with a
-line ahead of it, the small ones breaking to the rifle; the burn last, if at
-all. And to try by hand: whether the rival's share of the kills is fun, and
-whether its waiting at the stone reads.
+Next: the drop ship and the flyers burning; the burn and its wreckage last,
+if at all. And to try by hand: whether the rival's share of the kills is fun;
+whether its waiting at the stone reads; whether the stones come too fast flat
+out; and whether their lines read without cluttering the picture.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could

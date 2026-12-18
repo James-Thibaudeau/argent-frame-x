@@ -99,9 +99,10 @@ export function stepCompanion(sim, r, dt) {
       if (r.rel > face - 4 && Math.hypot(r.x - o.gx, r.y - o.gy) < 2) j.state = 'ready';
     }
     if (j.state === 'ready') {
-      // At the face, waiting for the mech to come near enough to see it.
+      // At the face, waiting for the mech to come near enough to see it (and
+      // in the rockfall the face is coming down at it: rockfall.js).
       r.slash = { blade: -1, swing: false }; r.charge = 0.2;
-      if ((o.s0 - d) / Math.max(1, p.speed) <= CFG.CLEAVE_LATE) {
+      if ((o.s0 - d) / Math.max(1, p.speed - (o.vs || 0)) <= CFG.CLEAVE_LATE) {
         j.state = 'wind'; j.t = CFG.CLEAVE_WIND;
         sim.events.push({ type: 'cutwind', s: o.s0, x: o.gx, y: o.gy, look: o.look });
       }

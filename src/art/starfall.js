@@ -207,6 +207,20 @@ const SHEATH_FRAG = `
     gl_FragColor = vec4(hot * a, 1.0);
   }`;
 const TAIL_VERT = 'attribute float along; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed; void main() { vA = along; vSeed = position.x * 0.31 + position.z * 0.17; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
+// The same, one of many drawn at once (the small stones).
+const TAIL_VERT_I = TAIL_VERT.replace('vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal);',
+  'vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);');
+// A stone's line down the tube ahead of it: brightest at the stone, with
+// dashes running along it the way the stone is coming.
+// Where it runs by the eye it fades, or it would be a bar across the picture.
+const LINE_VERT = 'attribute float fade; varying float vA; varying float vF; varying float vD; void main() { vA = position.z; vF = fade; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -w.z; gl_Position = projectionMatrix * w; }';
+const LINE_FRAG = `
+  uniform float uTime; varying float vA; varying float vF; varying float vD;
+  void main() {
+    float dash = smoothstep(0.3, 0.55, fract(vA * 24.0 - uTime * 3.0));
+    float a = pow(clamp(1.0 - vA, 0.0, 1.0), 1.2) * smoothstep(0.0, 0.02, vA) * (0.3 + 0.7 * dash) * vF * smoothstep(8.0, 45.0, vD);
+    gl_FragColor = vec4(vec3(2.4, 0.75, 0.2) * a * 0.7, 1.0);
+  }`;
 const TAIL_FRAG = `
   uniform float uTime, uOn; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed;
   void main() {
@@ -381,17 +395,27 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   const burst = new Set();
 
   // --- The stones in the way, burning on their undersides --------------------------------
+  // They come down the climb all together (rockfall.js), so the big ones are
+  // made as one heap, in `field`, and that is moved down the climb by how far
+  // they have come (sim.rockfall.off): the climb is straight where they are.
+  // The small ones, which break, are drawn each where it is. Each stone has its
+  // line running on ahead of it down the tube, along its way, brighter where
+  // the mech is in that way.
   const burnU = { uBurn: { value: 1 } };
   const both = new THREE.Group();          // drawn on the lift-off too, in the dish's place (world.js)
   both.userData.both = true;
   scene.add(both);
+  const field = new THREE.Group();         // what comes down with the rockfall
+  both.add(field);
+  const DOWN = (() => { const a = P(ROCKFALL + 1, 0, 0), b = P(ROCKFALL + 2, 0, 0); return new THREE.Vector3(a[0] - b[0], a[1] - b[1], a[2] - b[2]); })();
   const stoneMat = heated(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.25, 0.22), roughness: 0.95, metalness: 0.05, flatShading: true }), [1.5, 0.36, 0.07], burnU);
   const tailU = { ...shared, uOn: { value: 1 } };
-  {
+  // The big ones, a heap of them: lumps that fill their boxes, and a tail of fire straight up from each.
+  const heap = (list) => {
     const pos = [], heat = [], tpos = [], tnorm = [], talong = [], tailIdx = [];
     const M = new THREE.Matrix4(), V = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
     let k = 0;
-    for (const o of stage.obstacles.filter((q) => q.look === 'stone')) {
+    for (const o of list) {
       const ms = (o.s0 + o.s1) / 2, mx = (o.x0 + o.x1) / 2, my = (o.y0 + o.y1) / 2, r = (o.x1 - o.x0) / 2, rs = (o.s1 - o.s0) / 2, ry = (o.y1 - o.y0) / 2;
       placeAt(ms, mx, my, M); C.setFromMatrixPosition(M);
       const g = new THREE.IcosahedronGeometry(1, 3), a = g.attributes.position;
@@ -428,7 +452,84 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     tg.setAttribute('along', new THREE.Float32BufferAttribute(talong, 1));
     tg.setIndex(tailIdx);
     const tails = new THREE.Mesh(tg, additive(tailU, TAIL_VERT, TAIL_FRAG)); tails.frustumCulled = false; tails.renderOrder = 2;
-    both.add(stones, tails);
+    return [stones, tails];
+  };
+  const bigs = stage.obstacles.filter((q) => q.look === 'stone');
+  if (bigs.some((o) => o.rockfall)) field.add(...heap(bigs.filter((o) => o.rockfall)));
+  if (bigs.some((o) => !o.rockfall)) both.add(...heap(bigs.filter((o) => !o.rockfall)));
+
+  // The small ones (enemies of type 'stone'): a few shapes, each instanced,
+  // burning on the side that is down in the world, with their tails.
+  const SHAPES = 4, smallMax = stage.rockfall ? stage.rockfall.spawns.filter((q) => q.type === 'stone').length : 0;
+  const smalls = [];
+  let smallTails = null;
+  if (smallMax) {
+    const M = new THREE.Matrix4(), V = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    placeAt(ROCKFALL + 1, 0, 0, M);
+    const down = new THREE.Vector3(0, -1, 0).applyMatrix4(M.extractRotation(M).invert());   // the world's down, in a stone's own frame
+    for (let k = 0; k < SHAPES; k++) {
+      const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, heat = [];
+      const squash = new THREE.Vector3(1 + 0.18 * Math.sin(k * 2.1), 1 - 0.15 * Math.cos(k * 1.3), 1 + 0.2 * Math.sin(k * 3.7 + 1));
+      for (let i = 0; i < a.count; i++) {
+        V.fromBufferAttribute(a, i);
+        V.multiplyScalar(1 + 0.3 * fbm3(V.x * 1.8 + k * 13, V.y * 1.8 + k * 3, V.z * 1.8, 3)).multiply(squash);
+        a.setXYZ(i, V.x, V.y, V.z);
+        const crack = smooth((vnoise(V.x * 2.5 + k * 5, V.y * 2.5, V.z * 2.5) - 0.45) / 0.3);
+        heat.push(smooth((V.dot(down) - 0.3) / 0.6) * (0.5 + 0.5 * crack));
+      }
+      g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
+      g.computeVertexNormals();
+      const m = new THREE.InstancedMesh(g, stoneMat, smallMax);
+      m.count = 0; m.frustumCulled = false;
+      both.add(m); smalls.push(m);
+    }
+    const len = 6, tg = new THREE.CylinderGeometry(0.3, 0.95, len, 10, 4, true), ta = tg.attributes.position, along = [];
+    for (let i = 0; i < ta.count; i++) along.push(ta.getY(i) / len + 0.5);
+    tg.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+    tg.translate(0, len / 2 + 0.2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, down.clone().negate()));
+    smallTails = new THREE.InstancedMesh(tg, additive(tailU, TAIL_VERT_I, TAIL_FRAG), smallMax);
+    smallTails.count = 0; smallTails.frustumCulled = false; smallTails.renderOrder = 2;
+    both.add(smallTails);
+  }
+
+  // Their lines: a thin streak down the tube from the front of each, dashes
+  // running along it towards the mech.
+  const LINES = bigs.length + smallMax;
+  const lineG = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const fadeA = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, LINES)), 1);
+  lineG.setAttribute('fade', fadeA);
+  const lines = new THREE.InstancedMesh(lineG, additive(shared, LINE_VERT, LINE_FRAG), Math.max(1, LINES));
+  lines.count = 0; lines.frustumCulled = false; lines.renderOrder = 2;
+  both.add(lines);
+  let fieldOf = null, fieldBigs = [];
+  const FM = new THREE.Matrix4(), FS = new THREE.Vector3(), MOVE_FAR = 900;
+  function fieldFrame(sim) {
+    const F = sim.rockfall, p = sim.player, r = CFG.PLAYER_RADIUS + 0.4;
+    field.position.copy(DOWN).multiplyScalar(F ? F.off : 0);
+    if (fieldOf !== sim) { fieldOf = sim; fieldBigs = F ? F.list.filter((o) => o.look === 'stone') : []; }
+    let n = 0;
+    const line = (s0, x, y, w, on) => {
+      const ds = s0 - p.s;
+      if (!F || !F.on || n >= LINES || ds < -10 || ds > MOVE_FAR) return;
+      placeAt(s0, x, y, FM).scale(FS.set(w, w, CFG.STONE_LINE));
+      lines.setMatrixAt(n, FM);
+      fadeA.setX(n, smooth((MOVE_FAR - ds) / 300) * (on ? 1 : 0.35));
+      n++;
+    };
+    for (const o of fieldBigs) line(o.s0, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 0.22, p.x > o.x0 - r && p.x < o.x1 + r && p.y > o.y0 - r && p.y < o.y1 + r);
+    for (const m of smalls) m.count = 0;
+    if (smallTails) smallTails.count = 0;
+    for (const e of sim.enemies) {
+      if (e.type !== 'stone') continue;
+      const m = smalls[e.id % SHAPES];
+      placeAt(e.s, e.x, e.y, FM).scale(FS.setScalar(e.radius));
+      if (m.count < smallMax) m.setMatrixAt(m.count++, FM);
+      if (smallTails.count < smallMax) smallTails.setMatrixAt(smallTails.count++, FM);
+      line(e.s - e.radius, e.x, e.y, 0.14, Math.hypot(p.x - e.x, p.y - e.y) < e.radius + r);
+    }
+    for (const m of smalls) m.instanceMatrix.needsUpdate = true;
+    if (smallTails) smallTails.instanceMatrix.needsUpdate = true;
+    lines.count = n; lines.instanceMatrix.needsUpdate = true; fadeA.needsUpdate = true;
   }
 
   // --- The stone that fills the tube (look 'split'), and the rival's cut through it ----------
@@ -463,7 +564,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
       group.add(mesh);
       return { mesh, side };
     });
-    both.add(group);
+    (o.rockfall ? field : both).add(group);
     return { index, c, n, halves, live: null, of: null };
   });
   function splitFrame(sim) {
@@ -570,7 +671,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const near = inCore || (!arena && s > SEAM - 720);
     rock.root.visible = near;
     both.visible = climb && s < SEAM;
-    if (both.visible) splitFrame(sim);
+    if (both.visible) { splitFrame(sim); fieldFrame(sim); }
     if (inCore) {
       // The core lights itself: only the seam's sky, behind it.
       dropSky.visible = climbSky.visible = body.visible = false; rock.sky.visible = true;

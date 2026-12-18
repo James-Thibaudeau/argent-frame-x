@@ -12,6 +12,7 @@ import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
 import { crashes, stepTrack, trackBoxes } from './track.js';
+import { makeRockfall, stepRockfall, stepStone } from './rockfall.js';
 import { makeLancer, stepLancer } from './lancer.js';
 import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
@@ -125,6 +126,7 @@ export function createSim(stage, opts = {}) {
     fallIdx: 0,
     movers: [],               // the things by the track while they are in play (track.js)
     trackIdx: 0,
+    rockfall: null,           // stage 6's rockfall, still and then coming down (rockfall.js)
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: here.arena.cover,
@@ -170,6 +172,7 @@ export function createSim(stage, opts = {}) {
   while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at < startS) sim.cueIdx++;
   while (sim.trackIdx < stage.track.length && stage.track[sim.trackIdx].at < startS) sim.trackIdx++;
+  sim.rockfall = makeRockfall(sim);
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
   if (opts.from) pickUp(sim, opts.from, startS);
@@ -325,7 +328,14 @@ export function spawn(sim, sp) {
       fuse: -1,               // counts down once armed
     });
   } else if (sp.type === 'lancer') sim.enemies.push(makeLancer(sim, sp));
-  else {
+  else if (sp.type === 'stone') {
+    // A small stone of the rockfall (rockfall.js): it comes down with the rest, and breaks to the rifle.
+    sim.enemies.push({
+      id: sim.nextId++, type: 'stone', hp: CFG.STONE_HP, radius: sp.r, score: CFG.STONE_SCORE,
+      s: sp.s, x: sp.x, y: sp.y, ps: sp.s, px: sp.x, py: sp.y,
+      vs: 0, vx: 0, vy: 0, fireCd: 0, flash: 0,
+    });
+  } else {
     sim.enemies.push({
       id: sim.nextId++, type: 'turret', hp: CFG.TURRET_HP, radius: CFG.TURRET_RADIUS,
       where: sp.where,
@@ -341,8 +351,8 @@ export function spawn(sim, sp) {
   // Where the rival flies beside the mech (stage.acts), one wave in each three
   // is aimed at it, which one by the seed.
   if (sp.wave !== undefined && sim.stage.acts && sp.wave % 3 === Math.floor(roll((sim.seed | 0) + 17, Math.floor(sp.wave / 3)) * 3)) e.atRival = true;
-  // Not a roadblock's: any of those falls to any blade.
-  if (e.type !== 'mine' && !e.wall) variant(sim, e);
+  // Not a roadblock's: any of those falls to any blade. Nor a stone.
+  if (e.type !== 'mine' && e.type !== 'stone' && !e.wall) variant(sim, e);
 }
 
 // With threat, some grunts arrive as variants: armoured ones take more to bring
@@ -658,6 +668,7 @@ export function step(sim, input, dt) {
   stepBarrage(sim, dt);
   stepFalls(sim, dt);
   stepTrack(sim, dt);
+  stepRockfall(sim, dt);
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at <= p.s) sim.events.push({ ...stage.cues[sim.cueIdx++] });
   if (sim.state !== 'play') return;
 
@@ -672,6 +683,7 @@ export function step(sim, input, dt) {
     e.flash = Math.max(0, e.flash - dt);
     e.fireCd -= dt;
     let gone = false;
+    if (e.rockfall) e.s += e.vs * dt;       // coming down with the rest of the rockfall (rockfall.js)
     if (e.escort) continue;                 // the rival on the way out: escape.js
     if (e.type === 'plate') gone = stepPlate(sim, e);
     else if (e.from === 'behind') gone = intercept(sim, e, dt);
@@ -704,7 +716,7 @@ export function step(sim, input, dt) {
       // Mines sit in the way. Come close and one arms, then bursts into a ring
       // of shots spreading across the tube; shoot it first and it just dies.
       const ds = e.s - p.s;
-      if (e.fuse < 0 && ds > 0 && ds < p.speed * CFG.MINE_TRIGGER) {
+      if (e.fuse < 0 && ds > 0 && ds < (p.speed - e.vs) * CFG.MINE_TRIGGER) {
         e.fuse = CFG.MINE_FUSE;
         sim.events.push({ type: 'minearm', s: e.s, x: e.x, y: e.y });
       } else if (e.fuse >= 0) {
@@ -713,7 +725,7 @@ export function step(sim, input, dt) {
           const n = CFG.MINE_RING_COUNT, turn = sim.rand() * 6.283;
           for (let k = 0; k < n; k++) {
             const a = turn + (k / n) * 6.283;
-            sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs: 0, vx: Math.cos(a) * CFG.MINE_RING_SPEED, vy: Math.sin(a) * CFG.MINE_RING_SPEED, life: 4 });
+            sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs: e.vs, vx: Math.cos(a) * CFG.MINE_RING_SPEED, vy: Math.sin(a) * CFG.MINE_RING_SPEED, life: 4 });
           }
           sim.events.push({ type: 'mineburst', s: e.s, x: e.x, y: e.y });
           gone = true;
@@ -727,11 +739,13 @@ export function step(sim, input, dt) {
       }
       gone = gone || ds < -12;
     } else if (e.type === 'lancer') gone = stepLancer(sim, e, dt) || e.s < p.s - 12;
+    else if (e.type === 'stone') gone = stepStone(sim, e);
     else {
       // Turrets are bolted to the world: go faster and they arrive sooner.
+      // (Or to a stone coming down: then sooner still.)
       const ds = e.s - p.s;
       if (ds > CFG.TURRET_RANGE_NEAR && ds < CFG.TURRET_RANGE_FAR && e.fireCd <= 0 && !e.dead && !sim.blackout) {
-        enemyFire(sim, e, -CFG.TURRET_SHOT_SPEED);
+        enemyFire(sim, e, e.vs - CFG.TURRET_SHOT_SPEED);
         e.fireCd = 1.15 * e.pace;
       }
       gone = ds < -12;
@@ -933,8 +947,9 @@ export function reapEnemies(sim) {
     }
     // `beaten`: it was not destroyed (a boss that breaks off and leaves).
     sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall, taken: e.taken || undefined });
-    // What it was carrying drifts on if it was flying, and stays put if it was fixed.
-    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode !== 'path' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
+    // What it was carrying drifts on if it was flying, stays put if it was
+    // fixed, and comes on down if what it was on was coming down (rockfall.js).
+    if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.rockfall ? e.vs : e.type === 'turret' || e.type === 'mine' || sim.mode !== 'path' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;
   }
 }

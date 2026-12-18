@@ -68,6 +68,7 @@ const COL = {
   dust: new THREE.Color(0.35, 0.6, 0.7),
   sandSmoke: new THREE.Color(0.32, 0.2, 0.13),
   wet: new THREE.Color(0.16, 0.2, 0.24),
+  rock: new THREE.Color(0.2, 0.15, 0.12),     // a stone of stage 6's rockfall, in pieces
   trail: new THREE.Color(0.1, 0.55, 0.85),
 };
 const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet, leg: PAL.ember };
@@ -411,6 +412,15 @@ export async function createView(canvas, stage, rail) {
         }
         later.push({ t: 1.3, run: () => { fx.explosion(at, null, 16, PAL.white); fx.ring(at, null, 60, PAL.violet, 1.1, 1.5); flash = 1; cam.shake = 1.2; } });
         cam.shake = 1;
+      } else if ((e.type === 'kill' && e.enemy === 'stone') || e.type === 'stonebreak') {
+        // A small stone of the rockfall breaking (rockfall.js), shot or flown
+        // into: its burning heart, and its pieces carrying on down at its speed.
+        spot(e.s, e.x, e.y, V1);
+        const vel = along(e.s, e.x, e.y, -CFG.STONE_SPEED * CFG.BASE_SPEED);
+        fx.flash(V1, vel, 3.4, PAL.emberHot, 0.2, 1.3);
+        fx.sparks(V1, vel, 22, PAL.ember, 18, 0.18, 0.9);
+        fx.dust(V1, pathUp, 10, COL.rock, 9, 1.6);
+        if (e.type === 'stonebreak') cam.shake = Math.max(cam.shake, 0.45);
       } else if (e.type === 'kill') {
         spot(e.s, e.x, e.y, V1);
         const vel = e.enemy === 'flyer' || e.enemy === 'gunship' ? along(e.s, e.x, e.y, p.speed * 0.85) : null;
@@ -1132,6 +1142,7 @@ export async function createView(canvas, stage, rail) {
       if (hot) fx.glow(V1, e.radius * 1.6, COL.white, 0.5);
       if (e.type === 'lancer') { lancers.put(e, floorY(e.s), clock, tint, lamp, big, fx, camera.position); continue; }
       if (e.mite) continue;                         // the crab's: art/crab.js
+      if (e.type === 'stone') continue;             // the rockfall's: art/starfall.js
       if (e.type === 'flyer' || e.type === 'gunship') {
         // They face the mech, and bank as they weave.
         const k = (e.type === 'gunship' ? 1.6 : 1.9) * big, ready = e.fireCd < 0.3 && e.rel < 150;

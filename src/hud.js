@@ -18,6 +18,7 @@ import { dishWarning } from './dish.js';
 import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { trackWarning } from './track.js';
+import { stoneWarning } from './rockfall.js';
 import { companionWarning } from './companion.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
@@ -109,6 +110,13 @@ const CLIMB = {
   girder: ['Frame across the way', 'the rival is going to cut it'],
   girderCut: ['Frame cut open', 'through the gap'],
   behind: ['From behind', 'the rival has them: take what is ahead'],
+};
+
+// And of the stones coming down stage 6's climb at the mech (rockfall.js,
+// stoneWarning()), once it is in the way of one and its line has reached it.
+const STONES = {
+  stone: ['Stone coming down', 'off its line'],
+  small: ['Stones coming down', 'break them, or off their line'],
 };
 
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
@@ -308,7 +316,8 @@ export function createHud(stage) {
     const doorDanger = held && boss && boss.kind === 'door' ? doorWarning(sim) : null;
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
     const climbDanger = !fight && sim.stage.acts ? companionWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || doorDanger || (!door && !shells && (outside || trackDanger || climbDanger));
+    const stoneDanger = !fight && sim.rockfall && sim.rockfall.on ? stoneWarning(sim) : null;
+    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || doorDanger || (!door && !shells && (outside || trackDanger || stoneDanger || climbDanger));
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x) && !(m.top < p.y)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -343,7 +352,7 @@ export function createHud(stage) {
     }
     if (danger) {
       const what = danger === doorDanger ? (danger.what === 'lens' && danger.fire ? 'beam' : danger.what === 'bar' && danger.upright ? 'upright' : danger.what) : danger.what;
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : danger === climbDanger ? CLIMB : DANGERS)[what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : danger === stoneDanger ? STONES : danger === climbDanger ? CLIMB : DANGERS)[what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
@@ -364,7 +373,7 @@ export function createHud(stage) {
     }
     set('doorFoe', !!danger || !!street || (arena && dark), (v) => { el.door.classList.toggle('foe', v); });
     set('doorFar', !!far, (v) => { el.door.classList.toggle('far', v); });
-    set('doorSafe', !!danger && danger.safe, (v) => { el.door.classList.toggle('safe', v); });
+    set('doorSafe', !!danger && !!danger.safe, (v) => { el.door.classList.toggle('safe', v); });
     if (dark) {
       set('doorTitle', 'Power out', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${Number.isFinite(p.powerT) ? `${p.powerT.toFixed(1)} s  ·  ` : ''}${jump || 'the blade still works'}`, (v) => { el.doorInfo.textContent = v; });

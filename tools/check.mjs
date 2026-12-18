@@ -18,6 +18,7 @@ import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAM
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup, spawn, movePlayerShots, reapEnemies } from '../src/sim.js';
 import { companionAct, companionTarget, companionWarning, theMechs } from '../src/companion.js';
+import { stoneWarning } from '../src/rockfall.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower, online } from '../src/power.js';
 import { STAND as RUN_STAND, onFoot, streetY, strikes } from '../src/run.js';
@@ -4784,6 +4785,170 @@ for (const throttle of [-1, 0, 1]) {
     ok('...the stone fills the tube until it is cut, and then it parts on a slant as wide as a way through', shut && o.cut.gw0 === 0 && o.tilt > 0.2 && gapHalfWidth({ ...q, cut: { ...q.cut, k: 1 } }) > CFG.PLAYER_RADIUS * 3);
   }
   console.log(`the rival beside the mech: ${tries.map((q) => `${q.rfire} shots, ${q.taken} brought down (the mech ${q.mine}), ${q.shrug} stopped on it`).join(';  ')};  flat out ${fast.fast.toFixed(0)}, cuts ${fast.cuts.map((c) => `${c.look} ${c.ahead.toFixed(0)} ahead`).join(', ')}`);
+}
+
+// --- Stage 6's rockfall (rockfall.js) ---------------------------------------------------
+// The stones are fixed to nothing: from short of the rockfall everything laid
+// in it comes down the tube together, at a speed of its own on top of the
+// level's. Each is laid where the mech meets it at 1.0: faster, it is met
+// further on, slower, nearer. Nothing among it meets anything else, ever. The
+// small stones break to the rifle, a full charge goes through a file of them,
+// and one flown into is a crash. The HUD's box says so once the mech is in
+// the way of one whose line has reached it.
+{
+  const st = makeStage(6), F = st.rockfall, k = CFG.STONE_SPEED, V = k * CFG.BASE_SPEED;
+  const rock = st.sections.find((q) => q.look === 'rockfall'), under = st.sections.find((q) => q.look === 'under');
+  const inField = st.obstacles.filter((o) => o.rockfall), lo = Math.min(...inField.map((o) => o.s0)), hi = Math.max(...inField.map((o) => o.s1));
+  const small = F.spawns.filter((q) => q.type === 'stone'), guns = F.spawns.filter((q) => q.type === 'turret'), mines = F.spawns.filter((q) => q.type === 'mine');
+  ok('stage 6 has a rockfall: from short of its stretch, everything in it comes down the tube together at a speed of its own',
+    !!F && F.at < rock.from && F.at > st.arenas[0].exitS && F.speed === k && k > 0.3 && k < 0.8 && !makeStage(5).rockfall);
+  ok('...the stones in it, big and small, the stone the rival cuts, the guns on stones and mines among them',
+    st.obstacles.filter((o) => o.look === 'stone').every((o) => o.rockfall) && inField.some((o) => o.look === 'split')
+    && small.length >= 12 && guns.length >= 5 && mines.length >= 4 && F.spawns.every((q) => ['stone', 'turret', 'mine'].includes(q.type)));
+  const files = new Map();
+  for (const q of small) files.set(`${q.x},${q.y}`, (files.get(`${q.x},${q.y}`) || 0) + 1);
+  ok('...the small ones in files along their way, one of them four or more long', [...files.values()].some((n) => n >= 4) && [...files.values()].filter((n) => n >= 2).length >= 4, [...files.values()].join());
+  ok('...nothing that stands still lies among it', st.obstacles.every((o) => o.rockfall || o.s1 < lo || o.s0 > hi));
+  ok('...each gun is on a stone of it, against its face', guns.every((q) => { const on = seatOf(st, q); return !!on && on.rockfall && on.look === 'stone'; }));
+  // They all move together, so where they are laid is where they are against each other, always.
+  const box = (what, s, x, y, r) => ({ what, s0: s - r, s1: s + r, x0: x - r, x1: x + r, y0: y - r, y1: y + r });
+  const things = [
+    ...inField.map((o) => (o.kind === 'box' ? { what: o.look, s0: o.s0, s1: o.s1, x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1 } : { what: o.look, s0: o.s0, s1: o.s1, x0: -99, x1: 99, y0: -99, y1: 99 })),
+    ...small.map((q) => box('small', q.s, q.x, q.y, q.r)), ...mines.map((q) => box('mine', q.s, q.x, q.y, CFG.MINE_RADIUS)),
+  ];
+  const meet = (a, b, m) => a.s1 + m > b.s0 && b.s1 + m > a.s0 && a.x1 + m > b.x0 && b.x1 + m > a.x0 && a.y1 + m > b.y0 && b.y1 + m > a.y0;
+  const clash = [];
+  for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) if (meet(things[i], things[j], 1)) clash.push(`${things[i].what} at ${things[i].s0.toFixed(0)}, ${things[j].what} at ${things[j].s0.toFixed(0)}`);
+  ok('...and nothing in it is in anything else of it', !clash.length, clash.join('; '));
+
+  // Still until the mech comes to where it begins; then down the tube at its own speed.
+  {
+    const g = createSim(st, { startS: F.at - 30, seed: 1, noEnemies: true }), q = g.obstacles.find((o) => o.rockfall && o.look === 'stone'), was = q.s0;
+    run(g, 0.3, NONE);
+    const before = !g.rockfall.on && q.s0 === was;
+    while (!g.rockfall.on) { step(g, NONE, DT); g.events.length = 0; }
+    const at = q.s0;
+    run(g, 1, NONE);
+    ok('...still until the mech comes to where it begins, and then coming down the tube at its own speed', before && Math.abs(at - q.s0 - V) < V * DT * 1.5 && q.vs === -V, `${(at - q.s0).toFixed(2)} in a second`);
+    const h = createSim(st, { startS: F.at + 300, seed: 1 });
+    step(h, NONE, DT);
+    const riding = h.enemies.filter((e) => e.rockfall);
+    ok('...a run begun part-way finds it where it would be at 1.0, and what is on it and among it with it', h.rockfall.on && Math.abs(h.rockfall.off - 300 * k - V * DT) < 1e-6
+      && riding.length > 10 && riding.every((e) => e.vs === -V && e.s > h.player.s - 12));
+  }
+  // Flown through at a setting, hands off and unhurt: where the middle of each big stone is met.
+  const metAt = (setting) => {
+    const g = createSim(st, { startS: F.at - 100, seed: 1, noEnemies: true }), live = g.obstacles.filter((o) => o.rockfall && o.look === 'stone'), met = new Map();
+    g.player.throttle = g.player.mult = setting;
+    for (let i = 0; i < 120 / DT && g.player.s < under.from + 600; i++) {
+      g.player.inv = 1;
+      step(g, NONE, DT);
+      g.events.length = 0;
+      for (const o of live) if (!met.has(o) && g.player.s >= (o.s0 + o.s1) / 2) met.set(o, g.player.s);
+    }
+    return live.map((o) => ({ index: o.index, s: met.get(o) }));
+  };
+  const one = metAt(1), fast = metAt(CFG.THROTTLE_MAX), slow = metAt(CFG.THROTTLE_MIN);
+  const laid = one.map((m) => { const q = st.obstacles[m.index]; return F.at + ((q.s0 + q.s1) / 2 - F.at) / (1 + k); });
+  const worst = Math.max(...one.map((m, i) => Math.abs(m.s - laid[i])));
+  ok('...at 1.0 each stone is met where it was laid to be', one.every((m) => m.s !== undefined) && worst < 1, `off by ${worst.toFixed(2)}`);
+  ok('...flat out each is met further on, and at the slowest nearer', one.every((m, i) => fast[i].s > m.s + 1 && slow[i].s < m.s - 1));
+
+  // The guns on stones, the mines and the small stones go down with them.
+  {
+    const g = createSim(st, { startS: F.at - 10, seed: 2, threat: 4 }), pairs = [];
+    let ridden = true;
+    for (let i = 0; i < 20 / DT && g.state === 'play'; i++) {
+      step(g, pilot(g), DT);
+      g.events.length = 0;
+      if (!pairs.length && g.rockfall.on) {
+        for (const e of g.enemies.filter((q) => q.type === 'turret' && q.rockfall)) {
+          const o = g.obstacles.find((q) => q.rockfall && q.look === 'stone' && e.s >= q.s0 && e.s <= q.s1);
+          pairs.push([e, o, o ? e.s - o.s0 : NaN]);
+        }
+      }
+      for (const [e, o, d] of pairs) if (g.enemies.includes(e) && !(Math.abs(e.s - o.s0 - d) < 1e-6)) ridden = false;
+    }
+    ok('...the guns on stones go down with them, and the mines and small stones as fast', pairs.length === guns.length && ridden
+      && g.enemies.filter((e) => e.rockfall).every((e) => e.vs === -V), `${pairs.length} of ${guns.length}`);
+  }
+
+  // By hand, in the rockfall with nothing else about: small stones on the mech's line.
+  const lone = (list, x = 0) => {
+    const g = createSim(st, { startS: rock.from + 40, seed: 1, noEnemies: true, weapon: 1 });
+    step(g, NONE, DT);
+    g.obstacles = g.obstacles.filter((o) => !o.rockfall); g.rockfall.list.length = 0;
+    g.events.length = 0;
+    for (const [ds, r] of list) { spawn(g, { type: 'stone', s: g.player.s + ds, x, y: 0, r }); Object.assign(g.enemies.at(-1), { rockfall: true, vs: -V }); }
+    return g;
+  };
+  const tally = (g, seconds, input) => {
+    const o = { broke: 0, into: 0, hurt: 0, charged: 0 };
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      step(g, typeof input === 'function' ? input(g, i) : input, DT);
+      for (const e of g.events) {
+        if (e.type === 'kill' && e.enemy === 'stone') o.broke++;
+        if (e.type === 'stonebreak') { o.into++; o.mult = g.player.mult; }
+        if (e.type === 'hurt') o.hurt++;
+        if (e.type === 'chargefire') o.charged++;
+      }
+      g.events.length = 0;
+    }
+    return o;
+  };
+  {
+    const g = lone([[150, 2]]), w = stoneWarning(g), shot = tally(g, 2.5, { ...NONE, auto: true });
+    ok('a small stone on the mech\'s line breaks to the rifle, a long way off', shot.broke === 1 && shot.hurt === 0 && !g.enemies.length && g.salvage === CFG.SALVAGE.stone && g.score > 0, JSON.stringify(shot));
+    ok('...and before it does, the box says the mech is in its way, and how long until it is met', !!w && w.what === 'small' && Math.abs(w.t - 148 / (CFG.BASE_SPEED + V)) < 0.05, JSON.stringify(w));
+    const aside = lone([[150, 2]], 8);
+    ok('...and nothing when the mech is out of its way', stoneWarning(aside) === null && stoneWarning(createSim(st, { startS: F.at - 50, seed: 1 })) === null);
+  }
+  {
+    const g = lone([]);
+    tally(g, 2.2, { ...NONE, fire: true });
+    const full = g.player.charge >= 1;
+    for (const [ds, r] of [[60, 2], [75, 2.2], [90, 1.8], [105, 2]]) { spawn(g, { type: 'stone', s: g.player.s + ds, x: 0, y: 0, r }); Object.assign(g.enemies.at(-1), { rockfall: true, vs: -V }); }
+    const shot = tally(g, 1, NONE);
+    ok('...and a full charge goes through a file of them', full && shot.charged === 1 && shot.broke === 4 && shot.hurt === 0 && !g.enemies.length, JSON.stringify(shot));
+  }
+  {
+    const g = lone([[40, 2]]), into = tally(g, 1, NONE);
+    ok('...one flown into breaks, and it is a crash, as into anything: down to the slowest', into.into === 1 && into.hurt === 1 && g.player.hull === CFG.HULL - 1 && into.mult === CFG.THROTTLE_MIN && !g.enemies.length, JSON.stringify(into));
+  }
+  {
+    const g = lone([]), p = g.player, o = { kind: 'box', s0: p.s + 120, s1: p.s + 130, x0: -5, x1: 5, y0: -5, y1: 5, look: 'stone', rockfall: true, vs: -V };
+    g.obstacles.push(o); g.rockfall.list.push(o);
+    const w = stoneWarning(g);
+    p.x = 9;
+    ok('...and of a big one the box says the mech is in its way, until it is out of it', !!w && w.what === 'stone' && w.t > 1 && w.t < 1.5 && stoneWarning(g) === null, JSON.stringify(w));
+  }
+
+  // The test pilot through it, from the lift-off: at 1.0, flat out, and at the slowest.
+  const through = (seed, how) => {
+    const from = { place: 0, hull: CFG.HULL, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 };
+    const g = createSim(st, { from, seed, threat: threat(6, baseParts()) }), o = { into: 0, broke: 0, taken: 0, crashed: 0, warned: new Set() };
+    for (let i = 0; i < 200 / DT && g.state === 'play' && g.player.s < under.from + 300; i++) {
+      const input = pilot(g);
+      if (how === 'fast') { input.throttle = 1; input.dash = input.dash || g.player.boost > 0.3; }
+      if (how === 'slow') input.throttle = -1;
+      step(g, input, DT);
+      for (const e of g.events) {
+        if (e.type === 'stonebreak') o.into++;
+        if (e.type === 'kill' && e.enemy === 'stone') { if (e.taken) o.taken++; else o.broke++; }
+        if (e.type === 'hurt' && e.kind === 'crash' && g.obstacles.some((q) => q.rockfall && q.look === 'stone' && inObstacle(q, g.player.s, g.player.x, g.player.y, CFG.PLAYER_RADIUS))) o.crashed++;
+      }
+      g.events.length = 0;
+      const w = stoneWarning(g);
+      if (w) o.warned.add(w.what);
+    }
+    o.state = g.state;
+    return o;
+  };
+  const runs = [through(1), through(2), through(3, 'fast'), through(3, 'slow')];
+  ok('the test pilot goes round the big stones and breaks or leaves the small ones, flat out and at the slowest too', runs.every((q) => q.state === 'play' && !q.into && !q.crashed && q.broke >= 6),
+    runs.map((q) => `${q.state}: ${q.broke} broken, ${q.taken} by the rival, ${q.into} flown into, ${q.crashed} crashes`).join('; '));
+  ok('...and on the way the box says so, of big ones and of small', runs.some((q) => q.warned.has('stone')) && runs.some((q) => q.warned.has('small')));
+  console.log(`the rockfall: ${inField.length} things to go round or through, ${small.length} small stones, ${guns.length} guns, ${mines.length} mines; the pilot ${runs.map((q) => `${q.broke}+${q.taken}`).join(', ')} broken (its own + the rival's)`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------
