@@ -2884,18 +2884,39 @@ that the asteroid is a body of its own in front of the sky, the same size
 burning and the ship built into it showing. The stones burn underneath and
 trail fire. At the top the smoke off the rock closes in, and the cliff the
 seam is cut into comes out of it (`src/art/rock.js`, built by starfall.js
-and kept out of sight until then). Not built yet: the burn's heat,
-wreckage and anything else coming down the tube from behind (the stones
-stand still), the split rock, the drop ship, flyers burning, and climbing
-out over the dome's crown. The test pilot flies it all, drop, dish, climb,
+and kept out of sight until then).
+
+The rival beside the mech fights (`src/companion.js`, `stage.acts`). Its
+lance fires every 0.9 seconds, a flyer's worth a shot: on the lift-off at
+whatever is nearest on its own line, the mech's target or not; from just
+short of the rockfall at the nearest of what the mech is not shooting (not
+its target, its locks, or anything near its aim). Its shots are real, and
+what they bring down pays the mech no score, no salvage and no kill. One
+wave in each three is aimed at it, which one by the seed, and that fire
+stops on it. In the rockfall a stone fills the tube (`split`, a gate with
+`cut`): the rival goes ahead to it, waits at its face with the great blade
+drawn back until the mech is under two seconds off, and cuts it on a slant,
+and the halves part into the way through. Under the asteroid two pairs of
+interceptors come up from below with a wave ahead, and it rolls over to fly
+backwards and take them. Along the seam it flies further ahead, and cuts
+the frames across it (`girder`): girders round a way through that is narrow
+until its cut swings the leaves open. Flat out and boosting, and at the
+slowest, each cut is open as the mech comes to it. In the test pilot's runs
+from the lift-off it brings down about one enemy in six.
+
+Not built yet: the burn's heat, wreckage and anything else coming down the
+tube from behind (the stones stand still), the drop ship, flyers burning,
+and climbing out over the dome's crown. The test pilot flies it all, drop, dish, climb,
 door and core, in four and a half to five and a half minutes at the threat
 a sixth stage brings; a run taken up at either place is the same every
 time, can be cleared, and with the lost run before it never pays more than
 one clear. In the browser it has been flown through by the autopilot,
 section by section; it has not been played by hand yet.
 
-Next: the companion's shooting and its acts; the stones coming down the tube
-and the split rock; the burn last, if at all.
+Next: the stones coming down the tube, at a speed of their own, each with a
+line ahead of it, the small ones breaking to the rifle; the burn last, if at
+all. And to try by hand: whether the rival's share of the kills is fun, and
+whether its waiting at the stone reads.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could

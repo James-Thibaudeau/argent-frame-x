@@ -447,6 +447,19 @@ export const CFG = {
   ESCORT_RUSH_SPEED: 130,   // relative to the mech
   ESCORT_RUSH_PAST: 30,     // it carries on this far past it
   ESCORT_BACK: 1.3,         // missed, it comes back up past the mech at this much of BASE_SPEED, as an interceptor
+  // The rival beside the mech on stage 6's climb and in the seam (companion.js)
+  COMPANION_FIRE: 0.9,      // seconds between shots of its lance
+  COMPANION_DAMAGE: 3,      // what each does: a flyer's worth
+  COMPANION_REACH: 220,     // how far ahead of itself it shoots (behind, rolled over)
+  COMPANION_CONE: 0.12,     // on the lift-off only what is this near its own line, by the range (and 4 more)
+  COMPANION_NEAR: 1.6,      // after that, nothing within this much of the mech's aim (as the assist cone measures)
+  COMPANION_LEAD: 70,       // how far ahead it flies in the seam
+  CLEAVE_REACH: 300,        // the mech is this far short of what is to be cut when the rival goes to it...
+  CLEAVE_RUSH: 170,         // ...at this speed, against the mech's
+  CLEAVE_LATE: 1.8,         // it waits at the face until the mech is this many seconds from it
+  CLEAVE_WIND: 0.35,        // then draws the great blade back this long
+  CLEAVE_SWING: 0.14,       // and through
+  CLEAVE_OPEN: 0.6,         // the cut parting, from shut to as wide as it goes
 
   // Stage 4's way in: a plate across the tube, the broadside's batteries and interceptors
   PLATE_HP: 70,             // the breach: ten seconds of fire at 1.0x, from 600 away

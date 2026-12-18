@@ -114,6 +114,7 @@ export function createSim(stage, opts = {}) {
     obstacles: stage.obstacles.map((o, index) => ({
       ...o, index,                                // its place in the stage's own list: more may land among these
       closing: o.closing ? { ...o.closing, t0: -1, k: 0 } : null,
+      ...(o.cut ? { cut: { ...o.cut, t0: -1, k: 0 } } : {}),     // not cut yet (companion.js)
     })),
     spawnIdx: 0,
     target: null,             // the enemy the reticle is on, if any
@@ -185,14 +186,17 @@ export function createSim(stage, opts = {}) {
   return sim;
 }
 
-// Half-width of a gate's gap right now (a closing door's shrinks).
+// Half-width of a gate's gap right now (a closing door's shrinks; one the
+// rival cuts, companion.js, grows from gw0 as the cut parts).
 export function gapHalfWidth(o) {
+  if (o.cut) return o.cut.gw0 + (o.gw - o.cut.gw0) * o.cut.k;
   return o.closing && !o.closing.drop ? o.gw * (1 - o.closing.k) : o.gw;
 }
 // Its half-height, and the height of its middle. Where the roof of the gap
 // comes down (closing.drop: stage 2's felled tree) the gap shrinks towards
 // its own floor, which stays where it is.
 export function gapHalfHeight(o) {
+  if (o.cut) return o.cut.gh0 + (o.gh - o.cut.gh0) * o.cut.k;
   return o.closing && o.closing.drop ? o.gh * (1 - o.closing.k) : o.gh;
 }
 export function gapMidY(o) {
@@ -334,6 +338,9 @@ export function spawn(sim, sp) {
   if (sp.drop) e.drop = sp.drop;
   e.salvage = CFG.SALVAGE[e.wall ? 'shield' : e.type];
   e.pace = sim.pace;
+  // Where the rival flies beside the mech (stage.acts), one wave in each three
+  // is aimed at it, which one by the seed.
+  if (sp.wave !== undefined && sim.stage.acts && sp.wave % 3 === Math.floor(roll((sim.seed | 0) + 17, Math.floor(sp.wave / 3)) * 3)) e.atRival = true;
   // Not a roadblock's: any of those falls to any blade.
   if (e.type !== 'mine' && !e.wall) variant(sim, e);
 }
@@ -469,19 +476,26 @@ function restY(sim, k) {
 // An enemy fires a shot aimed at where the mech will be when it arrives.
 // vs: the shot's own speed along the path, in world terms. ox, oy: aim that
 // far to one side of the mech (for fans).
+// One aimed at the rival beside the mech (`atRival`, stage 6's climb) fires
+// at that instead while it is ahead of it, and its shot stops on it (`at`).
 export function enemyFire(sim, e, vs, ox = 0, oy = 0) {
-  const p = sim.player;
-  const closing = p.speed - vs;
-  const t = (e.s - p.s) / closing;
+  const p = sim.player, r = e.atRival ? rivalBy(sim, e) : null, q = r || p;
+  const closing = (r ? r.vs : p.speed) - vs;
+  const t = (e.s - q.s) / closing;
   if (!(t > 0.05)) return;
   const lead = e.lead ?? CFG.ENEMY_LEAD;
-  let vx = (p.x + ox + p.vx * t * lead - e.x) / t;
-  let vy = (p.y + oy + p.vy * t * lead - e.y) / t;
+  let vx = (q.x + ox + q.vx * t * lead - e.x) / t;
+  let vy = (q.y + oy + q.vy * t * lead - e.y) / t;
   const lat = Math.hypot(vx, vy);
   if (lat > CFG.ENEMY_SHOT_LAT_MAX) { vx *= CFG.ENEMY_SHOT_LAT_MAX / lat; vy *= CFG.ENEMY_SHOT_LAT_MAX / lat; }
-  sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9 });
+  sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9, ...(r ? { at: true } : {}) });
   sim.events.push({ type: 'efire', s: e.s, x: e.x, y: e.y });
 }
+// The rival flying beside the mech on the path, if it is there and in front of e.
+const rivalBy = (sim, e) => {
+  const r = sim.escort;
+  return r && !r.gone && sim.mode === 'path' && sim.stage.acts && r.s < e.s - 10 ? r : null;
+};
 
 // The enemy nearest the aim line, within the assist cone.
 function pickTarget(sim) {
@@ -874,10 +888,12 @@ export function movePlayerShots(sim, dt, obstacles) {
         } else if (e.type === 'plate' ? !crosses(e, sh) : !sweptHit(sh, e, e.radius + (sh.radius || CFG.SHOT_RADIUS))) continue;
         // From out of range it does less, and shows it (`weak`). Under a ward
         // it does nothing, and shows that (`warded`).
-        const k = bite(sim.player, e);
+        const k = bite(sim.player, e), was = e.hp;
         const did = harm(sim, e, (sh.dmg || 1) * k);
         if (k === 1 && did) e.flash = 0.08;
-        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser', weak: k < 1 || undefined, warded: !did || undefined });
+        // Brought down by the rival's lance (companion.js): it pays the mech nothing.
+        if (was > 0 && e.hp <= 0) e.taken = !!sh.rival;
+        sim.events.push({ type: 'hit', s: sh.s, x: sh.x, y: sh.y, enemy: e.type, heavy: sh.kind === 'charged', laser: sh.kind === 'laser', weak: k < 1 || undefined, warded: !did || undefined, rival: sh.rival || undefined });
         if (sh.hit) { sh.hit.push(e.id); continue; }
         dead = true;
         break;
@@ -908,12 +924,15 @@ export function reapEnemies(sim) {
     if (e.hp > 0 || e.guard) continue;
     sim.enemies.splice(i, 1);
     if (e.type === 'plate') breakPlate(sim, e, false);
-    sim.kills++;
-    sim.salvage += e.salvage || 0;
-    // What the blade brought down scores more.
-    sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult * (e.bladed ? CFG.BLADE_SCORE : 1));
+    // What the rival beside the mech brought down (`taken`) is not the mech's.
+    if (!e.taken) {
+      sim.kills++;
+      sim.salvage += e.salvage || 0;
+      // What the blade brought down scores more.
+      sim.score += Math.round((e.score || CFG.KILL_SCORE) * sim.player.mult * (e.bladed ? CFG.BLADE_SCORE : 1));
+    }
     // `beaten`: it was not destroyed (a boss that breaks off and leaves).
-    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall });
+    sim.events.push({ type: 'kill', s: e.s, x: e.x, y: e.y, enemy: e.type, variant: e.variant, blade: !!e.bladed, beaten: !!e.leaves, wall: e.wall, taken: e.taken || undefined });
     // What it was carrying drifts on if it was flying, and stays put if it was fixed.
     if (e.drop) dropPickup(sim, e.drop, e.s, e.x, e.y, e.type === 'turret' || e.type === 'mine' || sim.mode !== 'path' ? 0 : sim.player.speed * CFG.PICKUP_DRIFT);
     if (sim.target === e) sim.target = null;
@@ -932,6 +951,12 @@ export function moveEnemyShots(sim, dt, obstacles, gone) {
     let dead = sh.life <= 0 || gone(sh);
     if (!dead && sweptHit(sh, p, CFG.PLAYER_HIT + (sh.radius || CFG.ENEMY_SHOT_RADIUS))) {
       if (p.inv <= 0 && p.dashInv <= 0) { hurt(sim, 1, sh.kind || 'shot'); dead = true; }
+    }
+    // Aimed at the rival beside the mech: it takes it, and nothing comes of it.
+    const r = sh.at && sim.escort;
+    if (!dead && r && !r.gone && sweptHit(sh, r, CFG.RIVAL_RADIUS + (sh.radius || CFG.ENEMY_SHOT_RADIUS))) {
+      dead = true; r.flash = 0.08;
+      sim.events.push({ type: 'shrug', s: sh.s, x: sh.x, y: sh.y });
     }
     // One that bursts where its line ends (the engine's shells) is not stopped
     // by cover: what fired it sees to that (loco.js).

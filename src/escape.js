@@ -23,6 +23,7 @@ import { enemyFire, hurt, spawn } from './sim.js';
 import { batteryAt, inBand } from './broadside.js';
 import { enterArena } from './arena.js';
 import { dishDown } from './dish.js';
+import { stepCompanion } from './companion.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -207,6 +208,13 @@ export function stepEscort(sim, dt) {
   e.ps = e.s; e.px = e.x; e.py = e.y;
   e.flash = Math.max(0, e.flash - dt);
   e.aiT -= dt;
+  // Stage 6's: it fights beside the mech (companion.js).
+  if (sim.stage.acts) {
+    const w = stepCompanion(sim, e, dt);
+    settle(sim, e, w.hold ? w.rel : e.rel, w.rel, w.x, w.y, w.yaw, w.hold ? 0 : w.rate, w.most, dt);
+    if (w.hold) { e.x += (w.x - e.x) * ease(w.rate, dt); e.y += (w.y - e.y) * ease(w.rate, dt); }
+    return;
+  }
   const d = p.s;                            // the acts are said by where the mech is (stage.escort)
   let rel = e.rel;                          // where it was against the mech: the passage carries both
   // Where it means to be: ahead and to one side, facing the way it goes.
@@ -330,10 +338,23 @@ export function stepEscort(sim, dt) {
     if (rel > 420) { e.gone = true; sim.events.push({ type: 'escortgone' }); }
   }
 
-  // Ease to where it means to be (not along the rush, which moves it itself).
+  settle(sim, e, rel, wantRel, wantX, wantY, yaw, rate, 90, dt);
+  if (!target(e) && e.tally) {
+    // No longer turned on the mech: nothing takes notice of it again.
+    delete e.tally;
+    const i = sim.enemies.indexOf(e);
+    if (i >= 0) sim.enemies.splice(i, 1);
+    if (sim.target === e) sim.target = null;
+  }
+}
+
+// Ease it to where it means to be, against the mech (not along the rush, which
+// moves it itself), at most `most` along the path a second, and kept in the tube.
+function settle(sim, e, rel, wantRel, wantX, wantY, yaw, rate, most, dt) {
+  const p = sim.player;
   if (rate > 0) {
-    const k = ease(rate, dt), most = 90 * dt;
-    rel += clamp((wantRel - rel) * k, -most, most);
+    const k = ease(rate, dt), far = most * dt;
+    rel += clamp((wantRel - rel) * k, -far, far);
     if (e.act !== 'rush') { e.x += (wantX - e.x) * k; e.y += (wantY - e.y) * k; }
   }
   if (e.act !== 'away' && e.act !== 'rush' && e.act !== 'windup') {
@@ -347,13 +368,6 @@ export function stepEscort(sim, dt) {
   e.face.s = Math.cos(e.yaw); e.face.x = Math.sin(e.yaw) * 0.999 + 0.001;
   e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
   e.speed = Math.hypot(e.vs, e.vx, e.vy);
-  if (!target(e) && e.tally) {
-    // No longer turned on the mech: nothing takes notice of it again.
-    delete e.tally;
-    const i = sim.enemies.indexOf(e);
-    if (i >= 0) sim.enemies.splice(i, 1);
-    if (sim.target === e) sim.target = null;
-  }
 }
 
 // The rush is over, however it ended. It does not try twice.

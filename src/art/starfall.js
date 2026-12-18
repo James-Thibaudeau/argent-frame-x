@@ -32,6 +32,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { gapHalfWidth } from '../sim.js';
 import { buildRock } from './rock.js';
 import { ROCK_DIR, rockAngle, SKY_VERT, SKY_FRAG } from './dish.js';
 
@@ -228,7 +229,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
 
   // --- The seam, kept out of sight until the climb is near it ---------------------------
   const rockSolid = new Mass(71), rockGlow = new Mass(73);
-  const rock = buildRock({ scene, stage, lights, tools, Mass, solid: rockSolid, glow: rockGlow, floorY, wallX, renderer });
+  const rock = buildRock({ scene, stage, lights, tools, Mass, solid: rockSolid, glow: rockGlow, floorY, wallX, renderer, solidMat });
   rock.root.add(rockSolid.mesh(solidMat), rockGlow.mesh(glowMat));
   rock.root.visible = false;
 
@@ -430,6 +431,52 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     both.add(stones, tails);
   }
 
+  // --- The stone that fills the tube (look 'split'), and the rival's cut through it ----------
+  // Two halves of one stone, each its side of the cut's plane: what lies over
+  // the line is pressed flat onto it, and that face is white-hot. Until it is
+  // cut they meet, and are one stone; then they part as wide as the gap is
+  // (gapHalfWidth: the rules' own), and turn a little as they go.
+  const splits = stage.obstacles.flatMap((o, index) => (o.look === 'split' ? [{ o, index }] : [])).map(({ o, index }) => {
+    const group = new THREE.Group(), c = Math.cos(o.tilt || 0), n = Math.sin(o.tilt || 0);
+    group.matrixAutoUpdate = false;
+    placeAt((o.s0 + o.s1) / 2, 0, 0, group.matrix);
+    // Far wider than the tube: there is no way round it.
+    const RX = 78, RY = 46, RS = (o.s1 - o.s0) / 2 + 8, V = new THREE.Vector3(), N = new THREE.Vector3();
+    const halves = [1, -1].map((side) => {
+      const g = new THREE.IcosahedronGeometry(1, 5), a = g.attributes.position, heat = [];
+      for (let i = 0; i < a.count; i++) {
+        V.fromBufferAttribute(a, i);
+        const m = Math.max(Math.abs(V.x), Math.abs(V.y), Math.abs(V.z)), j = 1 + 0.16 * fbm3(V.x * 2.4 + 11, V.y * 2.4, V.z * 2.4, 4);
+        V.lerp(N.copy(V).divideScalar(m), 0.45).multiplyScalar(j);
+        V.set(V.x * RX, V.y * RY, V.z * RS);
+        const low = -V.y / RY, crack = smooth((vnoise(V.x * 0.15, V.y * 0.15, V.z * 0.15) - 0.45) / 0.3);
+        let h = smooth((low - 0.3) / 0.6) * (0.45 + 0.55 * crack);
+        // Over the cut's line, onto it.
+        const over = ((V.x - o.gx) * c + (V.y - o.gy) * n) * side;
+        if (over < 0) { V.x -= c * over * side; V.y -= n * over * side; h = 0.75 + 0.25 * crack; }
+        a.setXYZ(i, V.x, V.y, V.z);
+        heat.push(h);
+      }
+      g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, stoneMat); mesh.frustumCulled = false;
+      group.add(mesh);
+      return { mesh, side };
+    });
+    both.add(group);
+    return { index, c, n, halves, live: null, of: null };
+  });
+  function splitFrame(sim) {
+    for (const q of splits) {
+      if (q.of !== sim) { q.of = sim; q.live = sim.obstacles.find((o) => o.index === q.index) || null; }
+      const o = q.live, k = o && o.cut ? o.cut.k : 0, w = o ? gapHalfWidth(o) + (k > 0 ? 0.4 : 0) : 0;
+      for (const h of q.halves) {
+        h.mesh.position.set(q.c * w * h.side, q.n * w * h.side, 0);
+        h.mesh.rotation.set(0, 0.05 * k * h.side, -0.06 * k * h.side);
+      }
+    }
+  }
+
   // --- The asteroid, a body in the climb's sky, the size it is seen at (rockAngle) -------
   const BODY_D = 2600;
   const body = new THREE.Group();
@@ -523,6 +570,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const near = inCore || (!arena && s > SEAM - 720);
     rock.root.visible = near;
     both.visible = climb && s < SEAM;
+    if (both.visible) splitFrame(sim);
     if (inCore) {
       // The core lights itself: only the seam's sky, behind it.
       dropSky.visible = climbSky.visible = body.visible = false; rock.sky.visible = true;
