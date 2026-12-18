@@ -520,6 +520,15 @@ export const CFG = {
   LOCO_VENT_EVERY: 4.5,     // seconds at the least from one to the next
   LOCO_VENT_REACH: 9,       // how far the scald reaches off the back, or out from a flank
   LOCO_VENT_DAMAGE: 1,
+  // The rake: every so often, in place of a shell, the gun swings a stream of
+  // fire all the way round at the mech's height (loco.js).
+  LOCO_RAKE_EVERY: 3,       // every third turn of the gun is a rake
+  LOCO_RAKE_AIM: 0.9,       // seconds its sheet follows the mech's height, as the turret swings round to where it starts...
+  LOCO_RAKE_LOCK: 0.5,      // ...and then stands, marked, before the stream comes
+  LOCO_RAKE_FROM: 1.4,      // it starts this far round from the mech, radians, behind it the way it turns
+  LOCO_RAKE_TURN: 2.2,      // radians a second it swings round: all the way, once
+  LOCO_RAKE_RADIUS: 2.4,    // how thick the stream is
+  LOCO_RAKE_DAMAGE: 1,
   LOCO_PHASE_REST: 0.6,     // second phase: the gun's rests and the vents' wait take this much of their time
   LOCO_SHED_ACCEL: 7,       // the cars it sheds drop back faster by this, units/s each second...
   LOCO_SHED_SPEED: 26,      // ...up to this

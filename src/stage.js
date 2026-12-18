@@ -964,8 +964,10 @@ export const ARENAS = { deck: DECK, plaza: PLAZA, hall: HALL, storm: STORM, core
 // middle of the tube from TAIL (layTrain). Each is the name of one of CARS,
 // marked < or > for something on that side of it (a turret on its flank; for a
 // crane car, which way its jib reaches), or a car of its own ({ name, len, h }:
-// the last two are the storm's, outside its gate, so that the path's train runs
-// on into the arena's). What is solid and what is drawn both come from it.
+// the last five are the storm's, the arena's train, out to its tender at the
+// engine's back, so that the path's train runs on into the arena's unbroken,
+// and what is in the drum is seen and gone round from the way in as well).
+// What is solid and what is drawn both come from it.
 // h: how tall a car stands from the sand; guns: how many turrets on its roof.
 // name: what the scenery builds it as (art/cars.js): a load is a flat car with
 // a machine lashed down on it under a cover, as the storm's flat cars are.
@@ -1023,8 +1025,11 @@ const TRAIN_5 = layTrain(TAIL, {
     'guns', 'guns', 'flat', 'load', 'load', 'crane>', 'flat', 'gun', 'guns', 'gun', 'flat', 'load', 'stack', 'load', 'flat', 'guns', 'guns', 'load'],
   // In the storm, a turret on every other car, and then the storm's own.
   storm: ['gun', 'box>', 'flat', 'gun', 'tanker<', 'load', 'gun', 'box<', 'flat', 'gun', 'tanker>', 'load', 'gun', 'flat', 'box', 'gun', 'load',
-    ...STORM_TRAIN.filter((c) => c.s1 <= -STORM.radius).reverse().map(({ name, len, h }) => ({ name, len, h }))],
+    ...STORM_TRAIN.slice().reverse().map(({ name, len, h }) => ({ name, len, h }))],
 });
+// The gate is in the storm's wall, where it crosses the line: the front of the
+// train is its tender's, at the engine's back, inside the drum.
+const GATE_5 = TRAIN_5.end - STORM_TRAIN[0].s1 - STORM.radius;
 const BATTLE_5 = TRAIN_5.from.battle, LAG = 700;
 const STAGE_5 = {
   number: 5,
@@ -1033,7 +1038,7 @@ const STAGE_5 = {
   brief: 'Catch their train. Work up it to the engine, and stop it.',
   look: 'desert',
   seed: 53,
-  length: TRAIN_5.end - STORM.lead,           // the gate is beside the storm's last car
+  length: GATE_5 - STORM.lead,
 
   // look: what the scenery makes of each section. The approach is the ground,
   // as in every stage; from the tail on, the level is the train.

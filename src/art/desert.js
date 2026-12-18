@@ -180,16 +180,18 @@ function buildSky() {
 // how much the surroundings light things (env), how much the sand glows where
 // the sun is full on it (sheen), the colour the haze takes on towards the sun
 // (sunhaze), and how strong the heat haze is (post.js): some over the sand in
-// the morning, most at noon along the train, none in the storm. Each eases
-// into the next. The sun stands no higher than the afternoon's, so that the
-// dunes show their shape.
+// the morning, most at noon along the train, none in the storm; and the rim
+// light and the fill. Each eases into the next. The sun stands no higher than
+// the afternoon's, so that the dunes show their shape. In the storm it is all
+// as storm.js has it in the arena, the sky violet over brown as its lid is over
+// its wall, so that the light does not change at the gate.
 function lightAlong(sections) {
   const at = (look) => (sections.find((q) => q.look === look) || { from: NaN }).from;
-  const MORNING = { sun: [15, -38], key: [1, 0.72, 0.44, 2.8], fog: [0.86, 0.58, 0.38, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.66, 0.54, 0.5], hemi: [0.55, 0.62, 0.86, 0.66, 0.38, 0.2, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1.5, sheen: 0.55, sunhaze: [0.7, 0.34, 0.1], haze: 0.35 };
-  const DAY = { sun: [38, -24], key: [1, 0.86, 0.64, 3.1], fog: [0.88, 0.66, 0.44, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.66, 0.6, 0.56], hemi: [0.6, 0.7, 0.95, 0.68, 0.42, 0.22, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1.4, sheen: 0.6, sunhaze: [0.62, 0.36, 0.12], haze: 0.7 };
-  const NOON = { sun: [50, -14], key: [1, 0.9, 0.7, 3.3], fog: [0.9, 0.7, 0.48, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.68, 0.62, 0.58], hemi: [0.62, 0.72, 0.96, 0.7, 0.44, 0.24, 1.05], expo: 1.04, env: 0.8, clear: 1, glow: 1.4, sheen: 0.6, sunhaze: [0.6, 0.38, 0.14], haze: 1 };
-  const DIM = { sun: [46, -6], key: [1, 0.8, 0.56, 2.1], fog: [0.52, 0.34, 0.22, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.46, 0.28, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.7, sheen: 0.2, sunhaze: [0.2, 0.1, 0.03], haze: 0.2 };
-  const STORM = { sun: [46, -6], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.09, 0.055, 0.05], hor: [0.085, 0.05, 0.045], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12, sheen: 0, sunhaze: [0, 0, 0], haze: 0 };
+  const MORNING = { sun: [15, -38], key: [1, 0.72, 0.44, 2.8], fog: [0.86, 0.58, 0.38, 380, 3600], top: [0.05, 0.15, 0.46], hor: [0.66, 0.54, 0.5], hemi: [0.55, 0.62, 0.86, 0.66, 0.38, 0.2, 0.85], expo: 1.0, env: 0.7, clear: 1, glow: 1.5, sheen: 0.55, rim: [0.7, 0.8, 1, 0.45], fill: 0.3, rimTo: 0, sunhaze: [0.7, 0.34, 0.1], haze: 0.35 };
+  const DAY = { sun: [38, -24], key: [1, 0.86, 0.64, 3.1], fog: [0.88, 0.66, 0.44, 260, 3000], top: [0.04, 0.13, 0.45], hor: [0.66, 0.6, 0.56], hemi: [0.6, 0.7, 0.95, 0.68, 0.42, 0.22, 1.0], expo: 1.02, env: 0.75, clear: 1, glow: 1.4, sheen: 0.6, rim: [0.7, 0.8, 1, 0.45], fill: 0.3, rimTo: 0, sunhaze: [0.62, 0.36, 0.12], haze: 0.7 };
+  const NOON = { sun: [50, -14], key: [1, 0.9, 0.7, 3.3], fog: [0.9, 0.7, 0.48, 200, 2600], top: [0.035, 0.12, 0.44], hor: [0.68, 0.62, 0.58], hemi: [0.62, 0.72, 0.96, 0.7, 0.44, 0.24, 1.05], expo: 1.04, env: 0.8, clear: 1, glow: 1.4, sheen: 0.6, rim: [0.7, 0.8, 1, 0.45], fill: 0.3, rimTo: 0, sunhaze: [0.6, 0.38, 0.14], haze: 1 };
+  const DIM = { sun: [46, -6], key: [1, 0.8, 0.56, 2.1], fog: [0.52, 0.34, 0.22, 120, 1200], top: [0.06, 0.1, 0.24], hor: [0.42, 0.3, 0.22], hemi: [0.6, 0.56, 0.6, 0.46, 0.28, 0.15, 0.9], expo: 1.06, env: 0.6, clear: 0.6, glow: 0.7, sheen: 0.2, rim: [0.7, 0.8, 1, 0.45], fill: 0.3, rimTo: 0, sunhaze: [0.2, 0.1, 0.03], haze: 0.2 };
+  const STORM = { sun: [38, -35], key: [1, 0.72, 0.46, 0.55], fog: [0.085, 0.05, 0.045, 30, 330], top: [0.07, 0.045, 0.06], hor: [0.12, 0.062, 0.038], hemi: [0.62, 0.46, 0.36, 0.26, 0.12, 0.07, 0.75], expo: 1.15, env: 0.28, clear: 0, glow: 0.12, sheen: 0, rim: [0.62, 0.42, 0.85, 0.7], fill: 0.18, rimTo: 1, sunhaze: [0, 0, 0], haze: 0 };
   const storm = at('storm');
   const keys = [[0, MORNING], [at('cut') + 700, MORNING], [at('train'), DAY], [at('train') + 1300, NOON], [storm - 1500, NOON], [storm - 300, DIM], [storm + 40, STORM]]
     .filter(([s]) => Number.isFinite(s)).sort((a, b) => a[0] - b[0]);
@@ -745,6 +747,8 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
 
   // --- The light.
   const FOG = new THREE.Color(), SUN = new THREE.Vector3();
+  // The rim light, from where it is everywhere else to where storm.js has it.
+  const RIM_FROM = lights.rim.position.clone(), RIM_STORM = new THREE.Vector3(0.5, 0.3, 0.8).normalize();
   let haze = 0;
   function light(s) {
     const L = along(s), el = L.sun[0] * Math.PI / 180, az = L.sun[1] * Math.PI / 180;
@@ -756,8 +760,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     renderer.toneMappingExposure = L.expo;
     lights.hemi.color.setRGB(L.hemi[0], L.hemi[1], L.hemi[2]); lights.hemi.groundColor.setRGB(L.hemi[3], L.hemi[4], L.hemi[5]); lights.hemi.intensity = L.hemi[6];
     lights.key.color.setRGB(L.key[0], L.key[1], L.key[2]); lights.key.intensity = L.key[3]; lights.key.position.copy(SUN);
-    lights.rim.color.setRGB(0.7, 0.8, 1); lights.rim.intensity = 0.45;
-    lights.fill.intensity = 0.3;
+    lights.rim.color.setRGB(L.rim[0], L.rim[1], L.rim[2]); lights.rim.intensity = L.rim[3];
+    lights.rim.position.copy(RIM_FROM).lerp(RIM_STORM, L.rimTo);
+    lights.fill.intensity = L.fill;
     skyU.uFog.value.copy(FOG); skyU.uSun.value.copy(SUN);
     skyU.uTop.value.setRGB(L.top[0], L.top[1], L.top[2]); skyU.uHor.value.setRGB(L.hor[0], L.hor[1], L.hor[2]);
     skyU.uClear.value = L.clear; skyU.uGlow.value = L.glow;

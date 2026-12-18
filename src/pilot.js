@@ -7,7 +7,8 @@
 // boss's parts to go where it will by itself.) Against the rival it also
 // gets off the line of a rush, turns back when a shot is coming that it
 // cannot dash, dashes as a swarm of lasers arrives, and keeps out of the
-// circles the ship's guns have marked. At the battle car, beside it on the
+// circles the ship's guns have marked; and climbs or dives off the engine's
+// rake as it comes round. At the battle car, beside it on the
 // path, it takes its weapons along it from the back: the guns and the racks
 // with the rifle, from where it can see them, and the rams with the blade, as
 // they hang out after a punch it has got out of the way of; and it dashes
@@ -35,6 +36,7 @@ import { batteryAt, inBand } from './broadside.js';
 import { inFootprint } from './body.js';
 import { streetY } from './run.js';
 import { SWEEP_CLEAR, offSweep, ringDue, sheltered } from './walker.js';
+import { RAKE_CLEAR, offRake, rakeDue } from './loco.js';
 import { flailDue } from './fallen.js';
 import { inFront } from './battlecar.js';
 import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
@@ -111,6 +113,7 @@ function arenaPilot(sim, slow, aloof) {
   }
   // The hall's fins: a line that has locked on the mech, it gets off, square to it.
   if (sim.lines.length) offTheLines(sim, input, slow);
+  if (boss.kind === 'loco' && boss.rake) offTheRake(sim, input, slow);
   if (sim.guns.length) keepClear(sim, input, slow ? slow.reaction : 0);
   return input;
 }
@@ -268,6 +271,20 @@ function offTheLines(sim, input, slow) {
     if (seen <= 0.2) input.dash = p.dashCd <= 0 && !p.dashHeld;
     return;
   }
+}
+
+// The engine's rake: once its sheet has stood (seen late, by a pilot with a
+// reaction time) and until the stream is past, up off the sheet if the mech is
+// over it, down if under, unless that is into the sand or the storm's lid.
+function offTheRake(sim, input, slow) {
+  const p = sim.player, a = sim.stage.arena, b = sim.boss, r = b.rake, seen = slow ? slow.reaction : 0;
+  if (r.state === 'aim' || (r.state === 'lock' && r.t < seen) || rakeDue(b, p) <= 0) return;
+  const q = offRake(sim, b, p);
+  if (!q.reaches || Math.abs(q.off) > RAKE_CLEAR + 4) return;
+  let up = q.off >= 0;
+  if (!up && p.y - a.floorY < CFG.SAND_HOVER + 10) up = true;
+  if (up && a.topY - p.y < 10) up = false;
+  input.y = up ? 1 : -1;
 }
 
 // The hall's rival is down: to the relay the lock is on, with a boost while it
