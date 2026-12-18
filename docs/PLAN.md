@@ -197,7 +197,8 @@ parts.
   rank; losing the mech banks half. A run begun part-way with a section key,
   or flown by the autopilot, is practice and pays nothing. A mech lost on
   stage 4's way out can take the way out again, and bank the rest by clearing
-  it (built: see Stage 4: Dawn Line). Stage 6 has two such places (planned).
+  it (built: see Stage 4: Dawn Line). Stage 6 has two such places (built: see
+  Stage 6: Starfall).
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
   and what it costs. Marks are bought in order and kept for good.
@@ -2117,7 +2118,7 @@ has to be seen; whether shots read in daylight; where the train is going
 and what it carries, which is stage 6's question (an answer is proposed
 there); all the numbers; the names.
 
-## Stage 6: Starfall (the dish and the crab built; the paths planned)
+## Stage 6: Starfall (put together at `?stage=6`; the drop and the climb planned)
 
 The last stage, on the evening of the day stage 5 is fought in, and the
 biggest: three stretches of path and three fights. The mech is dropped from a
@@ -2689,11 +2690,12 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
 - **Two arenas in one stage:** stage 4's arena in the middle of a path,
   made a list. Each has its own place on the path, its own gate, its own
   boss and its own way on. The stage is clear after the second, when the
-  mech has gone.
+  mech has gone. (Built: `stage.arenas`.)
 - **Leaving an arena that has no door.** The station's dome goes out, and
   the mech is handed to the path when it crosses the far rim or climbs
   above where the dome was (proposed). The path leaves across the arena
-  from its gate, as stage 4's does, and pulls up beyond the rim.
+  from its gate, as stage 4's does, and pulls up beyond the rim. (Built
+  over the rim; climbing out comes with the path on end.)
 - **The burn:** heat as a number on the mech that the throttle fills and
   empties, its toll, its gauge in the HUD, and the scatter. The first thing
   to leave out if the stage is too much.
@@ -2836,7 +2838,34 @@ in three windows and forty to fifty seconds at no threat, and in four and
 fifty to seventy-five seconds at full; doing nothing is held there for ever. In the browser it
 has been looked at through the fight; it has not been played by hand yet.
 
-Next: two arenas in a stage and the two places to pick a run up.
+And the stage put together, at `?stage=6`, as practice that pays nothing
+(it is in `COMING` in `src/stage.js`, not `STAGES`, so not in the menu):
+the duel at the dish in the middle of the path, the hangar door held on it,
+and the core at its end. A stage's arenas are now a list (`stage.arenas`,
+`stage.arena` the first), and the simulation keeps a copy of the stage of
+its own whose `arena` is the one the run is at (`sim.stage`). The dish is
+left over its far rim: once the rival has gone and the dome is out, the way
+on opens (`rim` on the arena, `sim.exit`), the HUD's box says so, and the
+mech crossing the rim is handed to the path, now on to the core. The
+rival comes down to fly beside it from there (`companion`). A run lost past
+the rim is taken up again at the lift-off, and one lost to the crab at the
+core's gate: the arenas say where (`pick`), the stage lists them
+(`stage.places`), the run keeps what it had at the last one passed
+(`sim.kept`), and a run is begun from one with `from`. The result card
+names it ("Press R to take the core again"); stage 4's far door is now one
+of these. The drop and the climb are stand-ins: the way to the dish is a
+straight, level stretch of the plateau, and the lift-off a stretch on from
+the rim, both drawn by the dish's place, and then the seam as at
+`?path=door`, where the picture changes at once from the one to the other.
+The test pilot flies it all, dish, rim, door and core, in about four
+minutes at the threat a sixth stage brings; a run taken up at either place
+is the same every time, can be cleared, and with the lost run before it
+never pays more than one clear. In the browser it has been flown through
+by the autopilot, and a run taken up at each place; it has not been played
+by hand yet.
+
+Next: a path on end, the companion's shooting and its acts, and the drop and
+the climb as places.
 
 Open: whether "taken out" means the rival is destroyed, and whether it is
 seen again at the end; whether a mech quick enough to break the lens could
@@ -3011,9 +3040,10 @@ has to hear shots, hits and alarms first. The whole design is
    stage 2: see Stage 3: Veyra by night. Stage 4's path, hall, fight and
    way out are built, to be tuned by hand, and it is earned by clearing
    stage 3: see Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel
-   Flats. Stage 6 is planned, and its two arena fights are built: the
-   rival at the dish (`?arena=dish`) and its last boss, the crab in the core
-   (`?arena=core`): see Stage 6: Starfall.
+   Flats. Stage 6 is put together and can be flown as practice
+   (`?stage=6`): the rival at the dish (`?arena=dish`), the hangar door
+   (`?path=door`) and its last boss, the crab in the core (`?arena=core`),
+   with the drop and the climb still stand-ins: see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet

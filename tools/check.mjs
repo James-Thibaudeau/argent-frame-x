@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES, FLOOR_MARGIN, carThings } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings } from '../src/stage.js';
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup } from '../src/sim.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
@@ -96,12 +96,12 @@ for (const dir of ['src', 'src/art', 'tools']) {
   // tracks it can call for: its path; a mid-boss's for a fight on the path or
   // an arena that says so; its boss's.
   const places = [
-    ...Array.from({ length: STAGE_COUNT }, (_, i) => [`stage ${i + 1}`, makeStage(i + 1)]),
+    ...Array.from({ length: STAGE_LAST }, (_, i) => [`stage ${i + 1}`, makeStage(i + 1)]),
     ...Object.keys(ARENAS).map((a) => [`arena ${a}`, makeStage(1, { arena: a })]),
     ...Object.keys(PATHS).map((p) => [`path ${p}`, makeStage(1, { path: p })]),
   ];
-  const lacking = places.filter(([, st]) => !SUITES[st.music] || !SUITES[st.arena.music]
-    || !SUITES[st.arena.music][st.arena.cue || 'boss'] || (st.holds.length && !SUITES[st.music].mid)
+  const lacking = places.filter(([, st]) => !SUITES[st.music] || st.arenas.some((a) => !SUITES[a.music] || !SUITES[a.music][a.cue || 'boss'])
+    || (st.holds.length && !SUITES[st.music].mid)
     || st.sections.some((q) => q.cue && q.cue !== 'drone' && !SUITES[st.music][q.cue]));
   ok('every stage, arena and path has the music it calls for', lacking.length === 0, lacking.map(([n]) => n).join(', '));
   const stageSuites = places.filter(([n]) => n.startsWith('stage')).map(([, st]) => st.music);
@@ -338,32 +338,39 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
   const refuses = (n) => { try { makeStage(n); return false; } catch (err) { return err instanceof RangeError; } };
   ok('there is at least one stage', STAGE_COUNT >= 1);
   ok('asking for no stage in particular gives stage 1', stage.number === 1 && data(makeStage()) === data(makeStage(1)));
-  ok('a stage that is not in the list is refused', refuses(0) && refuses(STAGE_COUNT + 1) && refuses(1.5) && refuses('1'));
-  for (let n = 1; n <= STAGE_COUNT; n++) {
-    const st = makeStage(n), A = st.arena, at = `stage ${n}`;
+  ok('a stage that is not in the list is refused', refuses(0) && refuses(STAGE_LAST + 1) && refuses(1.5) && refuses('1'));
+  // Stages not in the menu yet (stage 6) are held to the same.
+  for (let n = 1; n <= STAGE_LAST; n++) {
+    const st = makeStage(n), A = st.arena, Z = st.arenas.at(-1), at = `stage ${n}`;
     ok('a stage knows its number and name', st.number === n && typeof st.name === 'string' && st.name.length > 0, at);
     ok('a stage is built the same every time', data(makeStage(n)) === data(st), at);
     ok('a stage has everything the game reads from it', ['sectionIndex', 'sectionValue', 'tubeHW', 'tubeHH'].every((k) => typeof st[k] === 'function')
-      && [st.railPoints, st.sections, st.obstacles, st.spawns, A.cover].every(Array.isArray) && st.length > 0, at);
+      && [st.railPoints, st.sections, st.obstacles, st.spawns, st.places, ...st.arenas.map((a) => a.cover)].every(Array.isArray) && st.length > 0, at);
     // Where the path goes on past the arena's far door (stage 4), the sections
     // of the way out (`out`) come after the rest, and are inside it.
     const way = st.out ? st.out.to : st.length;
     ok('sections start at 0 and run in order, inside the stage', st.sections[0].from === 0
       && st.sections.every((sec, i) => i === 0 || sec.from > st.sections[i - 1].from) && st.sections.at(-1).from <= way
       && st.sections.every((sec) => (sec.out ? !!st.out && sec.from >= st.out.from : sec.from <= st.length)), at);
-    ok('a way out begins at the arena\'s far door and ends past it', !st.out || (A.exitS === A.cs + A.radius && st.out.from === A.exitS
-      && st.out.to > st.out.from + 300 && st.out.mouth > st.out.from && st.out.mouth <= st.out.to && A.door.hw > 0 && A.door.hh > 0), at);
+    ok('a way out begins at the last arena\'s far door and ends past it', !st.out || (Z.exitS === Z.cs + Z.radius && st.out.from === Z.exitS
+      && st.out.to > st.out.from + 300 && st.out.mouth > st.out.from && st.out.mouth <= st.out.to && Z.door.hw > 0 && Z.door.hh > 0), at);
     ok('every section has a kind, a size and a name', st.sections.every((sec) => ['open', 'canyon', 'tunnel'].includes(sec.kind)
       && sec.hw > 0 && sec.hh > 0 && sec.name && sec.open + sec.wall === 1 && sec.roof <= sec.wall), at);
     ok('the tube is the stage\'s own', st.sections.every((sec, i) => st.sectionIndex(sec.from) === i)
       && st.tubeHW(0) === st.sections[0].hw && st.tubeHH(0) === st.sections[0].hh && st.sectionValue(0, 'hw') === st.tubeHW(0), at);
-    ok('the arena is past the end of the stage', A.entryS > st.length + 100 && A.cs === A.entryS + A.radius && A.topY > A.floorY, at);
-    ok('the path reaches the arena gate', Math.abs(makeRail(st.railPoints, 2, A.entryS).length - A.entryS) < 2.01, at);
+    // An arena before the last is in the middle of the path, and is left by a
+    // way on (over its far rim: stage 6's dish), before the next is come to.
+    ok('the last arena is past the end of the stage, and each is round its middle', Z.entryS > st.length + 100
+      && st.arenas.every((a) => a.cs === a.entryS + a.radius && a.topY > a.floorY), at);
+    ok('an arena before the last has a way on, and the next is past it', st.arenas.every((a, i) => a === Z
+      || (a.exitS === a.cs + a.radius && a.exitS < st.length && st.arenas[i + 1].entryS > a.exitS + 300)), at);
+    ok('the path reaches the last arena\'s gate', Math.abs(makeRail(st.railPoints, 2, Z.entryS).length - Z.entryS) < 2.01, at);
     // Its middle is inside: the podium of a building on the plaza's edge stands against the wall, and into it.
-    ok('cover stands inside the arena, on its floor', A.cover.length > 0 && A.cover.every((p) =>
+    // At the dish the bowl is cover off the floor, as boxes.
+    for (const A of st.arenas) ok('cover stands inside the arena, on its floor', A.cover.length > 0 && A.cover.every((p) =>
       Math.hypot((p.s0 + p.s1) / 2 - A.cs, (p.x0 + p.x1) / 2 - A.cx) < A.radius
-      && p.kind === 'box' && p.s1 > p.s0 && p.x1 > p.x0 && p.y0 === A.floorY && p.y1 > p.y0 && p.y1 <= A.topY), at);
-    ok('the arena names a boss there is', typeof A.boss === 'string' && Object.hasOwn(BOSSES, A.boss)
+      && p.kind === 'box' && p.s1 > p.s0 && p.x1 > p.x0 && (p.y0 === A.floorY || (A.duel === 'dish' && p.y0 > A.floorY)) && p.y1 > p.y0 && p.y1 <= A.topY), at);
+    for (const A of st.arenas) ok('the arena names a boss there is', typeof A.boss === 'string' && Object.hasOwn(BOSSES, A.boss)
       && typeof BOSSES[A.boss].spawn === 'function' && typeof BOSSES[A.boss].step === 'function', `${at}: ${A.boss}`);
     ok('a stage is not shared between builds', makeStage(n).arena !== A && makeStage(n).sections !== st.sections, at);
   }
@@ -372,9 +379,9 @@ const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
 // --- Every later stage: its path and its data ----------------------------------
 // The same rules the two blocks above hold stage 1 to; and every path that has
 // no stage yet (PATHS), since it will be one or part of one.
-const LATER = [...Array.from({ length: STAGE_COUNT - 1 }, (_, i) => [`stage ${i + 2}`, makeStage(i + 2)]), ...Object.keys(PATHS).map((name) => [`?path=${name}`, makeStage(1, { path: name })])];
+const LATER = [...Array.from({ length: STAGE_LAST - 1 }, (_, i) => [`stage ${i + 2}`, makeStage(i + 2)]), ...Object.keys(PATHS).map((name) => [`?path=${name}`, makeStage(1, { path: name })])];
 for (const [at, st] of LATER) {
-  const track = makeRail(st.railPoints, 2, st.arena.entryS);
+  const track = makeRail(st.railPoints, 2, st.arenas.at(-1).entryS);
   const f = makeFrame(), g = makeFrame(), a = [0, 0, 0], b = [0, 0, 0];
   const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   let worstFrame = 0, worstStep = 0, worstBend = 0, jump = 0;
@@ -795,7 +802,7 @@ for (const [at, st] of LATER) {
   // --- The fire: caught, the mech is thrown forward and loses one hull
   {
     const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 40, kills: 0 };
-    const sim = createSim(dawn, { door, seed: 4, threat: level }), p = sim.player;
+    const sim = createSim(dawn, { from: door, seed: 4, threat: level }), p = sim.player;
     ok('picked up at the door: past it, the rival ahead, the fire behind', p.s > out.from && p.s < out.from + 2 && !!sim.escort && !!sim.fire && sim.fire.s < p.s && sim.mode === 'path' && sim.picked);
     sim.fire.s = p.s - CFG.FIRE_REACH * 0.5; p.inv = 0; p.dashInv = 0;
     const was = p.hull;
@@ -813,7 +820,7 @@ for (const [at, st] of LATER) {
 
   // --- Each door and frame on the way is the one the HUD's box tells of, not the first in the stage
   {
-    const sim = createSim(dawn, { door: { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 }, seed: 4, threat: level, noEnemies: true });
+    const sim = createSim(dawn, { from: { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 }, seed: 4, threat: level, noEnemies: true });
     const told = [], ahead = [];
     run(sim, 60, (s) => {
       if (s.door && s.door.distance > 0) {
@@ -830,7 +837,7 @@ for (const [at, st] of LATER) {
   {
     const rush = (off) => {
       const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 };
-      const sim = createSim(dawn, { door, seed: 6, threat: level }), p = sim.player, e = sim.escort;
+      const sim = createSim(dawn, { from: door, seed: 6, threat: level }), p = sim.player, e = sim.escort;
       // The pilot flies it until the line is locked.
       let n = 0;
       while (sim.state === 'play' && !(e.act === 'windup' && sim.beam && sim.beam.state === 'lock') && n++ < 30 * 120) { step(sim, pilot(sim), DT); sim.events.length = 0; }
@@ -850,14 +857,14 @@ for (const [at, st] of LATER) {
   // never pays more than one clear.
   {
     const door = { hull: 3, shield: 0, weapon: 2, score: 5000, salvage: 120, kills: 30 };
-    const fly = (seed) => { const sim = createSim(dawn, { door, seed, threat: level, lost: 1 }); run(sim, 120, pilot); return sim; };
+    const fly = (seed) => { const sim = createSim(dawn, { from: door, seed, threat: level, lost: 1 }); run(sim, 120, pilot); return sim; };
     const a = fly(7), b = fly(7);
     ok('a run picked up at the far door is the same every time', a.state === b.state && a.player.s === b.player.s && a.score === b.score && a.player.hull === b.player.hull && a.salvage === b.salvage);
-    ok('...starts with at least half its hull, and what it had at the door', createSim(dawn, { door, seed: 7 }).player.hull === Math.ceil(CFG.HULL / 2) && createSim(dawn, { door, seed: 7 }).salvage === door.salvage);
+    ok('...starts with at least half its hull, and what it had at the door', createSim(dawn, { from: door, seed: 7 }).player.hull === Math.ceil(CFG.HULL / 2) && createSim(dawn, { from: door, seed: 7 }).salvage === door.salvage);
     ok('...and can be cleared', a.state === 'clear', `${a.state} at ${a.player.s.toFixed(0)}`);
     ok('a stage with a loss on it is never ranked S', rank(a) !== 'S' && rank({ score: 1e9, player: { hull: 6, maxHull: 6 }, lost: 1 }) !== 'S' && rank({ score: 1e9, player: { hull: 6, maxHull: 6 }, lost: 0 }) === 'S');
     // Lost on the way out: part of it is banked. Lost again: nothing more. Then cleared: the rest, and no more.
-    const idle = createSim(dawn, { door, seed: 7, threat: level });
+    const idle = createSim(dawn, { from: door, seed: 7, threat: level });
     run(idle, 400, NONE);
     ok('doing nothing from the far door does not clear it', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);
     const first = payout(idle, 0), again = payout(idle, first.kept), done = payout(a, first.kept);
@@ -1333,7 +1340,8 @@ for (const throttle of [-1, 0, 1]) {
   // edge it is in the air again, where it hovers.
   {
     const STAND = CFG.ARENA_STAND, R = CFG.PLAYER_RADIUS;
-    const yard = { ...stage, arena: makeArena(stage.length, { lead: 200, radius: 150, floorY: -30, topY: 60, boss: A.boss, cover: [{ s: -100, x: 0, hs: 10, hx: 8, h: 12 }] }) };
+    const box = makeArena(stage.length, { lead: 200, radius: 150, floorY: -30, topY: 60, boss: A.boss, cover: [{ s: -100, x: 0, hs: 10, hx: 8, h: 12 }] });
+    const yard = { ...stage, arena: box, arenas: [box] };
     const Y = yard.arena, o = Y.cover[0], top = o.y1;
     ok('a piece of cover is as big as it is said to be', Y.cover.length === 1 && o.s0 === Y.cs - 110 && o.s1 === Y.cs - 90 && o.x0 === -8 && o.x1 === 8 && o.y0 === Y.floorY && top === Y.floorY + 12);
     ok('cover with no height given reaches the roof', A.cover.every((q) => q.y1 === A.topY));
@@ -3695,7 +3703,7 @@ for (const throttle of [-1, 0, 1]) {
   const seam = makeStage(1, { path: 'door' }), [H] = seam.holds, q = H.room, EPS = 1e-6, R = CFG.PLAYER_RADIUS;
   const [NEAR, FAR, HW, HH] = CFG.DOOR_BOX;
   ok('the hangar door is tried at the end of a path along the seam, as practice, and the path goes on to the core', seam.trial === 'path' && seam.number === 6 && seam.look === 'rock'
-    && seam.arena.boss === 'crab' && seam.holds.length === 1 && H.boss === 'door' && BOSSES.door && typeof BOSSES.door.spawn === 'function' && seam.companion
+    && seam.arena.boss === 'crab' && seam.holds.length === 1 && H.boss === 'door' && BOSSES.door && typeof BOSSES.door.spawn === 'function' && seam.companion === 0
     && H.door < seam.length && seam.length - H.door === 600 && seam.sections.at(-1).cue === 'drone');
   ok('the box is in front of the door, facing it: 70 wide, 40 high, and from 20 to 140 short of its wall', H.box && H.face.s === 1 && H.face.x === 0
     && q.s0 === H.door - FAR && q.s1 === H.door - NEAR && q.x1 - q.x0 === 70 && q.y1 - q.y0 === 40 && q.x0 === -HW && q.y0 === -HH && FAR === 140 && NEAR === 20);
@@ -4158,10 +4166,13 @@ for (const throttle of [-1, 0, 1]) {
       const h = duel(); watch(h, 3, pinned(h, null, [-60, 30]));
       h.boss.hp = 0;
       // (What it cost is counted as it lands: the repair in the wreck mends it.)
-      let gone = null, clear = null, lost = null;
+      let gone = null, open = null, lost = null;
       const left = h.player.hull;
-      const all = watch(h, 30, pinned(h, null, mech), (q) => { for (const e of q.events) { if (e.type === 'rivalgone') gone = q.t; if (e.type === 'clear') clear = q.t; if (e.type === 'dishdown') lost = left - q.player.hull; } });
-      return { h, all, gone, clear, lost };
+      const all = watch(h, 30, pinned(h, null, mech), (q) => {
+        for (const e of q.events) { if (e.type === 'rivalgone') gone = q.t; if (e.type === 'dishdown') lost = left - q.player.hull; }
+        if (open === null && q.exit && q.exit.open >= 1) open = q.t;
+      });
+      return { h, all, gone, open, lost };
     };
     const r = end([fs, fx]), at = (type) => (of(r.all, type)[0] || { at: NaN }).at;
     const thrown = at('thrown'), give = at('mountgive'), mark = at('dishmark'), down = at('dishdown'), up = at('aceup');
@@ -4175,9 +4186,11 @@ for (const throttle of [-1, 0, 1]) {
     ok('...with a repair in the wreck and a power pickup by it', r.h.pickups.some((u) => u.kind === 'repair') && r.h.pickups.some((u) => u.kind === 'power') || (drops.some((e) => e.kind === 'repair') && drops.some((e) => e.kind === 'power')),
       r.h.pickups.map((u) => u.kind).join());
     ok('the rival gets up out of it, looks up, and goes straight up', up - down > CFG.DISH_UP - 2 * DT && of(r.all, 'aceup')[0].away && r.gone !== null && r.gone - up > CFG.DISH_LOOK - DT && !r.h.boss);
-    ok('...and the fight is not won until it has gone', r.h.state === 'clear' && r.clear > r.gone);
+    // Its dome is out, but the way on over the far rim (arena.js) is not open
+    // until the rival has gone; and the mech that stays is still there.
+    ok('...and the way on is not open until it has gone, nor is the fight over while the mech stays', r.open !== null && r.open >= r.gone && r.h.state === 'play' && r.h.mode === 'arena');
     const s = end([-60, 30]);
-    ok('out from under it, the mech loses nothing', s.lost === 0 && s.h.state === 'clear');
+    ok('out from under it, the mech loses nothing', s.lost === 0 && s.h.exit && s.h.exit.open >= 1);
   }
 
   // --- The pilots win it, with the rifle alone; doing nothing loses it
@@ -4530,6 +4543,68 @@ for (const throttle of [-1, 0, 1]) {
   const one = fly(pilot, { seed: 9, threat: 8 }), twice = fly(pilot, { seed: 9, threat: 8 });
   ok('...the same way every time', one.t === twice.t && one.score === twice.score && one.state === 'clear');
   console.log(`the crab against the test pilot: ${told(runs)};  at threat 12: ${told(strong)}`);
+}
+
+// --- Stage 6 put together: the dish on the way, the core at the end ---------------
+// Not in the menu yet: ?stage=6, as practice. The dish is an arena in the middle
+// of the path, left over its far rim once its dome is out; the core is at the
+// end. A mech lost past the rim, or in the core, can take it up again from the
+// lift-off or the core's gate (stage.places, sim.kept, opts.from in escape.js).
+{
+  const st = makeStage(6), [D, C] = st.arenas, level = threat(6, baseParts());
+  ok('stage 6 is put together, as practice, but not in the menu yet', STAGE_LAST === 6 && STAGE_COUNT === 5 && STAGE_NAMES.length === 5 && st.number === 6 && st.trial === 'stage');
+  ok('...its arenas are the dish on the way and the core at the end', st.arenas.length === 2 && st.arena === D && D.duel === 'dish' && D.rim && D.boss === 'rival'
+    && C.boss === 'crab' && C.look === 'core' && !C.exitS && !st.out && D.exitS < st.sections.find((q) => q.look === 'seam').from);
+  const lift = st.sections.find((q) => q.name === 'Lift-off');
+  ok('...the dish is crossed straight and level, and the lift-off begins at its far rim, where the rival comes to fly beside', st.railPoints.every((q) => q[0] === 0 && q[1] === 0)
+    && !!lift && lift.from === D.exitS && st.companion === D.exitS && st.sections.filter((q) => q.from <= D.exitS).every((q) => q.look === 'dish'));
+  ok('...a run can be taken up again at the lift-off and at the core\'s gate', JSON.stringify(st.places) === JSON.stringify([
+    { arena: 0, at: 'out', s: D.exitS, name: 'the lift-off' }, { arena: 1, at: 'gate', s: C.entryS, name: 'the core' }]), JSON.stringify(st.places));
+
+  // The test pilot flies it all. What it goes through, in order: the mode and
+  // the arena it is in, each time either changes.
+  const fly = (seed, opts = {}) => {
+    const sim = createSim(st, { seed, threat: level, ...opts }), went = [], kept = [];
+    let was = '', rim = null, way = null;
+    for (let i = 0; i < 700 / DT && sim.state === 'play'; i++) {
+      step(sim, pilot(sim), DT);
+      for (const e of sim.events) if (e.type === 'outside') rim = { s: sim.player.s, mode: sim.mode, arena: sim.stage.arena, rim: e.rim };
+      sim.events.length = 0;
+      const now = `${sim.mode === 'held' ? 'held' : sim.mode}:${sim.stage.arena.boss}`;
+      if (now !== was) { went.push(now); was = now; }
+      const k = sim.kept ? sim.kept.place : -1;
+      if (kept.at(-1) !== k) kept.push(k);
+      if (!way && sim.mode === 'arena' && !sim.boss && sim.exit && sim.exit.open >= 1) way = dishWarning(sim);
+    }
+    return { sim, went: went.join(' '), kept: kept.join(), rim, way };
+  };
+  const tries = [1, 2, 3].map((seed) => fly(seed));
+  ok('the test pilot clears stage 6: the dish, over its rim, the seam, the hangar door and the core', tries.every((q) => q.sim.state === 'clear'
+    && q.went === 'path:rival arena:rival path:crab held:crab path:crab arena:crab'), tries.map((q) => `${q.sim.state}: ${q.went}`).join('; '));
+  ok('...the level is taken up again only once the mech is over the rim, and the core is next', tries.every((q) => q.rim && q.rim.rim && q.rim.mode === 'path' && q.rim.s >= D.exitS && q.rim.arena === C));
+  ok('...where it would be taken up again: nowhere before the rim, then the lift-off, then the core', tries.every((q) => q.kept === '-1,0,1'), tries.map((q) => q.kept).join('; '));
+  ok('...and once the dome is out the box says the way on is over the far rim', tries.every((q) => q.way && q.way.what === 'out' && q.way.m > 0 && q.way.m <= 2 * D.radius), JSON.stringify(tries.map((q) => q.way)));
+  const idle = createSim(st, { threat: level });
+  run(idle, 700, NONE);
+  ok('doing nothing does not clear stage 6', idle.state === 'dead' && idle.player.s < D.entryS, `${idle.state} at ${idle.player.s.toFixed(0)}`);
+
+  // Taken up again at each place: the same every time, cleared, never paying more than one clear.
+  const had = { hull: 3, shield: 0, weapon: 2, score: 5000, salvage: 120, kills: 30 };
+  for (const [place, name] of [[0, 'the lift-off'], [1, 'the core']]) {
+    const from = { ...had, place }, start = createSim(st, { from, seed: 7, threat: level }), p = start.player;
+    ok(`a run taken up at ${name} starts there, with at least half its hull and what it had`, start.picked && start.stage.arena === C && start.kept.place === place
+      && p.hull === Math.ceil(CFG.HULL / 2) && start.salvage === had.salvage
+      && (place === 0 ? start.mode === 'path' && p.s > D.exitS && p.s < D.exitS + 2 && !!start.escort && !!start.dish && start.dish.fall === 'down'
+        : start.mode === 'arena' && !!start.boss && start.boss.kind === 'crab'), `${start.mode} at ${p.s.toFixed(1)}`);
+    const a = fly(7, { from, lost: 1 }), b = fly(7, { from, lost: 1 });
+    ok('...is the same every time', a.sim.state === b.sim.state && a.sim.t === b.sim.t && a.sim.score === b.sim.score && a.sim.player.hull === b.sim.player.hull);
+    ok('...and can be cleared', a.sim.state === 'clear' && a.went.endsWith('arena:crab'), `${a.sim.state}: ${a.went}`);
+    const lost = createSim(st, { from, seed: 7, threat: level });
+    run(lost, 700, NONE);
+    const first = payout(lost, 0), done = payout(a.sim, first.kept);
+    ok('...doing nothing from there does not, and the two never pay more than one clear', lost.state === 'dead' && first.kept + done.total <= payout(a.sim, 0).total, `${lost.state}; ${first.kept} + ${done.total}`);
+  }
+  console.log(`stage 6 test pilot: ${tries.map((q) => `${q.sim.state}, hull ${q.sim.player.hull}/${CFG.HULL}, ${q.sim.kills} kills, ${q.sim.t.toFixed(1)}s`).join(';  ')};  doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${st.length}`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------
@@ -5020,11 +5095,12 @@ for (const throttle of [-1, 0, 1]) {
     ok(`${who}: every row has keys or a heading, and says what they do`, t.rows.length >= 5 && t.rows.every((r) => (r.label || r.keys.length) && r.text));
     // A touch screen's cards have buttons, so they need no "press this" line.
     ok(`${who}: it says how to start, carry on and go again`, !!t.start && !!t.launch && (d.kind === 'touch' ? !t.resume && !t.retry : !!t.resume && !!t.retry && !!t.again));
-    // A mech lost on stage 4's way out: the way out again is the restart control (the
-    // pause card's), the whole stage the one that takes what is chosen in a list.
+    // A mech lost past one of a stage's places (stage 4's way out): that again is the
+    // restart control (the pause card's), the whole stage the one that takes what is chosen in a list.
     const restartKey = d.kind === 'gamepad' ? NAMES_OF(d.pad).pause : 'R', wholeKey = d.kind === 'gamepad' ? NAMES_OF(d.pad).fire : 'Space';
-    ok(`${who}: it says how to take the way out again, or the whole stage`, d.kind === 'touch' ? t.wayOut === ''
-      : t.wayOut.includes(`${restartKey} to take the way out again`) && t.wayOut.includes(`${wholeKey} for the whole stage`), t.wayOut);
+    const took = t.takeAgain('the way out');
+    ok(`${who}: it says how to take the way out again, or the whole stage`, d.kind === 'touch' ? took === ''
+      : took.includes(`${restartKey} to take the way out again`) && took.includes(`${wholeKey} for the whole stage`), took);
     ok(`${who}: it says what to do when the hall's rival is down, and the button that boosts`, /relay/.test(t.downNote)
       && (d.kind === 'touch' ? /Dash/.test(t.downNote) : t.downNote.includes(d.kind === 'gamepad' ? NAMES_OF(d.pad).dash : 'Shift')), t.downNote);
     ok(`${who}: it says how to reach the hangar and how to use it`, !!t.hangarKeys && (d.kind === 'touch' ? !t.hangar : !!t.hangar));

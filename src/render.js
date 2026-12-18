@@ -109,23 +109,28 @@ export async function createView(canvas, stage, rail) {
 
   // The rival's frame and the walker are loaded only where they are fought.
   // The relay hall's fight is the rival's too, and its fins are its vanes. So
-  // is the duel at stage 6's dish (dished), with its great blade.
-  const halled = stage.arena.boss === 'hall', duel = stage.arena.boss === 'rival' || halled;
-  const dished = stage.arena.duel === 'dish';
-  const stalked = stage.arena.boss === 'walker', running = stage.sections.some((q) => q.foot);
-  const engined = stage.arena.boss === 'loco', cored = stage.arena.boss === 'crab';
+  // is the duel at stage 6's dish (dished), with its great blade. A stage may
+  // have more than one arena (stage 6's dish and core): each is built for.
+  const arenaOf = (f) => stage.arenas.find(f) || null;
+  const duelA = arenaOf((a) => a.boss === 'rival' || a.boss === 'hall'), stalkA = arenaOf((a) => a.boss === 'walker');
+  const locoA = arenaOf((a) => a.boss === 'loco'), coreA = arenaOf((a) => a.boss === 'crab');
+  const halled = !!arenaOf((a) => a.boss === 'hall'), duel = !!duelA;
+  const dished = !!arenaOf((a) => a.duel === 'dish');
+  const stalked = !!stalkA, running = stage.sections.some((q) => q.foot);
+  const engined = !!locoA, cored = !!coreA;
   // A fight on the path: the battle car, where the stage lays it, or stage 6's
   // hangar door. The rival flies stage 6's seam with the mech (companion), with
   // its great blade, and fights at the door beside it, its fins its ward.
   const carHold = (stage.holds || []).find((h) => h.boss === 'battlecar') || null;
   const doorHold = (stage.holds || []).find((h) => h.boss === 'door') || null;
-  const companion = !!stage.companion || !!doorHold, great = dished || companion;
+  const companion = stage.companion !== null || !!doorHold, great = dished || companion;
   const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   const foes = createFoes(scene, models);
   const fx = createFx(scene);
-  const A = stage.arena;
+  // The arena the run is at: the stage's first, until the mech goes on to the next.
+  let A = stage.arena;
 
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), SC = new THREE.Vector3(), W = [0, 0, 0];
   const QF = new THREE.Quaternion(), QS = new THREE.Quaternion();
@@ -146,13 +151,13 @@ export async function createView(canvas, stage, rail) {
   if (giant) { giant.root.visible = false; scene.add(giant.root); }
   const engine = engined ? buildLoco(models, { spot, up: upV }) : null;
   if (engine) { engine.root.visible = false; scene.add(engine.root); }
-  const crab = cored ? buildCrab(models, { spot, placeAt, up: upV, arena: A }) : null;
+  const crab = cored ? buildCrab(models, { spot, placeAt, up: upV, arena: coreA }) : null;
   if (crab) { crab.root.visible = false; scene.add(crab.root); }
   // Before its fight, the engine as it stands at the head of its train, on a
   // stage whose train runs on through the gate to it (stage 5's): drawn from
   // the path once the mech is ENGINE_SEEN short of the gate, so that the train
   // is unbroken from the path into the storm.
-  const unfought = engined && (stage.cars || []).some((c) => c.s1 > A.entryS) ? standing(A) : null, ENGINE_SEEN = 1000;
+  const unfought = engined && (stage.cars || []).some((c) => c.s1 > locoA.entryS) ? standing(locoA) : null, ENGINE_SEEN = 1000;
   const battle = carHold ? buildBattlecar({ solidMat: world.solidMat, spot, up: pathUp }) : null;
   // The battle car before it is fought, where the stage lays it, or on the
   // approach as far short of that as the rest of the train is drawn (stage.lag).
@@ -162,9 +167,9 @@ export async function createView(canvas, stage, rail) {
   if (doorArt) scene.add(doorArt.root);
   // What is in the way of a run: the lancers, and what comes down on the street.
   const lancers = running ? createLancers(scene, foes, { placeAt, spot }) : null, falls = running ? createFalls(scene, foes, { placeAt, spot }) : null;
-  const guns = duel ? createGuns(scene, A, { placeAt, spot }) : null;
+  const guns = duel ? createGuns(scene, duelA, { placeAt, spot }) : null;
   const cutFan = dished ? createCut(scene, { spot, up: upV }) : null;
-  const shock = stalked ? createShock(scene, A, { placeAt, spot }) : null;
+  const shock = stalked ? createShock(scene, stalkA, { placeAt, spot }) : null;
   // A stage with a way out from its arena has the fire behind on it.
   const fire = stage.out ? createFire(scene, stage, { placeAt, spot }) : null;
   // The hall's fins: the rival's four vanes, each drawn on its own while it is
@@ -952,6 +957,12 @@ export async function createView(canvas, stage, rail) {
     const title = !!front, hangar = front === 'hangar';
     const p = sim.player;
     const arena = sim.mode === 'arena';
+    // On to the stage's next arena (or back to its first, for a new run).
+    if (sim.stage.arena !== A) {
+      A = sim.stage.arena;
+      placeAt(A.cs, A.cx, 0, M); upV.setFromMatrixColumn(M, 1);
+      focus.s = A.cs; focus.x = A.cx; focus.y = A.cy; focus.on = false;
+    }
     // Held at a fight on the path (held.js): the mech is free in the room
     // beside the car, as in an arena, but on the path, turned to face the car.
     const held = sim.mode === 'held', loose = arena || held;
@@ -1268,7 +1279,7 @@ export async function createView(canvas, stage, rail) {
     if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
     // --- The engine: where the simulation has it, and its gun.
     const loco = [boss, sim.leaving].find((b) => b && b.kind === 'loco');
-    const unmet = !!unfought && !arena && sim.mode === 'path' && p.s > A.entryS - ENGINE_SEEN;
+    const unmet = !!unfought && !arena && sim.mode === 'path' && p.s > locoA.entryS - ENGINE_SEEN;
     if (engine) engine.root.visible = (!!loco && arena) || unmet;
     if (loco && engine && arena) engine.animate(loco, dt, fx, camera.position, p);
     else if (unmet) engine.animate(unfought, dt, fx, camera.position);

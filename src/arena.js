@@ -45,7 +45,7 @@ import { loco } from './loco.js';
 import { battlecar } from './battlecar.js';
 import { crab } from './crab.js';
 import { door } from './door.js';
-import { leaveArena, stepFire } from './escape.js';
+import { keep, leaveArena, placeOf, stepFire } from './escape.js';
 import { hullOf, pushFromHull, pushFromLimbs } from './body.js';
 import { drop, jump, run, stepPower } from './power.js';
 
@@ -64,13 +64,18 @@ export function draw(boss) {
 export const between = (boss, [least, most]) => least + (most - least) * draw(boss);
 
 // The mech flies through the gate: the scroll speed becomes its own velocity,
-// and the boss makes its entrance.
+// and the boss makes its entrance. If the gate is one of the stage's places
+// (the core's, on stage 6), what the mech has is kept there.
 export function enterArena(sim) {
   const p = sim.player, a = sim.stage.arena;
   sim.mode = 'arena';
   sim.enemies.length = 0;
   sim.pickups.length = 0;
   sim.door = null;
+  sim.exit = null;
+  sim.arenaObstacles = a.cover;
+  const place = placeOf(sim.stage, a, 'gate');
+  if (place >= 0) sim.kept = keep(sim, place);
   p.vs = p.speed;
   p.mult = 1;
   p.boosting = false;
@@ -134,11 +139,27 @@ export function lockOn(sim, e) {
 // Keep the mech inside the arena. On the floor it stands on its feet, so its
 // middle stops ARENA_STAND above it. A drum has a round wall and a flat roof;
 // a dome is a half ball standing on the floor. The same for anything else
-// that moves as the mech does. through: the far door is open, and what is in
-// its frame goes on through the wall. lid: the roof is open (the storm's, as
-// the mech flies off), and nothing stops it going up.
+// that moves as the mech does. through: the way on is open: the far door,
+// and what is in its frame goes on through the wall; or a dome with a rim
+// (the dish's) has gone out, and only its footing is left on the near side
+// of it: on the far side the mech goes as it likes, no further out to either
+// side than the rim and no higher than the crown was. lid: the roof is open
+// (the storm's, as the mech flies off), and nothing stops it going up.
 export function confine(p, a, through = false, lid = false) {
   const R = CFG.PLAYER_RADIUS;
+  if (a.shape === 'dome' && through && a.rim) {
+    const stand = a.floorY + CFG.ARENA_STAND;
+    if (p.y < stand) { p.y = stand; if (p.vy < 0) p.vy = 0; }
+    if (p.y > a.topY - R) { p.y = a.topY - R; if (p.vy > 0) p.vy = 0; }
+    const ds = p.s - a.cs, dx = p.x - a.cx, d = Math.hypot(ds, dx), maxR = a.radius - R;
+    if (ds <= 0 && d > maxR) {
+      const ns = ds / d, nx = dx / d, out = p.vs * ns + p.vx * nx;
+      p.s = a.cs + ns * maxR; p.x = a.cx + nx * maxR;
+      if (out > 0) { p.vs -= out * ns; p.vx -= out * nx; }
+    }
+    if (Math.abs(dx) > maxR) { p.x = a.cx + Math.sign(dx) * maxR; if (p.vx * dx > 0) p.vx = 0; }
+    return;
+  }
   if (a.shape === 'dome') {
     const stand = a.floorY + CFG.ARENA_STAND;
     if (p.y < stand) { p.y = stand; if (p.vy < 0) p.vy = 0; }
@@ -177,8 +198,8 @@ export function stepArena(sim, input, dt) {
   stepLock(sim, input);
 
   // After the boss falls there is a moment to watch it go, then the stage is
-  // clear. Not where the path goes on past a far door: the stage is clear at
-  // the end of that.
+  // clear. Not where the path goes on past a far door or a rim: there is the
+  // way on to fly, and the stage is clear at the end of the way out.
   stepFire(sim, dt);
   if (sim.state !== 'play') return;
   if (!sim.boss && !a.exitS) {
@@ -236,7 +257,7 @@ export function stepArena(sim, input, dt) {
     if (d < min && d > 0.001) { p.s = body.s + ds / d * min; p.x = body.x + dx / d * min; p.y = body.y + dy / d * min; }
   }
   confine(p, a, !!(sim.exit && sim.exit.open >= 1), !!(sim.leaving && sim.leaving.away));
-  // Out through the far door: the path takes hold again (escape.js).
+  // Out through the far door, or over the far rim: the path takes hold again (escape.js).
   if (a.exitS && p.s >= a.exitS) { leaveArena(sim); return; }
   const ground = solid(p, a, sim.arenaObstacles) ?? back;
   p.speed = Math.hypot(p.vs, p.vx, p.vy);

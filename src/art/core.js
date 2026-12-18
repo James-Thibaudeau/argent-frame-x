@@ -273,7 +273,8 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
 
   function frame(sim, dt, camera, fx) {
     clock += dt;
-    const c = fight(sim), arena = sim.mode === 'arena', z = c && c.laser;
+    // In here: in the arena, and in this one (stage 6 is at its dish first).
+    const c = fight(sim), arena = sim.mode === 'arena' && sim.stage.arena === A, z = c && c.laser;
     column.material.uniforms.uTime.value = clock;
 
     // The rods: standing, burning, or going down through the floor.

@@ -21,6 +21,8 @@
 import { CFG } from './config.js';
 import { enemyFire, hurt, spawn } from './sim.js';
 import { batteryAt, inBand } from './broadside.js';
+import { enterArena } from './arena.js';
+import { dishDown } from './dish.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -71,12 +73,14 @@ export function fireBehind(sim) {
   return Math.max(0, (sim.mode === 'arena' ? sim.stage.arena.exitS : sim.player.s) - f.s);
 }
 
-// What the mech has as it first goes through the far door: what a run picked
-// up there begins with.
-const kept = (sim) => {
+// What the mech has as it first passes one of the stage's places (the `place`th
+// of stage.places): what a run picked up there begins with.
+export const keep = (sim, place) => {
   const p = sim.player;
-  return { hull: p.hull, shield: p.shield, weapon: p.weapon, score: sim.score, salvage: sim.salvage, kills: sim.kills };
+  return { place, hull: p.hull, shield: p.shield, weapon: p.weapon, score: sim.score, salvage: sim.salvage, kills: sim.kills };
 };
+// The place at an arena's gate or past its way on, if it is one: its index in stage.places, or -1.
+export const placeOf = (stage, arena, at) => stage.places.findIndex((q) => q.at === at && stage.arenas[q.arena] === arena);
 
 function onward(sim) {
   const p = sim.player, st = sim.stage;
@@ -92,13 +96,18 @@ function onward(sim) {
   while (sim.fallIdx < st.falls.length && st.falls[sim.fallIdx].s < p.s) sim.fallIdx++;
 }
 
-// Out through the far door: the level takes hold again. Its speed along the
-// path becomes the throttle, at 1.0x at least, and the rival goes on ahead.
+// Out of an arena by its way on: through the far door (the hall's) or over the
+// far rim (the dish's). The level takes hold again. Its speed along the path
+// becomes the throttle, at 1.0x at least. Over a rim it may be anywhere, and
+// is drawn into the tube (sim.back). If the stage has another arena, that is
+// the one it is coming to now; if not, it is on the way out (sim.outside),
+// and the stage is clear at its end. The rival goes on with it: the hall's
+// ahead, from where it was; the dish's down from above, where it went.
 export function leaveArena(sim) {
-  const p = sim.player, st = sim.stage;
+  const p = sim.player, st = sim.stage, a = st.arena;
   const ace = sim.leaving && sim.leaving.ace;
   sim.mode = 'path';
-  sim.boss = null; sim.leaving = null; sim.target = null; sim.beam = null;
+  sim.boss = null; sim.leaving = null; sim.target = null; sim.beam = null; sim.cut = null;
   sim.lines = [];
   sim.enemies.length = 0; sim.eShots.length = 0; sim.pShots.length = 0; sim.pickups.length = 0; sim.guns.length = 0;
   p.throttle = clamp(p.vs / CFG.BASE_SPEED, 1, CFG.THROTTLE_MAX);
@@ -108,31 +117,65 @@ export function leaveArena(sim) {
   p.face.s = 1; p.face.x = 0;
   p.grounded = false; p.riding = false; p.boosting = false; p.dashT = 0; p.locks = [];
   const hw = st.tubeHW(p.s) - CFG.PLAYER_RADIUS, hh = st.tubeHH(p.s) - CFG.PLAYER_RADIUS;
-  p.x = clamp(p.x, -hw, hw); p.y = clamp(p.y, -hh, hh);
+  if (Math.abs(p.x) > hw || Math.abs(p.y) > hh) sim.back = true;
   onward(sim);
-  sim.escort = makeEscort(sim, ace);
-  sim.outside = kept(sim);
-  sim.events.push({ type: 'outside', s: p.s, x: p.x, y: p.y });
+  goOn(sim, a, keep(sim, placeOf(st, a, 'out')));
+  sim.escort = ace ? makeEscort(sim, ace) : companion(sim);
+  sim.events.push({ type: 'outside', s: p.s, x: p.x, y: p.y, rim: !!a.rim });
 }
 
-// A run picked up at the far door: the mech as it was when it first went
-// through (its hull at least half), the door cut open behind it, and the fire
-// as far back as it is for a mech that followed the rival straight out.
-export function pickUp(sim, from) {
-  const p = sim.player, st = sim.stage, a = st.arena;
-  sim.mode = 'path';
-  p.s = p.ps = a.exitS + 0.5;
+// Past arena a's way on, with `had` what the mech had there: on to the next
+// arena, or out; and if that is one of the stage's places, it is kept.
+function goOn(sim, a, had) {
+  const st = sim.stage, next = st.arenas[st.arenas.indexOf(a) + 1];
+  if (next) { st.arena = next; sim.exit = null; sim.arenaObstacles = next.cover; } else sim.outside = had;
+  if (had.place >= 0) sim.kept = had;
+}
+
+// The rival beside the mech on a path it flies with it (stage.companion),
+// coming down from above to its place ahead, or nothing.
+function companion(sim) {
+  const p = sim.player, from = sim.stage.companion;
+  if (from === null || p.s < from) return null;
+  return makeEscort(sim, { s: p.s + CFG.ESCORT_LEAD, x: CFG.ESCORT_SIDE, y: CFG.ESCORT_DROP });
+}
+
+// A run picked up at one of the stage's places (from.place, the first if it
+// does not say): the mech as it was when it first passed it, its hull at
+// least half, and what it had gathered.
+// - Past an arena's way on, it begins there on the path (or at startS, if
+//   that is further on), with the fight behind it as it was left: the hall's
+//   relays gone, its door cut open, and the fire as far back as it is for a
+//   mech that followed the rival straight out; the dish down. The rival goes
+//   on with it.
+// - At an arena's gate, it begins there, going in.
+export function pickUp(sim, from, startS = 0) {
+  const p = sim.player, st = sim.stage, place = st.places[from.place || 0], a = st.arenas[place.arena];
+  st.arena = a;
   p.hull = Math.min(p.maxHull, Math.max(from.hull, Math.ceil(p.maxHull / 2)));
   p.shield = Math.min(from.shield, p.shieldMax);
   p.weapon = from.weapon;
   sim.score = from.score; sim.salvage = from.salvage; sim.kills = from.kills;
-  sim.arenaObstacles = a.cover.filter((o) => o.relay === undefined);
-  sim.exit = { open: 1 };
-  sim.fire = { s: a.exitS - CFG.FIRE_GIVEN, burnT: CFG.FIRE_BURN, caught: 0 };
-  onward(sim);
-  sim.escort = makeEscort(sim, null);
-  sim.outside = { ...from };
   sim.picked = true;
+  if (place.at === 'gate') {
+    p.s = p.ps = a.entryS;
+    while (sim.spawnIdx < st.spawns.length && st.spawns[sim.spawnIdx].at < a.entryS) sim.spawnIdx++;
+    enterArena(sim);
+    sim.kept = { ...from, place: from.place || 0 };
+    return;
+  }
+  sim.mode = 'path';
+  p.s = p.ps = Math.max(a.exitS + 0.5, startS);
+  sim.arenaObstacles = a.cover;
+  if (a.boss === 'hall') {
+    sim.arenaObstacles = a.cover.filter((o) => o.relay === undefined);
+    sim.exit = { open: 1 };
+    sim.fire = { s: a.exitS - CFG.FIRE_GIVEN, burnT: CFG.FIRE_BURN, caught: 0 };
+  }
+  if (a.duel === 'dish') dishDown(sim);
+  onward(sim);
+  goOn(sim, a, { ...from, place: from.place || 0 });
+  sim.escort = a.boss === 'hall' ? makeEscort(sim, null) : companion(sim);
 }
 
 // --- The rival on the way out ------------------------------------------------------

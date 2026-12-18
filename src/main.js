@@ -14,7 +14,7 @@
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
-import { makeStage, ARENAS, PATHS, STAGE_COUNT, STAGE_NAMES } from './stage.js';
+import { makeStage, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES } from './stage.js';
 import { createSim, step } from './sim.js';
 import { cutPower, restorePower } from './power.js';
 import { fireBehind } from './escape.js';
@@ -38,7 +38,8 @@ import { intensity, scene } from './score.js';
 // furthest that is open (save.js), unless the address says otherwise. The
 // stage menu (and key 9, the next open one) loads the page with ?stage=2&brief,
 // which comes up at that stage's briefing. ?stage=2 by itself is also for
-// development: it asks nothing about what is open.
+// development: it asks nothing about what is open. It also reaches a stage put
+// together and not in the menu yet (?stage=6), which is practice.
 const query = new URLSearchParams(window.location.search);
 const trialArena = query.get('arena'), trialPath = query.get('path'), asked = Number(query.get('stage'));
 // The browser may refuse storage altogether (some private windows do); then
@@ -46,10 +47,10 @@ const trialArena = query.get('arena'), trialPath = query.get('path'), asked = Nu
 let storage = null;
 try { storage = window.localStorage; } catch { /* not allowed */ }
 const save = loadSave(storage);
-const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : trialArena || trialPath ? 1 : furthest(save, STAGE_COUNT);
+const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_LAST ? asked : trialArena || trialPath ? 1 : furthest(save, STAGE_COUNT);
 const stage = makeStage(STAGE_NUMBER, Object.hasOwn(PATHS, trialPath || '') ? { path: trialPath } : Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const intoStorm = stage.sections.find((q) => q.look === 'storm');   // where the path goes into a storm, if it does
-const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);   // the path ends at the arena's gate
+const rail = makeRail(stage.railPoints, 2, stage.arenas.at(-1).entryS);   // the path ends at the last arena's gate
 const hud = createHud(stage);
 hud.card('loading');
 const audio = createAudio();
@@ -73,29 +74,30 @@ let arenaSwap = false;       // arena controls: false = W/S forward and back, th
 let practice = false;        // a run begun part-way, or flown by the autopilot, pays no salvage
 let stageAt = STAGE_NUMBER;  // the stage chosen in the stage menu
 let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
-// Stage 4: a mech lost on the way out may take that again (escape.js). What it
-// had at the far door, what the lost run banked, and how many have been lost.
-// Kept by the page only: the hangar, the stage menu or the whole stage again
-// gives it up.
-let door = null;
+// A mech lost past one of the stage's places (stage 4's far door, stage 6's
+// lift-off and the core's gate) may take it again from there (escape.js).
+// What it had at the place, what the lost run banked, how many have been
+// lost, and whether it was practice. Kept by the page only: the hangar, the
+// stage menu or the whole stage again gives it up.
+let again = null;
 
-// more: { door, lost } for a run picked up at the far door; practice, to make
-// it pay nothing whatever it is.
+// more: { from, lost } for a run picked up at a place; practice, to make it
+// pay nothing whatever it is.
 function begin(startS = 0, more = {}) {
   sim = createSim(stage, { startS, startArena: stage.trial === 'arena', ...kit(), ...more });
-  practice = (startS > 0 && !more.door) || autopilot || stage.trial || !!more.practice;
-  if (!more.door || more.practice) door = null;
+  practice = (startS > 0 && !more.from) || autopilot || stage.trial || !!more.practice;
+  if (!more.from || more.practice) again = null;
   mode = 'play';
   hud.reset();
   hud.card(null);
 }
-function wayOut() { begin(0, { door: door.from, lost: door.lost }); }
+function takeAgain() { begin(0, { from: again.from, lost: again.lost, practice: again.practice }); }
 
 // From a card only (pause, a result, the hangar): in play its key is too near
-// the blade's to be allowed to throw a run away. From a mech lost on the way
-// out, it takes that again; from the pause card it begins what is being flown.
+// the blade's to be allowed to throw a run away. From a mech lost past a place,
+// it takes that again; from the pause card it begins what is being flown.
 function restart() {
-  if ((mode === 'over' && door) || (mode === 'pause' && sim.picked && door)) wayOut();
+  if ((mode === 'over' && again) || (mode === 'pause' && sim.picked && again)) takeAgain();
   else if (mode === 'pause' || mode === 'over' || mode === 'hangar') begin();
 }
 function pause() {
@@ -105,13 +107,13 @@ function pause() {
 
 // A run has ended: bank what it paid, and show the result.
 function settle() {
-  const pay = payout(sim, sim.picked && door ? door.banked : 0);
+  const pay = payout(sim, sim.picked && again ? again.banked : 0);
   if (practice) pay.total = pay.kept = pay.bonus = 0;
   pay.practice = practice;
   save.salvage += pay.total;
-  // Lost on the way out: it can be taken again, from the far door.
-  if (!practice && sim.state === 'dead' && sim.outside) door = { from: sim.outside, banked: pay.banked + pay.kept, lost: sim.lost + 1 };
-  else door = null;
+  // Lost past a place: it can be taken again from there (as practice, if this was).
+  if (sim.state === 'dead' && sim.kept && !autopilot) again = { from: sim.kept, banked: pay.banked + pay.kept, lost: sim.lost + 1, practice };
+  else again = null;
   // Practice opens nothing, and sets no best.
   const first = !practice && record(save, STAGE_NUMBER, { clear: pay.clear, score: sim.score });
   storeSave(storage, save);
@@ -120,7 +122,7 @@ function settle() {
   stageAt = opened ? STAGE_NUMBER + 1 : STAGE_NUMBER;
   mode = 'over';
   quietUntil = performance.now() + 700;   // a last press for the lasers must not open the hangar
-  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage, opened, door: !!door });
+  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage, opened, again: again && stage.places[again.from.place].name });
 }
 
 // --- The hangar ---------------------------------------------------------------
@@ -137,7 +139,7 @@ function dress() {
 function openHangar() {
   if ((mode !== 'title' && mode !== 'over' && mode !== 'stages') || performance.now() < quietUntil) return false;
   audio.start();
-  door = null;
+  again = null;
   mode = 'hangar';
   cursor = SLOTS.length;
   dress();
@@ -181,7 +183,7 @@ function openStages() {
   // The trial of a fight is not a stage: leave it.
   if (stage.trial) { window.location.replace(window.location.pathname); return true; }
   if (mode === 'title') stageAt = STAGE_NUMBER;
-  door = null;
+  again = null;
   mode = 'stages';
   dress();
   showStages();
@@ -222,10 +224,10 @@ const input = createInput({
   stages: openStages,
   menu,
   side: moveStage,
-  // On the card of a mech lost on the way out, the whole stage again.
+  // On the card of a mech lost past a place, the whole stage again.
   confirm() {
     if (mode === 'stages') choose(stageAt);
-    else if (mode === 'over' && door) { if (performance.now() >= quietUntil) begin(); }
+    else if (mode === 'over' && again) { if (performance.now() >= quietUntil) begin(); }
     else pick(cursor);
   },
   gesture() { audio.start(); },
@@ -235,7 +237,7 @@ const input = createInput({
   pause,
   // A gamepad's start button: pause and carry on, go again from a result, or
   // launch from the hangar.
-  start() { if (mode === 'over' && door) wayOut(); else if (mode === 'over' || mode === 'hangar') begin(); else pause(); },
+  start() { if (mode === 'over' && again) takeAgain(); else if (mode === 'over' || mode === 'hangar') begin(); else pause(); },
   // ...and its top face button, which only works from a card: it restarts
   // from the pause card, and opens the hangar from the briefing or a result.
   menuRestart() { if (mode === 'pause') { begin(); return true; } return openHangar(); },
@@ -263,10 +265,11 @@ const input = createInput({
       window.location.search = to === trialArena ? '' : `?arena=${to}`;
     }
     else if ((stage.trial || STAGE_NUMBER === 1) && i === -1) window.location.search = stage.trial === 'path' ? '' : `?path=${Object.keys(PATHS)[0]}`;
-    // Past a far door (stage 4's way out), as a run picked up there.
-    else if (stage.sections[i] && stage.sections[i].out && !stage.trial) {
-      const p = sim.player;
-      begin(stage.sections[i].from - 120, { door: { hull: p.maxHull, shield: p.shieldMax, weapon: p.weapon, score: 0, salvage: 0, kills: 0 }, practice: true });
+    // Past one of the stage's places (stage 4's far door, stage 6's far rim),
+    // as a run picked up at the last of them before it.
+    else if (stage.sections[i] && stage.trial !== 'arena' && stage.places.some((q) => q.s <= stage.sections[i].from)) {
+      const p = sim.player, place = stage.places.findLastIndex((q) => q.s <= stage.sections[i].from);
+      begin(stage.sections[i].from - 120, { from: { place, hull: p.maxHull, shield: p.shieldMax, weapon: p.weapon, score: 0, salvage: 0, kills: 0 }, practice: true });
     }
     else if (stage.sections[i] && stage.trial !== 'arena') begin(Math.max(0, stage.sections[i].from - 120));
   },
@@ -328,7 +331,7 @@ function advance(dt) {
       if (sim.events.length) {
         view.consume(sim.events, sim);
         audio.consume(sim.events);
-        hud.consume(sim.events);
+        hud.consume(sim.events, sim);
         sim.events.length = 0;
       }
       if (sim.state !== 'play') { settle(); break; }
@@ -359,13 +362,13 @@ function advance(dt) {
   const behind = fireBehind(sim);
   // In the storm the wind blows, until the mech is up out of it; and on the
   // way into it (a section whose look is 'storm'), rising as it goes in.
-  const wind = stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (stage.arena.topY + 6 - sim.player.y) / 12))
+  const wind = sim.stage.arena.sand && sim.mode === 'arena' ? Math.max(0, Math.min(1, (sim.stage.arena.topY + 6 - sim.player.y) / 12))
     : intoStorm && sim.mode === 'path' ? 0.8 * Math.max(0, Math.min(1, (sim.player.s - intoStorm.from + 150) / 250)) : 0;
   // The music: which of the stage's tracks the moment wants, how fast, and
   // how many locks the mech has (score.js).
   audio.update({
     mult: sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult,
-    running: mode === 'play', ...scene(sim, stage), intensity: intensity(sim),
+    running: mode === 'play', ...scene(sim, sim.stage), intensity: intensity(sim),
     fire: Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind,
   });
   // Behind the start screen and the launch briefing the level drifts by.
@@ -381,7 +384,7 @@ window.argent = {
   get sim() { return sim; },
   stage, rail, view, CFG, input, save,
   begin, openHangar, openStages, pick, choose, restart,
-  get door() { return door; },
+  get again() { return again; },
   cutPower(seconds) { cutPower(sim, seconds); }, restorePower() { restorePower(sim); },
   get mode() { return mode; },
   get music() { return audio.music; },   // once Tone has loaded: its state (score.js)

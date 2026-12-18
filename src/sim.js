@@ -41,15 +41,21 @@ function roll(seed, n) {
 // opts: seed, startS (begin part-way through), noEnemies (obstacles only),
 // startArena (begin at the arena's gate), loadout (what the mech's parts give
 // it; see parts.js), threat (the threat rating), weapon (start at this level
-// whatever the loadout says), door (begin at an arena's far door, with what
-// the mech had there: escape.js), lost (mechs lost before, on a run picked up
-// at the far door: the rank counts them).
+// whatever the loadout says), from (begin at one of the stage's places, with
+// what the mech had as it first passed it: { place, hull, shield, weapon,
+// score, salvage, kills }; escape.js), lost (mechs lost before, on a run
+// picked up at a place: the rank counts them).
+//
+// sim.stage is the simulation's own copy of the stage, whose `arena` is the
+// one the run is in or coming to: a stage may have more than one (stage 6),
+// and the run moves on through them (escape.js, leaveArena).
 export function createSim(stage, opts = {}) {
   const startS = opts.startS || 0;
   const kit = opts.loadout || loadout();
   const threat = opts.threat || 0;
+  const here = { ...stage, arena: stage.arenas.find((a) => !a.exitS || startS < a.exitS) || stage.arenas.at(-1) };
   const sim = {
-    stage,
+    stage: here,
     t: 0,
     state: 'play',            // 'play' | 'dead' | 'clear'
     mode: 'path',             // 'path' (scrolling) | 'held' (a fight on the path: the level waits; held.js) | 'arena' (free movement; see arena.js)
@@ -120,7 +126,7 @@ export function createSim(stage, opts = {}) {
     trackIdx: 0,
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
-    arenaObstacles: stage.arena.cover,
+    arenaObstacles: here.arena.cover,
     // Fights on the path (held.js): each the stage lays, 'ahead', 'on' or
     // 'won' ('past' for one behind where the run begins), with its boss once
     // it has begun (`foe`); and the one being fought.
@@ -139,16 +145,20 @@ export function createSim(stage, opts = {}) {
     clearT: 0,                // counts down after the boss falls
     // Stage 4 (broadside.js, hall.js, escape.js): the broadside's batteries,
     // their clocks started as the mech passes their marks; the lines the
-    // hall's fins fire down; the far door, once it is being cut; the fire on
-    // the way out; the rival flying the way out ahead of the mech; what the
-    // mech had as it went through the far door (kept by the page for a run
-    // picked up there), and whether this is such a run.
+    // hall's fins fire down; the way on out of an arena, once it is being
+    // opened (the far door being cut, the dish's dome going out); the fire on
+    // the way out; the rival flying the path with the mech; what the mech had
+    // as it went out through the last arena's far door, if it has.
     batteries: (stage.batteries || []).map((b) => ({ ...b, t0: -1, firing: false, k: 0 })),
     lines: [],
     exit: null,
     fire: null,
     escort: null,
     outside: null,
+    // What the mech had as it first passed the last of the stage's places
+    // (stage.places; kept by the page for a run picked up there), whether this
+    // is such a run, and how many mechs were lost before it.
+    kept: null,
     picked: false,
     lost: opts.lost || 0,
     events: [],               // drained by whoever renders; see main.js
@@ -161,15 +171,16 @@ export function createSim(stage, opts = {}) {
   while (sim.trackIdx < stage.track.length && stage.track[sim.trackIdx].at < startS) sim.trackIdx++;
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
-  // A path the rival flies beside the mech: it is there from the start, unless
-  // the run begins past where it is lost (the hangar door, door.js).
-  if (stage.companion && !opts.door && !opts.startArena && !stage.holds.some((h) => h.boss === 'door' && startS > h.room.s1)) sim.escort = makeEscort(sim, null);
-  if (opts.door) pickUp(sim, opts.door);
+  if (opts.from) pickUp(sim, opts.from, startS);
   else if (opts.startArena) {
-    sim.player.s = sim.player.ps = stage.arena.entryS;
+    sim.player.s = sim.player.ps = here.arena.entryS;
     // Nothing of the way in; what is on the way out, past a far door, comes.
     while (sim.spawnIdx < stage.spawns.length && (!stage.out || stage.spawns[sim.spawnIdx].at < stage.out.from)) sim.spawnIdx++;
     enterArena(sim);
+  } else if (stage.companion !== null && startS >= stage.companion && !stage.holds.some((h) => h.boss === 'door' && startS > h.room.s1)) {
+    // A path the rival flies beside the mech: it is there from where it joins,
+    // unless the run begins past where it is lost (the hangar door, door.js).
+    sim.escort = makeEscort(sim, null);
   }
   return sim;
 }

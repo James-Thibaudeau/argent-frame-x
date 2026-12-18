@@ -76,7 +76,7 @@ pause and result cards and in the HUD's notes.
 | T | Open the stage menu, from any card |
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
-| 1 – 8 | Jump to a section (the boss arena is the last: 6 on stage 1, 7 on stages 2 and 3). On stage 4 the relay hall comes after 6, and 7 or 8 is a practice run of the way out, picked up at the hall's far door |
+| 1 – 8 | Jump to a section (the boss arena is the last: 6 on stage 1, 7 on stages 2 and 3). On stage 4 the relay hall comes after 6, and 7 or 8 is a practice run of the way out, picked up at the hall's far door. On stage 6 a section past the dish's rim is a practice run picked up at the lift-off |
 | Tab or U | Against the walker: move the lock on to its next leg, or its core. At the battle car and the hangar door: on to its next part |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
 | 8 | On stage 1: the same for the fight with the walker in the plaza (`?arena=plaza`) |
@@ -147,7 +147,8 @@ It plays with the phone either way up, but is laid out for it on its side.
 - **A stage menu** with a place for each of the six stages, four of them built. Clearing one opens
   the next. Those not open yet, and those not in the game yet, are greyed-out
   question marks. Practice runs open nothing. For development, `?stage=2` in
-  the address flies a stage whether it is open or not.
+  the address flies a stage whether it is open or not, and `?stage=6` the
+  stage put together but not in the menu yet, as practice.
 - **Stage 1, Station Meridian:** a curving path over a station's hull, down a
   service trench, through a blast-door race and a roofed conduit, out across
   the inner ring and through a gate into the reactor.
@@ -334,6 +335,15 @@ It plays with the phone either way up, but is laid out for it on its side.
   loses three hull, shield or dash or not; only cover saves it. A rod it burns
   drops into the floor; a claw stands every beam. Below a third the beam
   comes twice.
+- **Stage 6, Starfall, put together** (not in the menu yet; as practice that
+  pays nothing: `?stage=6`): over the plateau to the dish and the duel there,
+  then, once the rival has gone and the dome is out, over the dish's far rim
+  and on, with the rival coming down to fly beside the mech; along the seam
+  to the hangar door, and through it to the crab in the core. The drop and the
+  climb are stand-ins for now: a level stretch of the plateau each side of the
+  dish, then the seam. Lost past the rim, R takes the lift-off again, and lost
+  to the crab, the core again (with at least half the hull), and Space the
+  whole stage.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -412,14 +422,18 @@ place on the approach and nothing in its way there, the things by the track
 train's speed whatever the throttle, a crash to fly into, their lines and what
 the HUD says, and the test pilot past them all untouched), the heat haze
 (strongest at noon, none in the storm, and nothing drawn without its depth),
-and that the test pilot clears it and doing nothing does not. On stage 6, so
-far the two arena fights. At the dish: the mount and the bowl over the
+and that the test pilot clears it and doing nothing does not. On stage 6: that
+it is put together but not in the menu, its two arenas in order on a straight
+path, the dish left only over its rim once the rival has gone, the places a
+run is taken up again (the lift-off and the core's gate) and that such a run
+is the same every time, can be cleared and never pays more than one clear,
+and that the test pilot flies it all and doing nothing does not. At the dish: the mount and the bowl over the
 ground (with room under it, and its underside solid), the rival's hit points
 and fins, the cut (what it costs in the fan and at its height, and nothing
 over it, under it, out of its reach, out of a fan that has locked, or behind
 the mount, while low cover is no help and the blade does not parry it, and
 twice below half), the panels, the arm at half, and the end (the dish falls
-only then, its shadow, the wreck, and the fight not won until the rival has
+only then, its shadow, the wreck, and the way on not open until the rival has
 gone), and that the test pilots win it with the rifle and doing nothing does
 not. In the core, the crab: its shell and claws, that it is slow to turn
 and harmless from behind, its lines, scissors and snap and what saves the mech
@@ -438,14 +452,14 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stages as data, one definition each: path points, tube size, arena (its boss and its cover), obstacles, spawns, and cues (something that happens in the scenery as the mech passes a point, `cue()`, which the simulation turns into an event) |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arenas (each its boss and its cover; most stages have one, stage 6 two), the places a run can be taken up again, obstacles, spawns, and cues (something that happens in the scenery as the mech passes a point, `cue()`, which the simulation turns into an event) |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
 | `src/rival.js` | The rival's frame as a boss: a body that moves by the mech's rules, its lance volley and blade rush, what a parry does to it, its second phase (a second rush, a laser swarm, and the ship's guns on marked circles), and its breaking off when beaten; no three.js |
 | `src/walker.js` | Stage 3's boss, the walker: its four legs and where its feet and knees are, its walk round the plaza, its attacks (the steps and their rings, the volley, the sweep, the pulse, the missiles), and its fall when two legs are gone; no three.js |
 | `src/hall.js` | Stage 4's relay hall: the rival and its three relays as one fight, its guard, its going down and the window, the fins (their wards and their lines), the arcs off a broken relay and a relay under fire, its going through the far door, and the mech flown out after it; no three.js |
-| `src/escape.js` | Stage 4's way out: the fire behind, leaving the hall for the path, a run picked up at the far door, the rival flying ahead (its cut, its turn and its rush, and its lance at the bulkhead), and what the HUD says of it all; no three.js |
+| `src/escape.js` | Leaving an arena for the path (by a far door or over a far rim) and on to the next arena; the places a run is taken up again (stage 4's far door, stage 6's lift-off and the core's gate) and what the mech had there; stage 4's way out: the fire behind, the rival flying ahead (its cut, its turn and its rush, and its lance at the bulkhead), and what the HUD says of it all; and the rival flying beside on stage 6's path; no three.js |
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings, its rake), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |

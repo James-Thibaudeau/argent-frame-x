@@ -1,13 +1,17 @@
 // stage.js — the stages, as data. Each stage is one definition in STAGES: its
 // name, the path's control points, the tube's cross-section by distance, its
-// boss arena, and a layout of obstacles and of what spawns where.
+// boss arena (or `arenas`, a list in order along the path: stage 6 fights at
+// its dish on the way and in its core at the end), and a layout of obstacles
+// and of what spawns where. The places a run lost late can be taken up again
+// are `places`, from each arena's `pick`.
 // makeStage(n) builds stage n into the object the rest of the game is handed.
 // That object carries the stage's own tube functions (tubeHW, tubeHH,
 // sectionIndex, sectionValue): nothing outside this file may assume which
 // stage it has. Plain data and math, no three.js.
 //
 // To add a stage: write a definition like STAGE_1 and put it at the end of
-// STAGES. Its place in the list is its number. Its layout is handed the same
+// STAGES. Its place in the list is its number. One put together that is not
+// to be in the menu yet goes in COMING, after them, and is built as practice. Its layout is handed the same
 // tools as stage 1's (box, gate, flyerWave, gunship, mines, turret, barrage, and
 // low, over, tall, lancer, roadblock and fall for what is in the way of a run) and its own seeded rand,
 // so add a tool there when a stage needs a new kind of thing. Then run
@@ -826,8 +830,30 @@ const TRAIN = {
 // Stage 6's hangar door, at the end of the seam, where the ship is built into
 // the rock: the rival flies it with the mech, and is first to the door. Then
 // the bay and the shaft down to the core, where nothing shoots, and the crab.
-// The path runs straight and level.
+// The path runs straight and level. Its sections and its layout begin at
+// `at`, so that stage 6 lays the same seam where its climb ends.
 const DOOR_AT = 760;
+const seamSections = (at) => [
+  { from: at,               kind: 'canyon', hw: 15, hh: 11, name: 'The seam',        cue: 'climb', look: 'seam' },
+  { from: at + DOOR_AT - 300, kind: 'open', hw: 30, hh: 18, name: 'The hangar door', cue: 'climb', look: 'seam' },
+  { from: at + DOOR_AT - 60, kind: 'tunnel', hw: 12, hh: 9, name: 'Inside',          cue: 'drone', look: 'bay' },
+];
+function seamLayout({ flyerWave, turret, mines, hangar }, at) {
+  flyerWave(at + 90, 3);
+  turret(at + 240, 'left', 0.3);
+  turret(at + 300, 'right', -0.3);
+  flyerWave(at + 280, 4, 2);
+  mines(at + 400, [[-6, 2], [5, -3], [0, 5]], 7);
+  turret(at + 430, 'floor', 0.4);
+  flyerWave(at + 420, 3, -2);
+  hangar(at + DOOR_AT);
+}
+// A path that runs straight and level, from 0 to past its end.
+function straight() {
+  const points = [];
+  for (let s = 0; s <= this.length + 900; s += 60) points.push([0, 0, -s]);
+  return points;
+}
 const SEAM = {
   number: 6,
   name: 'Starfall',
@@ -835,36 +861,65 @@ const SEAM = {
   look: 'rock',
   seed: 37,
   length: DOOR_AT + 600,
-  companion: true,            // the rival flies it beside the mech (escape.js)
+  companion: 0,               // from where the rival flies it beside the mech (escape.js)
 
-  sections: [
-    { from: 0,             kind: 'canyon', hw: 15, hh: 11, name: 'The seam',        cue: 'climb' },
-    { from: DOOR_AT - 300, kind: 'open',   hw: 30, hh: 18, name: 'The hangar door', cue: 'climb' },
-    { from: DOOR_AT - 60,  kind: 'tunnel', hw: 12, hh: 9,  name: 'Inside',          cue: 'drone', look: 'bay' },
-  ],
+  sections: seamSections(0),
   get arena() { return CORE; },
-
-  path() {
-    const points = [];
-    for (let s = 0; s <= this.length + 900; s += 60) points.push([0, 0, -s]);
-    return points;
-  },
-
-  layout(tools) {
-    const { flyerWave, turret, mines, hangar } = tools;
-    flyerWave(90, 3);
-    turret(240, 'left', 0.3);
-    turret(300, 'right', -0.3);
-    flyerWave(280, 4, 2);
-    mines(400, [[-6, 2], [5, -3], [0, 5]], 7);
-    turret(430, 'floor', 0.4);
-    flyerWave(420, 3, -2);
-    hangar(DOOR_AT);
-  },
+  path: straight,
+  layout(tools) { seamLayout(tools, 0); },
 };
 // Paths with no stage of their own, tried with ?path=<name>: stage 3's run, by
 // itself, stage 5's battle car, and stage 6's hangar door.
 export const PATHS = { street: STREET, train: TRAIN, door: SEAM };
+
+// --- Stage 6: Starfall, put together (not in the menu yet) --------------------------
+// Its two fights and the hangar door between them, on one path: the station
+// and its dish in the middle of it (DISH, below), with its far rim the way on,
+// and the core at its end. What leads to each is a stand-in for now: the drop
+// is only its last stretch, the pull-out in over the plateau to the station's
+// gate, and the climb only the lift-off up from it, until the drop and the
+// climb are places of their own. Then the seam, the door and the bay, as on
+// ?path=door. The rival is the station's fight, and from its far rim it flies
+// beside the mech. A run lost past the far rim can be picked up there, and one
+// lost to the crab at the core's gate (`pick` on each arena: escape.js).
+// The path runs straight and level; the station's plateau is the tube's floor
+// on either side of it (PLATEAU_HH).
+const PULL_OUT = 600;                         // where the drop ends: the station's gate is DISH.lead past it
+const LIFT_OFF = PULL_OUT + 200 + 2 * 120;    // its far rim: the gate, and the station's width (DISH, below)
+const SEAM_6 = LIFT_OFF + 560;                // where the seam begins, past the plateau's edge
+const PLATEAU_HH = 8.5;                       // the tube's half-height over the plateau, which puts its floor on it
+const STAGE_6 = {
+  number: 6,
+  name: 'Starfall',
+  music: 'starfall',
+  brief: 'Stop the rival at the shield station. Then up, to meet what is coming down.',
+  look: 'rock',
+  seed: 37,
+  length: SEAM_6 + DOOR_AT + 600,
+  companion: LIFT_OFF,
+
+  // look 'dish': the station's place draws it (src/art/dish.js); 'seam' and
+  // 'bay', the rock's (src/art/rock.js).
+  sections: [
+    { from: 0,        kind: 'open', hw: 26, hh: PLATEAU_HH, name: 'Pull-out', look: 'dish' },
+    { from: LIFT_OFF, kind: 'open', hw: 28, hh: PLATEAU_HH, name: 'Lift-off', cue: 'climb', look: 'dish' },
+    ...seamSections(SEAM_6),
+  ],
+  get arenas() { return [{ ...DISH, at: PULL_OUT }, CORE]; },
+  path: straight,
+
+  layout(tools) {
+    const { flyerWave, gunship } = tools;
+    // The station's pickets, coming up to meet the mech over the cloud.
+    flyerWave(120, 3);
+    flyerWave(300, 4, 2);
+    gunship(420, 0, 1);
+    // Off the plateau with the rival: what the stone sends down first.
+    flyerWave(LIFT_OFF + 140, 4);
+    flyerWave(LIFT_OFF + 340, 3, -2);
+    seamLayout(tools, SEAM_6);
+  },
+};
 
 const smooth = (k) => { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
 
@@ -939,9 +994,11 @@ const PLAZA = {
 // one, for hall.js). What stays: two long low conduit runs, and a gantry with a
 // top to land on. far: a door across the hall from the gate, the size of the
 // tube it opens onto, shut until the fight is over; past it the path goes on.
+// pick: a run lost past its far door can be picked up there (escape.js), and
+// this is what that is called.
 const HALL = {
   lead: 200, radius: 120, floorY: -9.5, topY: 60.5, look: 'hall', boss: 'hall', music: 'dawn',
-  far: { hw: 11, hh: 8 },
+  far: { hw: 11, hh: 8 }, pick: { out: 'the way out' },
   cover: [
     { s: 0, x: 70, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 0 },
     { s: -60.6, x: -35, hs: 3.2, hx: 3.2, h: 28, name: 'relay', relay: 1 },
@@ -988,8 +1045,10 @@ const STORM = {
 // it. Its cover is six rods in a ring, 12 across and 34 high (rod: which one,
 // for crab.js), which do not last: each stands one of the great laser's beams.
 // Nothing else; the claws the crab loses lie where they fall, and are cover too.
+// pick: on a stage that comes to it from another fight, a run lost here can be
+// picked up at its gate (escape.js).
 const CORE = {
-  lead: 200, radius: 150, floorY: -30, topY: 50, look: 'core', boss: 'crab', music: 'starfall',
+  lead: 200, radius: 150, floorY: -30, topY: 50, look: 'core', boss: 'crab', music: 'starfall', pick: { gate: 'the core' },
   cover: ring(6, 85, 6, 30).map((c, rod) => ({ ...c, h: 34, name: 'rod', rod })),
 };
 // The shield station, stage 6's mid-boss's: a plateau among the peaks at dusk,
@@ -1001,9 +1060,12 @@ const CORE = {
 // underside is). The rest of the cover is the station's: two generator blocks,
 // long and low with tops to land on, a control bunker, and two small dishes
 // that stop a shot and not much else. `heavy`: what the great blade does not
-// cut through. duel: which of the rival's fights this is (dish.js).
+// cut through. duel: which of the rival's fights this is (dish.js). rim: it
+// has no door; once the dome is out (when the rival has gone) the way on is
+// over its far rim, and a run lost past that can be picked up there (pick).
 const DISH = {
   lead: 200, radius: 120, floorY: -10, shape: 'dome', look: 'dish', boss: 'rival', duel: 'dish', music: 'starfall', cue: 'mid',
+  rim: true, pick: { out: 'the lift-off' },
   cover: [
     { s: CFG.DISH_MOUNT.s, x: CFG.DISH_MOUNT.x, hs: CFG.DISH_MOUNT.half, hx: CFG.DISH_MOUNT.half, h: CFG.DISH_MOUNT.h, name: 'mount', heavy: true },
     ...bowlCover(),
@@ -1305,9 +1367,14 @@ export function roofOver(roofs, s0, s1, x0, x1) {
   return top;
 }
 
-// Every stage, in order. A stage's number is its place here, counted from 1.
+// Every stage in the menu, in order. A stage's number is its place here,
+// counted from 1. After them, those put together but not in the menu yet
+// (COMING): each can be flown with ?stage=<n>, as practice that pays nothing
+// (it is built `trial: 'stage'`).
 const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5];
+const COMING = [STAGE_6];
 export const STAGE_COUNT = STAGES.length;
+export const STAGE_LAST = STAGES.length + COMING.length;
 export const STAGE_NAMES = STAGES.map((def) => def.name);
 
 // Cover for an arena, as its definition gives it: a list of boxes standing on
@@ -1332,7 +1399,9 @@ function ring(count, radius, half, turn = 0) {
 
 // The path is cut off at entryS and carries on dead straight past it, so in the
 // arena path coordinates are plain x, y, z: s is "north", x is "east", y is up.
-// Exported so that an arena can be built and tried apart from a stage.
+// (An arena in the middle of the path, with a way on, has the path laid
+// straight and level across it instead.) Exported so that an arena can be
+// built and tried apart from a stage. `length`: where the way in to it ends.
 //
 // shape: 'drum' (a round wall, a floor and a flat roof at topY) or 'dome' (a
 // half ball of the arena's radius standing on the floor, so topY is the crown).
@@ -1367,6 +1436,11 @@ export function makeArena(length, def) {
     // The far door, if it has one: in the wall straight across from the gate,
     // where the path goes on (exitS), as wide and as tall as the tube there.
     ...(def.far ? { exitS: cs + def.radius, door: { hw: def.far.hw, hh: def.far.hh } } : {}),
+    // Or no door, and the way on is over the far rim once the arena is open
+    // (`rim`: the dish's, whose dome goes out): the path goes on from there.
+    ...(def.rim ? { exitS: cs + def.radius, rim: true } : {}),
+    // What a run picked up here is called: at its gate, or past its way on.
+    ...(def.pick ? { pick: { ...def.pick } } : {}),
   };
 }
 
@@ -1382,13 +1456,19 @@ function rng(a) {
 // Builds stage `number` (counted from 1) from its definition. opts.arena: the
 // name of one of ARENAS to end it with in place of its own; opts.path: the
 // name of one of PATHS to build instead. What it returns is then marked
-// `trial`, 'arena' or 'path'.
+// `trial`, 'arena' or 'path'; one put together and not in the menu yet
+// (COMING), 'stage'.
 export function makeStage(number = 1, opts = {}) {
   if (opts.path !== undefined && !Object.hasOwn(PATHS, opts.path)) throw new RangeError(`there is no path '${opts.path}'`);
-  const def = opts.path !== undefined ? PATHS[opts.path] : Number.isInteger(number) ? STAGES[number - 1] : undefined;
+  const coming = opts.path === undefined && Number.isInteger(number) && number > STAGES.length;
+  const def = opts.path !== undefined ? PATHS[opts.path] : Number.isInteger(number) ? (coming ? COMING[number - STAGES.length - 1] : STAGES[number - 1]) : undefined;
   if (!def) throw new RangeError(`there is no stage ${number}`);
   if (opts.arena !== undefined && !Object.hasOwn(ARENAS, opts.arena)) throw new RangeError(`there is no arena '${opts.arena}'`);
-  const arenaDef = opts.arena === undefined ? def.arena : ARENAS[opts.arena];
+  // Its arenas, in order along the path, each with where its way in ends
+  // (`at`). Most stages have one, at the end; stage 6 has two. An arena tried
+  // by itself is the one there is.
+  const arenaDefs = opts.arena !== undefined ? [{ ...ARENAS[opts.arena], at: def.length }]
+    : def.arenas ? def.arenas.map((a) => ({ at: def.length, ...a })) : [{ ...def.arena, at: def.length }];
   const rand = rng(def.seed);
 
   // Numeric versions of `kind`, so the scenery can ease between kinds too.
@@ -1589,21 +1669,35 @@ export function makeStage(number = 1, opts = {}) {
     for (const t of track) t.h = fitTrack(t, things);
   }
 
-  // An arena with a far door is in the middle of the path, which goes on past
-  // it: the way out, `way` long (a short straight one, for an arena tried by
-  // itself). The stage is clear at the end of that. What the rival does there
-  // is said by distance past the door.
-  const arena = makeArena(def.length, arenaDef);
-  // Its music: the suite of the stage it is from, and which of its tracks
-  // the fight takes, if not the boss's (score.js).
-  arena.music = arenaDef.music || def.music;
-  if (arenaDef.cue) arena.cue = arenaDef.cue;
+  // An arena with a far door, or a rim, is in the middle of the path, which
+  // goes on past it. Past the last, that is the way out, `way` long (a short
+  // straight one, for an arena tried by itself), and the stage is clear at the
+  // end of it. Past any other, it is the way on to the next arena's gate.
+  // What the rival does on the way out is said by distance past the door.
+  const arenas = arenaDefs.map((d) => {
+    const a = makeArena(d.at, d);
+    // Its music: the suite of the stage it is from, and which of its tracks
+    // the fight takes, if not the boss's (score.js).
+    a.music = d.music || def.music;
+    if (d.cue) a.cue = d.cue;
+    return a;
+  });
+  const arena = arenas[0], last = arenas.at(-1);
   // mouth: where the ship ends, and the fire stops (escape.js): the first open
   // section of the way out, or its end.
-  const out = arena.exitS ? { from: arena.exitS, to: arena.exitS + (opts.arena === undefined && def.way ? def.way : 600) } : null;
+  const out = last.exitS ? { from: last.exitS, to: last.exitS + (opts.arena === undefined && def.way ? def.way : 600) } : null;
   if (out) out.mouth = opts.arena === undefined ? (sections.find((q) => q.out && q.kind === 'open') || { from: out.to }).from : out.to;
   const escort = out && opts.arena === undefined && def.escort
     ? Object.fromEntries(Object.entries(def.escort).map(([k, v]) => [k, out.from + v])) : null;
+  // Where a run lost further on can be picked up (escape.js), in order along
+  // the path: past an arena's way on, or at the gate of one the stage comes to
+  // from another fight. `arena`: which; `at`: 'out' or 'gate'; `name`: what
+  // the result card calls taking it again.
+  const places = [];
+  arenas.forEach((a, i) => {
+    if (a.pick && a.pick.gate && i > 0) places.push({ arena: i, at: 'gate', s: a.entryS, name: a.pick.gate });
+    if (a.pick && a.pick.out && a.exitS) places.push({ arena: i, at: 'out', s: a.exitS, name: a.pick.out });
+  });
 
   return {
     number: def.number || number, name: def.name, brief: def.brief, look: def.look, music: def.music,
@@ -1614,10 +1708,13 @@ export function makeStage(number = 1, opts = {}) {
     // short of its place its train is drawn, with the mech at s (drawing only).
     ...(def.ground ? { ground: (s) => def.ground(s), lag: (s) => def.lag(s) } : {}),
     cars,                                                   // its train, if it has one, as layTrain laid it
-    companion: !!def.companion,                             // the rival flies its path beside the mech (escape.js)
+    // From where the rival flies its path beside the mech (escape.js), or null.
+    companion: opts.arena === undefined && typeof def.companion === 'number' ? def.companion : null,
     roofs: trainRoofs({ cars, obstacles, spawns }),         // what stands on it, for what flies over it (sim.js)
-    arena, out, escort,
-    trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : false,
+    // The first arena, and all of them. A simulation keeps its own copy of the
+    // stage whose `arena` is the one it is in or coming to (sim.js).
+    arena, arenas, out, escort, places,
+    trial: opts.path !== undefined ? 'path' : opts.arena !== undefined ? 'arena' : coming ? 'stage' : false,
     railPoints: def.path(),
     sections, ...tube,
     obstacles, spawns, barrages, falls, batteries, cues, holds, track,

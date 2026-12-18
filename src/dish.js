@@ -33,7 +33,8 @@
 //     `bowl`). Then it lies there, the mount a stump beside it, with a repair
 //     in the wreck and a power pickup by it. The rival gets up out of the
 //     wreck, its fins coming back to it, looks up at the sky for a while, and
-//     goes straight up.
+//     goes straight up. Once it has gone, where the path goes on from the
+//     station (stage 6's), the way on over the far rim is open (sim.exit).
 
 import { CFG } from './config.js';
 import { dropPickup, hurt } from './sim.js';
@@ -74,6 +75,13 @@ export function atDish(sim, a, boss) {
     seed: (Math.imul(sim.seed | 0, 0x27D4EB2F) + 1201) >>> 0,
   };
   return boss;
+}
+
+// The dish as the fight leaves it, for a run picked up past it (escape.js): the
+// arm down, the bowl down long since, and the dome out.
+export function dishDown(sim) {
+  sim.dish = { t: 0, panels: 0, shookT: -1e9, arm: 'down', fall: 'down', downT: sim.t - 60, seed: 0 };
+  sim.exit = { open: 1 };
 }
 
 // --- Where the bowl is over the ground ----------------------------------------------
@@ -347,7 +355,12 @@ export function leaveDish(sim, boss, dt) {
       if (boss.act !== 'away') { boss.act = 'away'; boss.ai = 'gone'; boss.aiT = 0; boss.grounded = false; sim.events.push({ type: 'foetakeoff', s: boss.s, x: boss.x, y: boss.y }); }
       boss.vy = Math.min(CFG.RIVAL_LEAVE_SPEED, boss.vy + CFG.ARENA_ACCEL * dt);
       boss.y += boss.vy * dt;
-      if (boss.y > a.topY + 40 && !boss.gone) { boss.gone = true; sim.events.push({ type: 'rivalgone', s: boss.s, x: boss.x, y: boss.y }); }
+      if (boss.y > a.topY + 40 && !boss.gone) {
+        boss.gone = true;
+        sim.events.push({ type: 'rivalgone', s: boss.s, x: boss.x, y: boss.y });
+        // Where the path goes on from the station, the way on is open: over the far rim (arena.js).
+        if (a.exitS) sim.exit = { open: 1 };
+      }
     }
     boss.vs = 0; boss.vx = 0;
   }
@@ -362,6 +375,8 @@ export function leaveDish(sim, boss, dt) {
 // the deck's guns' (sim.guns, under the names the marks have).
 export function dishWarning(sim) {
   const p = sim.player, boss = sim.boss;
+  // The rival gone and the dome out: the way on is over the far rim.
+  if (!boss && sim.exit && sim.stage.arena.rim) return { what: 'out', m: Math.max(0, sim.stage.arena.exitS - p.s), safe: false };
   const cut = sim.cut;
   if (cut && boss) {
     const t = cut.state === 'cut' ? 0 : Math.max(0, boss.aiT);
