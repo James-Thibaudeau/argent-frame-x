@@ -86,7 +86,7 @@ drone ────────────────────────�
 pad ── low-pass (LFO) ── chorus ──┐                         │
 bass: FM ── distortion ── LP ─────┼── pump ──┐              │
       sub ── saturation ──────────┘          │              │
-kick, snare, hats, ride, crash ──────────────┼── glue ── limiter ── duck ── fader ──> audio.js master
+kick, snare, hats, ride, crash ──────────────┼── warmth ── glue ── limiter ── duck ── fader ──> audio.js master ── limiter
 arp lead ── low-pass ── delay ───────────────┤
 stabs, motif ────────────────────────────────┘
 sends: one reverb, one delay in time with the tempo
@@ -144,10 +144,14 @@ sends: one reverb, one delay in time with the tempo
   slides between notes.
 - **Effects.** One `Tone.Reverb` (decay 2 to 5 s by suite; it makes its
   impulse response once, at load, and the rig waits on `reverb.ready`), and
-  one `Tone.FeedbackDelay` in time with the tempo. Over everything: a gentle
-  `Tone.Compressor` (3:1, an attack slow enough to let the kick through), a
-  `Tone.Limiter` at -3 dB, the duck (as now), and the fader (pauses and
-  result cards), into `audio.js`'s master, so mute works as it does.
+  one `Tone.FeedbackDelay` in time with the tempo. Over everything: warmth
+  (15% of the mix through a soft clip, `tanh`, scaled so quiet passages pass
+  unchanged, the rest dry: `MUSIC.WARMTH`), a gentle `Tone.Compressor` (3:1,
+  an attack slow enough to let the kick through), a `Tone.Limiter` at -3 dB,
+  the duck (as now), and the fader (pauses and result cards), into
+  `audio.js`'s master, so mute works as it does. After the master, where the
+  sound effects join, one more limiter at -1 dB (`SOUND` in config), which does
+  nothing until the two together would clip; the jukebox has the same.
 - **On phones** (`lite`, when the pointer is coarse): the pad's count 3, no
   chorus, the reverb at most 2 s. The supersaw is most of the cost.
 

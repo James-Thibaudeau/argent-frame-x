@@ -10,7 +10,7 @@
 //   bass (FM) → distortion → low-pass ───────────────────────────────┼ pump → bus
 //   sub (sine) → saturation ─────────────────────────────────────────┘
 //   kick, snare, hats, ride, crash, boom, arp lead, tune, stabs ───────────── bus
-//   bus (cut dead when the power goes) → mix → glue → limiter → duck → fader → level → out
+//   bus (cut dead when the power goes) → mix → warmth → glue → limiter → duck → fader → level → out
 //   the kick left in the dark → mix;  the drone → level
 //   sends: one reverb and one delay, in time with the tempo, back into the bus
 // The pump is the sidechain sound: on every beat the pad and bass drop and
@@ -33,7 +33,17 @@ export async function createMusic(Tone, out, { lite = false } = {}) {
   const duck = new Tone.Gain(1).connect(fader);
   const limiter = new Tone.Limiter(-3).connect(duck);
   const glue = new Tone.Compressor({ threshold: -16, ratio: 3, attack: 0.03, release: 0.25, knee: 6 }).connect(limiter);
-  const mix = new Tone.Gain(1).connect(glue);
+  const mix = new Tone.Gain(1);
+  // Warmth: a share of the mix through a soft clip (tanh, scaled so a quiet
+  // passage goes through it unchanged), the rest dry. Only what is loud gains
+  // harmonics, and the whole is no louder for it.
+  const [hard, share] = MUSIC.WARMTH;
+  if (share > 0) {
+    const clip = new Tone.WaveShaper((x) => Math.tanh(hard * x) / hard, 4096);
+    clip.oversample = lite ? 'none' : '2x';
+    mix.connect(new Tone.Gain(1 - share).connect(glue));
+    mix.chain(clip, new Tone.Gain(share).connect(glue));
+  } else mix.connect(glue);
   const bus = new Tone.Gain(1).connect(mix);
   const pump = new Tone.Gain(1).connect(bus);
   const gain = (v, to) => new Tone.Gain(v).connect(to);

@@ -8,8 +8,27 @@
 // is music.js, on Tone.js, which is fetched then too: until it has come, and
 // for good if it cannot be had, there is no music and every sound here plays.
 
-import { CFG } from './config.js';
+import { CFG, SOUND } from './config.js';
 import { createMusic } from './music.js';
+
+// The master everything plays into, and the limiter after it. A browser's
+// limiter (a DynamicsCompressorNode) raises everything by a fixed gain of its
+// own, worked out from its settings as the Web Audio spec says: the trim takes
+// that back off, so what stays under the limit comes out as loud as before.
+// The jukebox builds the same, so its meter reads what the game plays.
+export function createMaster(ctx, to = ctx.destination) {
+  const master = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), trim = ctx.createGain();
+  master.gain.value = SOUND.MASTER;
+  limiter.threshold.value = SOUND.LIMIT;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.003;
+  limiter.release.value = SOUND.LIMIT_RELEASE;
+  const fullScale = SOUND.LIMIT - SOUND.LIMIT / 20;    // dB out of the curve for a full-scale input
+  trim.gain.value = 10 ** (0.6 * fullScale / 20);
+  master.connect(limiter).connect(trim).connect(to);
+  return master;
+}
 
 export function createAudio() {
   let ctx = null, master = null, noiseBuf = null;
@@ -21,9 +40,8 @@ export function createAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.5;
-    master.connect(ctx.destination);
+    master = createMaster(ctx);
+    if (muted) master.gain.value = 0;
 
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -400,7 +418,7 @@ export function createAudio() {
 
   function toggleMute() {
     muted = !muted;
-    if (master) master.gain.value = muted ? 0 : 0.5;
+    if (master) master.gain.value = muted ? 0 : SOUND.MASTER;
     return muted;
   }
 
