@@ -13,6 +13,7 @@ import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
 import { crashes, stepTrack, trackBoxes } from './track.js';
 import { makeRockfall, stepRockfall, stepStone } from './rockfall.js';
+import { firstDebris, scatter, stepBurn } from './burn.js';
 import { makeLancer, stepLancer } from './lancer.js';
 import { bite, harm, hullOf, inFootprint, meetsHull, meetsLimb } from './body.js';
 import { breakPlate, crashThrough, crosses, makePlate, stepPlate } from './plate.js';
@@ -76,6 +77,7 @@ export function createSim(stage, opts = {}) {
       throttle: 1,            // the setting; stays where it is left
       mult: 1, speed: CFG.BASE_SPEED,   // what the level is actually doing (boosts, crashes)
       boost: 1, boosting: false,
+      heat: 0,                          // stage 6's burn: 0 to 1, and full costs a hull (burn.js)
       hull: kit.hull, maxHull: kit.hull, inv: 0,
       dashT: 0, dashS: 0, dashX: 0, dashY: 0, dashCd: 0, dashInv: 0, dashHeld: false,
       // The trigger: time to the next pull, pulls left in the burst, whether a
@@ -127,6 +129,9 @@ export function createSim(stage, opts = {}) {
     movers: [],               // the things by the track while they are in play (track.js)
     trackIdx: 0,
     rockfall: null,           // stage 6's rockfall, still and then coming down (rockfall.js)
+    debris: [],               // stage 6's wreckage coming down behind the mech in the burn (burn.js)
+    debrisIdx: 0,             // the stage's wreckage begun so far
+    scattered: 0,             // shots thrown off their line in the burn so far (burn.js)
     cueIdx: 0,                // the stage's cues passed (stage.js, cue)
     blackout: false,          // the mech is in a section it goes through on foot, and everyone's power is out (run.js)
     arenaObstacles: here.arena.cover,
@@ -172,6 +177,7 @@ export function createSim(stage, opts = {}) {
   while (sim.fallIdx < stage.falls.length && stage.falls[sim.fallIdx].s < startS) sim.fallIdx++;
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at < startS) sim.cueIdx++;
   while (sim.trackIdx < stage.track.length && stage.track[sim.trackIdx].at < startS) sim.trackIdx++;
+  sim.debrisIdx = firstDebris(stage, startS);
   sim.rockfall = makeRockfall(sim);
   // A plate comes into reach long before it is met: one still ahead is there.
   if (startS > 0) for (let i = 0; i < sim.spawnIdx; i++) { const sp = stage.spawns[i]; if (sp.type === 'plate' && sp.s > startS + 20) spawn(sim, sp); }
@@ -498,7 +504,9 @@ export function enemyFire(sim, e, vs, ox = 0, oy = 0) {
   let vy = (q.y + oy + q.vy * t * lead - e.y) / t;
   const lat = Math.hypot(vx, vy);
   if (lat > CFG.ENEMY_SHOT_LAT_MAX) { vx *= CFG.ENEMY_SHOT_LAT_MAX / lat; vy *= CFG.ENEMY_SHOT_LAT_MAX / lat; }
-  sim.eShots.push({ s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9, ...(r ? { at: true } : {}) });
+  const sh = { s: e.s, x: e.x, y: e.y, ps: e.s, px: e.x, py: e.y, vs, vx, vy, life: 9, ...(r ? { at: true } : {}) };
+  scatter(sim, sh, e.s);                    // in stage 6's burn (burn.js)
+  sim.eShots.push(sh);
   sim.events.push({ type: 'efire', s: e.s, x: e.x, y: e.y });
 }
 // The rival flying beside the mech on the path, if it is there and in front of e.
@@ -669,6 +677,7 @@ export function step(sim, input, dt) {
   stepFalls(sim, dt);
   stepTrack(sim, dt);
   stepRockfall(sim, dt);
+  stepBurn(sim, dt);
   while (sim.cueIdx < stage.cues.length && stage.cues[sim.cueIdx].at <= p.s) sim.events.push({ ...stage.cues[sim.cueIdx++] });
   if (sim.state !== 'play') return;
 
@@ -777,6 +786,7 @@ export function step(sim, input, dt) {
       // A plate is aimed at from further off than a shot usually goes.
       if (tg.type === 'plate') sh.life = Math.max(sh.life, t + 0.1);
     }
+    scatter(sim, sh, p.s);                  // in stage 6's burn (burn.js)
     sh.ps = sh.s; sh.px = sh.x; sh.py = sh.y;
     sim.pShots.push(sh);
     return sh;

@@ -19,6 +19,7 @@ import { fireBehind, pathWarning } from './escape.js';
 import { streetWarning } from './lancer.js';
 import { trackWarning } from './track.js';
 import { stoneWarning } from './rockfall.js';
+import { debrisBehind, debrisWarning, heatWarning, inBurn } from './burn.js';
 import { companionWarning } from './companion.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
@@ -119,6 +120,13 @@ const STONES = {
   small: ['Stones coming down', 'break them, or off their line'],
 };
 
+// And of stage 6's burn (burn.js): wreckage that will catch the mech, once it
+// is in its way and its line has reached it; and the heat, near full.
+const BURN = {
+  debris: ['Wreckage behind', 'off its line'],
+  heat: ['Burning up', 'slow down to cool'],
+};
+
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
 const TRACK = {
   gantry: ['Signal gantry', 'over the beam or under it', 'clear of it'],
@@ -184,6 +192,7 @@ export function createHud(stage) {
     hull: $('hull'), score: $('score'), mult: $('mult'), progress: $('progressFill'), section: $('section'),
     throttle: $('throttleFill'), setting: $('throttleSet'), speed: $('speed'), dash: $('dashFill'),
     boost: $('boostFill'), boostBar: $('boost'), throttleBox: $('throttleBox'),
+    heat: $('heatFill'), heatBar: $('heat'), heatLabel: $('heatLabel'),
     progressBox: $('progressBox'), foeParts: $('foeParts'), arrow: $('bossArrow'), fire: $('fire'), fireFill: $('fireFill'), behind: $('behind'), whole: $('actWhole'),
     door: $('door'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
@@ -298,6 +307,13 @@ export function createHud(stage) {
     set('boosting', p.boosting, (v) => { el.boostBar.classList.toggle('on', v); });
     set('power', online(p, 'rifle'), (v) => { el.hud.classList.toggle('dark', !v); });
     set('dash', Math.round((1 - p.dashCd / p.dashCooldown) * 50), (v) => { el.dash.style.width = `${v * 2}%`; });
+    // Stage 6's burn (burn.js): the heat, while the mech is in it or still hot.
+    const hot = !fight && (inBurn(sim, p.s) || p.heat > 0.01);
+    set('heatOn', hot, (v) => { el.heatBar.hidden = el.heatLabel.hidden = !v; });
+    if (hot) {
+      set('heat', Math.round(p.heat * 50), (v) => { el.heat.style.width = `${v * 2}%`; });
+      set('heatHigh', p.heat > 0.75, (v) => { el.heatBar.classList.toggle('high', v); });
+    }
 
     // The same box warns of a closing door, a falling tree and a barrage; and
     // in the duel, of the ship's guns (only to a mech in a circle) and lasers,
@@ -317,7 +333,8 @@ export function createHud(stage) {
     const trackDanger = !fight && sim.movers.length ? trackWarning(sim) : null;
     const climbDanger = !fight && sim.stage.acts ? companionWarning(sim) : null;
     const stoneDanger = !fight && sim.rockfall && sim.rockfall.on ? stoneWarning(sim) : null;
-    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || doorDanger || (!door && !shells && (outside || trackDanger || stoneDanger || climbDanger));
+    const burnDanger = !fight && sim.stage.burn ? debrisWarning(sim) || heatWarning(sim) : null;
+    const danger = arena && (hallDanger || engineDanger || crabDanger || dishDanger || warning(sim)) || carDanger || doorDanger || (!door && !shells && (outside || trackDanger || stoneDanger || burnDanger || climbDanger));
     const circle = arena && !hallDanger && sim.guns.find((m) => underGun(m, p.s, p.x) && !(m.top < p.y)), homing = fight && !circle && !danger && sim.eShots.some((sh) => sh.home);
     // Running the street it is out for a long while, and the box is in the way
     // of seeing ahead: it says its piece, and says it again after a crash.
@@ -352,7 +369,7 @@ export function createHud(stage) {
     }
     if (danger) {
       const what = danger === doorDanger ? (danger.what === 'lens' && danger.fire ? 'beam' : danger.what === 'bar' && danger.upright ? 'upright' : danger.what) : danger.what;
-      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : danger === stoneDanger ? STONES : danger === climbDanger ? CLIMB : DANGERS)[what];
+      const [title, act, clear, riding] = (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === trackDanger ? TRACK : danger === stoneDanger ? STONES : danger === burnDanger ? BURN : danger === climbDanger ? CLIMB : DANGERS)[what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
@@ -364,7 +381,9 @@ export function createHud(stage) {
     set('fireOn', Number.isFinite(behind), (v) => { el.fire.hidden = !v; });
     if (Number.isFinite(behind)) set('fireFill', Math.round(Math.max(0, 1 - behind / (CFG.FIRE_WARN * 3)) * 100), (v) => { el.fireFill.style.width = `${v}%`; el.fire.classList.toggle('near', v > 66); });
     const chasers = !fight && sim.enemies.some((e) => e.from === 'behind' && e.chase === 'up');
-    const edge = Math.max(Number.isFinite(behind) ? 1 - behind / CFG.FIRE_WARN : 0, chasers ? 0.55 : 0);
+    // Stage 6's wreckage behind, coming (burn.js): the nearer, the brighter.
+    const soonest = fight ? Infinity : Math.min(Infinity, ...debrisBehind(sim).map((q) => q.t));
+    const edge = Math.max(Number.isFinite(behind) ? 1 - behind / CFG.FIRE_WARN : 0, chasers ? 0.55 : 0, Number.isFinite(soonest) ? 0.85 - 0.12 * Math.min(4, soonest) : 0);
     set('behind', Math.round(Math.max(0, Math.min(1, edge)) * 20), (v) => { el.behind.hidden = !v; el.behind.style.opacity = (v / 20).toFixed(2); });
     if (street) {
       const [title, act] = STREET[street.what];

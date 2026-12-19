@@ -144,11 +144,10 @@ It plays with the phone either way up, but is laid out for it on its side.
   key, button or tap brings up the stage menu. Taking a stage there brings up
   its launch briefing, with the controls of the device in hand, over the level
   drifting by; another press launches.
-- **A stage menu** with a place for each of the six stages, four of them built. Clearing one opens
-  the next. Those not open yet, and those not in the game yet, are greyed-out
+- **A stage menu** with a place for each of the six stages, all of them in
+  the game. Clearing one opens the next. Those not open yet are greyed-out
   question marks. Practice runs open nothing. For development, `?stage=2` in
-  the address flies a stage whether it is open or not, and `?stage=6` the
-  stage put together but not in the menu yet, as practice.
+  the address flies a stage whether it is open or not.
 - **Stage 1, Station Meridian:** a curving path over a station's hull, down a
   service trench, through a blast-door race and a roofed conduit, out across
   the inner ring and through a gate into the reactor.
@@ -319,8 +318,8 @@ It plays with the phone either way up, but is laid out for it on its side.
   mech, its fins make a ward, and the mech is safe only in the shadow behind
   it; out of it, three hull. The fins fail one by one, the rival is thrown
   back dark towards the planet, and the mech goes on in.
-- **The crab,** stage 6's last boss, built first (by itself, as practice that
-  pays nothing: `?arena=core`; the stage is not in the menu yet). A machine
+- **The crab,** stage 6's last boss (by itself, as practice that pays
+  nothing: `?arena=core`). A machine
   like a crab in the room that drives the asteroid, white and violet, with six
   rods round a lit well. Its shell turns everything aside; it goes sideways
   quickly and turns slowly, and behind it nothing of its own or of the mech's
@@ -334,16 +333,19 @@ It plays with the phone either way up, but is laid out for it on its side.
   floor from the lens with what cover shadows left dark. A mech it can see
   loses three hull, shield or dash or not; only cover saves it. A rod it burns
   drops into the floor; a claw stands every beam. Below a third the beam
-  comes twice.
-- **Stage 6, Starfall, put together** (not in the menu yet; as practice that
-  pays nothing: `?stage=6`): over the plateau to the dish and the duel there,
-  then, once the rival has gone and the dome is out, over the dish's far rim
-  and on, with the rival coming down to fly beside the mech; along the seam
-  to the hangar door, and through it to the crab in the core. The drop and the
-  climb are stand-ins for now: a level stretch of the plateau each side of the
-  dish, then the seam. Lost past the rim, R takes the lift-off again, and lost
-  to the crab, the core again (with at least half the hull), and Space the
-  whole stage.
+  comes twice. Destroyed, it drops down the well, and the mech turns and
+  flies itself out the way it came in: the stage is clear once it has gone.
+- **Stage 6, Starfall,** the last: out of a drop ship's launch chute and
+  down at the planet, nose first, on a path stood on end. Through the burn,
+  where speed is heat (a gauge fills above 1.0x, and full costs a hull) and
+  wreckage comes down behind the mech faster than 1.0x: let it by to one side,
+  or keep ahead of it and cook. Through the shield and the storm to the
+  plateau, the dish and the duel there; once the rival has gone and the dome
+  is out, over the dish's far rim and up on end, with the rival coming down to
+  fly beside the mech, through the rockfall and under the asteroid; along the
+  seam to the hangar door, and through it to the crab in the core. Lost past
+  the rim, R takes the lift-off again, and lost to the crab, the core again
+  (with at least half the hull), and Space the whole stage.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -423,11 +425,10 @@ train's speed whatever the throttle, a crash to fly into, their lines and what
 the HUD says, and the test pilot past them all untouched), the heat haze
 (strongest at noon, none in the storm, and nothing drawn without its depth),
 and that the test pilot clears it and doing nothing does not. On stage 6: that
-it is put together but not in the menu, its two arenas in order on a straight
-path, the dish left only over its rim once the rival has gone, the places a
+it is in the menu, the last, its two arenas in order on its path, the dish left only over its rim once the rival has gone, the places a
 run is taken up again (the lift-off and the core's gate) and that such a run
 is the same every time, can be cleared and never pays more than one clear,
-and that the test pilot flies it all and doing nothing does not. At the dish: the mount and the bowl over the
+and that the test pilot flies it all and doing nothing does not. In the burn: that heat costs a mech held flat out and not one held at 1.0x, that wreckage never catches a mech flat out and every piece catches one at the slowest, that the test pilot lets it all by, and that shots scatter there and nowhere else. At the dish: the mount and the bowl over the
 ground (with room under it, and its underside solid), the rival's hit points
 and fins, the cut (what it costs in the fan and at its height, and nothing
 over it, under it, out of its reach, out of a fan that has locked, or behind
@@ -460,6 +461,7 @@ hear the sound: look at those in the browser.
 | `src/walker.js` | Stage 3's boss, the walker: its four legs and where its feet and knees are, its walk round the plaza, its attacks (the steps and their rings, the volley, the sweep, the pulse, the missiles), and its fall when two legs are gone; no three.js |
 | `src/hall.js` | Stage 4's relay hall: the rival and its three relays as one fight, its guard, its going down and the window, the fins (their wards and their lines), the arcs off a broken relay and a relay under fire, its going through the far door, and the mech flown out after it; no three.js |
 | `src/escape.js` | Leaving an arena for the path (by a far door or over a far rim) and on to the next arena; the places a run is taken up again (stage 4's far door, stage 6's lift-off and the core's gate) and what the mech had there; stage 4's way out: the fire behind, the rival flying ahead (its cut, its turn and its rush, and its lance at the bulkhead), and what the HUD says of it all; and the rival flying beside on stage 6's path (handed to companion.js while the stage has `acts`); no three.js |
+| `src/burn.js` | Stage 6's burn: the heat that the throttle fills and its toll, the wreckage coming down behind the mech (which catches it only if it is slower) and what the HUD's box says of both, and the scatter of shots fired in it; no three.js |
 | `src/rockfall.js` | Stage 6's rockfall: everything laid in it still until the mech comes to where it begins, then coming down the tube together at a speed of its own; the small stones, which break to the rifle and are a crash to fly into; and what the HUD's box says once the mech is in the way of one; no three.js |
 | `src/companion.js` | The rival beside the mech on stage 6's climb and along the seam: its lance at what the mech is not shooting (on the lift-off, at what is on its own line), what it brings down paying the mech nothing, the stone and the frames it cuts open ahead of the mech, its roll to fly backwards under the asteroid, and what the HUD's box says of it; no three.js |
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
@@ -496,7 +498,7 @@ hear the sound: look at those in the browser.
 | `src/art/wreck.js` | Stage 4's cruiser, blown apart ahead of the mech: our beams on it, its middle going up section by section from stern to bow, its two sides drifting off torn open, the fragments, and what was its middle in the way (keel beams, chunks of hull, plates of armour) |
 | `src/art/hall.js` | The relay hall: the drum, the reactor well and its column, the relays with their wards and what is left of them, the conduits and gantry, and the far door cut open |
 | `src/art/dish.js` | Stage 6's shield station: the dusk sky and the shield's lattice (going dark at the end) with the asteroid behind it (growing up the lift-off), the peaks, the cloud below the plateau, the ridges of the pull-out, the station's dome, its generators, bunker and small dishes, and the great dish: its mount, its bowl with panels that come off and fall, the feed arm, the column of light, and its fall |
-| `src/art/starfall.js` | Stage 6's drop and climb, the path on end: the planet under the drop (its cloud, seas and cities, worked out per point), the shield's cells and the ring where the mech goes through, the drop ship (dropship.js), the dish's column of light, the burn's sheath and embers and the flyers burning in it, the flak, the storm's walls, banks and gun platforms; the climb's sky with the asteroid as a body of its own, burning underneath, the stones and their fire coming down the tube (the big ones moved as one, the small ones each where it is) and the line that runs ahead of each, the stone that fills the tube and its halves parting where the rival cuts it, the smoke at the top; and the seam (rock.js), kept out of sight until it is near |
+| `src/art/starfall.js` | Stage 6's drop and climb, the path on end: the planet under the drop (its cloud, seas and cities, worked out per point), the shield's cells and the ring where the mech goes through, the drop ship (dropship.js), the dish's column of light, the burn's sheath and embers (hotter with the mech's heat), the flyers burning in it and the wreckage coming down behind with its lines, the flak, the storm's walls, banks and gun platforms; the climb's sky with the asteroid as a body of its own, burning underneath, the stones and their fire coming down the tube (the big ones moved as one, the small ones each where it is) and the line that runs ahead of each, the stone that fills the tube and its halves parting where the rival cuts it, the smoke at the top; and the seam (rock.js), kept out of sight until it is near |
 | `src/art/dropship.js` | Stage 6's drop ship, made in code: the launch chute through its belly that the drop begins in, lit along its length and red round its mouth, and the hull round it with its engines lit, which only the side-on camera sees once the mech is out |
 | `src/art/rock.js` | Stage 6's seam and the way in: the trench where the ship is built into the rock (bare rock down one side, plating with red lamps down the other, the weld between), the ship's side, the wall the door is in, the throat and the white bay, the frames across the seam and their leaves swinging open where the rival cuts them, the asteroid's sky with the planet behind, and the light going from red outside to white in |
 | `src/art/door.js` | The hangar door, made in code: the shutter and its fall, the projectors and the barrier's cells, the batteries turning to aim, the bays and their hatches, the bar of light (a line flat or upright, then a bar of fire), and the lens: gathering, its shaft to the rival's ward, the light streaming round the shadow, the shadow's edge, the mark where the mech is, and the lens sinking when spent |

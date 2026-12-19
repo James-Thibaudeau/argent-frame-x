@@ -357,6 +357,10 @@ export function createAudio() {
       // Stage 6's release, down the drop ship's chute: the clamps, a clank, and
       // the chute's rush, falling away.
       else if (e.type === 'launch') { tone('square', 140, 55, 0.18, 0.12); noise(0.12, 0.35, 2400, 600); after(90, () => { noise(1.4, 0.3, 900, 140); tone('sine', 70, 34, 1.2, 0.3); }); }
+      // Stage 6's burn (burn.js): the heat costing a hull, a scorch and a
+      // warble; and wreckage from behind, a clang and its rush going by.
+      else if (e.type === 'overheat') { noise(0.6, 0.35, 3000, 400); tone('square', 880, 440, 0.3, 0.06); after(160, () => tone('square', 880, 440, 0.3, 0.06)); }
+      else if (e.type === 'debrishit') { tone('triangle', 160, 50, 0.35, 0.3); noise(0.9, 0.35, 1400, 120); }
       else if (e.type === 'shieldskin') { noise(0.7, 0.4, 5200, 900); tone('triangle', 1760, 440, 1.4, 0.07); tone('sine', 220, 70, 0.9, 0.25); }
       else if (e.type === 'flagship') { noise(2.4, 0.7, 900, 40); tone('sine', 60, 18, 2.4, 0.7); after(300, () => noise(1.6, 0.4, 2600, 120)); }
       // Stage 5's engine. Its klaxon as a wing leaves the racks, and each drone

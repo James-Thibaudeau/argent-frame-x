@@ -37,7 +37,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -80,8 +80,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   with `home` set, steered by `steerFoes()` in `src/lasers.js`.
 - A stage is a definition in `STAGES` in `src/stage.js`, tried with
   `?stage=<n>`, which ignores the stage menu's lock (clearing a stage opens
-  the next: `src/save.js`). One put together but not in the menu yet is in
-  `COMING` (stage 6), and is practice (`trial: 'stage'`).
+  the next: `src/save.js`). One put together but not in the menu yet goes in
+  `COMING` (none now), and is practice (`trial: 'stage'`).
 - A stage's arenas are a list in order along the path (`stage.arenas`;
   `stage.arena` is the first). Each sim has a copy of the stage of its own,
   `sim.stage`, whose `arena` is the one the run is at, moved on to the next
@@ -140,8 +140,11 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   set; one the beam burnt goes in `c.felled` and out of
   `sim.arenaObstacles`. A claw destroyed is `c.thrown` while it flies and then
   a box in `c.fallen` and in `sim.arenaObstacles`, with `claw` set.
-  `crabWarning()` is what the HUD's box says of it.
-- Stage 6 is put together (`STAGE_6` in `src/stage.js`, in `COMING`): the
+  `crabWarning()` is what the HUD's box says of it. Once it has gone down the
+  well the mech is flown out (`flown`, as the engine's is): back through the
+  gate it came in by (`out: 'gate'`, which `confine()` lets it through) and
+  up the way in, and the stage is clear once it is `CRAB_OUT` past the wall.
+- Stage 6 is the last stage (`STAGE_6` in `src/stage.js`): the
   dish in the middle of the path, the hangar door held on it and the core at
   the end. The pull-out and the lift-off are drawn by the dish's place
   (sections with `look: 'dish'`), the rest of the drop and the climb by
@@ -176,6 +179,14 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/art/starfall.js`, not `render.js`. `sim.rockfall.off` is how far they
   have come, which is how the big ones are drawn. `stoneWarning()` is what the
   HUD's box says.
+- Stage 6's burn is `src/burn.js`, over `stage.burn` (from..to). In it speed
+  is heat: `p.heat` fills above 1.0x, and full costs a hull (the shield first).
+  Wreckage laid with `wreckage()` in `src/stage.js` comes down behind the mech
+  at `DEBRIS_SPEED`: `sim.debris`, not obstacles, so `sim.obstacles` keeps its
+  order; the autopilot lets it by (`debrisBehind()`). Every shot fired in the
+  burn, the mech's and the enemy's, goes through `scatter()`, which has numbers
+  of its own so that nothing else the seed decides moves; the lasers do not.
+  `debrisWarning()` and `heatWarning()` are what the HUD's box says.
 - Stage 6's hangar door is a fight on the path (below) in a box: `hangar()` in
   `src/stage.js` lays it with `box` and `face` set, so the mech is kept in
   front of the door, facing it, with the chase camera, and W / S are nearer

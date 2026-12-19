@@ -877,7 +877,7 @@ const SEAM = {
 // itself, stage 5's battle car, and stage 6's hangar door.
 export const PATHS = { street: STREET, train: TRAIN, door: SEAM };
 
-// --- Stage 6: Starfall, put together (not in the menu yet) --------------------------
+// --- Stage 6: Starfall, the last -------------------------------------------------------
 // Its two fights and the hangar door between them, on one path that stands on
 // end. The drop: out of a ship in low orbit and down at the planet, nose first,
 // through the shield's skin and a storm front, levelling out of the cloud's
@@ -917,6 +917,8 @@ const STAGE_6 = {
   // from behind, and from `seam` it is further ahead.
   acts: { help: ROCKFALL - 60, roll: [UNDER + 240, UNDER + 640], seam: SEAM_6 - 200 },
 
+  // The burn (burn.js): from where the air begins to where the shield is.
+  burn: { from: 800, to: 1800 },
   sections: [
     { from: 0,        kind: 'open',   hw: 30, hh: 16, name: 'Release',    look: 'release' },
     { from: 800,      kind: 'open',   hw: 22, hh: 12, name: 'The burn',   look: 'burn' },
@@ -952,7 +954,7 @@ const STAGE_6 = {
   },
 
   layout(tools) {
-    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, rockfall, stones } = tools;
+    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, rockfall, stones, wreckage } = tools;
     // --- Release: out of the drop ship's bay, nose down at the planet. The
     // station's pickets come up to meet the mech: flyers from ahead,
     // interceptors from behind, the first gunship. The ship is the place's
@@ -965,7 +967,19 @@ const STAGE_6 = {
     gunship(690, 0, 2);
 
     // --- The burn: into the air, the sky going from black to blue. Flyers
-    // from ahead, more interceptors from behind.
+    // from ahead, more interceptors from behind, and wreckage coming down
+    // behind the mech (burn.js): slower than it, it is caught up; faster, it
+    // cooks. Each piece leaves a way past it, and none comes with another.
+    wreckage(830, -22, -6, -12, -2, 7);          // a plate low on the left
+    wreckage(930, 4, 22, -3, 5, 5);              // a beam across the right
+    wreckage(1030, -4, 4, -12, 12, 6);           // a frame upright in the middle
+    wreckage(1120, -22, 2, 4, 12, 8);            // a plate high on the left
+    wreckage(1220, 8, 18, -12, 12, 6);           // upright on the right
+    wreckage(1310, -14, 14, -12, -4, 7);         // a plate along the floor
+    wreckage(1410, -22, -10, -6, 12, 6);         // upright on the left
+    wreckage(1500, -6, 22, 3, 12, 8);            // a plate high on the right
+    wreckage(1600, -10, 10, -4, 4, 6);           // a chunk in the middle
+    wreckage(1690, 6, 22, -12, 0, 7);            // low on the right
     flyerWave(920, 3, -1);
     interceptor(1060, -1);
     flyerWave(1220, 3, -2);
@@ -1549,8 +1563,8 @@ export function roofOver(roofs, s0, s1, x0, x1) {
 // counted from 1. After them, those put together but not in the menu yet
 // (COMING): each can be flown with ?stage=<n>, as practice that pays nothing
 // (it is built `trial: 'stage'`).
-const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5];
-const COMING = [STAGE_6];
+const STAGES = [STAGE_1, STAGE_2, STAGE_3, STAGE_4, STAGE_5, STAGE_6];
+const COMING = [];
 export const STAGE_COUNT = STAGES.length;
 export const STAGE_LAST = STAGES.length + COMING.length;
 export const STAGE_NAMES = STAGES.map((def) => def.name);
@@ -1790,6 +1804,11 @@ export function makeStage(number = 1, opts = {}) {
   // so in an event of that type, with the rest (a ship going up, ahead).
   const cues = [];
   const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
+  // Wreckage coming down the burn behind the mech (burn.js): as the mech passes
+  // `at` it starts DEBRIS_BEHIND behind it, filling x0..x1 and y0..y1 across
+  // the tube and `len` along it, and overtakes the mech if the mech is slower.
+  const debris = [];
+  const wreckage = (at, x0, x1, y0, y1, len = 6, look = 'debris') => debris.push({ at, x0, x1, y0, y1, len, look });
   // Something by the track (track.js), fixed to the ground, that comes down the
   // level at the train's speed: as the mech passes `at` it comes in ahead. kind:
   // 'gantry', 'tower' or 'bridge'; side: which side a tower stands on, 1 the right.
@@ -1861,7 +1880,7 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rockfall, stones, rand });
+  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rockfall, stones, wreckage, rand });
   if (rocks) rocks.spawns.sort((a, b) => a.s - b.s);
 
   obstacles.sort((a, b) => a.s0 - b.s0);
@@ -1928,5 +1947,7 @@ export function makeStage(number = 1, opts = {}) {
     sections, ...tube,
     obstacles, spawns, barrages, falls, batteries, cues, holds, track,
     rockfall: rocks,                                        // its rockfall, if it has one (rockfall.js): { at, speed, spawns }
+    burn: def.burn || null,                                 // its burn, if it has one (burn.js): { from, to }
+    debris: debris.sort((a, b) => a.at - b.at),             // the wreckage coming down behind the mech there
   };
 }

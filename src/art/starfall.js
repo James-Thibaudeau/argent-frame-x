@@ -35,6 +35,7 @@
 // of the way is in LIGHT, eased from one into the next.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from '../config.js';
 import { gapHalfWidth } from '../sim.js';
 import { buildRock } from './rock.js';
@@ -323,6 +324,54 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   streakG.setAttribute('heat', flameHeat);
   const streaks = new THREE.InstancedMesh(streakG, additive(shared, TAIL_VERT_H, TAIL_FRAG_H), FLAMES);
   for (const m of [flames, streaks]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 4; own.add(m); }
+
+  // --- The wreckage coming down the burn behind the mech (burn.js) ----------------------------
+  // Torn hull: a crumpled slab the size of its box in the rules, with frames
+  // sticking out of its back, white-hot on its front where the air meets it,
+  // in the same sheath of fire and streak as the flyers; and its line, as the
+  // stones' are, running on ahead of it down the tube. A few shapes, each
+  // stretched to the piece.
+  const wreckU = { uBurn: { value: 1 } };
+  const wreckMat = heated(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.13, 0.13, 0.15), roughness: 0.75, metalness: 0.25, flatShading: true }), [2.2, 0.6, 0.12], wreckU);
+  const wreckShapes = [0, 1, 2].map((k) => {
+    const parts = [];
+    // The skin, a plate across the front; and behind it the frames, torn off
+    // short, and the stringers that ran between them.
+    parts.push(new THREE.BoxGeometry(1, 1, 0.14, 12, 12, 1).translate(0, 0, -0.43));
+    for (let i = 0; i < 4; i++) {
+      const x = -0.36 + i * 0.24 + 0.04 * Math.sin(k * 3 + i), d = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(k * 7.1 + i * 3.3));
+      parts.push(new THREE.BoxGeometry(0.06, 0.9, d, 1, 4, 3).translate(x, 0.03 * Math.cos(i + k), -0.36 + d / 2));
+    }
+    for (let j = 0; j < 2; j++) parts.push(new THREE.BoxGeometry(0.85, 0.05, 0.1, 6, 1, 1).translate(0.04 * Math.sin(k + j), -0.22 + j * 0.44, -0.3));
+    const g = mergeGeometries(parts), a = g.attributes.position, heat = [], V = new THREE.Vector3();
+    for (let i = 0; i < a.count; i++) {
+      V.fromBufferAttribute(a, i);
+      const n = fbm3(V.x * 3 + k * 11, V.y * 3 + k * 5, k * 1.7, 3);
+      // Crumpled back from the front, and its edges torn in.
+      V.z += 0.22 * n * (0.5 + Math.abs(V.x) + Math.abs(V.y));
+      const edge = Math.max(Math.abs(V.x), Math.abs(V.y)), tear = 0.22 * Math.max(0, fbm3(Math.atan2(V.y, V.x) * 2.5 + k * 9, k, 0.5, 3) + 0.15);
+      const pull = 1 - tear * smooth((edge - 0.3) / 0.2);
+      V.x *= pull; V.y *= pull;
+      a.setXYZ(i, V.x, V.y, V.z);
+      // White-hot on the front, the torn edges hottest.
+      heat.push(Math.min(1, smooth((-V.z - 0.3) / 0.15) * (0.35 + 0.8 * Math.max(0, n + 0.25)) + 0.6 * smooth((edge * pull - 0.38) / 0.1) * smooth((-V.z) / 0.4)));
+    }
+    g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
+    g.computeVertexNormals();
+    return g;
+  });
+  const DEBRIS = 6, wrecks = [];
+  for (let i = 0; i < DEBRIS; i++) {
+    const m = new THREE.Mesh(wreckShapes[i % wreckShapes.length], wreckMat);
+    m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false;
+    own.add(m); wrecks.push(m);
+  }
+  const wreckFadeA = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS), 1);
+  const wreckLineG = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  wreckLineG.setAttribute('fade', wreckFadeA);
+  const wreckLines = new THREE.InstancedMesh(wreckLineG, additive(shared, LINE_VERT, LINE_FRAG), DEBRIS);
+  wreckLines.count = 0; wreckLines.frustumCulled = false; wreckLines.renderOrder = 2;
+  own.add(wreckLines);
 
   // --- The storm: its walls, the banks across the way, the platforms -------------------------
   // All in `storm`, out of sight until the mech is in it: the storm's top is
@@ -757,7 +806,9 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     sheath.visible = burn > 0.01;
     if (sheath.visible) {
       const fast = clamp(p.speed / CFG.BASE_SPEED, 0.6, 1.6);
-      sheathU.uHeat.value = burn * (0.45 + 0.55 * fast) * (0.9 + 0.1 * Math.sin(clock * 37));
+      // Hotter still as the mech's heat rises (burn.js), and flickering near full.
+      const hot = p.heat || 0;
+      sheathU.uHeat.value = burn * (0.4 + 0.45 * fast + 0.35 * hot) * (0.9 + (0.1 + 0.25 * smooth((hot - 0.7) / 0.3)) * Math.sin(clock * 37));
       placeAt(p.s, p.x, p.y, sheath.matrix); sheath.matrixWorldNeedsUpdate = true;
       W.setFromMatrixColumn(sheath.matrix, 2);           // back down the path
       // Shed off the nose, they slow in the air and fall behind.
@@ -785,6 +836,39 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
         }
       }
     }
+    // The wreckage: each piece stretched to its box, burning as the flyers do,
+    // and its line ahead of it down the tube while it is behind the mech:
+    // bright if the mech is in its way.
+    let nw = 0;
+    const r = CFG.PLAYER_RADIUS + 0.4;
+    for (const m of wrecks) m.visible = false;
+    for (const q of arena ? [] : sim.debris) {
+      // Each piece keeps its shape: the mesh of its number, unless that is taken.
+      const m = wrecks[q.id % DEBRIS].visible ? wrecks.find((x) => !x.visible) : wrecks[q.id % DEBRIS];
+      if (!m) break;
+      const w = q.x1 - q.x0, h = q.y1 - q.y0, len = q.s1 - q.s0, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2, k = Math.max(0.35, burnAt(q.s1));
+      placeAt((q.s0 + q.s1) / 2, cx, cy, m.matrix).scale(FS.set(w, h, len));
+      m.matrixWorldNeedsUpdate = true; m.visible = true;
+      // A sheath of fire would hide it, so its fire is a glow on its front and
+      // what it sheds off its torn edges, falling behind it.
+      world(q.s1 + 1, cx, cy, V);
+      fx.glow(V, 0.9 * Math.max(w, h), C.setRGB(1.6, 0.55, 0.15), 0.35 * k * (0.85 + 0.15 * Math.sin(clock * 31 + q.id * 2.3)));
+      W.setFromMatrixColumn(m.matrix, 2).normalize();
+      for (let i = Math.round(dt * 160 * k * (0.5 + Math.random())); i > 0; i--) {
+        const side = Math.random() < 0.5, a = Math.random();
+        const ex = side ? (Math.random() < 0.5 ? q.x0 : q.x1) : q.x0 + a * w, ey = side ? q.y0 + a * h : (Math.random() < 0.5 ? q.y0 : q.y1);
+        world(q.s1 - Math.random() * len, ex, ey, V);
+        fx.sparks(V, SC.copy(W).multiplyScalar(-CFG.DEBRIS_SPEED * CFG.BASE_SPEED * (0.6 + 0.2 * Math.random())), 1, C.setRGB(2.4, 0.9, 0.25), 6, 0.1, 0.6);
+      }
+      if (q.s0 <= p.s && !q.hit) {
+        placeAt(q.s1, cx, cy, FM).scale(FS.set(0.3, 0.3, -CFG.DEBRIS_LINE));
+        wreckLines.setMatrixAt(nw, FM);
+        wreckFadeA.setX(nw, p.x > q.x0 - r && p.x < q.x1 + r && p.y > q.y0 - r && p.y < q.y1 + r ? 1 : 0.35);
+        nw++;
+      }
+    }
+    wreckLines.count = nw;
+    if (nw) { wreckLines.instanceMatrix.needsUpdate = true; wreckFadeA.needsUpdate = true; }
     flames.count = streaks.count = nf;
     if (nf) { flames.instanceMatrix.needsUpdate = streaks.instanceMatrix.needsUpdate = true; flameHeat.needsUpdate = true; }
 
