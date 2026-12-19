@@ -352,6 +352,7 @@ export function spawn(sim, sp) {
   }
   const e = sim.enemies[sim.enemies.length - 1];
   if (sp.drop) e.drop = sp.drop;
+  if (sp.look) e.look = sp.look;             // what it is drawn as (FOE_LOOKS in stage.js): nothing here asks it
   e.salvage = CFG.SALVAGE[e.wall ? 'shield' : e.type];
   e.pace = sim.pace;
   // Where the rival flies beside the mech (stage.acts), one wave in each three

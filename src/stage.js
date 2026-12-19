@@ -28,12 +28,32 @@ export const WALL_MARGIN = 2;
 
 const BLEND = 160;            // distance over which one section's size eases into the next
 
+// What the enemy's small machines can be drawn as, kind by kind: each name is a
+// look, with a model of its own (tools/foes_model.mjs, src/art/foes.js). A
+// stage says which of them it has (`foes`), and what it lays takes them in
+// turn: flyers wave by wave, the rest one by one. An interceptor is the first
+// of its `interceptor`, or of its flyers. It is drawing only: every look of a
+// kind flies and fights alike.
+export const FOE_LOOKS = {
+  flyer: ['dart', 'hoop', 'hornet', 'kite', 'spike', 'vulture', 'cinder'],
+  gunship: ['hammer', 'barge', 'talon'],
+  turret: ['twin', 'lance', 'flak'],
+  mine: ['urchin', 'buoy', 'cage'],
+};
+const STATION_FOES = { flyer: ['dart', 'hoop', 'dart'], gunship: ['hammer'], turret: ['twin'], mine: ['urchin'] };
+const COAST_FOES = { flyer: ['hornet', 'dart', 'hornet'], gunship: ['barge'], turret: ['lance'], mine: ['buoy'] };
+const CITY_FOES = { flyer: ['kite', 'hoop', 'kite'], gunship: ['talon'], turret: ['flak', 'twin'], mine: ['cage'] };
+const SPACE_FOES = { flyer: ['spike', 'dart', 'kite'], interceptor: ['spike'], gunship: ['hammer', 'talon'], turret: ['twin', 'flak'], mine: ['urchin', 'cage'] };
+const DESERT_FOES = { flyer: ['vulture', 'hornet', 'vulture'], gunship: ['barge'], turret: ['lance'], mine: ['buoy'] };
+const STARFALL_FOES = { flyer: ['cinder', 'spike', 'cinder', 'kite'], interceptor: ['spike'], gunship: ['talon', 'hammer'], turret: ['flak', 'lance'], mine: ['cage', 'urchin'] };
+
 // --- Stage 1: Station Meridian -------------------------------------------------
 const STAGE_1 = {
   name: 'Station Meridian',
   music: 'meridian',          // its suite of tracks (score.js)
   brief: 'Reach the reactor. Destroy its warden.',
   look: 'station',            // what the scenery builds it as (src/art)
+  foes: STATION_FOES,         // what the enemy flies and stands here (FOE_LOOKS)
   seed: 7,                    // for the layout's random numbers
   length: 7600,               // where the scrolling stage's content ends
 
@@ -155,6 +175,7 @@ const STAGE_2 = {
   music: 'ilmara',
   brief: 'Cross the coast to their carrier. Face its ace on the deck.',
   look: 'coast',
+  foes: COAST_FOES,
   seed: 11,
   length: 9400,
 
@@ -331,6 +352,7 @@ const STAGE_3 = {
   music: 'veyra',
   brief: 'Take back the capital. Bring down the walker in its plaza.',
   look: 'city',
+  foes: CITY_FOES,
   seed: 31,
   length: 8800,
 
@@ -497,6 +519,7 @@ const STAGE_4 = {
   music: 'dawn',
   brief: 'Break into their flagship. Wreck its relays, and get out.',
   look: 'space',
+  foes: SPACE_FOES,
   seed: 43,
   length: HALL_AT,
   way: 1900,                                // the way out, from the far door to the end of the path
@@ -739,6 +762,7 @@ const STREET = {
   name: 'Veyra by night',
   music: 'veyra',
   look: 'city',
+  foes: CITY_FOES,
   seed: 23,
   length: 2900,
 
@@ -797,6 +821,7 @@ const TRAIN = {
   name: 'Sorrel Flats',
   music: 'sorrel',
   look: 'desert',
+  foes: DESERT_FOES,
   seed: 31,
   length: 1300,
 
@@ -863,6 +888,7 @@ const SEAM = {
   name: 'Starfall',
   music: 'starfall',
   look: 'rock',
+  foes: STARFALL_FOES,
   seed: 37,
   length: DOOR_AT + 600,
   companion: 0,               // from where the rival flies it beside the mech (escape.js)
@@ -909,6 +935,7 @@ const STAGE_6 = {
   music: 'starfall',
   brief: 'Stop the rival at the shield station. Then up, to meet what is coming down.',
   look: 'starfall',
+  foes: STARFALL_FOES,
   seed: 37,
   length: SEAM_6 + DOOR_AT + 600,
   companion: LIFT_OFF,
@@ -1389,6 +1416,7 @@ const STAGE_5 = {
   music: 'sorrel',
   brief: 'Catch their train. Work up it to the engine, and stop it.',
   look: 'desert',
+  foes: DESERT_FOES,
   seed: 53,
   length: GATE_5 - STORM.lead,
 
@@ -1665,6 +1693,9 @@ export function makeStage(number = 1, opts = {}) {
   const arenaDefs = opts.arena !== undefined ? [{ ...ARENAS[opts.arena], at: def.length }]
     : def.arenas ? def.arenas.map((a) => ({ at: def.length, ...a })) : [{ ...def.arena, at: def.length }];
   const rand = rng(def.seed);
+  // Which look the next of a kind takes: the stage's, in turn.
+  const foes = def.foes, taken = {};
+  const lookOf = (kind) => { const list = foes[kind] || foes.flyer; taken[kind] = (taken[kind] || 0) + 1; return list[(taken[kind] - 1) % list.length]; };
 
   // Numeric versions of `kind`, so the scenery can ease between kinds too.
   const sections = def.sections.map((sec) => ({
@@ -1723,7 +1754,7 @@ export function makeStage(number = 1, opts = {}) {
   });
   // An interceptor: a flyer that comes up from behind, at `side` of the tube.
   const interceptor = (at, side = 1, alt = 0) => spawns.push({
-    at, type: 'flyer', from: 'behind', side, bx: side * (9 + rand() * 4), by: alt, hold: 50 + rand() * 14,
+    at, type: 'flyer', look: lookOf('interceptor'), from: 'behind', side, bx: side * (9 + rand() * 4), by: alt, hold: 50 + rand() * 14,
     ax: 3 + rand() * 2, ay: 1.5 + rand() * 2, wx: 0.9 + rand() * 0.6, wy: 1.1 + rand() * 0.7,
     ph: rand() * 6.28, life: 11, fire: CFG.INTERCEPT_FIRE,
   });
@@ -1739,10 +1770,10 @@ export function makeStage(number = 1, opts = {}) {
   // of them are aimed at the rival beside the mech is by that (sim.js).
   let waves = 0;
   const flyerWave = (at, n, alt = 0) => {
-    const wave = waves++;
+    const wave = waves++, look = lookOf('flyer');
     for (let k = 0; k < n; k++) {
       spawns.push({
-        at: at + k * 22, type: 'flyer', wave,
+        at: at + k * 22, type: 'flyer', look, wave,
         bx: (k - (n - 1) / 2) * 8, by: alt + (k % 2 ? 3 : -2),
         hold: 54 + 14 * (k % 3),
         ax: 4 + rand() * 3, ay: 2 + rand() * 2.5,
@@ -1755,14 +1786,15 @@ export function makeStage(number = 1, opts = {}) {
   // A heavy flyer. drop: what it leaves when shot down.
   const gunship = (at, bx, by, drop) => {
     spawns.push({
-      at, type: 'gunship', wave: waves++, bx, by, hold: 80, drop,
+      at, type: 'gunship', look: lookOf('gunship'), wave: waves++, bx, by, hold: 80, drop,
       ax: 7 + rand() * 3, ay: 2.5 + rand() * 2, wx: 0.45 + rand() * 0.2, wy: 0.6 + rand() * 0.3,
       ph: rand() * 6.28, life: 19, fire: 1.6,
     });
   };
   // Mines hang in the way. Each is [x, y] across the tube at s.
   const mines = (s, spots, gap = 0) => {
-    spots.forEach(([x, y], i) => (field ? field.spawns.push({ type: 'mine', s: far(s + i * gap), x, y }) : spawns.push({ at: s + i * gap - 420, type: 'mine', s: s + i * gap, x, y })));
+    const look = lookOf('mine');         // a field of them is all of one look
+    spots.forEach(([x, y], i) => (field ? field.spawns.push({ type: 'mine', look, s: far(s + i * gap), x, y }) : spawns.push({ at: s + i * gap - 420, type: 'mine', look, s: s + i * gap, x, y })));
   };
   // Small stones in the rockfall, which break to the rifle: n of them in a
   // file from s, gap apart as the mech meets them at 1.0, each r across.
@@ -1781,8 +1813,9 @@ export function makeStage(number = 1, opts = {}) {
     else if (where === 'roof') { x = along * (hw - 2); y = hh - 0.6; }
     else if (where === 'left') { x = -hw + 0.6; y = along * (hh - 2); }
     else { x = hw - 0.6; y = along * (hh - 2); }
-    if (field) field.spawns.push({ type: 'turret', s: far(s), x, y, where, drop });
-    else spawns.push({ at: s - 420, type: 'turret', s, x, y, where, drop });
+    const look = lookOf('turret');
+    if (field) field.spawns.push({ type: 'turret', look, s: far(s), x, y, where, drop });
+    else spawns.push({ at: s - 420, type: 'turret', look, s, x, y, where, drop });
   };
 
   // A line of shells laid across the tube once the mech passes `at` (sim.js
@@ -1931,6 +1964,7 @@ export function makeStage(number = 1, opts = {}) {
 
   return {
     number: def.number || number, name: def.name, brief: def.brief, look: def.look, music: def.music,
+    foes,                                                   // the looks its enemies have, kind by kind (FOE_LOOKS)
     length: def.length,
     ...(def.sea === undefined ? {} : { sea: def.sea }),     // how high its sea lies, if it has one
     ...(def.above ? { above: (s) => def.above(s) } : {}),   // how far its floor is above the ground there, if not on it

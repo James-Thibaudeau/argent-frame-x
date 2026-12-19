@@ -21,11 +21,11 @@ import { walker } from './walker.js';
 import { loco as engine } from './loco.js';
 import { crab } from './crab.js';
 import { createFx } from './art/fx.js';
-import { makeStage } from './stage.js';
+import { makeStage, FOE_LOOKS } from './stage.js';
 import { streetY } from './run.js';
-import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
+import { loadModels, MECH_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
 import { PAINT, FOE_MATS } from './art/materials.js';
-import { createFoes } from './art/foes.js';
+import { createFoes, LOOKS } from './art/foes.js';
 import { createLancers, LANCER_MODELS } from './art/lancer.js';
 
 const q = new URLSearchParams(location.search);
@@ -50,7 +50,7 @@ scene.add(floor);
 scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2)), new THREE.LineBasicMaterial({ color: 0x1a8fa6 })));
 
 // What can be shown: name -> () => { object, radius, floorY, update(dt, t, opts) }
-const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...LANCER_MODELS], PAINT);
+const models = await loadModels([...MECH_MODELS, ...BOSS_MODELS, ...foeModels(), ...LANCER_MODELS], PAINT);
 const SHOWS = {
   mech() {
     const mech = buildMech(models);
@@ -230,18 +230,38 @@ SHOWS.battlecar = async () => {
 };
 // Enemies, shown one at a time as plain meshes.
 const foes = createFoes(scene, models);
-const still = (names, radius, floorY) => () => {
-  const g = new THREE.Group();
-  for (const name of names) {
-    g.add(new THREE.Mesh(models[name].hull, FOE_MATS.armor));
-    if (models[name].glow) g.add(new THREE.Mesh(models[name].glow, FOE_MATS.glow));
-  }
-  return { object: g, radius, floorY, update() {} };
+// One look, at the size the game draws it: a turret's head on its post.
+const foe = (look, kind) => {
+  const g = new THREE.Group(), k = LOOKS[look].size;
+  const add = (name, scale, y = 0) => {
+    for (const [geo, mat] of [[models[name].hull, FOE_MATS.armor], [models[name].glow, FOE_MATS.glow]]) {
+      if (!geo) continue;
+      const m = new THREE.Mesh(geo, mat);
+      m.scale.copy(scale); m.position.y = y;
+      g.add(m);
+    }
+  };
+  add(`foe_${look}`, new THREE.Vector3(k, k, k));
+  if (kind === 'turret') add('foe_post', new THREE.Vector3(1.75, 1.68, 1.75), -0.42);
+  return g;
 };
-SHOWS.drone = still(['drone'], 2.6, -1.2);
-SHOWS.gunship = still(['gunship'], 4.2, -2);
-SHOWS.mine = still(['mine'], 1.6, -1.8);
-SHOWS.turret = still(['turret_base', 'turret_head'], 2.4, -0.6);
+const ROOM = { flyer: [5.4, -2.4], gunship: [8, -3.4], turret: [4.6, -2.1], mine: [3, -2.6] };   // each kind's radius, and its floor
+for (const kind in FOE_LOOKS) {
+  for (const look of FOE_LOOKS[kind]) SHOWS[look] = () => ({ object: foe(look, kind), radius: ROOM[kind][0], floorY: ROOM[kind][1], update() {} });
+}
+// All of them at once: ?show=foes. The mines and turrets in front, the flyers
+// behind them, the gunships at the back.
+SHOWS.foes = () => {
+  const g = new THREE.Group(), GAP = { flyer: 10.5, gunship: 16, turret: 8, mine: 6.5 }, ROW = { flyer: 1, gunship: 17, turret: -13, mine: -13 }, MID = { turret: -13, mine: 12 };
+  for (const kind in FOE_LOOKS) {
+    FOE_LOOKS[kind].forEach((look, i, list) => {
+      const one = foe(look, kind);
+      one.position.set((MID[kind] || 0) - (i - (list.length - 1) / 2) * GAP[kind], kind === 'turret' ? -1.4 : 0, ROW[kind]);
+      g.add(one);
+    });
+  }
+  return { object: g, radius: 24, floorY: -3.5, ground: 4.5, tilt: 0.6, yaw: Math.PI, update() {} };
+};
 // A lancer, going through a wind-up, a thrust and what comes after, over and
 // over, with its strip on the floor; pose=stand, or wind, thrust, spent or
 // reel, holds it at that, and pose=wall is three of a roadblock.
@@ -305,6 +325,9 @@ async function show(name) {
   floor.scale.setScalar(current.ground || 1);
   scene.children.find((c) => c.isLineSegments).position.y = current.floorY + 0.01;
   if (!view.dist || name !== state.show) view.dist = current.radius * 3.4;
+  // A show may say where it is best seen from, where the address does not.
+  if (current.tilt !== undefined && !q.has('tilt')) view.tilt = current.tilt;
+  if (current.yaw !== undefined && !q.has('yaw')) view.yaw = current.yaw;
   state.show = name;
   const bar = document.getElementById('bar');
   bar.innerHTML = Object.keys(SHOWS).map((k) => `<a href="?show=${k}" class="${k === name ? 'on' : ''}">${k}</a>`).join('');

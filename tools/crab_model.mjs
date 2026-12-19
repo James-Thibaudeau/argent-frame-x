@@ -5,7 +5,7 @@
 //   node tools/crab_model.mjs --export   ... and export every part's GLB with Forma
 //
 // The machine at the heart of the asteroid: a broad flat shell, faceted, wider
-// than it is long, pale bone with violet plates along its ridge and its
+// than it is long, rust with dark umber plates along its ridge and its
 // flanks; in its face a lens behind two shutters that slide apart, small guns
 // round the lens, a brow of violet lamps over it; three hatches in its back,
 // sockets for the cables that hold it; under it a dark belly and, under the
@@ -39,8 +39,8 @@ const K = 1 / 6;
 const THIGH = 13, SHIN = 15, ARM = 12.5;
 
 const MAT = {
-  bone: 'mat("armor_pale", color=(0.78,0.77,0.8), metallic=0.35, roughness=0.36)',
-  plum: 'mat("armor_violet", color=(0.36,0.22,0.55), metallic=0.5, roughness=0.38)',
+  bone: 'mat("armor_rust", color=(0.5,0.2,0.08), metallic=0.4, roughness=0.5)',
+  plum: 'mat("armor_umber", color=(0.16,0.07,0.05), metallic=0.5, roughness=0.45)',
   frame: 'mat("frame", color=(0.09,0.095,0.11), metallic=0.9, roughness=0.45)',
   steel: 'mat("frame_steel", color=(0.36,0.37,0.4), metallic=0.9, roughness=0.35)',
   violet: 'mat("glow_violet", color=(1.5,0.7,3.0))',

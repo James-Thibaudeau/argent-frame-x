@@ -42,6 +42,8 @@ export const PAINT = {
   armor_light: 0xa9aaa6,
   armor_indigo: 0x35324a,
   armor_orange: 0xd96a1c,
+  armor_ash: 0x4a3832, armor_shell: 0x9a9388,      // the small machines': a burnt shield, and their pale parts
+  armor_rust: 0xb4582a, armor_umber: 0x57301f,     // the crab's: rust, and the darker plates on it
   frame: 0x191a1e,
   frame_steel: 0x6c7078,
   glow_visor: hdr(0.2, 1.2, 0.9),
@@ -58,8 +60,9 @@ export const MATS = {
 };
 // Enemies are drawn many at a time, so their plating is the cheaper kind.
 // Each instance's colour multiplies in: white normally, brighter when hit.
+// It has the mech's seams and wear all the same, laid on broader and fainter.
 export const FOE_MATS = {
-  armor: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.38 }),
+  armor: dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.38 }), { scale: 0.55, bump: 0.8, tint: 0.7, rough: 0.5, wear: 0.3, bare: 0x6c7078 }),
   frame: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.45 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

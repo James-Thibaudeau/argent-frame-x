@@ -39,7 +39,8 @@ by ear there: see `docs/MUSIC.md`.
 `http://localhost:8173/gallery.html` shows the models on their own, under the
 game's lighting: the mech in each pose, weapon level, back unit, frame mark,
 set of laser pods and blade (X swings it; standing, A brings the guns up), the enemies, the boss and the
-pickups. `?show=rival` is
+pickups. `?show=foes` is every look of flyer, gunship, turret and mine at
+once; each has a page of its own by its name (`?show=dart`, `?show=barge`). `?show=rival` is
 the rival ace's frame, standing; add `&pose=fly` or `&pose=run` for how it
 moves in the duel, and `&pose=wind`, `rush`, `open`, `reel`, `shift` or `swarm` for its
 attacks, and `&boost=1` for its second phase. `?show=walker` is stage 3's
@@ -203,7 +204,12 @@ It plays with the phone either way up, but is laid out for it on its side.
   are fixed to the world and arrive sooner at speed.
 - **Four enemies:** drones that weave and fire, turrets bolted to floors, walls
   and roofs, mines that arm when you come near and burst into a ring of
-  shots, and gunships that take a beating and fire spreads.
+  shots, and gunships that take a beating and fire spreads. Each kind has
+  several looks, and every stage has its own: darts and ring sentries over
+  the station, lift-fan hornets on the coast, flat kites in the city, needle
+  interceptors in the fleet, vultures over the desert, shielded cinders
+  coming down through the burn. A look is drawing only: every look of a kind
+  flies and fights alike.
 - **Pickups:** some enemies drop a green crystal (raises the weapon a level) or
   a blue cross (mends hull). They drift towards the mech when it passes near.
   One you do not need is worth points.
@@ -494,7 +500,7 @@ hear the sound: look at those in the browser.
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
-| `src/art/foes.js` | Enemies (instanced), the boss and its tells, the pickups |
+| `src/art/foes.js` | Enemies (instanced, a pool for each look a stage has: `FOE_LOOKS` in `src/stage.js`), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
@@ -582,6 +588,13 @@ node tools/mech_model.mjs --export
 It rewrites `assets/models/src/mech.forma` and exports every `mech_*.glb`.
 The export needs Forma's `forma-3d-mcp` on PATH, or its full path in the
 `FORMA_MCP` environment variable. Then look at the result in `gallery.html`.
+
+The enemy's flyers, gunships, turrets and mines are made the same way, all
+by one script: `node tools/foes_model.mjs --export` rewrites
+`assets/models/src/foe.forma` and exports a `foe_<look>.glb` for each look
+(and `foe_post.glb`, the foot every turret stands on). To add a look: write
+its part there, name it in `FOE_LOOKS` in `src/stage.js` and give it a size
+in `LOOKS` in `src/art/foes.js`, then put it in a stage's `foes`.
 
 The rival's frame is made the same way: `node tools/rival_model.mjs --export`
 rewrites `assets/models/src/rival.forma` and exports every `rival_*.glb`. Its

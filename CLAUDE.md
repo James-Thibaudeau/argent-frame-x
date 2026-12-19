@@ -99,6 +99,12 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   stage lays has a `look` its place's file draws, and the check holds it to that.
   Something that happens in the scenery as the mech passes a point is a cue,
   laid with `cue()`: the simulation makes it an event in `sim.events`.
+- A flyer, gunship, turret or mine is drawn as one of its kind's looks
+  (`FOE_LOOKS` in `src/stage.js`). A stage's `foes` says which it has, what it
+  lays takes them in turn (a wave of flyers is all of one look), and the
+  enemy carries it as `e.look`. It is drawing only: no rule asks it, and the
+  check says so. An enemy made with none (the engine's drones, the door's
+  fighters) is drawn as the first of its stage's.
 - An arena with no stage of its own yet is in `ARENAS` in `src/stage.js`, and
   is tried with `?arena=<name>` (key 7 for the deck, 8 for the plaza). A path
   with no stage yet is in `PATHS`, and is tried with `?path=<name>` (key 0 for
@@ -312,6 +318,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   keep the two in step.
 - The lancer's is too, by `tools/lancer_model.mjs` (`--export` as above). Its
   waist and grip are in `src/art/lancer.js` as well; keep the two in step.
+- The flyers, gunships, turrets and mines are too, all by
+  `tools/foes_model.mjs` (`--export` as above): one part for each look, and
+  `post`, the foot a turret stands on, which is one unit tall. Their sizes are
+  `LOOKS` in `src/art/foes.js`.
 - The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
   not stored in the models.
 

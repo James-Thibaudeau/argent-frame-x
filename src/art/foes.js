@@ -1,20 +1,32 @@
 // foes.js — the enemies, the boss and the pickups, as things the view can
-// draw. Enemies are pools of instanced models (drone, gunship, mine, turret
-// base and head); the boss is jointed (core, two arms that recoil, a halo of
-// six blades, an eye that shows what is coming); pickups are built here.
-// The view decides where everything is; nothing here reads the simulation
-// except the boss's own state.
+// draw. Enemies are pools of instanced models, one pool for each look that
+// was loaded (FOE_LOOKS in stage.js: the flyers, gunships, turrets' heads and
+// mines, and the post a turret stands on); the boss is jointed (core, two arms
+// that recoil, a halo of six blades, an eye that shows what is coming);
+// pickups are built here. The view decides where everything is; nothing here
+// reads the simulation except the boss's own state.
 
 import * as THREE from 'three';
 import { FOE_MATS, MATS, PAL } from './materials.js';
 import { mirrored } from './models.js';
 import { Bins, box, torus, prep } from './kit.js';
+import { FOE_LOOKS } from '../stage.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const WHITE = new THREE.Color(1, 1, 1);
 
 export const BOSS_SCALE = 1.1;
+
+// How big each look is drawn: its model's scale (tools/foes_model.mjs makes
+// them to these). `lamp` is the colour of the light it stands in.
+export const LOOKS = {
+  dart: { size: 1.9 }, hoop: { size: 2.0 }, hornet: { size: 1.9 }, kite: { size: 1.8 }, spike: { size: 1.8 }, vulture: { size: 1.8 }, cinder: { size: 1.9 },
+  hammer: { size: 1.6 }, barge: { size: 1.6 }, talon: { size: 1.6 },
+  twin: { size: 1.6 }, lance: { size: 1.6 }, flak: { size: 1.6 },
+  urchin: { size: 1.5 }, buoy: { size: 1.5 }, cage: { size: 1.5 },
+};
+const MOST = { flyer: 48, gunship: 8, turret: 48, mine: 48 };      // of one look, in one picture
 
 export function createFoes(scene, models) {
   // --- Instanced enemies ------------------------------------------------------
@@ -31,19 +43,17 @@ export function createFoes(scene, models) {
     };
     pools[key] = { hull: make(models[name].hull, FOE_MATS.armor), glow: models[name].glow ? make(models[name].glow, FOE_MATS.glow) : null, n: 0, max };
   };
-  pool('drone', 'drone', 48);
-  pool('gunship', 'gunship', 8);
-  pool('mine', 'mine', 48);
-  pool('turretBase', 'turret_base', 48);
-  pool('turretHead', 'turret_head', 48);
+  for (const kind in FOE_LOOKS) for (const look of FOE_LOOKS[kind]) if (models[`foe_${look}`]) pool(look, `foe_${look}`, MOST[kind]);
+  if (models.foe_post) pool('post', 'foe_post', MOST.turret);
   // The lancers' pieces (lancer.js), where there are any.
   if (models.lancer_legs) for (const [key, name, max] of [['lancerLegs', 'lancer_legs', 32], ['lancerTorso', 'lancer_torso', 32], ['lancerPike', 'lancer_pike', 16], ['lancerShield', 'lancer_shield', 24]]) pool(key, name, max);
 
   function begin() { for (const key in pools) pools[key].n = 0; }
   // tint multiplies the paint (white for none); light multiplies the lamps.
+  const has = (key) => key in pools;
   function put(key, matrix, tint, light) {
     const p = pools[key];
-    if (p.n >= p.max) return;
+    if (!p || p.n >= p.max) return;
     p.hull.setMatrixAt(p.n, matrix); p.hull.setColorAt(p.n, tint);
     if (p.glow) { p.glow.setMatrixAt(p.n, matrix); p.glow.setColorAt(p.n, light); }
     p.n++;
@@ -73,7 +83,7 @@ export function createFoes(scene, models) {
     }
   }
 
-  return { begin, put, end, boss, pickups };
+  return { begin, put, has, end, boss, pickups };
 }
 
 // --- The boss ---------------------------------------------------------------
