@@ -7,8 +7,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FOE_LOOKS } from '../stage.js';
 
-export const FOE_MODELS = ['drone', 'turret_base', 'turret_head', 'mine', 'gunship', 'boss_core', 'boss_arm', 'boss_blade'];
+// The warden's parts, and the enemy's small machines: one model for each look
+// (FOE_LOOKS in stage.js), and the post every turret stands on. foeModels(foes)
+// is what a stage with those looks needs; with none given, all of them.
+export const BOSS_MODELS = ['boss_core', 'boss_arm', 'boss_blade'];
+export function foeModels(foes = FOE_LOOKS) {
+  const looks = new Set(Object.values(foes).flat());
+  return [...looks].map((look) => `foe_${look}`).concat((foes.turret || []).length ? ['foe_post'] : []);
+}
 export const MECH_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'hand', 'rifle', 'lance', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid', 'blade'].map((n) => `mech_${n}`);
 
 const CREASE = 0.6;      // edges sharper than this (radians) stay hard

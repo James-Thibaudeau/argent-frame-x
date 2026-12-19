@@ -17,7 +17,7 @@ import { bladePose, wouldCut } from './blade.js';
 import { hullOf, inFootprint, tooFar } from './body.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
-import { loadModels, MECH_MODELS, FOE_MODELS } from './art/models.js';
+import { loadModels, MECH_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
 import { PAINT, PAL } from './art/materials.js';
 import { buildMech } from './art/mech.js';
 import { buildRival, RIVAL_MODELS } from './art/rival.js';
@@ -28,7 +28,7 @@ import { standing } from './loco.js';
 import { buildBattlecar, restingCar } from './art/battlecar.js';
 import { buildDoor } from './art/door.js';
 import { DECK } from './art/rock.js';
-import { createFoes } from './art/foes.js';
+import { createFoes, LOOKS } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
 import { createGuns } from './art/guns.js';
@@ -128,7 +128,7 @@ export async function createView(canvas, stage, rail) {
   const carHold = (stage.holds || []).find((h) => h.boss === 'battlecar') || null;
   const doorHold = (stage.holds || []).find((h) => h.boss === 'door') || null;
   const companion = stage.companion !== null || !!doorHold, great = dished || companion;
-  const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
+  const models = await loadModels([...MECH_MODELS, ...BOSS_MODELS, ...foeModels(stage.foes), ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   // What is put out of sight for the last picture, to be put back after it is drawn.
@@ -1160,37 +1160,42 @@ export async function createView(canvas, stage, rail) {
       if (e.type === 'lancer') { lancers.put(e, floorY(e.s), clock, tint, lamp, big, fx, camera.position); continue; }
       if (e.mite) continue;                         // the crab's: art/crab.js
       if (e.type === 'stone') continue;             // the rockfall's: art/starfall.js
+      // What it is drawn as: its own look, or (the engine's drones, the door's
+      // fighters) the first the stage has of its kind.
+      const look = foes.has(e.look) ? e.look : (stage.foes[e.type] || stage.foes.flyer)[0], size = LOOKS[look].size * big;
       if (e.type === 'flyer' || e.type === 'gunship') {
         // They face the mech, and bank as they weave.
-        const k = (e.type === 'gunship' ? 1.6 : 1.9) * big, ready = e.fireCd < 0.3 && e.rel < 150;
+        const k = size, ready = e.fireCd < 0.3 && e.rel < 150;
         M.identity().lookAt(V1, V2, up).setPosition(V1);
         M.multiply(M2.makeRotationZ(clamp(e.vx * 0.04, -0.7, 0.7))).scale(SC.set(k, k, k));
         TMP.setScalar((ready ? 2.6 : 1) * lamp);
-        foes.put(e.type === 'gunship' ? 'gunship' : 'drone', M, tint, TMP);
+        foes.put(look, M, tint, TMP);
         fx.glow(V1, e.radius * (ready ? 2.6 : 2), PAL.ember, ready ? 0.55 : 0.16);
       } else if (e.type === 'mine') {
         const armed = e.fuse >= 0, blink = armed ? (Math.floor(clock * 18) % 2 ? 4 : 0.5) : 0.8 + 0.3 * Math.sin(clock * 3 + e.id);
         placeAt(e.s, e.x, e.y, M);
-        M.multiply(M2.makeRotationY(clock * 0.5 + e.id)).multiply(M2.makeRotationX(clock * 0.31 + e.id * 2)).scale(SC.set(1.5, 1.5, 1.5));
+        // A buoy keeps its mast up, and only turns; the others tumble.
+        M.multiply(M2.makeRotationY(clock * 0.5 + e.id));
+        if (look === 'buoy') M.multiply(M2.makeRotationX(0.12 * Math.sin(clock * 1.3 + e.id))); else M.multiply(M2.makeRotationX(clock * 0.31 + e.id * 2));
+        M.scale(SC.set(size, size, size));
         TMP.setScalar(blink);
-        foes.put('mine', M, tint, TMP);
+        foes.put(look, M, tint, TMP);
         fx.glow(V1, armed ? 5 : 3, PAL.red, armed ? (blink > 1 ? 0.8 : 0.15) : 0.12);
       } else if (e.type === 'turret') {
         // The base is bolted to whichever surface it sits on; the head tracks the mech.
         const turnZ = e.where === 'roof' ? Math.PI : e.where === 'left' ? -Math.PI / 2 : e.where === 'right' ? Math.PI / 2 : 0;
         const reach = e.where === 'floor' || e.where === 'roof' ? 0.6 + FLOOR_MARGIN : 0.6 + 2;
-        const sy = (reach - 0.42) / 0.58;
+        // The post is one unit tall: from the collar, 0.42 under the head, down to the surface.
         placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationZ(turnZ));
         V3.setFromMatrixColumn(M, 1);
-        M2.copy(M);
-        M.multiply(new THREE.Matrix4().makeTranslation(0, -0.42 + 0.02 * sy, 0)).scale(SC.set(1.7 * big, sy, 1.7 * big));
+        M.multiply(M2.makeTranslation(0, -0.42, 0)).scale(SC.set(1.75 * big, reach - 0.42, 1.75 * big));
         const ready = !e.dead && e.fireCd < 0.25 && e.s - p.s > CFG.TURRET_RANGE_NEAR && e.s - p.s < CFG.TURRET_RANGE_FAR;
         TMP.setScalar(e.dead ? 0.02 : (ready ? 2.8 : 1) * lamp);
-        foes.put('turretBase', M, tint, TMP);
+        foes.put('post', M, tint, TMP);
         // One whose power is out hangs its head, wherever it was looking.
-        if (e.dead) { placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationY(Math.PI + 1.7 * Math.sin(e.s * 12.9))).multiply(M2.makeRotationX(-0.45)).scale(SC.set(1.6 * big, 1.6 * big, 1.6 * big)); foes.put('turretHead', M, tint, TMP); continue; }
-        M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(1.6 * big, 1.6 * big, 1.6 * big));
-        foes.put('turretHead', M, tint, TMP);
+        if (e.dead) { placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationY(Math.PI + 1.7 * Math.sin(e.s * 12.9))).multiply(M2.makeRotationX(-0.45)).scale(SC.set(size, size, size)); foes.put(look, M, tint, TMP); continue; }
+        M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(size, size, size));
+        foes.put(look, M, tint, TMP);
         fx.glow(V1, ready ? 4.5 : 3.2, PAL.violet, ready ? 0.6 : 0.14);
       }
     }

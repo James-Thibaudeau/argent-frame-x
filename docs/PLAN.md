@@ -2498,7 +2498,9 @@ has happened. The music is down to the drone. Then the gate.
 The room that drives the asteroid. A drum 150 in radius and 80 high, the size
 of stage 1's, so that the game ends in a room the size of the one it began
 in. White and violet, where everything else of the enemy's is charcoal and
-red: this is not the enemy the mech has been fighting.
+red: this is not the enemy the mech has been fighting. The crab itself is rust, with
+darker plates, and violet only in its lamps: old, and the one thing in the
+room that is not clean.
 
 - **The well:** the middle of the floor is grating 50 across, with the
   core's light coming up through it. Cables as thick as the mech hang from
@@ -3830,6 +3832,14 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 - The player's colours: mid grey armour, dusty indigo panels, light grey
   inserts, small orange accents, a green-cyan visor. Enemies are charcoal and
   red with amber lamps; the station's own machines, and the boss, glow violet.
+- The enemy's small machines have a look for each stage (built): each kind
+  (flyer, gunship, turret, mine) has several models, all charcoal and red, and
+  what tells them apart is the outline. The station has darts and ring
+  sentries, the coast lift-fan hornets and a twin-boom barge, the city flat
+  kites and a tall gunship with its wings swept down, the fleet needle
+  interceptors, the desert vultures, and the drop blunt-shielded cinders.
+  Their armour has the mech's panel seams, laid on broader and fainter. A
+  look changes nothing of how a thing flies or fights.
 - Feet: every mech has real feet, a heel-and-toe foot on an ankle, not legs
   tapering to a point. They can stand and land on them, and the feet trail
   behind in the flying pose.

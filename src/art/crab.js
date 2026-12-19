@@ -50,8 +50,9 @@ const smooth = (k) => k * k * (3 - 2 * k);
 export function buildCrab(models, { spot, placeAt, up, arena }) {
   const root = new THREE.Group();
   const m = (name) => models[`crab_${name}`];
-  // Pale plating with fine panelling laid on small, so that it reads as very large.
-  const paint = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.4 }), { scale: 0.8, bump: 0.9, tint: 0.7, rough: 0.5, wear: 0.35 });
+  // Rust: dull, and blotched plate by plate, worn through to dark scale. Its
+  // fine panelling is laid on small, so that it reads as very large.
+  const paint = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.62 }), { scale: 0.8, bump: 0.9, tint: 1.1, rough: 0.5, wear: 0.4, bare: 0x33221c });
   const bare = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.45 }), { scale: 1.6, bump: 0.8, tint: 0.8, rough: 0.5, wear: 0.3, bare: 0x4a4d55 });
   const lamps = () => new THREE.MeshBasicMaterial({ vertexColors: true });
   const piece = (model, mats) => {

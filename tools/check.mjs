@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { CFG, MUSIC } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
-import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings } from '../src/stage.js';
+import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings, FOE_LOOKS } from '../src/stage.js';
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup, spawn, movePlayerShots, reapEnemies } from '../src/sim.js';
 import { companionAct, companionTarget, companionWarning, theMechs } from '../src/companion.js';
@@ -5540,6 +5540,41 @@ for (const throttle of [-1, 0, 1]) {
   const again = fight(1, 'blade');
   ok('a fight with the blade is the same every time', again.s.boss.hp === b1.s.boss.hp && again.s.player.s === b1.s.player.s);
   console.log(`blade: at the boss ${b1.rate.toFixed(1)} damage a second, ${b3.rate.toFixed(1)} with the best, against the rifle's ${rifle.rate.toFixed(1)}`);
+}
+
+// --- What the enemy's small machines are drawn as ------------------------------
+{
+  const kinds = Object.keys(FOE_LOOKS), all = Object.values(FOE_LOOKS).flat();
+  const have = new Set(readdirSync(path.join(root, 'assets/models')));
+  const art = readFileSync(path.join(root, 'src/art/foes.js'), 'utf8'), written = readFileSync(path.join(root, 'tools/foes_model.mjs'), 'utf8');
+  ok('flyers, gunships, turrets and mines each have more than one look, and no look is of two kinds', kinds.join() === 'flyer,gunship,turret,mine' && kinds.every((k) => FOE_LOOKS[k].length >= 3) && new Set(all).size === all.length);
+  ok('every look has a model, written by tools/foes_model.mjs, and a size to be drawn at; a turret has its post',
+    all.every((l) => have.has(`foe_${l}.glb`) && written.includes(`part('${l}', [`) && new RegExp(`\\b${l}: \\{ size: [0-9.]+ \\}`).test(art)) && have.has('foe_post.glb'),
+    all.filter((l) => !have.has(`foe_${l}.glb`)).join());
+  // Every stage, and every practice path: what it lays is of its own looks.
+  const built = [...Array.from({ length: STAGE_LAST }, (_, i) => makeStage(i + 1)), ...Object.keys(PATHS).map((name) => makeStage(1, { path: name }))];
+  const laid = (st) => [...st.spawns, ...(st.rockfall ? st.rockfall.spawns : [])].filter((q) => kinds.includes(q.type));
+  ok('every stage says which looks it has, of every kind', built.every((st) => kinds.every((k) => Array.isArray(st.foes[k]) && st.foes[k].length >= 1 && st.foes[k].every((l) => FOE_LOOKS[k].includes(l)))
+    && (st.foes.interceptor || []).every((l) => FOE_LOOKS.flyer.includes(l))));
+  ok('everything a stage lays has one of its looks', built.every((st) => laid(st).every((q) => (q.from === 'behind' && st.foes.interceptor ? st.foes.interceptor : st.foes[q.type]).includes(q.look))),
+    built.flatMap((st) => laid(st).filter((q) => !q.look).map((q) => `${st.name} ${q.type}`)).slice(0, 4).join());
+  ok('a wave of flyers is all of one look, and so is a field of mines laid together', built.every((st) => {
+    const waves = new Map();
+    for (const q of st.spawns) if (q.type === 'flyer' && q.wave !== undefined) { if (!waves.has(q.wave)) waves.set(q.wave, q.look); else if (waves.get(q.wave) !== q.look) return false; }
+    return true;
+  }));
+  const menu = built.slice(0, STAGE_COUNT), flown = (st) => [...new Set(laid(st).filter((q) => q.type === 'flyer').map((q) => q.look))].sort();
+  ok('every stage in the menu flies at least two looks of flyer, and no two stages the same ones', menu.every((st) => flown(st).length >= 2) && new Set(menu.map((st) => flown(st).join())).size === menu.length,
+    menu.map((st) => flown(st).join('+')).join(' '));
+  ok('...and every look a stage names it lays, and every look there is some stage has', menu.every((st) => kinds.every((k) => st.foes[k].every((l) => laid(st).some((q) => q.type === k && q.look === l))))
+    && all.every((l) => menu.some((st) => laid(st).some((q) => q.look === l))), all.filter((l) => !menu.some((st) => laid(st).some((q) => q.look === l))).join());
+  ok('a stage and the stage before it do not share their gunship, their turret and their mine all three', menu.every((st, i) => i === 0 || ['gunship', 'turret', 'mine'].some((k) => st.foes[k][0] !== menu[i - 1].foes[k][0])));
+  // The simulation carries the look, and asks nothing of it.
+  const st = built[1], sim = createSim(st, { seed: 1 });
+  for (const k of kinds) spawn(sim, st.spawns.find((q) => q.type === k));
+  ok('an enemy is made with its spawn\'s look', sim.enemies.length === 4 && sim.enemies.every((e, i) => e.look === st.spawns.find((q) => q.type === kinds[i]).look && FOE_LOOKS[e.type].includes(e.look)));
+  const use = ['sim', 'arena', 'pilot', 'lasers', 'blade', 'held', 'loco', 'door'].map((f) => readFileSync(path.join(root, `src/${f}.js`), 'utf8')).join('\n');
+  ok('...and no rule asks what an enemy looks like', !/\b(e|en|tg|foe|enemy|target)\.look\b/.test(use.replace('e.look = sp.look', '')));
 }
 
 // --- Mines and gunships -----------------------------------------------------
