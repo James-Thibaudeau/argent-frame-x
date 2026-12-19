@@ -127,7 +127,6 @@ export const CFG = {
   ARENA_STAND: 2.5,         // how far the mech's middle is above the floor when it stands on it
   ARENA_RUN_ACCEL: 460,     // feet grip: on the ground it starts, stops and turns quicker than in the air
   ARENA_STRIDE: 4.5,        // ground covered per footfall when running
-  ARENA_WAY_TURN: 3,        // with the fight over and the way on over a far rim open, how fast the mech turns to face it, radians a second
 
   BODY_SHOVE: 110,          // the fastest a boss's solid body pushes the mech out of it, units/s
 
@@ -734,6 +733,9 @@ export const CFG = {
   DISH_STUMP: 12,           // ...and how tall the mount is after
   DISH_UP: 1.8,             // seconds after it lands before the rival gets up out of the wreck...
   DISH_LOOK: 2.6,           // ...and looks up at the sky, before it goes
+  DISH_OUT_TURN: 2.4,       // once it has gone the mech flies itself out: it turns to the far rim this fast, radians a second...
+  DISH_OUT_Y: 16,           // ...and goes over the floor this high, over the wreck
+  DISH_OUT_PICK: 6,         // ...first taking what the wreck left lying, for no longer than this, seconds
 
   // Stage 6's last boss (crab.js): a machine like a crab, the mind that steers
   // the asteroid, in the room that drives it. Its shell is measured as the

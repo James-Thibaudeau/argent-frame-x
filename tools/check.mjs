@@ -4672,22 +4672,42 @@ for (const throttle of [-1, 0, 1]) {
   ok('...the level is taken up again only once the mech is over the rim, and the core is next', tries.every((q) => q.rim && q.rim.rim && q.rim.mode === 'path' && q.rim.s >= D.exitS && q.rim.arena === C));
   ok('...where it would be taken up again: nowhere before the rim, then the lift-off, then the core', tries.every((q) => q.kept === '-1,0,1'), tries.map((q) => q.kept).join('; '));
   ok('...and once the dome is out the box says the way on is over the far rim', tries.every((q) => q.way && q.way.what === 'out' && q.way.m > 0 && q.way.m <= 2 * D.radius), JSON.stringify(tries.map((q) => q.way)));
-  // A person flies out over the rim, and has no key to turn the mech: it turns
-  // to the way on by itself. Facing anywhere when the way opens, holding
-  // forward alone (and up, over the wreck) takes it out onto the path.
-  const outBy = (face) => {
+  // The way out is not the player's to find: once the rival has gone and the
+  // way opens, the mech flies itself out over the rim, from wherever it was
+  // and facing anywhere, whatever is held. Until then it is the player's.
+  const toOpen = () => {
     const sim = createSim(st, { seed: 2, threat: level });
-    for (let i = 0; i < 700 / DT && sim.state === 'play' && !(sim.mode === 'arena' && !sim.boss && sim.exit && sim.exit.open >= 1); i++) { step(sim, pilot(sim), DT); sim.events.length = 0; }
-    const at = sim.t, l = Math.hypot(...face);
-    Object.assign(sim.player.face, { s: face[0] / l, x: face[1] / l });
-    for (let i = 0; i < 30 / DT && sim.state === 'play' && sim.mode === 'arena'; i++) {
-      step(sim, { ...NONE, throttle: 1, y: sim.player.y < D.floorY + 16 ? 1 : 0 }, DT); sim.events.length = 0;
+    let moved = null;
+    for (let i = 0; i < 700 / DT && sim.state === 'play' && !(sim.mode === 'arena' && !sim.boss && sim.exit && sim.exit.open >= 1); i++) {
+      // While the dish comes down, a stick held moves the mech.
+      if (moved === null && sim.mode === 'arena' && !sim.boss && sim.leaving) {
+        const was = sim.player.s;
+        for (let k = 0; k < 0.5 / DT; k++) { step(sim, { ...NONE, throttle: -1 }, DT); sim.events.length = 0; }
+        moved = Math.abs(sim.player.s - was);
+      }
+      step(sim, pilot(sim), DT); sim.events.length = 0;
     }
-    return { mode: sim.mode, s: sim.player.s, took: sim.t - at, face: sim.player.face };
+    return { sim, moved };
   };
-  const outs = [[-1, 0], [0, 1], [-0.6, -0.8], [1, 0]].map(outBy);
-  ok('...and the mech turns to it: held forward from any way it was facing, it is over the rim and on the path', outs.every((q) => q.mode === 'path' && q.s >= D.exitS && q.took < 15),
-    outs.map((q) => `${q.mode} at ${(q.s - D.exitS).toFixed(0)} after ${q.took.toFixed(1)}s`).join('; '));
+  const outFrom = ([ds, dx], face) => {
+    const { sim, moved } = toOpen(), p = sim.player, at = sim.t, l = Math.hypot(...face), y = D.floorY + CFG.ARENA_STAND;
+    Object.assign(p, { s: D.cs + ds, x: D.cx + dx, y, ps: D.cs + ds, px: D.cx + dx, py: y, vs: 0, vx: 0, vy: 0, grounded: true, groundY: D.floorY });
+    Object.assign(p.face, { s: face[0] / l, x: face[1] / l });
+    let wrong = false;
+    const lying = sim.pickups.map((u) => u.kind).sort().join(), took = [];
+    for (let i = 0; i < 30 / DT && sim.state === 'play' && sim.mode === 'arena'; i++) {
+      step(sim, { ...NONE, throttle: -1, x: 1, y: -1 }, DT);
+      for (const e of sim.events) if (e.type === 'pickup') took.push(e.kind);
+      sim.events.length = 0;
+      if (Math.hypot(p.s - D.cs, p.x - D.cx) > D.radius + 40) wrong = true;
+    }
+    return { mode: sim.mode, s: p.s, took: sim.t - at, wrong, moved, lying, picked: took.sort().join() };
+  };
+  const outs = [[[-90, 0], [-1, 0]], [[0, 100], [0, 1]], [[95, -10], [-1, 0]], [[-40, -90], [-0.6, -0.8]]].map(([at, face]) => outFrom(at, face));
+  ok('while the dish comes down the mech is the player\'s, and once the way on is open it flies itself out: from anywhere, facing anywhere, whatever is held, over the rim and on the path',
+    outs.every((q) => q.moved > 5 && q.mode === 'path' && q.s >= D.exitS && q.took < 12 && !q.wrong),
+    outs.map((q) => `${q.mode} at ${(q.s - D.exitS).toFixed(0)} after ${q.took.toFixed(1)}s, moved ${q.moved && q.moved.toFixed(1)}`).join('; '));
+  ok('...taking on the way what the wreck left lying: the repair on it and the power by it', outs.every((q) => q.lying === 'power,repair' && q.picked === 'power,repair'), outs.map((q) => `${q.lying} -> ${q.picked}`).join('; '));
   const idle = createSim(st, { threat: level });
   run(idle, 700, NONE);
   ok('doing nothing does not clear stage 6', idle.state === 'dead' && idle.player.s < D.entryS, `${idle.state} at ${idle.player.s.toFixed(0)}`);

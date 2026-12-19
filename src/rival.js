@@ -54,7 +54,7 @@ import { CFG } from './config.js';
 import { hurt } from './sim.js';
 import { between, confine, draw, solid, reachLength } from './arena.js';
 import { steerFoes } from './lasers.js';
-import { DISH_ATTACKS, atDish, beginCut, leaveDish, rushStopped, stepDish, swingCut, windCut } from './dish.js';
+import { DISH_ATTACKS, atDish, beginCut, flownDish, leaveDish, rushStopped, stepDish, swingCut, windCut } from './dish.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ATTACKS = [null, ['volley', 'rush'], ['swarm', 'rush', 'volley']];     // by phase, in turn
@@ -584,4 +584,9 @@ function leave(sim, boss, dt) {
   if (out && !boss.shell) { boss.shell = true; sim.events.push({ type: 'shellpass', s: boss.s, x: boss.x, y: boss.y }); }
 }
 
-export const rival = { spawn, step, leave };
+// The fight is over: at the dish the mech is flown out over the far rim once
+// the rival has gone (dish.js). On the deck the stage is clear, and the mech
+// stays the player's.
+function flown(sim, boss) { return boss.dish ? flownDish(sim, boss) : null; }
+
+export const rival = { spawn, step, leave, flown };

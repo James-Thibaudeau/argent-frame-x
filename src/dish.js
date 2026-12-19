@@ -34,11 +34,12 @@
 //     in the wreck and a power pickup by it. The rival gets up out of the
 //     wreck, its fins coming back to it, looks up at the sky for a while, and
 //     goes straight up. Once it has gone, where the path goes on from the
-//     station (stage 6's), the way on over the far rim is open (sim.exit).
+//     station (stage 6's), the way on over the far rim is open (sim.exit),
+//     and the mech flies itself out over it (flownDish).
 
 import { CFG } from './config.js';
 import { dropPickup, hurt } from './sim.js';
-import { beamDistance, beamLength, draw } from './arena.js';
+import { beamDistance, beamLength, draw, turn } from './arena.js';
 import { launchFins, makeFins, ready, stepFins } from './fins.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -366,6 +367,36 @@ export function leaveDish(sim, boss, dt) {
   }
   boss.speed = Math.hypot(boss.vs, boss.vx, boss.vy);
   if (!boss.gone) sim.clearT = Math.max(sim.clearT, 0.6);
+}
+
+// --- The way on ---------------------------------------------------------------------------
+// Once the rival has gone and the way on is open, the mech is no longer the
+// player's (rival.flown). It takes what the wreck left that is still lying
+// there, the nearest first (the repair on it and the power by it), then
+// turns to the far rim, climbs over the wreck, and flies out over the middle
+// of the rim, where the path takes it (arena.js). After DISH_OUT_PICK it goes
+// out whatever is left. Until the way opens, nothing: the mech is the
+// player's while the dish comes down.
+export function flownDish(sim, boss) {
+  if (!boss.gone || !sim.exit || sim.exit.open < 1) return null;
+  const p = sim.player, a = sim.stage.arena, high = a.floorY + CFG.DISH_OUT_Y;
+  boss.outT = (boss.outT || 0) + CFG.STEP;
+  let pick = null, near = Infinity;
+  if (boss.outT < CFG.DISH_OUT_PICK) {
+    for (const u of sim.pickups) {
+      const d = Math.hypot(u.s - p.s, u.x - p.x, u.y - p.y);
+      if (d < near && Math.hypot(u.s - a.cs, u.x - a.cx) < a.radius) { near = d; pick = u; }
+    }
+  }
+  const to = pick || { s: a.exitS + 20, x: a.cx, y: high };
+  const ds = to.s - p.s, dx = to.x - p.x, d = Math.hypot(ds, dx);
+  if (d > 1) turn(p.face, ds / d, dx / d, CFG.DISH_OUT_TURN * CFG.STEP);
+  const ahead = d > 1 ? (p.face.s * ds + p.face.x * dx) / d : 1;
+  // Up over the wreck first, and forward once it faces where it is going (a
+  // little before). Over a pickup it comes down to it, slower: it is drawn in.
+  const over = pick && d < 4, y = over ? pick.y : high;
+  const pace = p.y > high - 3 || over ? (pick ? clamp(d / 20, 0.35, 1) : 1) : 0.25;
+  return { throttle: Math.max(0, ahead) * pace, x: 0, y: clamp((y - p.y) / 4, -1, 1) };
 }
 
 // --- What the HUD's box says of it --------------------------------------------------------
