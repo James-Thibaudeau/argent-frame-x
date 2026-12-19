@@ -465,6 +465,14 @@ export const CFG = {
   STONE_LINE: 220,          // how far its line runs on ahead of each
   STONE_HP: 3,              // a small one: it breaks to the rifle
   STONE_SCORE: 60,
+  // Stage 6's burn (burn.js): speed is heat, and what is behind is coming.
+  HEAT_FILL: 3.6,           // heat fills at (speed / BASE_SPEED - 1) / this a second: six seconds flat out, about three in a boost
+  HEAT_TOLL: 0.5,           // full, it costs a hull and falls to this
+  HEAT_COOL: 0.5,           // out of the burn it cools this much a second
+  BURN_SCATTER: 0.025,      // shots fired in the burn are thrown off their line by up to this, in radians
+  DEBRIS_SPEED: 1.15,       // wreckage comes down at this of BASE_SPEED, whatever the throttle
+  DEBRIS_BEHIND: 70,        // starting this far behind the mech as it passes where it was laid
+  DEBRIS_LINE: 150,         // its line runs this far ahead of it down the tube
 
   // Stage 4's way in: a plate across the tube, the broadside's batteries and interceptors
   PLATE_HP: 70,             // the breach: ten seconds of fire at 1.0x, from 600 away
@@ -836,6 +844,9 @@ export const CFG = {
   CRAB_GUNS: [[15.2, -5.5, 4.5], [15.2, 5.5, 4.5], [15.2, -6.5, -1.5], [15.2, 6.5, -1.5]],
   CRAB_HAUL: 40,            // destroyed, the cables draw it back over the well this fast...
   CRAB_SINK: 14,            // ...and it drops through, at this many units/s each second
+  CRAB_WAIT: 1.6,           // gone, a moment to watch the well; then the mech turns and leaves by itself...
+  CRAB_LEAVE_Y: 6,          // ...as high as this, over the rods and through the middle of the way in...
+  CRAB_OUT: 60,             // ...and the stage is clear once it is this far up the way in past the wall
   CRAB_CLAW_SPEED: 70,      // how fast the tip of a claw goes where it is wanted...
   CRAB_CLAW_SNAP: 320,      // ...and as it snaps
 

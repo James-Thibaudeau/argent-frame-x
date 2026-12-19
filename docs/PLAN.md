@@ -2203,7 +2203,7 @@ stage 5, and this evening.
 | From | Section | Tube | Light | What is there |
 |---|---|---|---|---|
 | 0 | Release | open, 30 x 16 | Full sun, black sky, the planet's evening edge below | Out of the drop ship's bay, nose down, down a launch chute through its belly (built). The ship falls away behind. The enemy's pickets come up to meet the mech: flyer waves from ahead, interceptors from behind, the first gunship. |
-| 800 | The burn | open, 22 x 12 | The mech's own fire, orange; the sky going from black to blue | Into the air. The burn (below). Wreckage falling with the mech. Flyers that are burning too, each a streak. |
+| 800 | The burn | open, 22 x 12 | The mech's own fire, orange; the sky going from black to blue | Into the air. The burn (below). Wreckage falling with the mech. Flyers that are burning too, each a streak. (Built.) |
 | 1800 | The shield | open, 26 x 14 | The lattice, pale, with the sunset under it | The shield's skin comes up and the mech goes through it: light, and a jolt, and no harm. Under it the station's guns have the range: flak, laid as the barrage is. Gunships. A power pickup. |
 | 2300 | Cloud | canyon, 16 x 11 | Red and gold towers of cloud, lightning inside them | Down through a storm front lit from the side. Its towers are the walls. Arches of cloud to go over or under, mines strung between them, gun platforms holding station. A repair near the end. |
 | 2900 | Pull-out | open, 26 x 12 | Dusk, the last light on the peaks | Out of the cloud's floor over high country, and the path levels. Ridges to clear, turrets on the peaks, the last escorts. The column of light from the dish is ahead, and the mech goes in low over the plateau to the gate. |
@@ -2233,8 +2233,9 @@ stage 5, and this evening.
   behind. Each has a line that runs ahead of it down the tube and shows in
   the edge warnings, and is let by to one side.
 - **Nothing aims well in the burn.** Shots fired through it, the mech's and
-  theirs, scatter a little (proposed). The lasers are not affected, and it
-  is the place for them.
+  theirs, scatter a little: up to a fortieth of a radian, by numbers of their
+  own so that nothing else the seed decides moves. The lasers are not
+  affected, and it is the place for them.
 - **The floor** is the navigation plane stage 4 brings: a faint grid at the
   tube's floor, drawn as the HUD is, with the drop-line landing on it. The
   shield's cells and the cloud tops give the speed as well.
@@ -2649,7 +2650,8 @@ by itself, as it leaves stage 5: out through the shaft and the open door.
 Behind it the asteroid comes apart into stones small enough to burn. The
 last picture is the planet by night with the whole sky full of falling
 stars, over the plateau where the dish lies, and no shield needed. The stage
-is called clear when the mech has gone.
+is called clear when the mech has gone. (Built but for the last picture:
+the mech leaves by the way in; see Built so far.)
 
 - It is not flown. Stage 4 has the escape; this is the ending.
 - What follows it, a card or credits, is open, and so is whether the rival
@@ -2694,15 +2696,21 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
   boss and its own way on. The stage is clear after the second, when the
   mech has gone. (Built: `stage.arenas`.)
 - **Leaving an arena that has no door.** The station's dome goes out, and
-  the mech is handed to the path when it crosses the far rim or climbs
-  above where the dome was (proposed). The path leaves across the arena
-  from its gate, as stage 4's does, and pulls up beyond the rim. (Built
-  over the rim; climbing out comes with the path on end.)
+  the mech is handed to the path when it crosses the far rim. The path
+  leaves across the arena from its gate, as stage 4's does, and pulls up
+  beyond the rim. (Built.) Climbing out over where the dome's crown was is
+  left out (settled): the path turns up a hundred past the far rim, so a mech
+  over the crown would be hundreds of metres off the path's line, and
+  handing it over there would mean hauling it across to the line or making
+  the path start from wherever it is. The rim is the one way out, and the
+  dome's height is still capped once it is out.
 - **The burn:** heat as a number on the mech that the throttle fills and
   empties, its toll, its gauge in the HUD, and the scatter. The first thing
-  to leave out if the stage is too much.
+  to leave out if the stage is too much. (Built: `src/burn.js`.)
 - **Things from behind with a line:** stage 5's obstacles given a speed
-  greater than the mech's, and the autopilot taught to let them by.
+  greater than the mech's, and the autopilot taught to let them by. (Built:
+  the burn's wreckage, `sim.debris`, kept apart from the obstacles so that
+  their order along the path holds.)
 - **The duel at the dish.** The deck's duel (`src/rival.js`) with the fins
   switched on and the cut added, and an end of its own: the arena's
   definition says which fight it is. Cover that is off the floor, which the
@@ -2781,7 +2789,8 @@ with the rival beside the mech: the box and the barrier first, then the lens and
 shadow. Then two arenas in a stage and the two places to pick a run up. Then
 a path on end, the companion's shooting and its acts, and the drop and the
 climb as places. The burn comes last, if at all. The stage goes into
-`STAGES` only when it can be flown.
+`STAGES` only when it can be flown. (All built, and the stage is in
+`STAGES`, but for the last picture.)
 
 **Built so far (to be tuned by hand):** the core and the whole of the crab,
 at `?arena=core`, as practice that pays nothing: its walk, the claws and all
@@ -2840,8 +2849,8 @@ in three windows and forty to fifty seconds at no threat, and in four and
 fifty to seventy-five seconds at full; doing nothing is held there for ever. In the browser it
 has been looked at through the fight; it has not been played by hand yet.
 
-And the stage put together, at `?stage=6`, as practice that pays nothing
-(it is in `COMING` in `src/stage.js`, not `STAGES`, so not in the menu):
+And the stage put together, at `?stage=6` (first as practice that paid
+nothing, in `COMING` in `src/stage.js`; now in `STAGES`, below):
 the duel at the dish in the middle of the path, the hangar door held on it,
 and the core at its end. A stage's arenas are now a list (`stage.arenas`,
 `stage.arena` the first), and the simulation keeps a copy of the stage of
@@ -2935,16 +2944,43 @@ In the burn the flyers and gunships burn as the mech does: each in a sheath
 of fire as hot as the burn is where it is, with a streak behind it and
 embers off it.
 
-Not built yet: the burn's heat, wreckage and anything else coming down the
-tube from behind, and climbing out over the dome's crown. The test pilot flies it all, drop, dish, climb,
+The burn is built (`src/burn.js`). Heat is `p.heat`: above 1.0x it fills,
+in six seconds flat out and about three while a boost lasts (a boost runs
+out first); at 1.0x it holds and below it empties. Full, it takes the
+shield's charge or a hull and falls to half, with a scorch and a flash, and
+out of the burn it cools. A gauge under the dash's shows it while it is
+there, orange and then red and blinking, and the HUD's box says "Burning
+up" as it nears full while still rising. The mech's sheath burns hotter
+with it. Ten pieces of wreckage come down behind the mech, one at a time,
+each starting seventy behind it as it passes where it was laid and coming
+at 1.15x whatever the throttle: flat out none catches it, at the slowest
+every one does, and each leaves a way past it. Each is a torn piece of hull
+the size of its box, white-hot on its front and shedding fire off its
+edges; its line runs ahead of it down the tube, bright if the mech is in its
+way, the bottom edge of the screen lights as it nears, and the HUD's box
+says "Wreckage behind" with the seconds left. Flown into, it is a crash. The
+test pilot lets every one by, at the slowest and at 1.0x. Shots fired in the
+burn scatter a little.
+
+The end is built. Once the crab has gone down the well the mech is no
+longer the player's: after a moment it turns, climbs over the rods' tops and
+flies out the way it came in, through the gate and up the way in, with the
+camera behind it, and the stage is clear once it is sixty past the wall.
+That is "out through the shaft and the open door": the shaft in the core's
+roof is only where the cables come down. Not built: the last picture, the
+planet by night with the sky full of falling stars over the plateau. The
+result card comes up over the way in.
+
+Stage 6 is in the menu (`STAGES`), the last: clearing stage 5 opens it, and
+it is no longer practice. The test pilot flies it all, drop, dish, climb,
 door and core, in four and a half to five and a half minutes at the threat
 a sixth stage brings; a run taken up at either place is the same every
 time, can be cleared, and with the lost run before it never pays more than
 one clear. In the browser it has been flown through by the autopilot,
 section by section; it has not been played by hand yet.
 
-Next: the burn's heat and its wreckage, and the climb out over the dome's
-crown. And to try by hand: whether the rival's share of the kills is fun;
+Next: the last picture. And to try by hand: whether the burn's heat and its
+wreckage ask the right thing of the throttle; whether the rival's share of the kills is fun;
 whether its waiting at the stone reads; whether the stones come too fast flat
 out; and whether their lines read without cluttering the picture.
 

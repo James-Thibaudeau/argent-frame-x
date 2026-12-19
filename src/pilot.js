@@ -48,6 +48,7 @@ import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
 import { cutHits, inMark } from './dish.js';
 import { trackAhead } from './track.js';
 import { metAt } from './rockfall.js';
+import { debrisBehind } from './burn.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -760,6 +761,11 @@ export function pilot(sim) {
     if (e.type !== 'stone') continue;
     const s = metAt(p, e.s, e.vs), r = e.radius;
     if (s - p.s < p.speed * 0.5 && s + r > p.s - 2) moving.push({ kind: 'box', s0: s - r, s1: s + r, x0: e.x - r, x1: e.x + r, y0: e.y - r, y1: e.y + r });
+  }
+  // And the wreckage coming down behind it in stage 6's burn (burn.js) that
+  // will catch it soon: off its line, for as long as it takes to come by.
+  for (const { q, t } of debrisBehind(sim)) {
+    if (t < 1.5) moving.push({ kind: 'box', s0: p.s - 2, s1: p.s + Math.max(4, p.speed * (t + (q.s1 - q.s0) / Math.max(1, q.vs - p.speed))), x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1 });
   }
   const blocks = (o, x, y) => o.kind === 'box' && x > o.x0 - m && x < o.x1 + m && y > o.y0 - m && y < o.y1 + m;
   const framed = (o, x, y) => { inGap(o, x, y, GAP); return Math.abs(GAP[0]) > gapHalfWidth(o) - 1.2 || Math.abs(GAP[1]) > gapHalfHeight(o) - 1.2; };

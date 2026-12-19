@@ -19,6 +19,7 @@ import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage, dropPickup, spawn, movePlayerShots, reapEnemies } from '../src/sim.js';
 import { companionAct, companionTarget, companionWarning, theMechs } from '../src/companion.js';
 import { stoneWarning } from '../src/rockfall.js';
+import { debrisWarning, heatWarning, scatter as burnScatter } from '../src/burn.js';
 import { beamLength, BOSSES, nextPart } from '../src/arena.js';
 import { cutPower, restorePower, online } from '../src/power.js';
 import { STAND as RUN_STAND, onFoot, streetY, strikes } from '../src/run.js';
@@ -3403,8 +3404,8 @@ for (const throttle of [-1, 0, 1]) {
   const drawn = readFileSync(path.join(root, 'src/art/desert.js'), 'utf8');
   ok('the battle car is tried at the end of a path along the train, as practice', train.trial === 'path' && train.number === 5 && train.look === 'desert'
     && train.arena.boss === 'loco' && train.holds.length === 1 && H.boss === 'battlecar' && BOSSES.battlecar && typeof BOSSES.battlecar.spawn === 'function');
-  ok('the only stage with a fight on the path is stage 5, and it is this one', Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).every((st) => st.holds.length === (st.number === 5 ? 1 : 0))
-    && makeStage(5).holds[0].boss === H.boss);
+  ok('the stages with a fight on the path are stage 5, with this one, and stage 6, with the hangar door', Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).every((st) => st.holds.length === (st.number === 5 || st.number === 6 ? 1 : 0))
+    && makeStage(5).holds[0].boss === H.boss && makeStage(6).holds[0].boss === 'door');
   ok('its hull is one box on the sand down the middle of the tube, as long as the plan says', hull && hull.s0 === H.car && hull.s1 - hull.s0 === CFG.CAR_LONG
     && hull.x0 === -CFG.CAR_HALF && hull.x1 === CFG.CAR_HALF && hull.y0 === floor && hull.y1 === H.roof && H.roof === floor + CFG.CAR_ROOF && H.sand === floor
     && train.obstacles.filter((o) => o.hold === H.index).length === 1);
@@ -3992,8 +3993,8 @@ for (const throttle of [-1, 0, 1]) {
 
   // --- The place
   const cover = A.cover, mount = named(cover, 'mount')[0], bowl = named(cover, 'bowl');
-  ok('the dish is a dome 120 across the floor\'s radius, with the rival in it, as practice; no stage leads to it yet', yard.trial === 'arena' && A.shape === 'dome' && A.radius === 120 && A.look === 'dish' && A.boss === 'rival' && A.duel === 'dish'
-    && STAGE_NAMES.every((_, i) => makeStage(i + 1).arena.duel !== 'dish'));
+  ok('the dish is a dome 120 across the floor\'s radius, with the rival in it, tried as practice; only stage 6 comes to it, on its way', yard.trial === 'arena' && A.shape === 'dome' && A.radius === 120 && A.look === 'dish' && A.boss === 'rival' && A.duel === 'dish'
+    && STAGE_NAMES.map((_, i) => makeStage(i + 1)).filter((st) => st.arenas.some((q) => q.duel === 'dish')).map((st) => st.number).join() === '6');
   ok('...its music is stage 6\'s, the mid-boss\'s track', A.music === 'starfall' && A.cue === 'mid' && !!SUITES.starfall && !!SUITES.starfall.mid);
   ok('the mount is 24 across and 34 high, a little off the middle, and the great blade does not go through it',
     !!mount && mount.s1 - mount.s0 === 24 && mount.x1 - mount.x0 === 24 && mount.y0 === A.floorY && mount.y1 - A.floorY === 34 && mount.heavy
@@ -4266,7 +4267,8 @@ for (const throttle of [-1, 0, 1]) {
   const faced = (opts) => { const g = fighting(opts); for (const e of g.boss.claws) e.hp = 0; until(g, (q) => q.boss.ai === 'face' && !q.boss.thrown.length, 30); return g; };
 
   ok('the core is a drum with the crab in it, as practice', core.trial === 'arena' && A.shape === 'drum' && A.look === 'core' && A.boss === 'crab' && !!BOSSES.crab);
-  ok('no stage leads to it yet', STAGE_NAMES.every((_, i) => makeStage(i + 1).arena.boss !== 'crab'));
+  ok('only stage 6 comes to it, at its end', STAGE_NAMES.map((_, i) => makeStage(i + 1)).filter((st) => st.arenas.some((q) => q.boss === 'crab')).map((st) => st.number).join() === '6'
+    && makeStage(6).arenas.at(-1).boss === 'crab');
   const rods = A.cover;
   ok('its cover is six rods in a ring, standing on the floor, taller than the crab', rods.length === 6 && rods.every((o, i) => o.name === 'rod' && o.rod === i && o.y0 === A.floorY && o.y1 - A.floorY > 2 * HU + CFG.CRAB_LIFT + 10)
     && rods.every((o) => Math.abs(flat(mid(o), { s: A.cs, x: A.cx }) - rods.reduce((t, q) => t + flat(mid(q), { s: A.cs, x: A.cx }), 0) / 6) < 1));
@@ -4522,10 +4524,21 @@ for (const throttle of [-1, 0, 1]) {
   {
     g = faced(); c = g.boss;
     c.face.hp = 0;
-    let gone = null, clear = null;
-    all = watch(g, 12, hold(null), (q) => { for (const e of q.events) { if (e.type === 'crabgone') gone = q.t; if (e.type === 'clear') clear = q.t; } });
+    let gone = null, clear = null, off = null, out = null, at = null, hurts = 0;
+    all = watch(g, 24, hold(null), (q) => {
+      for (const e of q.events) {
+        if (e.type === 'crabgone') gone = q.t;
+        if (e.type === 'flyoff') off = q.t;
+        if (e.type === 'outofcore') out = q.t;
+        if (e.type === 'hurt' && off !== null) hurts++;
+        if (e.type === 'clear') { clear = q.t; at = { s: q.player.s, x: q.player.x, y: q.player.y }; }
+      }
+    });
     ok('with its face destroyed it goes down through the well', of(all, 'crabdown').length === 1 && of(all, 'crabsink').length === 1 && gone !== null && g.leaving === c && !g.boss);
     ok('...and the fight is not won until it has gone', g.state === 'clear' && clear > gone);
+    ok('...then the mech turns and flies itself out the way it came in, through the gate, and the stage is clear once it is up the way in',
+      off > gone && out > off && clear >= out && !!at && at.s < A.entryS - CFG.CRAB_OUT && Math.abs(at.x) < core.tubeHW(A.entryS) && Math.abs(at.y) < core.tubeHH(A.entryS) && hurts === 0,
+      `gone ${gone}, off ${off}, out ${out}, clear ${clear}, at ${JSON.stringify(at)}`);
   }
 
   // --- The pilots win it, with the rifle alone; doing nothing loses it
@@ -4555,7 +4568,7 @@ for (const throttle of [-1, 0, 1]) {
 // lift-off or the core's gate (stage.places, sim.kept, opts.from in escape.js).
 {
   const st = makeStage(6), [D, C] = st.arenas, level = threat(6, baseParts());
-  ok('stage 6 is put together, as practice, but not in the menu yet', STAGE_LAST === 6 && STAGE_COUNT === 5 && STAGE_NAMES.length === 5 && st.number === 6 && st.trial === 'stage');
+  ok('stage 6 is in the menu, the last stage, and is no longer practice', STAGE_LAST === 6 && STAGE_COUNT === 6 && STAGE_NAMES[5] === 'Starfall' && st.number === 6 && st.trial === false);
   ok('...its arenas are the dish on the way and the core at the end', st.arenas.length === 2 && st.arena === D && D.duel === 'dish' && D.rim && D.boss === 'rival'
     && C.boss === 'crab' && C.look === 'core' && !C.exitS && !st.out && D.exitS < st.sections.find((q) => q.look === 'seam').from);
   const lift = st.sections.find((q) => q.name === 'Lift-off');
@@ -4819,7 +4832,7 @@ for (const throttle of [-1, 0, 1]) {
   const files = new Map();
   for (const q of small) files.set(`${q.x},${q.y}`, (files.get(`${q.x},${q.y}`) || 0) + 1);
   ok('...the small ones in files along their way, one of them four or more long', [...files.values()].some((n) => n >= 4) && [...files.values()].filter((n) => n >= 2).length >= 4, [...files.values()].join());
-  ok('...nothing that stands still lies among it', st.obstacles.every((o) => o.rockfall || o.s1 < lo || o.s0 > hi));
+  ok('...nothing that stands still lies among it, from where it begins to come down', st.obstacles.every((o) => o.rockfall || o.s1 < F.at || o.s0 > hi));
   ok('...each gun is on a stone of it, against its face', guns.every((q) => { const on = seatOf(st, q); return !!on && on.rockfall && on.look === 'stone'; }));
   // They all move together, so where they are laid is where they are against each other, always.
   const box = (what, s, x, y, r) => ({ what, s0: s - r, s1: s + r, x0: x - r, x1: x + r, y0: y - r, y1: y + r });
@@ -4960,6 +4973,114 @@ for (const throttle of [-1, 0, 1]) {
     runs.map((q) => `${q.state}: ${q.broke} broken, ${q.taken} by the rival, ${q.into} flown into, ${q.crashed} crashes`).join('; '));
   ok('...and on the way the box says so, of big ones and of small', runs.some((q) => q.warned.has('stone')) && runs.some((q) => q.warned.has('small')));
   console.log(`the rockfall: ${inField.length} things to go round or through, ${small.length} small stones, ${guns.length} guns, ${mines.length} mines; the pilot ${runs.map((q) => `${q.broke}+${q.taken}`).join(', ')} broken (its own + the rival's)`);
+}
+
+// --- Stage 6's burn (burn.js) -------------------------------------------------------------
+// In the burn speed is heat: above 1.0x it fills, and full costs a hull and
+// falls to half. What makes slow dangerous is the wreckage coming down behind
+// at 1.15x: flat out nothing catches the mech, at the slowest everything does.
+// Shots fired through it scatter a little, by numbers of their own.
+{
+  const st = makeStage(6), B = st.burn, sec = st.sections.find((q) => q.look === 'burn'), next = st.sections[st.sections.indexOf(sec) + 1];
+  ok('stage 6 has a burn, the section of that name, and no other stage has one or anything coming from behind in one',
+    !!B && B.from === sec.from && B.to === next.from && [1, 2, 3, 4, 5].every((n) => { const o = makeStage(n); return !o.burn && !o.debris.length; }));
+  const D = st.debris, r = CFG.PLAYER_RADIUS + 1;
+  ok('...its wreckage is laid in it, one piece at a time, each leaving a way past it',
+    D.length >= 6 && D.every((d, i) => d.at >= B.from && d.at < B.to - 60 && (!i || d.at - D[i - 1].at >= 80)
+      && (d.x0 + st.tubeHW(d.at) > 2 * r || st.tubeHW(d.at) - d.x1 > 2 * r || d.y0 + st.tubeHH(d.at) > 2 * r || st.tubeHH(d.at) - d.y1 > 2 * r)));
+  ok('...and it comes faster than the level at 1.0 and slower than it flat out, from behind the camera',
+    CFG.DEBRIS_SPEED > 1 && CFG.DEBRIS_SPEED < CFG.THROTTLE_MAX && CFG.DEBRIS_BEHIND > 30 && CFG.DEBRIS_LINE > CFG.DEBRIS_BEHIND);
+
+  // Held at a setting through the burn, hands off and unhurt by anything but
+  // the heat and the wreckage, in the middle of the tube.
+  const through = (setting, o = {}) => {
+    const g = createSim(st, { startS: B.from - 60, seed: 3, noEnemies: true });
+    g.player.throttle = g.player.mult = setting;
+    const out = { heat: 0, hit: 0, first: -1, passed: new Set(), warned: 0, late: 0, max: 0, left: -1, g };
+    let warnT = -1, t = 0;
+    for (let i = 0; i < 80 / DT && g.state === 'play' && g.player.s < B.to + 500; i++, t += DT) {
+      const input = o.pilot ? pilot(g) : { ...NONE };
+      input.throttle = 0; g.player.throttle = setting;
+      if (o.boost) input.dash = true;
+      step(g, input, DT);
+      for (const e of g.events) {
+        if (e.type === 'overheat') { out.heat++; if (out.first < 0) out.first = t; }
+        if (e.type === 'debrishit') { out.hit++; if (warnT < 0 || t - warnT < 0.8) out.late++; }
+      }
+      g.events.length = 0;
+      if (debrisWarning(g)) { out.warned++; if (warnT < 0) warnT = t; } else warnT = -1;
+      out.max = Math.max(out.max, g.player.heat);
+      for (const q of g.debris) if (q.s0 > g.player.s) out.passed.add(q.id);
+      if (g.player.s > B.to + 400 && out.left < 0) out.left = g.debris.filter((q) => q.s0 < g.player.s).length;
+    }
+    out.state = g.state; out.heatEnd = g.player.heat;
+    return out;
+  };
+  const fast = through(CFG.THROTTLE_MAX), even = through(1), slow = through(CFG.THROTTLE_MIN), boost = through(CFG.THROTTLE_MAX, { boost: true });
+  const into = B.from - 60;   // where the runs begin: the time to the first toll counts from the burn
+  const t60 = (B.from - into) / (CFG.THROTTLE_MAX * CFG.BASE_SPEED);
+  ok('heat costs a mech held flat out through the burn and not one held at 1.0x', fast.heat >= 2 && even.heat === 0 && even.max < 0.05 && slow.max === 0,
+    `flat out ${fast.heat} tolls, 1.0x ${even.heat} (most ${even.max.toFixed(2)}), slowest most ${slow.max.toFixed(2)}`);
+  // A boost lasts less than it takes to fill: how fast it rises in one, inside the burn.
+  const boosted = (() => {
+    const g = createSim(st, { startS: B.from + 100, seed: 3, noEnemies: true });
+    g.player.throttle = g.player.mult = CFG.THROTTLE_MAX;
+    let h0 = 0;
+    for (let i = 0; i < 1.5 / DT; i++) { if (i === Math.round(0.5 / DT)) h0 = g.player.heat; step(g, { ...NONE, dash: true }, DT); g.events.length = 0; }
+    return (g.player.heat - h0) / 1;
+  })();
+  ok('...flat out it is full in about six seconds, and a boost fills it about twice as fast (three seconds)', Math.abs(fast.first - t60 - 6) < 0.8 && Math.abs(1 / boosted - 3.25) < 0.6,
+    `${(fast.first - t60).toFixed(1)} s, boosting ${(1 / boosted).toFixed(1)} s`);
+  ok('...and once out of the burn it cools', fast.heatEnd === 0);
+  {
+    const g = createSim(st, { startS: B.from + 10, seed: 1, noEnemies: true });
+    g.player.shield = g.player.shieldMax = 1; g.player.heat = 0.999; g.player.throttle = g.player.mult = CFG.THROTTLE_MAX;
+    const shield = g.player.shield, hull = g.player.hull;
+    step(g, NONE, DT);
+    const took = g.player.shield === shield - 1 && g.player.hull === hull && g.player.heat === CFG.HEAT_TOLL;
+    g.player.shield = g.player.shieldMax = 0; g.player.heat = 0.999; g.player.inv = 0;
+    step(g, NONE, DT);
+    ok('...full, it takes the shield\'s charge first, then a hull, and falls to half', took && g.player.hull === hull - 1 && CFG.HEAT_TOLL === 0.5);
+    g.player.heat = 0.8; g.player.throttle = g.player.mult = CFG.THROTTLE_MAX;
+    step(g, NONE, DT);
+    const warn = heatWarning(g);
+    g.player.throttle = g.player.mult = 1;
+    step(g, NONE, DT);
+    ok('...and the box says so as it nears full while it is still rising', !!warn && warn.what === 'heat' && warn.t > 0 && !heatWarning(g));
+  }
+  ok('flat out the wreckage never catches the mech; at the slowest every piece does', fast.hit === 0 && fast.passed.size === 0 && slow.passed.size === D.length,
+    `flat out ${fast.passed.size} came by, at the slowest ${slow.passed.size} of ${D.length}`);
+  ok('...held in the middle at the slowest, what comes across the middle hits it, and the box said so first', slow.hit >= 2 && slow.late === 0 && slow.warned > 0,
+    `${slow.hit} hits, ${slow.late} without a second's warning`);
+  ok('...and what has not caught the mech by the end of the burn is gone', [fast, even, slow].every((q) => q.left === 0), [fast, even, slow].map((q) => q.left).join());
+  const flown = [CFG.THROTTLE_MIN, 0.8, 1].map((s) => through(s, { pilot: true }));
+  ok('the test pilot lets the wreckage by, at the slowest and at 1.0', flown.every((q) => q.hit === 0 && q.state === 'play' && q.passed.size >= 4),
+    flown.map((q) => `${q.hit} hits, ${q.passed.size} came by`).join('; '));
+  {
+    const a = through(CFG.THROTTLE_MIN), b = createSim(st, { startS: B.from + 450, seed: 3, noEnemies: true });
+    ok('...the same every time, and a run begun part-way begins none it has passed', a.hit === slow.hit && a.passed.size === slow.passed.size
+      && b.debrisIdx === D.filter((d) => d.at < B.from + 450).length);
+  }
+
+  // The scatter: in the burn, off the line by a little; out of it, on it.
+  {
+    // Every shot the mech fires in two seconds, as it leaves the gun.
+    const shots = (startS) => {
+      const g = createSim(st, { startS, seed: 4, noEnemies: true }), seen = new Map();
+      for (let i = 0; i < 2 / DT; i++) {
+        step(g, { ...NONE, fire: i % 16 < 8 }, DT); g.events.length = 0;      // tapped: held, it charges
+        for (const sh of g.pShots) if (!seen.has(sh)) seen.set(sh, Math.hypot(sh.vx, sh.vy) / Math.abs(sh.vs - g.player.speed));
+      }
+      return [...seen.values()];
+    };
+    const inB = shots(B.from + 200), outB = shots(B.to + 300), most = Math.max(...inB);
+    ok('shots fired in the burn are thrown a little off their line, and out of it they are not', inB.length > 3 && inB.every((off) => off > 0) && most <= CFG.BURN_SCATTER + 1e-9
+      && outB.length > 3 && outB.every((off) => off === 0), `${inB.length} and ${outB.length} shots, at most ${most.toFixed(3)}`);
+    const a = createSim(st, { startS: B.from + 200, seed: 4 }), b = createSim(st, { startS: B.from + 200, seed: 4 });
+    for (let i = 0; i < 50; i++) burnScatter(a, { vs: 200, vx: 0, vy: 0 }, B.from + 200);
+    ok('...by numbers of their own, which move nothing else the seed decides', a.rand() === b.rand() && a.scattered === 50);
+  }
+  console.log(`the burn: flat out ${fast.heat} tolls of heat and none of ${D.length} pieces of wreckage come by; at the slowest ${slow.passed.size} come by and ${slow.hit} hit a mech held in the middle; the pilot ${flown.map((q) => q.hit).join('/')} hits`);
 }
 
 // --- Weapon levels and pickups ----------------------------------------------

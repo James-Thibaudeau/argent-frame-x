@@ -66,6 +66,12 @@ body {
 .bar { height: 3px; margin: 12px 6px 6px; background: var(--dim); }
 .bar i { display: block; height: 100%; width: 100%; background: var(--line); }
 #boost.on i { background: var(--ink); box-shadow: 0 0 10px var(--line); }
+/* Stage 6's burn: the heat, orange, and red and blinking near full. */
+#heat { background: rgba(255, 140, 40, 0.18); }
+#heat i { width: 0; background: #ff8c28; box-shadow: 0 0 8px #ff8c28; }
+#heat.high i { background: #ff4a24; box-shadow: 0 0 12px #ff4a24; animation: blink 0.4s steps(1) infinite; }
+#heat + .label { color: #ffb070; }
+#heat[hidden], #heatLabel[hidden] { display: none; }
 
 #door { position: absolute; top: 20%; left: 50%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; transform: translateX(-50%); text-align: center; color: var(--warn); text-shadow: 0 0 10px rgba(255, 90, 60, 0.8); padding: 10px 22px; border: 1px solid var(--warn); background: rgba(30, 6, 2, 0.35); }
 #door[hidden] { display: none; }

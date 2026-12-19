@@ -144,8 +144,10 @@ export function lockOn(sim, e) {
 // (the dish's) has gone out, and only its footing is left on the near side
 // of it: on the far side the mech goes as it likes, no further out to either
 // side than the rim and no higher than the crown was. lid: the roof is open
-// (the storm's, as the mech flies off), and nothing stops it going up.
-export function confine(p, a, through = false, lid = false) {
+// (the storm's, as the mech flies off), and nothing stops it going up. gate:
+// the way in is open behind (the core's, as the mech leaves): { hw, hh }, the
+// tube's half-width and half-height at the gate, which the mech goes through.
+export function confine(p, a, through = false, lid = false, gate = null) {
   const R = CFG.PLAYER_RADIUS;
   if (a.shape === 'dome' && through && a.rim) {
     const stand = a.floorY + CFG.ARENA_STAND;
@@ -175,7 +177,8 @@ export function confine(p, a, through = false, lid = false) {
     return;
   }
   const ds = p.s - a.cs, dx = p.x - a.cx, d = Math.hypot(ds, dx), maxR = a.radius - R;
-  const door = through && a.door && ds > 0 && Math.abs(dx) < a.door.hw - R && p.y < a.door.hh - R;
+  const door = (through && a.door && ds > 0 && Math.abs(dx) < a.door.hw - R && p.y < a.door.hh - R)
+    || (gate && ds < 0 && Math.abs(dx) < gate.hw - R && Math.abs(p.y) < gate.hh - R);
   if (d > maxR && !door) {
     const ns = ds / d, nx = dx / d;
     p.s = a.cs + ns * maxR; p.x = a.cx + nx * maxR;
@@ -256,7 +259,10 @@ export function stepArena(sim, input, dt) {
     const ds = p.s - body.s, dx = p.x - body.x, dy = p.y - body.y, d = Math.hypot(ds, dx, dy), min = body.radius + R;
     if (d < min && d > 0.001) { p.s = body.s + ds / d * min; p.x = body.x + dx / d * min; p.y = body.y + dy / d * min; }
   }
-  confine(p, a, !!(sim.exit && sim.exit.open >= 1), !!(sim.leaving && sim.leaving.away));
+  // Flown off at the end: up through the roof (the engine's), or back out
+  // through the gate it came in by and up the way in (the crab's).
+  const away = !!(sim.leaving && sim.leaving.away), gate = away && BOSSES[sim.leaving.kind].out === 'gate';
+  confine(p, a, !!(sim.exit && sim.exit.open >= 1), away && !gate, gate ? { hw: sim.stage.tubeHW(a.entryS), hh: sim.stage.tubeHH(a.entryS) } : null);
   // Out through the far door, or over the far rim: the path takes hold again (escape.js).
   if (a.exitS && p.s >= a.exitS) { leaveArena(sim); return; }
   const ground = solid(p, a, sim.arenaObstacles) ?? back;

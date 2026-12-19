@@ -882,6 +882,14 @@ export async function createView(canvas, stage, rail) {
         // Ahead, our ships' beams find the cruiser, and it goes up: the picture shakes as it does.
         world.consume(e);
         later.push({ t: 0.6, run: () => { cam.shake = Math.max(cam.shake, 0.75); flash = Math.max(flash, 0.12); } });
+      } else if (e.type === 'overheat' || e.type === 'debrishit') {
+        // Stage 6's burn (burn.js): the heat boiling off the armour all at once,
+        // or wreckage from behind hitting the mech: fire and sparks off it.
+        spot(e.s, e.x, e.y, V1);
+        const vel = along(e.s, e.x, e.y, p.speed * 0.7);
+        fx.flash(V1, vel, e.type === 'overheat' ? 4.5 : 3, PAL.emberHot, 0.25, 1.2);
+        fx.sparks(V1, vel, e.type === 'overheat' ? 30 : 20, PAL.ember, 16, 0.14, 0.7);
+        if (e.type === 'overheat') flash = Math.max(flash, 0.2);
       } else if (e.type === 'shieldskin') {
         // Stage 6's drop through the planet's shield: a ring of light runs out
         // across it from the mech (art/starfall.js), and the picture jolts.
@@ -1007,12 +1015,15 @@ export async function createView(canvas, stage, rail) {
     const part = boss && boss.parts ? sim.target : null;
     // Once the hall's fight is over it is the rival, going for the far door.
     const after = !boss && sim.leaving && sim.leaving.ace && arena ? sim.leaving.ace : null;
+    // Once the crab has gone, the mech leaves by itself: the way out ahead of it.
+    const out = !boss && arena && sim.leaving && sim.leaving.kind === 'crab' && sim.leaving.away;
     if (boss && boss.parts) {
       const to = part || boss, k = focus.on ? ease(5, dt) : 1, hull = boss.kind === 'walker';
       focus.s = lerp(focus.s, to.s, k); focus.x = lerp(focus.x, to.x, k); focus.y = lerp(focus.y, part && hull ? lerp(part.y, boss.y + CFG.WALKER_HULL[2], 0.35) : to.y, k);
       focus.on = true;
     } else if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
     else if (after) { const k = ease(3, dt); focus.s = lerp(focus.s, after.s, k); focus.x = lerp(focus.x, after.x, k); focus.y = lerp(focus.y, after.y, k); }
+    else if (out) { const k = ease(2, dt); focus.s = lerp(focus.s, A.entryS - 300, k); focus.x = lerp(focus.x, A.cx, k); focus.y = lerp(focus.y, 0, k); }
     else focus.on = false;
     for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { later[i].run(); later.splice(i, 1); } }
     placeAt(p.s, 0, 0, M); pathUp.setFromMatrixColumn(M, 1);

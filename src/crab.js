@@ -134,7 +134,7 @@ function spawn(sim, a) {
     miteT: CFG.CRAB_MITE_EVERY * 0.5, queue: [], hatch: 0, miteFire: 0, miteN: 0, round: 0, made: 0,
     open: 0,                  // 0..1: how far its face has opened
     cables: 0,                // 0..1: how far the cables have come down onto it
-    endT: 0, sinkV: 0, gone: false, ended: false,
+    endT: 0, sinkV: 0, gone: false, ended: false, goneT: 0, away: false, out: false,
   };
   for (const side of [-1, 1]) {
     const e = {
@@ -929,15 +929,33 @@ function leave(sim, c, dt) {
     if (c.sinkV === 0) sim.events.push({ type: 'crabsink', s: h.s, x: h.x, y: a.floorY });
     c.sinkV += CFG.CRAB_SINK * dt;
     h.y -= c.sinkV * dt;
-    if (!c.gone && h.y + HU < a.floorY - 6) { c.gone = true; sim.events.push({ type: 'crabgone', s: h.s, x: h.x, y: a.floorY }); }
+    if (!c.gone && h.y + HU < a.floorY - 6) { c.gone = true; c.goneT = c.endT; sim.events.push({ type: 'crabgone', s: h.s, x: h.x, y: a.floorY }); }
   }
   h.spin = 0;
   place(sim, c, dt);
   stepThrown(sim, c, dt);
-  if (!c.gone) sim.clearT = Math.max(sim.clearT, 0.6);
+  // Then the mech is no longer the player's: it leaves the way it came in
+  // (flown), and the stage is clear once it has gone up the way in.
+  const p = sim.player;
+  if (c.gone && !c.away && c.endT - c.goneT >= CFG.CRAB_WAIT) { c.away = true; sim.events.push({ type: 'flyoff', s: p.s, x: p.x, y: p.y }); }
+  if (c.away && !c.out && p.s < a.cs - a.radius - CFG.CRAB_OUT) { c.out = true; sim.events.push({ type: 'outofcore' }); }
+  if (!c.out) sim.clearT = Math.max(sim.clearT, 0.6);
 }
 
-export const crab = { spawn, step, leave, relock };
+// The way out: the gate the mech came in by, and the way in beyond it. Up
+// first, over the rods' tops, then round to it and through its middle.
+function flown(sim, c) {
+  if (!c.away) return null;
+  const p = sim.player, a = sim.stage.arena, R = CFG.PLAYER_RADIUS;
+  const ds = a.cs - a.radius - CFG.CRAB_OUT - 40 - p.s, dx = a.cx - p.x, d = Math.hypot(ds, dx);
+  if (d > 1) turn(p.face, ds / d, dx / d, 2.4 * CFG.STEP);
+  const top = Math.max(a.floorY, ...sim.arenaObstacles.map((o) => o.y1 ?? a.floorY + (o.h || 0)));
+  const over = p.y > Math.min(CFG.CRAB_LEAVE_Y, top + R + 0.3);
+  const ahead = p.face.s * ds / d + p.face.x * dx / d;
+  return { throttle: over ? Math.max(0.2, ahead) : 0, x: 0, y: Math.max(-1, Math.min(1, (CFG.CRAB_LEAVE_Y - p.y) / 4)) };
+}
+
+export const crab = { spawn, step, leave, relock, flown, out: 'gate' };
 
 // --- What the HUD's box says --------------------------------------------------------------
 
