@@ -127,6 +127,7 @@ export const CFG = {
   ARENA_STAND: 2.5,         // how far the mech's middle is above the floor when it stands on it
   ARENA_RUN_ACCEL: 460,     // feet grip: on the ground it starts, stops and turns quicker than in the air
   ARENA_STRIDE: 4.5,        // ground covered per footfall when running
+  ARENA_WAY_TURN: 3,        // with the fight over and the way on over a far rim open, how fast the mech turns to face it, radians a second
 
   BODY_SHOVE: 110,          // the fastest a boss's solid body pushes the mech out of it, units/s
 

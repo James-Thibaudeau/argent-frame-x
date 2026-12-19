@@ -1077,6 +1077,12 @@ for (const [at, st] of LATER) {
   ok('...most at noon along the train, some in the morning, and none in the storm', hazes.NOON === 1 && hazes.MORNING > 0 && hazes.MORNING < hazes.DAY && hazes.DAY < hazes.NOON && hazes.STORM === 0);
   const blind = readdirSync(path.join(root, 'src'), { recursive: true }).filter((f) => f.endsWith('.js') && /depthTest\s*[:=]\s*false/.test(readFileSync(path.join(root, 'src', f), 'utf8')));
   ok('nothing is drawn without its depth (what goes over everything is ON_TOP in render.js), so the haze leaves what is near still', blind.length === 0, blind.join());
+  // A light that grows without end below a shape's foot (exp of minus a
+  // varying) overflows the picture where multisampling works a pixel out just
+  // past a sliver's edge, and the bloom spreads that one pixel into a black
+  // frame (stage 6's dome did, on the way in to the dish). Clamp it first.
+  const unbounded = readdirSync(path.join(root, 'src/art')).filter((f) => f.endsWith('.js') && /exp\(\s*-\s*v[A-Z]\w*\.[xyzw]\b/.test(readFileSync(path.join(root, 'src/art', f), 'utf8')));
+  ok('no shader\'s light grows without end off the edge of what it is drawn on, to black the picture out', unbounded.length === 0, unbounded.join());
 
   // --- Through the gate the train runs on, and the mech comes in as it was:
   // over the cars, it keeps its place; just over a car's roof, too low to clear
@@ -4666,6 +4672,22 @@ for (const throttle of [-1, 0, 1]) {
   ok('...the level is taken up again only once the mech is over the rim, and the core is next', tries.every((q) => q.rim && q.rim.rim && q.rim.mode === 'path' && q.rim.s >= D.exitS && q.rim.arena === C));
   ok('...where it would be taken up again: nowhere before the rim, then the lift-off, then the core', tries.every((q) => q.kept === '-1,0,1'), tries.map((q) => q.kept).join('; '));
   ok('...and once the dome is out the box says the way on is over the far rim', tries.every((q) => q.way && q.way.what === 'out' && q.way.m > 0 && q.way.m <= 2 * D.radius), JSON.stringify(tries.map((q) => q.way)));
+  // A person flies out over the rim, and has no key to turn the mech: it turns
+  // to the way on by itself. Facing anywhere when the way opens, holding
+  // forward alone (and up, over the wreck) takes it out onto the path.
+  const outBy = (face) => {
+    const sim = createSim(st, { seed: 2, threat: level });
+    for (let i = 0; i < 700 / DT && sim.state === 'play' && !(sim.mode === 'arena' && !sim.boss && sim.exit && sim.exit.open >= 1); i++) { step(sim, pilot(sim), DT); sim.events.length = 0; }
+    const at = sim.t, l = Math.hypot(...face);
+    Object.assign(sim.player.face, { s: face[0] / l, x: face[1] / l });
+    for (let i = 0; i < 30 / DT && sim.state === 'play' && sim.mode === 'arena'; i++) {
+      step(sim, { ...NONE, throttle: 1, y: sim.player.y < D.floorY + 16 ? 1 : 0 }, DT); sim.events.length = 0;
+    }
+    return { mode: sim.mode, s: sim.player.s, took: sim.t - at, face: sim.player.face };
+  };
+  const outs = [[-1, 0], [0, 1], [-0.6, -0.8], [1, 0]].map(outBy);
+  ok('...and the mech turns to it: held forward from any way it was facing, it is over the rim and on the path', outs.every((q) => q.mode === 'path' && q.s >= D.exitS && q.took < 15),
+    outs.map((q) => `${q.mode} at ${(q.s - D.exitS).toFixed(0)} after ${q.took.toFixed(1)}s`).join('; '));
   const idle = createSim(st, { threat: level });
   run(idle, 700, NONE);
   ok('doing nothing does not clear stage 6', idle.state === 'dead' && idle.player.s < D.entryS, `${idle.state} at ${idle.player.s.toFixed(0)}`);
