@@ -2705,10 +2705,12 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
   over the crown would be hundreds of metres off the path's line, and
   handing it over there would mean hauling it across to the line or making
   the path start from wherever it is. The rim is the one way out, and the
-  dome's height is still capped once it is out. The way out is flown by the
-  player, who has no key to turn the mech: with the rival gone there is
-  nothing to face, so once the way opens the mech turns to it, along the
-  path, and forward is out (built: `ARENA_WAY_TURN`).
+  dome's height is still capped once it is out. The way out is not the
+  player's to find: once the rival has gone and the way opens, the mech
+  flies itself out, as it leaves the storm and the core. It turns to the far
+  rim, climbs over the wreck, and goes out over the middle of the rim, with
+  the camera behind it (built: `flownDish()` in `src/dish.js`). Until then,
+  while the dish comes down, it is the player's.
 - **The burn:** heat as a number on the mech that the throttle fills and
   empties, its toll, its gauge in the HUD, and the scatter. The first thing
   to leave out if the stage is too much. (Built: `src/burn.js`.)
@@ -2900,7 +2902,9 @@ that the asteroid is a body of its own in front of the sky, the same size
 burning and the ship built into it showing. The stones burn underneath and
 trail fire. At the top the smoke off the rock closes in, and the cliff the
 seam is cut into comes out of it (`src/art/rock.js`, built by starfall.js
-and kept out of sight until then).
+and kept out of sight until then). The sky goes the smoke's colour as it
+closes in, the fog's, so that what is still far off in it is lost in the
+smoke, not a flat shape of fog standing against the stars.
 
 The rival beside the mech fights (`src/companion.js`, `stage.acts`). Its
 lance fires every 0.9 seconds, a flyer's worth a shot: on the lift-off at

@@ -210,7 +210,8 @@ export function stepArena(sim, input, dt) {
     if (sim.clearT <= 0) { sim.state = 'clear'; sim.events.push({ type: 'clear' }); return; }
   }
   // The fight is over and the boss flies the mech: out after the rival
-  // (hall.js), or off, up through the storm (loco.js).
+  // (hall.js), out over the dish's far rim (dish.js), off, up through the
+  // storm (loco.js), or out of the core the way it came in (crab.js).
   const flies = !sim.boss && sim.leaving && BOSSES[sim.leaving.kind].flown;
   if (flies) input = flies(sim, sim.leaving) || input;
 
@@ -225,12 +226,6 @@ export function stepArena(sim, input, dt) {
       if (boss.parts && mark !== boss.ace) turn(p.face, ds / d, dx / d, CFG.WALKER_TURN * dt);
       else { p.face.s = ds / d; p.face.x = dx / d; }
     }
-  } else if (!flies && a.rim && sim.exit && sim.exit.open >= 1) {
-    // Nothing left to face, and the way on is over the far rim (the dish's),
-    // flown by the player: the mech turns to it, along the path, so that
-    // forward is out and the camera behind it looks where to go. Facing what
-    // was left of the fight it could only have gone out backwards.
-    turn(p.face, 1, 0, CFG.ARENA_WAY_TURN * dt);
   }
   const fs = p.face.s, fx = p.face.x;       // forward, flat
   const rs = -fx, rx = fs;                  // right, flat

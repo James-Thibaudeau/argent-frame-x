@@ -189,8 +189,12 @@ const DROP_FRAG = `
   }`;
 
 // The climb's sky is the dish's, with a way to fade it into the seam's.
-const CLIMB_FRAG = SKY_FRAG.replace('uniform vec3 uSun, uRock;', 'uniform float uAlpha; uniform vec3 uSun, uRock;')
-  .replace('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(col, uAlpha);');
+// (Into the smoke at the top of the climb it goes the smoke's colour, as far
+// as the smoke has closed in: the fog's colour, so that what the fog has
+// swallowed is lost in it, and comes out of it as it nears, not as a shape
+// of flat fog against a clear sky.)
+const CLIMB_FRAG = SKY_FRAG.replace('uniform vec3 uSun, uRock;', 'uniform float uAlpha, uSmoke; uniform vec3 uSmokeCol, uSun, uRock;')
+  .replace('gl_FragColor = vec4(col, 1.0);', 'gl_FragColor = vec4(mix(col, uSmokeCol, uSmoke), uAlpha);');
 
 // Soft and bright at the edge, for a column of light or a sheath of fire.
 const EDGE_VERT = 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
@@ -285,7 +289,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   const DUSK = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
   const climbU = {
     ...shared, uSun: { value: DUSK }, uRock: { value: ROCK_DIR }, uGone: { value: 0.45 }, uDark: { value: 1e6 }, uSeen: { value: 1 },
-    uGrow: { value: 1 }, uDim: { value: 0.75 }, uDisc: { value: 1 }, uAlpha: { value: 1 },
+    uGrow: { value: 1 }, uDim: { value: 0.75 }, uDisc: { value: 1 }, uAlpha: { value: 1 }, uSmoke: { value: 0 }, uSmokeCol: { value: new THREE.Color() },
   };
   const climbSky = new THREE.Mesh(new THREE.SphereGeometry(4300, 64, 32), new THREE.ShaderMaterial({
     uniforms: climbU, vertexShader: SKY_VERT, fragmentShader: CLIMB_FRAG, side: THREE.BackSide, depthWrite: false, fog: false, transparent: true,
@@ -924,6 +928,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const grow = rockAngle(s, RIM);
     climbU.uGrow.value = grow / 0.045 * 0.82;          // inside the body's edge: only its glow and its tail show
     climbU.uSeen.value = 1 - smoke; climbU.uDim.value = 0.75 * (1 - 0.55 * smoke);
+    climbU.uSmoke.value = smoke; climbU.uSmokeCol.value.copy(scene.fog.color);
     const fade = (1 - 0.9 * smoke) * (1 - smooth((s - (SEAM - 700)) / 200));
     body.visible = climb && s > ROCKFALL - 30 && fade > 0;
     if (body.visible) {
