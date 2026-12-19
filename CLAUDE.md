@@ -146,7 +146,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   the end. The pull-out and the lift-off are drawn by the dish's place
   (sections with `look: 'dish'`), the rest of the drop and the climb by
   `src/art/starfall.js`, the seam by `src/art/rock.js` from its first
-  section with `look: 'seam'`.
+  section with `look: 'seam'`. The drop begins in the drop ship's launch
+  chute (`src/art/dropship.js`, built by starfall.js), laid along the path
+  from where the mech is let go: it must stay bigger than the tube there,
+  with nothing laid in it, and the check holds it to that.
 - The rival flies beside the mech from `stage.companion` (the lift-off; on
   `?path=door`, from the start), and fights there: `src/companion.js`, by
   where the mech is (`stage.acts`). Its shots are `sim.pShots` with `rival`

@@ -21,6 +21,10 @@
 // platforms (look 'platform') hang in it on their lamps. The flak over the
 // shield is drawn from sim.barrages.
 //
+// The drop begins in the drop ship's launch chute (art/dropship.js), built here
+// and shown only while it can be seen. In the burn the flyers and gunships burn
+// as the mech does, each in a sheath of fire with a streak behind it.
+//
 // The climb's sky is the dish's own (art/dish.js), its shield gone, with the
 // asteroid in it: in front of that, a body of its own the same size (rockAngle),
 // coming nearer all the way, its underside burning and the ship built into it
@@ -34,6 +38,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { gapHalfWidth } from '../sim.js';
 import { buildRock } from './rock.js';
+import { buildDropship } from './dropship.js';
 import { ROCK_DIR, rockAngle, SKY_VERT, SKY_FRAG } from './dish.js';
 
 const TAU = Math.PI * 2;
@@ -229,6 +234,14 @@ const TAIL_FRAG = `
     float a = pow(clamp(1.0 - vA, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.08, vA) * soft * lick;
     gl_FragColor = vec4(mix(vec3(2.0, 0.95, 0.3), vec3(0.8, 0.14, 0.04), clamp(vA, 0.0, 1.0)) * a * 0.55 * uOn, 1.0);
   }`;
+// The sheath and the tail again, many drawn at once, each as hot as its own
+// `heat` (the flyers burning in).
+const EDGE_VERT_I = 'attribute float heat; varying float vHeat; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vHeat = heat; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
+// (Seen from behind, at a distance, its rings would make a moiré: softer on them.)
+const SHEATH_FRAG_I = SHEATH_FRAG.replace('uniform float uTime, uHeat;', 'uniform float uTime; varying float vHeat;').replace('* uHeat;', '* vHeat;')
+  .replace('float streak = 0.55 + 0.45 *', 'float streak = 0.8 + 0.2 *');
+const TAIL_VERT_H = TAIL_VERT_I.replace('attribute float along;', 'attribute float along; attribute float heat; varying float vHeat;').replace('vA = along;', 'vA = along; vHeat = heat;');
+const TAIL_FRAG_H = TAIL_FRAG.replace('uniform float uTime, uOn;', 'uniform float uTime; varying float vHeat;').replace('* uOn,', '* vHeat,');
 
 export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, floorY, roofY, wallX, solidMat, glowMat }) {
   const { P, placeAt, world } = tools;
@@ -246,6 +259,11 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   const rock = buildRock({ scene, stage, lights, tools, Mass, solid: rockSolid, glow: rockGlow, floorY, wallX, renderer, solidMat });
   rock.root.add(rockSolid.mesh(solidMat), rockGlow.mesh(glowMat));
   rock.root.visible = false;
+
+  // --- The drop ship, where the mech is let go from ------------------------------------------
+  const ship = buildDropship({ tools, Mass, solidMat, glowMat });
+  own.add(ship.root);
+  const SHIP_SEEN = 900;          // how far down the drop it is drawn: the side-on camera sees it go
 
   // --- The drop's sky ---------------------------------------------------------------------
   const topY = P(CLOUD, 0, 0)[1];                          // the storm's top
@@ -286,9 +304,25 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
 
   // --- The burn: a sheath of fire about the mech ------------------------------------------
   const sheathU = { ...shared, uHeat: { value: 0 } };
-  const sheath = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 5.5, 13, 40, 6, true).rotateX(-Math.PI / 2).translate(0, 0.4, 3), additive(sheathU, EDGE_VERT, SHEATH_FRAG));
+  const sheathG = new THREE.CylinderGeometry(0.5, 5.5, 13, 40, 6, true).rotateX(-Math.PI / 2).translate(0, 0.4, 3);
+  const sheath = new THREE.Mesh(sheathG, additive(sheathU, EDGE_VERT, SHEATH_FRAG));
   sheath.matrixAutoUpdate = false; sheath.frustumCulled = false; sheath.renderOrder = 4;
   own.add(sheath);
+  // How hot the burn is at a distance along the way: 0 out of it.
+  const burnAt = (s) => (s > BURN - 40 && s < SHIELD + 60 ? smooth((s - BURN) / 150) * (1 - smooth((s - (SHIELD - 150)) / 170)) : 0);
+  // The flyers and gunships burning in with it: each a sheath of fire, and a
+  // streak behind, back up the way.
+  const FLAMES = 40, STREAK = 34;
+  const flameHeat = new THREE.InstancedBufferAttribute(new Float32Array(FLAMES), 1);
+  const flameG = sheathG.clone();
+  flameG.setAttribute('heat', flameHeat);
+  const flames = new THREE.InstancedMesh(flameG, additive(shared, EDGE_VERT_I, SHEATH_FRAG_I), FLAMES);
+  const streakG = new THREE.CylinderGeometry(0.25, 1.1, STREAK, 10, 6, true);
+  streakG.setAttribute('along', new THREE.Float32BufferAttribute(Array.from({ length: streakG.attributes.position.count }, (_, i) => streakG.attributes.position.getY(i) / STREAK + 0.5), 1));
+  streakG.translate(0, STREAK / 2 + 1.5, 0).rotateX(Math.PI / 2);
+  streakG.setAttribute('heat', flameHeat);
+  const streaks = new THREE.InstancedMesh(streakG, additive(shared, TAIL_VERT_H, TAIL_FRAG_H), FLAMES);
+  for (const m of [flames, streaks]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 4; own.add(m); }
 
   // --- The storm: its walls, the banks across the way, the platforms -------------------------
   // All in `storm`, out of sight until the mech is in it: the storm's top is
@@ -667,6 +701,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     shared.uTime.value = clock % 1000;
     const p = sim.player, s = p.s, arena = sim.mode === 'arena', A = arena ? sim.stage.arena : null;
     const inCore = !!A && A.look === 'core';
+    ship.root.visible = !arena && s < SHIP_SEEN;
     const drop = !arena && s < PULL + 60, climb = !arena && s > RIM - 60;
     const near = inCore || (!arena && s > SEAM - 720);
     rock.root.visible = near;
@@ -718,7 +753,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     }
 
     // The burn: the sheath, hotter the faster the mech goes, and embers off it.
-    const burn = !arena && s > BURN - 40 && s < SHIELD + 60 ? smooth((s - BURN) / 150) * (1 - smooth((s - (SHIELD - 150)) / 170)) : 0;
+    const burn = arena ? 0 : burnAt(s);
     sheath.visible = burn > 0.01;
     if (sheath.visible) {
       const fast = clamp(p.speed / CFG.BASE_SPEED, 0.6, 1.6);
@@ -732,6 +767,26 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
         fx.sparks(V, SC.copy(W).multiplyScalar(-p.speed * 0.75), 1, C.setRGB(2.4, 0.9, 0.25), 5, 0.06, 0.45);
       }
     }
+    // And whatever flies in it with the mech: each as hot as the burn is where it is.
+    let nf = 0;
+    if (!arena && s > BURN - 300 && s < SHIELD + 60) {
+      for (const e of sim.enemies) {
+        if ((e.type !== 'flyer' && e.type !== 'gunship') || nf >= FLAMES) continue;
+        const k = burnAt(e.s);
+        if (k < 0.02) continue;
+        placeAt(e.s, e.x, e.y, FM).scale(FS.setScalar(e.type === 'gunship' ? 1.45 : 0.85));
+        flames.setMatrixAt(nf, FM); streaks.setMatrixAt(nf, FM);
+        flameHeat.setX(nf, k * (0.8 + 0.2 * Math.sin(clock * 29 + e.id * 1.7)));
+        nf++;
+        if (Math.random() < dt * 18 * k) {
+          W.setFromMatrixColumn(FM, 2).normalize();
+          world(e.s + 1.5, e.x + (Math.random() - 0.5) * 3, e.y + (Math.random() - 0.5) * 3, V);
+          fx.sparks(V, SC.copy(W).multiplyScalar(-p.speed * 0.75), 1, C.setRGB(2.4, 0.9, 0.25), 5, 0.06, 0.4);
+        }
+      }
+    }
+    flames.count = streaks.count = nf;
+    if (nf) { flames.instanceMatrix.needsUpdate = streaks.instanceMatrix.needsUpdate = true; flameHeat.needsUpdate = true; }
 
     // The storm: lightning inside it, lighting the cloud.
     const look = stage.sections[stage.sectionIndex(s)].look, stormy = look === 'cloud';
