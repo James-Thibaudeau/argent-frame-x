@@ -1,7 +1,7 @@
 // post.js — what happens to the picture after it is drawn: bloom on anything
 // brighter than white, then one grading pass (a streak of radial blur at
 // speed, colour fringing towards the edges, a vignette, film grain, and a red
-// flush at the edges when the mech is hit), then tone mapping.
+// flush at the edges when the mech is hit, and a fade to black), then tone mapping.
 //
 // The grading pass also makes the heat haze, where a place asks for it
 // (`haze`, 0 to 1: stage 5's desert): what is far off and low by the horizon
@@ -27,6 +27,7 @@ const GradeShader = {
     uGrain: { value: 0.035 },
     uHurt: { value: 0 },          // 0..1: red flush at the edges
     uFlash: { value: 0 },         // 0..1: whole-screen white-out
+    uFade: { value: 1 },          // 1..0: the picture faded to black (into and out of the last picture)
     uHaze: { value: 0 },          // 0..1: the heat haze
     uHorizon: { value: new THREE.Vector2(0.5, 0) },   // the horizon on screen: its height at the middle, and how it slopes
     uAspect: { value: 1 },
@@ -34,7 +35,7 @@ const GradeShader = {
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse, tDepth; uniform float uTime, uBlur, uFringe, uVignette, uGrain, uHurt, uFlash, uHaze, uAspect, uNear, uFar;
+    uniform sampler2D tDiffuse, tDepth; uniform float uTime, uBlur, uFringe, uVignette, uGrain, uHurt, uFlash, uFade, uHaze, uAspect, uNear, uFar;
     uniform vec2 uHorizon;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -79,6 +80,7 @@ const GradeShader = {
       col += vec3(1.6, 0.12, 0.08) * uHurt * smoothstep(0.08, 0.5, r2);
       col += (hash(vUv * 937.0 + uTime) - 0.5) * uGrain * (0.4 + col);
       col = mix(col, vec3(4.0), uFlash);
+      col *= uFade;
       gl_FragColor = vec4(max(col, 0.0), 1.0);
     }`,
 };

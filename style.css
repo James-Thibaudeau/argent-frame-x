@@ -155,6 +155,10 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #overlay.hangar #card { position: relative; }
 #overlay.hangar #actions { position: absolute; top: 14px; right: 20px; margin: 0; }
 #overlay.hangar #actions button { padding: 11px 16px; font-size: 12px; }
+/* The end of the game: the result comes up at the side, over the last picture, which goes on. */
+#overlay.ending { justify-items: end; align-items: end; padding: 0 calc(5vw + var(--sr)) calc(6vh + var(--sb)) 0; background: linear-gradient(90deg, rgba(4, 7, 13, 0) 0%, rgba(4, 7, 13, 0.05) 50%, rgba(4, 7, 13, 0.6) 100%); animation: rise 1.6s ease-out; }
+#overlay.ending #card { width: min(92vw, 440px); background: rgba(4, 10, 18, 0.66); }
+@keyframes rise { 0% { opacity: 0; } 100% { opacity: 1; } }
 #parts { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 7px; }
 .part { width: 100%; display: grid; grid-template-columns: 1fr max-content; gap: 3px 14px; padding: 9px 12px; font: inherit; font-size: 12px; text-align: left; color: var(--ink);
   border: 1px solid var(--dim); border-left: 3px solid var(--dim); background: rgba(87, 230, 255, 0.04); cursor: pointer; }

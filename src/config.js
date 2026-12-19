@@ -847,6 +847,11 @@ export const CFG = {
   CRAB_WAIT: 1.6,           // gone, a moment to watch the well; then the mech turns and leaves by itself...
   CRAB_LEAVE_Y: 6,          // ...as high as this, over the rods and through the middle of the way in...
   CRAB_OUT: 60,             // ...and the stage is clear once it is this far up the way in past the wall
+  // The end of the game, once the stage is clear (main.js; drawn by
+  // src/art/ending.js): the last picture by itself, for this many seconds, or
+  // until a press after the second number; then the result comes up over it.
+  END_CARD: 9,
+  END_SKIP: 2.5,
   CRAB_CLAW_SPEED: 70,      // how fast the tip of a claw goes where it is wanted...
   CRAB_CLAW_SNAP: 320,      // ...and as it snaps
 

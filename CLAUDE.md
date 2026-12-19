@@ -144,6 +144,12 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   well the mech is flown out (`flown`, as the engine's is): back through the
   gate it came in by (`out: 'gate'`, which `confine()` lets it through) and
   up the way in, and the stage is clear once it is `CRAB_OUT` past the wall.
+- The game ends with stage 6 (`ending` in its definition): once it is clear,
+  the last picture, which is drawing only. `main.js` holds the result back
+  (`mode` `'ending'`, `END_CARD`, `END_SKIP`), `render.js` fades into it and
+  draws nothing but the dish's place, which `src/art/dish.js` draws by night,
+  and the falling stars, the trains and the mech's light coming home are
+  `src/art/ending.js`, which also says where the camera stands (`VIEW`).
 - Stage 6 is the last stage (`STAGE_6` in `src/stage.js`): the
   dish in the middle of the path, the hangar door held on it and the core at
   the end. The pull-out and the lift-off are drawn by the dish's place

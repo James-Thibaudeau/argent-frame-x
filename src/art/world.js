@@ -758,5 +758,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // consume(e): a one-off event the place shows (the flagship going up, the dish shaken).
   const consume = (e) => { if (place && place.consume) place.consume(e); if (plaza && plaza.consume) plaza.consume(e); };
   // haze: how strong the heat haze is (post.js), where the place has one.
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; } };
+  // ending: the last picture (art/ending.js), in the dish's place, where the stage ends the game.
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; },
+    ending: (plaza && plaza.ending) || null, endingFloor: plazaAt ? plazaAt.arena.floorY : 0 };
 }
