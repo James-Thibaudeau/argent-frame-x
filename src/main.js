@@ -66,8 +66,12 @@ try {
 const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
 
 let sim = createSim(stage, kit());
-let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'pause' | 'over' | 'hangar'
+let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'pause' | 'ending' | 'over' | 'hangar'
 let quietUntil = 0;          // until then a card takes no press: the one that brought it up was for something else
+// The end of the game (a stage with an `ending`): the last picture is up by
+// itself until cardAt, or a press after skipAt, and then the result comes up
+// over it (result: what hud.card is to be handed).
+let cardAt = 0, skipAt = 0, result = null;
 let sideOn = false;
 let autopilot = false;
 let arenaSwap = false;       // arena controls: false = W/S forward and back, throttle keys climb; true = the other way
@@ -97,6 +101,7 @@ function takeAgain() { begin(0, { from: again.from, lost: again.lost, practice: 
 // the blade's to be allowed to throw a run away. From a mech lost past a place,
 // it takes that again; from the pause card it begins what is being flown.
 function restart() {
+  if (mode === 'over' && performance.now() < quietUntil) return;     // the press that brought the result up
   if ((mode === 'over' && again) || (mode === 'pause' && sim.picked && again)) takeAgain();
   else if (mode === 'pause' || mode === 'over' || mode === 'hangar') begin();
 }
@@ -120,9 +125,19 @@ function settle() {
   // The stage menu comes up on the one this has opened, if it is in the game.
   const opened = first && STAGE_NUMBER < STAGE_COUNT ? STAGE_NAMES[STAGE_NUMBER] : null;
   stageAt = opened ? STAGE_NUMBER + 1 : STAGE_NUMBER;
+  result = [sim.state, sim, { payout: pay, salvage: save.salvage, opened, again: again && stage.places[again.from.place].name }];
+  // The game's end: the last picture first, by itself (render.js draws it).
+  if (sim.state === 'clear' && stage.ending) {
+    mode = 'ending';
+    const now = performance.now();
+    cardAt = now + CFG.END_CARD * 1000; skipAt = now + CFG.END_SKIP * 1000;
+    hud.card('ending');
+  } else showResult();
+}
+function showResult() {
   mode = 'over';
   quietUntil = performance.now() + 700;   // a last press for the lasers must not open the hangar
-  hud.card(sim.state, sim, { payout: pay, salvage: save.salvage, opened, again: again && stage.places[again.from.place].name });
+  hud.card(...result);
 }
 
 // --- The hangar ---------------------------------------------------------------
@@ -178,7 +193,7 @@ function briefing() {
 // It comes up after the start screen, and opens from any card. Opened from the
 // pause card it leaves the run. True if it did.
 function openStages() {
-  if (mode === 'splash' || mode === 'play' || mode === 'stages' || performance.now() < quietUntil) return false;
+  if (mode === 'splash' || mode === 'play' || mode === 'ending' || mode === 'stages' || performance.now() < quietUntil) return false;
   audio.start();
   // The trial of a fight is not a stage: leave it.
   if (stage.trial) { window.location.replace(window.location.pathname); return true; }
@@ -219,6 +234,7 @@ const input = createInput({
       showStages();
       quietUntil = performance.now() + 450;
     } else if (mode === 'title' && performance.now() >= quietUntil) begin();
+    else if (mode === 'ending' && performance.now() >= skipAt) showResult();
   },
   hangar: openHangar,
   stages: openStages,
@@ -237,7 +253,10 @@ const input = createInput({
   pause,
   // A gamepad's start button: pause and carry on, go again from a result, or
   // launch from the hangar.
-  start() { if (mode === 'over' && again) takeAgain(); else if (mode === 'over' || mode === 'hangar') begin(); else pause(); },
+  start() {
+    if (mode === 'over' && performance.now() < quietUntil) return;
+    if (mode === 'over' && again) takeAgain(); else if (mode === 'over' || mode === 'hangar') begin(); else pause();
+  },
   // ...and its top face button, which only works from a card: it restarts
   // from the pause card, and opens the hangar from the briefing or a result.
   menuRestart() { if (mode === 'pause') { begin(); return true; } return openHangar(); },
@@ -259,7 +278,7 @@ const input = createInput({
       let n = STAGE_NUMBER;
       do n = n % STAGE_COUNT + 1; while (!stageOpen(save, n));
       if (n !== STAGE_NUMBER) loadStage(n);
-    } else if (mode === 'stages' || mode === 'hangar') return;      // a list is up: nothing to jump about in
+    } else if (mode === 'stages' || mode === 'hangar' || mode === 'ending') return;      // a list or the last picture is up: nothing to jump about in
     else if ((stage.trial || STAGE_NUMBER === 1) && !stage.sections[i] && Object.keys(ARENAS)[i - 6]) {
       const to = Object.keys(ARENAS)[i - 6];
       window.location.search = to === trialArena ? '' : `?arena=${to}`;
@@ -339,6 +358,7 @@ function advance(dt) {
   } else {
     input.read();            // keeps gamepad buttons working on the cards
     acc = 0;
+    if (mode === 'ending' && performance.now() >= cardAt) showResult();
   }
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));

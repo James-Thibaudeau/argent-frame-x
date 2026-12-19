@@ -42,6 +42,8 @@ import { createFire } from './art/fire.js';
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const smooth = (k) => k * k * (3 - 2 * k);
+const END_FADE = 2.6;        // seconds the last picture takes to come up out of black
 
 const COL = {
   sky: 0x04070d,
@@ -129,6 +131,8 @@ export async function createView(canvas, stage, rail) {
   const models = await loadModels([...MECH_MODELS, ...FOE_MODELS, ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
+  // What is put out of sight for the last picture, to be put back after it is drawn.
+  const unseen = [];
   const foes = createFoes(scene, models);
   const fx = createFx(scene);
   // The arena the run is at: the stage's first, until the mech goes on to the next.
@@ -1010,6 +1014,8 @@ export async function createView(canvas, stage, rail) {
     if (sim.hold) heldAt = sim.hold;
     const boss = sim.boss;
     clock += dt;
+    // The last picture (art/ending.js): once a stage that ends the game is clear.
+    const last = !!world.ending && sim.state === 'clear' && !title;
     // A boss made of parts is looked at where it is locked on, but a little up
     // towards its hull; and the eye is drawn, not thrown, from part to part.
     const part = boss && boss.parts ? sim.target : null;
@@ -1811,6 +1817,7 @@ export async function createView(canvas, stage, rail) {
       camera.translateX((1 - free) * halfWidth * cam.hangar);
     }
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    if (last) world.ending.view(camera, world.endingFloor);
     world.sky.position.copy(camera.position);
     // The place's own light and weather, and whatever in it moves.
     world.frame(sim, dt, camera, fx);
@@ -1835,11 +1842,22 @@ export async function createView(canvas, stage, rail) {
     hurt = Math.max(0, hurt - dt * 2.2);
     flash = Math.max(0, flash - dt * 1.6);
     const rush = arena ? clamp(p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST) - 0.6, 0, 1) * 0.8 : Math.max(0, cam.k - 0.3) * 0.6 + (p.boosting ? 0.4 : 0);
-    post.grade.uBlur.value = lerp(post.grade.uBlur.value, title ? 0 : rush, ease(5, dt));
+    post.grade.uBlur.value = lerp(post.grade.uBlur.value, title || last ? 0 : rush, ease(last ? 20 : 5, dt));
     post.grade.uHurt.value = hurt * hurt;
     post.grade.uFlash.value = flash * flash * 0.5;
+    // Into the last picture: the way out of the core fades to black as the
+    // mech goes, and the plateau by night comes up out of it.
+    let fade = 1;
+    if (last) fade = smooth(clamp(world.ending.t / END_FADE, 0, 1));
+    else if (world.ending && arena && sim.leaving && sim.leaving.kind === 'crab' && sim.leaving.away) fade = smooth(clamp((p.s - (A.cs - A.radius - CFG.CRAB_OUT) + 30) / 45, 0, 1));
+    post.grade.uFade.value = fade;
     fx.update(dt);
+    // In the last picture only the dish's place is drawn, and the lights: the
+    // rest of the stage's places and all that is in them are put out for it.
+    if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }
     post.render(dt, title ? 0 : world.haze);
+    for (const o of unseen) o.visible = true;
+    unseen.length = 0;
   }
 
   return { render, consume, resize, camera, scene, renderer, bossScreen, post };

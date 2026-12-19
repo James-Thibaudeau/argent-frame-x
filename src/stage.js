@@ -919,6 +919,9 @@ const STAGE_6 = {
 
   // The burn (burn.js): from where the air begins to where the shield is.
   burn: { from: 800, to: 1800 },
+  // The end of the game: once the stage is clear, the last picture, drawn in
+  // the dish's place (src/art/ending.js) before the result comes up over it.
+  ending: true,
   sections: [
     { from: 0,        kind: 'open',   hw: 30, hh: 16, name: 'Release',    look: 'release' },
     { from: 800,      kind: 'open',   hw: 22, hh: 12, name: 'The burn',   look: 'burn' },
@@ -1948,6 +1951,7 @@ export function makeStage(number = 1, opts = {}) {
     obstacles, spawns, barrages, falls, batteries, cues, holds, track,
     rockfall: rocks,                                        // its rockfall, if it has one (rockfall.js): { at, speed, spawns }
     burn: def.burn || null,                                 // its burn, if it has one (burn.js): { from, to }
+    ending: !!def.ending,                                   // the game ends with it: the last picture (art/ending.js)
     debris: debris.sort((a, b) => a.at - b.at),             // the wreckage coming down behind the mech there
   };
 }

@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { bowlAt } from '../stage.js';
 import { dress } from './surface.js';
+import { buildEnding } from './ending.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -90,13 +91,33 @@ export const rockAngle = (s, rim) => ROCK_SEEN * Math.exp(ROCK_GROW * Math.max(0
 // The sky: dusk, the planet's shield across it, and what it was keeping off.
 // uDisc: whether the asteroid is drawn (the climb, art/starfall.js, draws it a little
 // smaller, behind a body of its own, so that only its glow and its tail show).
+// uNight: the last picture's (art/ending.js): night, the stars down to the
+// foot of the sky, the galaxy across it, and where the asteroid was, the glow
+// of what is left of it.
 export const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 export const SKY_FRAG = `
-  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim, uDisc;
+  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim, uDisc, uNight;
   varying vec3 vDir;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
+  float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float noise3(vec3 p) {
+    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  // Points of light, n cells to a radian, one in (1 - keep) of them lit: each
+  // a round point somewhere in its cell, most of them faint.
+  float starsAt(vec3 d, float n, float keep) {
+    vec3 p = d * n, i = floor(p), q = fract(p) - 0.5;
+    float h = hash3(i);
+    if (h < keep) return 0.0;
+    q -= (vec3(hash3(i + 11.0), hash3(i + 23.0), hash3(i + 37.0)) - 0.5) * 0.5;
+    q -= d * dot(q, d);
+    float b = (h - keep) / (1.0 - keep);
+    return exp(-dot(q, q) * 40.0) * b * b * b;
+  }
   void main() {
     vec3 d = normalize(vDir);
     float h = d.y, toSun = max(dot(d, uSun), 0.0);
@@ -110,6 +131,24 @@ export const SKY_FRAG = `
     // Stars, high up, where the shield is out or thin.
     float st = hash(floor(d.xz / max(h, 0.05) * 160.0)), twinkle = 0.6 + 0.4 * sin(uTime * 3.0 + st * 40.0);
     col += vec3(0.8, 0.85, 1.0) * step(0.9975, st) * smoothstep(0.35, 0.8, h) * twinkle * (0.25 + 0.75 * uSeen);
+    // By night: deep blue, the air's own faint glow low down, the galaxy in
+    // its dust, the stars, and at the asteroid's place a glow and the last of
+    // its pieces catching the light.
+    if (uNight > 0.001) {
+      vec3 sky = mix(vec3(0.03, 0.042, 0.078), vec3(0.004, 0.007, 0.018), smoothstep(-0.02, 0.6, h));
+      sky += vec3(0.012, 0.035, 0.024) * exp(-pow((h - 0.05) / 0.06, 2.0));
+      vec3 bandN = normalize(vec3(0.62, 0.35, 0.7));
+      float g = dot(d, bandN), band = exp(-g * g / 0.025);
+      float dust = noise3(d * 6.0) * 0.6 + noise3(d * 15.0) * 0.4;
+      sky += vec3(0.035, 0.04, 0.055) * band * smoothstep(0.25, 0.8, dust) * smoothstep(-0.02, 0.25, h);
+      float tw = 0.75 + 0.25 * sin(uTime * 5.0 + dot(d, vec3(310.0, 170.0, 230.0)));
+      float lit = starsAt(d, 140.0, 0.9) * 1.2 + starsAt(d, 60.0, 0.985) * 2.2 + band * starsAt(d, 260.0, 0.85) * 0.8;
+      sky += vec3(0.85, 0.9, 1.0) * lit * tw * smoothstep(-0.01, 0.12, h);
+      float off = acos(clamp(dot(d, uRock), -1.0, 1.0));
+      sky += vec3(0.55, 0.32, 0.22) * 0.05 * exp(-off / 0.07) + vec3(0.4, 0.3, 0.3) * 0.02 * exp(-off / 0.25);
+      sky += vec3(1.6, 0.9, 0.5) * starsAt(d, 320.0, 0.9) * exp(-off / 0.05) * (0.6 + 0.4 * sin(uTime * 3.0 + off * 400.0)) * 3.0;
+      col = mix(col, sky, uNight);
+    }
     col *= uDim;
     // The shield: a ceiling of cells high over the world.
     if (h > 0.03) {
@@ -203,6 +242,9 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     return t;
   };
   const shared = { uTime: { value: 0 } };
+  // By night, for the last picture (art/ending.js): how far, and the light of
+  // a fireball's flash on the cloud and the peaks.
+  const night = { uNight: { value: 0 }, uFlash: { value: new THREE.Color(0, 0, 0) } };
 
   // Materials. What is built is painted in code: dark plating, pale dish.
   const metal = dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.5 }), { scale: 0.09, bump: 0.8, tint: 0.35, rough: 0.4, wear: 0.15, bare: 0x8a8d96 });
@@ -235,7 +277,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
 
   // --- The sky ---------------------------------------------------------------------
   const sun = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
-  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: ROCK_DIR }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 }, uDisc: { value: 1 } };
+  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: ROCK_DIR }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 }, uDisc: { value: 1 }, uNight: night.uNight };
   const sky = add(new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 32), new THREE.ShaderMaterial({
     uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
   })), -10);
@@ -273,9 +315,9 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   // The sea of cloud, lit from the sun's side, out to the horizon.
   const CLOUD_Y = Y - DROP + 30;
   add(new THREE.Mesh(new THREE.CircleGeometry(4800, 96).rotateX(-Math.PI / 2).translate(0, CLOUD_Y, 0), new THREE.ShaderMaterial({
-    uniforms: { ...shared, uSun: { value: sun }, uDim: skyU.uDim }, fog: false,
+    uniforms: { ...shared, ...night, uSun: { value: sun }, uDim: skyU.uDim }, fog: false,
     vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uSun; uniform float uTime, uDim; varying vec3 vAt;
+    fragmentShader: `uniform vec3 uSun, uFlash; uniform float uTime, uDim, uNight; varying vec3 vAt;
       float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
@@ -288,6 +330,16 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
         col += vec3(0.7, 0.3, 0.1) * pow(toSun, 3.0) * smoothstep(0.4, 0.85, n);
         vec3 far = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
         col = mix(col, far, smoothstep(900.0, 4200.0, r));
+        // By night: the tops in starlight, the cities under it showing warm
+        // where it is thin, and a fireball's flash on it.
+        if (uNight > 0.001) {
+          vec3 dark = mix(vec3(0.01, 0.013, 0.026), vec3(0.04, 0.05, 0.08), smoothstep(0.35, 0.8, n));
+          float town = smoothstep(0.5, 0.8, fbm(vAt.xz * 0.0011 + 3.0)) * (1.0 - smoothstep(0.3, 0.65, n));
+          dark += vec3(0.5, 0.25, 0.08) * town * (0.6 + 0.4 * noise(vAt.xz * 0.05)) * 0.3;
+          dark += uFlash * (0.25 + 0.75 * smoothstep(0.3, 0.8, n));
+          dark = mix(dark, vec3(0.03, 0.042, 0.078), smoothstep(900.0, 4200.0, r));
+          col = mix(col, dark, uNight);
+        }
         gl_FragColor = vec4(col * uDim, 1.0);
       }`,
   })));
@@ -296,7 +348,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   // ridges, pink in the last light away from the sun, and towards it the
   // ridges lit from behind. The far range is hazier.
   const RIDGE_FRAG = `
-    uniform vec3 uSun; uniform float uFar, uDim; varying vec3 vAt; varying float vUp;
+    uniform vec3 uSun, uFlash; uniform float uFar, uDim, uNight; varying vec3 vAt; varying float vUp;
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
     void main() {
@@ -310,6 +362,13 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
       col += vec3(1.3, 0.55, 0.2) * pow(toSun, 6.0) * smoothstep(0.9, 1.0, vUp) * 0.8;
       vec3 haze = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
       col = mix(col, haze, uFar * (1.0 - 0.5 * vUp) + (1.0 - uFar) * (1.0 - smoothstep(0.0, 0.35, vUp)) * 0.7);
+      // By night: dark against the stars, the snow faint in their light and
+      // lit up by a fireball's flash; the far range lost in the dark.
+      if (uNight > 0.001) {
+        vec3 dark = mix(vec3(0.006, 0.007, 0.012), vec3(0.03, 0.036, 0.06) + uFlash * 0.6, snow * (0.4 + 0.6 * vUp));
+        dark = mix(dark, vec3(0.02, 0.03, 0.058), uFar * (1.0 - 0.6 * vUp) + (1.0 - uFar) * (1.0 - smoothstep(0.0, 0.35, vUp)) * 0.7);
+        col = mix(col, dark, uNight);
+      }
       gl_FragColor = vec4(col * uDim, 1.0);
     }`;
   const ridge = (dist, low, high, far, seed) => {
@@ -330,7 +389,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('up', new THREE.Float32BufferAttribute(up, 1));
     return add(new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: sun }, uFar: { value: far }, uDim: skyU.uDim }, side: THREE.DoubleSide, fog: false,
+      uniforms: { ...night, uSun: { value: sun }, uFar: { value: far }, uDim: skyU.uDim }, side: THREE.DoubleSide, fog: false,
       vertexShader: 'attribute float up; varying vec3 vAt; varying float vUp; void main() { vAt = position; vUp = up; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: RIDGE_FRAG,
     })), -6);
@@ -662,43 +721,54 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   // Once a picture. Returns whether the mech is in here: in this arena, or
   // on a stretch of the path drawn as the plateau (stage 6's way in and its
   // lift-off, look 'dish'), or past its far rim where the stage ends there.
+  // And once a stage that ends the game is clear, the last picture is here.
   function frame(sim, dt, camera, fx) {
     const s = sim.player.s, last = stage.arenas.at(-1) === A;
-    const here = sim.mode === 'arena' ? sim.stage.arena === A && s > A.entryS - 60
-      : stage.sections[stage.sectionIndex(s)].look === 'dish' || (last && !!A.exitS && s >= A.exitS);
+    const end = !!ending && sim.state === 'clear';
+    const here = end || (sim.mode === 'arena' ? sim.stage.arena === A && s > A.entryS - 60
+      : stage.sections[stage.sectionIndex(s)].look === 'dish' || (last && !!A.exitS && s >= A.exitS));
     if (here !== inside) { inside = here; if (here) enter(); else leave(); }
+    if (ending && !end) ending.stop();
     if (!inside) return false;
     clock += dt;
     shared.uTime.value = clock % 1000;
-    const d = sim.dish || { arm: 'up', fall: 'up', downT: -1 };
+    // In the last picture the dish is down, however the run got there.
+    const d = end ? DOWN : sim.dish || { arm: 'up', fall: 'up', downT: -1 };
     // Past the far rim the dish is down and the shield out, however the run got there.
-    const past = sim.mode !== 'arena' && !!A.exitS && s > A.exitS;
-    const since = d.fall === 'down' ? sim.t - d.downT : past ? 60 : -1;
+    const past = end || (sim.mode !== 'arena' && !!A.exitS && s > A.exitS);
+    const since = d.fall === 'down' && !end ? sim.t - d.downT : past ? 60 : -1;
 
-    // The light: dusk, and darker once the shield is out.
+    // The light: dusk, and darker once the shield is out; by night in the last picture.
     gone = since < 0 ? 0 : Math.min(1, since / 3);
-    // Coming out of the cloud on the way in (stage 6), the cloud's murk thins.
-    const murk = sim.mode === 'arena' || s >= A.entryS || !outOf ? 0 : 1 - smooth(clamp((s - outOf) / 170, 0, 1));
-    scene.fog.color.copy(FOG).multiplyScalar(1 - 0.35 * gone).lerp(MURK, murk);
-    scene.fog.near = lerp(320, 6, murk); scene.fog.far = lerp(5200, 240, murk);
-    if (scene.background) scene.background.copy(scene.fog.color);
-    scene.environmentIntensity = lerp(0.5, 0.35, gone);
-    renderer.toneMappingExposure = 1.15;
-    lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.key.intensity = lerp(1.35, 1.1, gone); lights.rim.intensity = 0.7; lights.fill.intensity = 0.25;
-    // Set each picture: on the path the place before it sets them too.
-    lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
-    lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
-    lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
+    if (end) {
+      ending.frame(dt, camera);
+      byNight(ending.flash);
+    } else {
+      // Coming out of the cloud on the way in (stage 6), the cloud's murk thins.
+      const murk = sim.mode === 'arena' || s >= A.entryS || !outOf ? 0 : 1 - smooth(clamp((s - outOf) / 170, 0, 1));
+      scene.fog.color.copy(FOG).multiplyScalar(1 - 0.35 * gone).lerp(MURK, murk);
+      scene.fog.near = lerp(320, 6, murk); scene.fog.far = lerp(5200, 240, murk);
+      if (scene.background) scene.background.copy(scene.fog.color);
+      scene.environmentIntensity = lerp(0.5, 0.35, gone);
+      renderer.toneMappingExposure = 1.15;
+      lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.key.intensity = lerp(1.35, 1.1, gone); lights.rim.intensity = 0.7; lights.fill.intensity = 0.25;
+      // Set each picture: on the path the place before it sets them too.
+      lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
+      lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
+      lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
+    }
 
     // The sky: cells go overhead once the arm is down, and all of them once the dish is.
     if (d.arm !== 'up' && armT < 0) armT = clock;
     skyU.uGone.value = past ? 0.45 : armT < 0 ? 0 : Math.min(0.45, (clock - armT) / 40);
     skyU.uDark.value = since < 0 ? 0 : since * since * 6;
-    skyU.uSeen.value = since < 0 ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
+    // In the last picture the asteroid is gone: it is what is falling.
+    skyU.uSeen.value = since < 0 || end ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
     // The rock: it grows as it comes, and on the climb past the far rim, as the mech goes up to it.
     skyU.uGrow.value = Math.max(Math.min(1.1, 1 + Math.max(0, since) * 0.006),
       past ? rockAngle(s, A.exitS) / ROCK_SEEN : 0);
-    skyU.uDim.value = 1 - 0.25 * gone;
+    skyU.uDim.value = end ? 1 : 1 - 0.25 * gone;
+    night.uNight.value = end ? 1 : 0;
 
     // The dome goes out with the dish, flickering.
     domeU.uOn.value = since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 3 ? 1 : 0.2) * (1 - since / 1.2) : 0;
@@ -777,9 +847,26 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
       placeArm(V0.copy(armRoot0).lerp(armRoot1, e), V1.copy(dir0).lerp(dir1, e).add(V2.set(0, Math.sin(k * Math.PI) * 0.6, 0)).normalize());
     } else placeArm(armRoot0, dir0);
 
-    // Red lamps blink; the station's lamps go with the shield.
-    lampMat.color.setScalar(since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 2 ? 1 : 0.3) : 0.35);
+    // Red lamps blink; the station's lamps go with the shield. By night what
+    // is left of them is low, and slow to pulse.
+    lampMat.color.setScalar(end ? 0.07 + 0.025 * Math.sin(clock * 1.3) : since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 2 ? 1 : 0.3) : 0.35);
     return here;
+  }
+  // The last picture's light: starlight from the sky, and a fireball's flash
+  // from where it is (flash: { k, dir, col }, from art/ending.js).
+  function byNight(flash) {
+    scene.fog.color.copy(NIGHT); scene.fog.near = 700; scene.fog.far = 7000;
+    if (scene.background) scene.background.copy(NIGHT);
+    scene.environmentIntensity = 0.025 + 0.04 * flash.k;
+    renderer.toneMappingExposure = 1.15;
+    lights.hemi.color.setRGB(0.2, 0.26, 0.5); lights.hemi.groundColor.setRGB(0.02, 0.02, 0.03);
+    lights.hemi.intensity = 0.55 + 0.25 * flash.k;
+    lights.key.color.setRGB(0.45, 0.55, 0.9).lerp(flash.col, clamp(flash.k, 0, 1));
+    lights.key.position.copy(flash.dir).transformDirection(root.matrix);
+    lights.key.intensity = 0.3 + 0.45 * flash.k;
+    lights.rim.color.setRGB(0.25, 0.3, 0.6); lights.rim.position.copy(rimAt); lights.rim.intensity = 0.35;
+    lights.fill.intensity = 0.05;
+    night.uFlash.value.copy(flash.col).multiplyScalar(0.06 * flash.k);
   }
   // The bowl, k of the way through its fall: turned over face first, beyond
   // the mount, the turn leading the drop, so that its rim stays clear of the
@@ -792,5 +879,10 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   }
   const V0 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), SC = new THREE.Vector3(), QS = new THREE.Quaternion();
 
-  return { frame, consume, sky };
+  // The last picture, where the stage ends the game: the falling stars, in this place.
+  const ending = stage.ending ? buildEnding({ root, inverse, radiant: ROCK_DIR }) : null;
+  const DOWN = { arm: 'down', fall: 'down', downT: -1 }, NIGHT = new THREE.Color(0.02, 0.03, 0.058);
+
+  // ending: what render.js asks of the last picture (where to stand the camera), where there is one.
+  return { frame, consume, sky, ending };
 }

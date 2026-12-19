@@ -348,8 +348,8 @@ not seen in stages 1, 3 and 5.
 | 2 | Ilmara Coast | The rival, for the first time, on the carrier's deck | Built, to be tuned by hand |
 | 3 | Veyra by night | The four-legged walker | Built, to be tuned by hand |
 | 4 | Dawn Line | The rival, a second time, in the enemy flagship's relay hall. The fight is for the relays, not the rival | Built, to be tuned by hand |
-| 5 | Sorrel Flats | The engine of the enemy's armoured train, in a sandstorm. A battle car half-way up the train is the mid-boss, fought from beside it | Planned |
-| 6 | Starfall | A mechanical crab, the mind that steers an asteroid at the planet, in its core engine room. The rival, for the last time, is the mid-boss, under the shield station's dish, and the asteroid's hangar door is fought on the path with the rival on the mech's side | Planned |
+| 5 | Sorrel Flats | The engine of the enemy's armoured train, in a sandstorm. A battle car half-way up the train is the mid-boss, fought from beside it | Built, to be tuned by hand |
+| 6 | Starfall | A mechanical crab, the mind that steers an asteroid at the planet, in its core engine room. The rival, for the last time, is the mid-boss, under the shield station's dish, and the asteroid's hangar door is fought on the path with the rival on the mech's side. The game ends with it | Built, to be tuned by hand |
 
 - The rival breaks off and leaves at the end of the fights in stages 2 and
   4. In stage 6 it is beaten outright, goes on with the mech, and is taken
@@ -1498,7 +1498,7 @@ side is anything more than scenery; all the numbers; the names. (What the
 dawn means for stage 5 is taken up there: it is the first stage in full
 daylight.)
 
-## Stage 5: Sorrel Flats (the engine's fight built; the path planned)
+## Stage 5: Sorrel Flats (built, to be tuned by hand)
 
 The desert, by day, on the morning stage 4 ends in. What the enemy has left
 on the ground is pulling out across the flats by rail (proposed), on an
@@ -2118,7 +2118,7 @@ has to be seen; whether shots read in daylight; where the train is going
 and what it carries, which is stage 6's question (an answer is proposed
 there); all the numbers; the names.
 
-## Stage 6: Starfall (put together at `?stage=6`; the drop and the climb planned)
+## Stage 6: Starfall (built, to be tuned by hand)
 
 The last stage, on the evening of the day stage 5 is fought in, and the
 biggest: three stretches of path and three fights. The mech is dropped from a
@@ -2650,11 +2650,13 @@ by itself, as it leaves stage 5: out through the shaft and the open door.
 Behind it the asteroid comes apart into stones small enough to burn. The
 last picture is the planet by night with the whole sky full of falling
 stars, over the plateau where the dish lies, and no shield needed. The stage
-is called clear when the mech has gone. (Built but for the last picture:
-the mech leaves by the way in; see Built so far.)
+is called clear when the mech has gone. (Built: the mech leaves by the way
+in, and the last picture follows; see Built so far.)
 
 - It is not flown. Stage 4 has the escape; this is the ending.
-- What follows it, a card or credits, is open, and so is whether the rival
+- The result comes up over the last picture, at the side, and the stars go
+  on falling behind it (built).
+- What follows it, credits or more, is open, and so is whether the rival
   is seen again.
 
 ### A mech lost
@@ -2790,7 +2792,7 @@ shadow. Then two arenas in a stage and the two places to pick a run up. Then
 a path on end, the companion's shooting and its acts, and the drop and the
 climb as places. The burn comes last, if at all. The stage goes into
 `STAGES` only when it can be flown. (All built, and the stage is in
-`STAGES`, but for the last picture.)
+`STAGES`.)
 
 **Built so far (to be tuned by hand):** the core and the whole of the crab,
 at `?arena=core`, as practice that pays nothing: its walk, the claws and all
@@ -2967,9 +2969,23 @@ longer the player's: after a moment it turns, climbs over the rods' tops and
 flies out the way it came in, through the gate and up the way in, with the
 camera behind it, and the stage is clear once it is sixty past the wall.
 That is "out through the shaft and the open door": the shaft in the core's
-roof is only where the cables come down. Not built: the last picture, the
-planet by night with the sky full of falling stars over the plateau. The
-result card comes up over the way in.
+roof is only where the cables come down.
+
+The last picture is built. As the mech goes up the way in, the picture fades
+to black, and comes up out of it on the plateau by night (the dish's own
+place, `src/art/dish.js`, drawn by night: the bowl on its face, the arm down,
+the dome and the shield out, the cloud dark with the cities glowing through
+it, the peaks against the stars, the galaxy across the sky). The camera
+stands by the bunker and looks across to the bowl, moving up a little,
+slowly. The sky is full of falling stars (`src/art/ending.js`): they come
+from where the asteroid was, up to the right past the picture's edge, short near it
+and long further off, most faint, more and more of them for the first few
+seconds; every second or two a fireball, which breaks up, flares, lights the
+plateau and leaves a train hanging. A while in, one light does not burn out:
+blue, slowing as it comes down over the peaks, the mech coming home. It is
+drawing only: the stage is clear when it starts. It is up by itself for nine
+seconds (a press brings the result sooner, after two and a half), and then the
+result comes up at the side over it, and it goes on.
 
 Stage 6 is in the menu (`STAGES`), the last: clearing stage 5 opens it, and
 it is no longer practice. The test pilot flies it all, drop, dish, climb,
@@ -2979,7 +2995,8 @@ time, can be cleared, and with the lost run before it never pays more than
 one clear. In the browser it has been flown through by the autopilot,
 section by section; it has not been played by hand yet.
 
-Next: the last picture. And to try by hand: whether the burn's heat and its
+Next, to try by hand: whether the last picture is up long enough, and whether
+the mech's light reads as the mech; whether the burn's heat and its
 wreckage ask the right thing of the throttle; whether the rival's share of the kills is fun;
 whether its waiting at the stone reads; whether the stones come too fast flat
 out; and whether their lines read without cluttering the picture.
@@ -3156,17 +3173,16 @@ has to hear shots, hits and alarms first. The whole design is
    run and walker are built, to be tuned by hand, and it is earned by clearing
    stage 2: see Stage 3: Veyra by night. Stage 4's path, hall, fight and
    way out are built, to be tuned by hand, and it is earned by clearing
-   stage 3: see Stage 4: Dawn Line. Stage 5 is planned: see Stage 5: Sorrel
-   Flats. Stage 6 is put together and can be flown as practice
-   (`?stage=6`): the rival at the dish (`?arena=dish`), the hangar door
-   (`?path=door`) and its last boss, the crab in the core (`?arena=core`),
-   with the drop and the climb still stand-ins: see Stage 6: Starfall.
+   stage 3: see Stage 4: Dawn Line. Stage 5's path, train, battle car and
+   engine are built, to be tuned by hand, and it is earned by clearing stage
+   4: see Stage 5: Sorrel Flats. Stage 6's drop, dish, climb, hangar door and
+   crab are built, to be tuned by hand, and it is earned by clearing stage 5;
+   the game ends with its last picture: see Stage 6: Starfall.
 6. **Polish:** options, performance (phones included), deploy.
 
 ## Not in the slice yet
 
-Overdrive, armour that breaks off, and a mid-boss on the path, which is
-planned for stage 5. A path that stands on end, an ally that fights beside the
-mech, and a beam that only cover stops, which are planned for stage 6.
-(Enemies from behind and the path picking up again after a boss are built, on
-stage 4.)
+Overdrive, and armour that breaks off. (Enemies from behind and the path
+picking up again after a boss are built, on stage 4; a mid-boss on the path,
+on stage 5; a path that stands on end, an ally that fights beside the mech,
+and a beam that only cover stops, on stage 6.)

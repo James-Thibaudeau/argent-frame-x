@@ -4562,13 +4562,23 @@ for (const throttle of [-1, 0, 1]) {
 }
 
 // --- Stage 6 put together: the dish on the way, the core at the end ---------------
-// Not in the menu yet: ?stage=6, as practice. The dish is an arena in the middle
+// In the menu, the last stage. The dish is an arena in the middle
 // of the path, left over its far rim once its dome is out; the core is at the
 // end. A mech lost past the rim, or in the core, can take it up again from the
 // lift-off or the core's gate (stage.places, sim.kept, opts.from in escape.js).
 {
   const st = makeStage(6), [D, C] = st.arenas, level = threat(6, baseParts());
   ok('stage 6 is in the menu, the last stage, and is no longer practice', STAGE_LAST === 6 && STAGE_COUNT === 6 && STAGE_NAMES[5] === 'Starfall' && st.number === 6 && st.trial === false);
+  // The end of the game: once it is clear, the last picture (art/ending.js),
+  // in the dish's place, by itself for a while and then with the result over
+  // it (main.js). Drawing it reads nothing of the run.
+  const ends = Array.from({ length: STAGE_COUNT }, (_, i) => makeStage(i + 1)).filter((q) => q.ending);
+  ok('the game ends with stage 6 alone, the last in the menu: once it is clear, the last picture', ends.length === 1 && ends[0].number === STAGE_COUNT && st.ending === true);
+  ok('...drawn in its dish\'s place, after the mech has gone out of the core by the way in', st.arenas.some((a) => a.look === 'dish') && st.arenas.at(-1).boss === 'crab' && BOSSES.crab.out === 'gate');
+  ok('...and not after a practice of the core, which has no dish', makeStage(1, { arena: 'core' }).ending === false);
+  ok('...up by itself for a while before the result, which a press can bring sooner but not at once', CFG.END_SKIP >= 1 && CFG.END_SKIP < CFG.END_CARD && CFG.END_CARD <= 12);
+  const endDrawn = readFileSync(path.join(root, 'src/art/ending.js'), 'utf8');
+  ok('...its falling stars made up as it is drawn, from a seeded generator, and nothing of the run read', !/Math\.random|\bsim\b/.test(endDrawn) && /seeded\(/.test(endDrawn));
   ok('...its arenas are the dish on the way and the core at the end', st.arenas.length === 2 && st.arena === D && D.duel === 'dish' && D.rim && D.boss === 'rival'
     && C.boss === 'crab' && C.look === 'core' && !C.exitS && !st.out && D.exitS < st.sections.find((q) => q.look === 'seam').from);
   const lift = st.sections.find((q) => q.name === 'Lift-off');

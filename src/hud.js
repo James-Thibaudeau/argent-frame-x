@@ -575,9 +575,11 @@ export function createHud(stage) {
     tile.classList.remove('no-go'); void tile.offsetWidth; tile.classList.add('no-go');
   }
 
-  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | null (hidden)
+  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | 'ending' | null (hidden)
   // The first three are the start screen: the title picture with a line under
   // it. 'title' is the launch briefing, with the controls, over the level.
+  // 'ending' is the last picture by itself, with no card and no HUD; the
+  // result that comes up after it is at the side, and the picture goes on.
   // more: for 'title', { threat }; for a result, { payout, salvage } (what the
   // run paid and what is banked) and opened (the name of the stage that clearing
   // this one has opened, if it has); for 'hangar', { salvage, threat, parts,
@@ -586,8 +588,9 @@ export function createHud(stage) {
     shown = kind; shownSim = sim; shownMore = more;
     const splash = kind === 'loading' || kind === 'failed' || kind === 'splash';
     el.splash.classList.toggle('off', !splash);
-    el.overlay.hidden = !kind || splash;
-    el.hud.classList.toggle('off', splash || kind === 'title' || kind === 'hangar' || kind === 'stages');
+    const end = kind === 'ending' || (kind === 'clear' && stage.ending);
+    el.overlay.hidden = !kind || splash || kind === 'ending';
+    el.hud.classList.toggle('off', splash || end || kind === 'title' || kind === 'hangar' || kind === 'stages');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
       // The models can fail before the controls have been named.
@@ -596,7 +599,7 @@ export function createHud(stage) {
       el.splashNote.textContent = kind === 'failed' ? 'The models did not load. Run it with python3 tools/serve.py.' : '';
       return;
     }
-    if (!kind) return;
+    if (!kind || kind === 'ending') return;
     foe = foeOf(sim);
     const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar', stages = kind === 'stages';
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
@@ -614,6 +617,7 @@ export function createHud(stage) {
     el.overlay.classList.toggle('trial', !!stage.trial);
     el.overlay.classList.toggle('hangar', hangar);
     el.overlay.classList.toggle('stages', stages);
+    el.overlay.classList.toggle('ending', end);
     el.kicker.textContent = `Stage ${stageNo}${threat}`;
     el.parts.hidden = !hangar;
     if (hangar && more) partsList(more);
