@@ -660,7 +660,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
       ${NOISE}
       void main() {
         float arcs = pow(1.0 - abs(2.0 * pzFbm(vAt * vec2(0.16, 0.07) + vec2(0.0, -uTime * 3.0)) - 1.0), 9.0);
-        float low = exp(-vAt.y * 0.12), a = low * 0.75 + arcs * 0.8 * exp(-vAt.y * 0.035) + 1.6 * exp(-vAt.y * 1.6);
+        float y = max(vAt.y, 0.0);   // (never below its foot: see the dome's in art/dish.js)
+        float low = exp(-y * 0.12), a = low * 0.75 + arcs * 0.8 * exp(-y * 0.035) + 1.6 * exp(-y * 1.6);
         gl_FragColor = vec4(vec3(0.6, 0.62, 2.1) * a * uGain, 1.0);
       }`,
   });

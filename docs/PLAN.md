@@ -2705,7 +2705,10 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
   over the crown would be hundreds of metres off the path's line, and
   handing it over there would mean hauling it across to the line or making
   the path start from wherever it is. The rim is the one way out, and the
-  dome's height is still capped once it is out.
+  dome's height is still capped once it is out. The way out is flown by the
+  player, who has no key to turn the mech: with the rival gone there is
+  nothing to face, so once the way opens the mech turns to it, along the
+  path, and forward is out (built: `ARENA_WAY_TURN`).
 - **The burn:** heat as a number on the mech that the throttle fills and
   empties, its toll, its gauge in the HUD, and the scatter. The first thing
   to leave out if the stage is too much. (Built: `src/burn.js`.)

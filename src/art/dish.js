@@ -205,7 +205,10 @@ const DOME_FRAG = `
     float edge = 0.5 - hexDist(gv), w = fwidth(edge) * 1.5 + 0.01;
     float line = 1.0 - smoothstep(0.0, w, edge);
     float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
-    float low = 1.0 - smoothstep(0.0, 0.5, d.y), foot = exp(-vAt.y * 0.8);
+    // (Never below the ground: with multisampling a pixel at the dome's foot
+    // can be worked out just past the edge of a sliver of it, and there the
+    // light would overflow the picture, which the bloom spreads to black.)
+    float low = 1.0 - smoothstep(0.0, 0.5, d.y), foot = exp(-max(vAt.y, 0.0) * 0.8);
     float k = (line * (0.012 + 0.03 * low) + rim * 0.035 + foot * 0.5) * uOn;
     gl_FragColor = vec4(vec3(0.35, 0.75, 1.15) * k, 1.0);
   }`;
