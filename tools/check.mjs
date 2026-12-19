@@ -4605,6 +4605,17 @@ for (const throttle of [-1, 0, 1]) {
     const skin = st.cues.filter((c) => c.type === 'shieldskin'), shield = st.sections.find((q) => q.look === 'shield');
     const after = st.sections[st.sections.indexOf(shield) + 1];
     ok('...the drop goes through the shield once, in its stretch, and the place shows it', skin.length === 1 && skin[0].at >= shield.from && skin[0].at < after.from && files[0].includes("'shieldskin'"));
+    // It begins in the drop ship's chute (art/dropship.js): bigger than the
+    // tube there, so the mech is never outside it, and with nothing laid in it.
+    const ship = readFileSync(path.join(root, 'src/art/dropship.js'), 'utf8'), num = (name) => Number((ship.match(new RegExp(`\\b${name} = (-?[\\d.]+)`)) || [])[1]);
+    const release = st.sections[0], mouth = num('MOUTH'), inChute = (s) => s < mouth + 10;
+    const dir = (i) => { const [a, b] = [st.railPoints[i], st.railPoints[i + 1]], d = [0, 1, 2].map((j) => b[j] - a[j]), l = Math.hypot(...d); return d.map((v) => v / l); };
+    const straight = [0, 1, 2].every((j) => Math.abs(dir(0)[j] - dir(Math.ceil((mouth + 40) / 20))[j]) < 1e-9);
+    ok('...and begins down the drop ship\'s chute, which the tube fits inside, with nothing laid in it, the clamps letting go as it starts',
+      files[0].includes('buildDropship') && num('CW') > release.hw + 2 && num('CH') > release.hh + 2 && num('BACK') < -(8.5 + 6 + 3.5) && mouth > 60 && mouth < release.from + 200
+      && !st.obstacles.some((o) => inChute(o.s0)) && !st.spawns.some((q) => inChute(q.at ?? q.s)) && straight
+      && st.cues.filter((c) => c.type === 'launch').map((c) => c.at).join() === '0' && readFileSync(path.join(root, 'src/audio.js'), 'utf8').includes("'launch'"),
+      `chute ${num('CW')} x ${num('CH')} to ${mouth}`);
   }
   ok('...a run can be taken up again at the lift-off and at the core\'s gate', JSON.stringify(st.places) === JSON.stringify([
     { arena: 0, at: 'out', s: D.exitS, name: 'the lift-off' }, { arena: 1, at: 'gate', s: C.entryS, name: 'the core' }]), JSON.stringify(st.places));

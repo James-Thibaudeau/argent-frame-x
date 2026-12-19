@@ -2202,7 +2202,7 @@ stage 5, and this evening.
 
 | From | Section | Tube | Light | What is there |
 |---|---|---|---|---|
-| 0 | Release | open, 30 x 16 | Full sun, black sky, the planet's evening edge below | Out of the drop ship's bay, nose down. The ship falls away behind. The enemy's pickets come up to meet the mech: flyer waves from ahead, interceptors from behind, the first gunship. |
+| 0 | Release | open, 30 x 16 | Full sun, black sky, the planet's evening edge below | Out of the drop ship's bay, nose down, down a launch chute through its belly (built). The ship falls away behind. The enemy's pickets come up to meet the mech: flyer waves from ahead, interceptors from behind, the first gunship. |
 | 800 | The burn | open, 22 x 12 | The mech's own fire, orange; the sky going from black to blue | Into the air. The burn (below). Wreckage falling with the mech. Flyers that are burning too, each a streak. |
 | 1800 | The shield | open, 26 x 14 | The lattice, pale, with the sunset under it | The shield's skin comes up and the mech goes through it: light, and a jolt, and no harm. Under it the station's guns have the range: flak, laid as the barrage is. Gunships. A power pickup. |
 | 2300 | Cloud | canyon, 16 x 11 | Red and gold towers of cloud, lightning inside them | Down through a storm front lit from the side. Its towers are the walls. Arches of cloud to go over or under, mines strung between them, gun platforms holding station. A repair near the end. |
@@ -2923,17 +2923,28 @@ open in time flat out and at the slowest. The test pilot goes round the big
 ones, and gets off the line of a small one it has not broken by the time it
 is close. It breaks ten or eleven of the nineteen, and the rival a few more.
 
+The drop begins in the drop ship (`src/art/dropship.js`). The ship flies
+level, high over the planet, and the mech goes out of it down a launch chute
+through its belly at the drop's sixty degrees: a little bigger than the tube,
+so the mech is in it wherever it is, and two seconds long at 1.0x, so the
+first picture of the stage is a tunnel of frames and lamps running past to a
+bright mouth with the planet in it. The clamps let go as it starts (the cue
+`launch`, a sound). Once out, the chase camera, looking down the drop, never
+sees the ship again; the side-on camera sees it left behind for a moment.
+In the burn the flyers and gunships burn as the mech does: each in a sheath
+of fire as hot as the burn is where it is, with a streak behind it and
+embers off it.
+
 Not built yet: the burn's heat, wreckage and anything else coming down the
-tube from behind, the drop ship, flyers burning,
-and climbing out over the dome's crown. The test pilot flies it all, drop, dish, climb,
+tube from behind, and climbing out over the dome's crown. The test pilot flies it all, drop, dish, climb,
 door and core, in four and a half to five and a half minutes at the threat
 a sixth stage brings; a run taken up at either place is the same every
 time, can be cleared, and with the lost run before it never pays more than
 one clear. In the browser it has been flown through by the autopilot,
 section by section; it has not been played by hand yet.
 
-Next: the drop ship and the flyers burning; the burn and its wreckage last,
-if at all. And to try by hand: whether the rival's share of the kills is fun;
+Next: the burn's heat and its wreckage, and the climb out over the dome's
+crown. And to try by hand: whether the rival's share of the kills is fun;
 whether its waiting at the stone reads; whether the stones come too fast flat
 out; and whether their lines read without cluttering the picture.
 

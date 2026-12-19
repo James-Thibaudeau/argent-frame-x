@@ -955,7 +955,9 @@ const STAGE_6 = {
     const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, rockfall, stones } = tools;
     // --- Release: out of the drop ship's bay, nose down at the planet. The
     // station's pickets come up to meet the mech: flyers from ahead,
-    // interceptors from behind, the first gunship.
+    // interceptors from behind, the first gunship. The ship is the place's
+    // (art/dropship.js); the cue is the clamps letting go.
+    cue(0, 'launch');
     flyerWave(160, 3);
     flyerWave(330, 3, 3);
     interceptor(450, 1, 2);
