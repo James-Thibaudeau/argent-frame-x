@@ -653,8 +653,10 @@ export function createHud(stage) {
       if (more && more.payout) {
         const pay = more.payout;
         if (pay.practice) rows.push(['Salvage', 'Practice run']);
-        else if (pay.clear) rows.push(['Salvage', `+${pay.kept}${pay.banked ? ` (${pay.banked} banked before)` : ''}`], [`Rank ${pay.rank} bonus`, `+${pay.bonus}`]);
-        else if (pay.banked) rows.push(['Salvage kept', `banked before: ${pay.banked}`]);
+        // (What a lost run before this one banked is a row of its own: in a
+        // value it made the row too long for the box.)
+        else if (pay.clear) rows.push(['Salvage', `+${pay.kept}`], ...(pay.banked ? [['Banked before', pay.banked]] : []), [`Rank ${pay.rank} bonus`, `+${pay.bonus}`]);
+        else if (pay.banked) rows.push(['Salvage kept', '+0'], ['Banked before', pay.banked]);
         else rows.push(['Salvage kept', `+${pay.kept} of ${pay.gathered}`]);
         rows.push(['Banked', more.salvage]);
       }
