@@ -142,11 +142,13 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 #prompt { margin: 0 0 14px; font-size: 14px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--line); animation: blink 1.1s steps(2) infinite; }
 .small { margin: 0 0 6px; font-size: 11px; line-height: 1.5; opacity: 0.65; }
 
-#results { display: flex; align-items: center; gap: 28px; margin: 0 0 22px; }
-#rank { font-family: var(--display); font-style: italic; font-weight: 700; font-size: 110px; line-height: 0.9; width: 1.1em; text-align: center; color: var(--ink); text-shadow: 0 0 30px var(--line), 0 0 4px var(--line); }
-#stats { display: grid; grid-template-columns: max-content max-content; gap: 6px 26px; margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+/* Beside the rank if they fit at their width, or else under it. */
+#results { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin: 0 0 22px; }
+#rank { flex: none; font-family: var(--display); font-style: italic; font-weight: 700; font-size: 110px; line-height: 0.9; width: 1.1em; text-align: center; color: var(--ink); text-shadow: 0 0 30px var(--line), 0 0 4px var(--line); }
+/* The values give way and wrap before they would run out of the card (a narrow one: the last picture's, a phone's). */
+#stats { min-width: 0; display: grid; grid-template-columns: max-content minmax(0, max-content); gap: 6px 26px; margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
 #stats dt { color: var(--line); letter-spacing: 0.18em; text-transform: uppercase; font-size: 11px; align-self: center; }
-#stats dd { margin: 0; text-align: right; }
+#stats dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 
 /* The hangar: the card stands to the right, and the mech is in view beside it. */
 #overlay.hangar { justify-items: end; padding-right: calc(5vw + var(--sr)); background: linear-gradient(90deg, rgba(4, 7, 13, 0.1) 0%, rgba(4, 7, 13, 0.25) 45%, rgba(4, 7, 13, 0.8) 100%); }
