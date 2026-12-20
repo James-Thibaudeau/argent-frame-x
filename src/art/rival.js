@@ -437,6 +437,19 @@ export function buildRival(models) {
       POSE.still(c);
       rot(body, 0, -0.45, 0); rot(torso, -0.04, -0.7, 0); rot(head, 0.04, -1.25, 0.05);
     },
+    // Stage 4's (the relay hall's end): down on its knee as in kneel, its
+    // head and shoulders come up, as at a voice from over it.
+    kneelup(c) {
+      POSE.kneel(c);
+      rot(torso, -0.1, -0.05, 0); rot(head, 0.42, 0.05, 0);
+      vanesAt(1.45, 0.45, 2.05, 0.55);
+    },
+    // Stage 4's (out of the ship): as in away, but its head turned off to
+    // its right, away from the mech flying on its left.
+    aside(c) {
+      POSE.still(c);
+      rot(torso, 0, -0.18, 0); rot(head, -0.08, -0.95, 0);
+    },
   };
   const POSES = Object.keys(POSE);
   const weight = Object.fromEntries(POSES.map((k) => [k, 0]));

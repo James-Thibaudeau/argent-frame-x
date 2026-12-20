@@ -117,8 +117,7 @@ export const CALLS = [
   // as it rolls over to face the mech,
   { id: 'once-more', stage: 4, on: 'turn', lines: [['rook', 'Once more. While there is a ship left to do it in!']] },
   // and the second bulkhead in sight, shut. It stands at a place, so the call
-  // is laid there, where the rival's lance begins on it (its `lance` events
-  // do not come if the mech has shot the bulkhead down first).
+  // is laid there: where it comes into reach, and the rival's lance begins on it.
   { id: 'shoot-it', stage: 4, lines: [['rook', 'Shut. Shoot it, Argent! Both of us!']] },
 
   // --- Stage 5: Sorrel Flats ---
@@ -400,11 +399,23 @@ export const SCENES = [
   // As the stage begins. Among the colony's ships, hull after hull with their
   // lamps lit, and the flashes of the battle ahead. The mech leaves the side
   // of one of them.
+  // Shots: off the flank of one of ours (the big hull out on the left at the
+  // start, space.js), following the mech away from its side and out among the
+  // ships to its place in the way; from in front of it, our hulls behind;
+  // behind it, the battle ahead; close, and into play.
   { id: 'line-open', stage: 4, on: 'begin', caption: 'ONDINE ORBIT, NIGHT SIDE · DAY 13, 05:20', beats: [
+    { hold: 2.5,
+      shot: { at: { s: -350, x: -186, y: 50 }, look: 'mech', frame: 'path', from: [0, 0, 0], to: [168, -40, 312], lookOff: [-188, 44, -262], lookTo: [0, 1.5, 0], fov: 50, fovTo: 44, time: 10, free: true },
+      move: { mech: { from: [-197, 47, -318], to: [0, 0, 0], time: 10 } } },
     { say: ['lantern', 'All ships, Lantern. Argent is away.'] },
-    { say: ['fleet', 'Lantern, Carrow. We will keep their heavies looking at us. Tell your pilot to be quick.'] },
-    { say: ['lantern', 'We have been breaking one plate on its flank all night. Make the hole there.'] },
-    { say: ['argent', 'Leave me some of it.'] },
+    { say: ['fleet', 'Lantern, Carrow. We will keep their heavies looking at us. Tell your pilot to be quick.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [10, -3, 21], to: [8.5, -2.6, 18], lookOff: [-1, -1.6, 0], fov: 44, time: 7, free: true } },
+    { say: ['lantern', 'We have been breaking one plate on its flank all night. Make the hole there.'],
+      shot: { at: 'mech', look: { ds: 420, x: 12, y: 2 }, from: [-8, -0.6, -15], to: [-6, -0.4, -11], fov: 46, time: 7, free: true } },
+    { say: ['argent', 'Leave me some of it.'],
+      shot: { at: 'mech', look: { ds: 300, x: 0, y: 2 }, from: [3.2, 1.9, -8], to: [2.8, 1.7, -7], lookOff: [0, 0, 0], fov: 42, time: 5, free: true },
+      pose: { mech: 'ready' } },
+    { hold: 1.2, shot: { play: true, time: 1.2 }, pose: { mech: null } },
   ] },
 
   // Into the arena: the second conversation. The hall from the door: the
@@ -412,12 +423,26 @@ export const SCENES = [
   // it, dark against it. Its fins are already out over the relays, and a
   // barrier lights round each as the camera finds them. One fin comes back to
   // its shoulder.
+  // Shots: from the doorway behind the mech, the rival small against the
+  // well's light; from the door, across the hall from one relay to another,
+  // each ward lighting as it comes into the picture (art/hall.js, `find`);
+  // close on the rival as its last fin comes home; the mech from in front,
+  // answering; close again; and over the mech's shoulder, into play.
   { id: 'hall-meet', stage: 4, on: 'arena', beats: [
-    { say: ['rook', 'You brought more. So did I.'] },
-    { say: ['rook', 'Helm had me rebuilt round what you did on the deck. It takes notes, Argent.'] },
-    { say: ['argent', 'And you let it.'] },
-    { say: ['rook', 'I am its ace. That is the whole of it.'] },
-    { say: ['rook', 'The relays stand. Today you are only what is in the way.'] },
+    { hold: 2.2, fx: { find: true },
+      shot: { at: 'mech', look: 'rival', from: [4.2, 3.4, -10], to: [3.8, 3.2, -8], lookOff: [0, 3.5, 0], fov: 32, fovTo: 28, time: 7, free: true } },
+    { say: ['rook', 'You brought more. So did I.'],
+      shot: { at: 'gate', look: 'arena', frame: 'path', from: [0, 5, 3], lookOff: [70, 13, 0], lookTo: [-35, 12, -60.6], fov: 40, time: 5 } },
+    { say: ['rook', 'Helm had me rebuilt round what you did on the deck. It takes notes, Argent.'],
+      shot: { at: 'rival', look: 'rival', frame: 'face', from: [2.6, 1.0, 8], to: [2.0, 0.9, 6.3], lookOff: [0, 1.8, 0], fov: 40, time: 6 },
+      move: { fin: { from: [7, 16, 10], to: [0, 0, 0], time: 3.5 } }, pose: { rival: 'still' } },
+    { say: ['argent', 'And you let it.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-2.6, 1.2, 6.5], to: [-2.2, 1.1, 5.6], lookOff: [0, 1.2, 0], fov: 38, time: 5, free: true } },
+    { say: ['rook', 'I am its ace. That is the whole of it.'],
+      shot: { at: 'rival', look: 'rival', frame: 'face', from: [-1.6, 0.3, 5.2], to: [-1.3, 0.4, 4.6], lookOff: [0, 2.0, 0], fov: 36, time: 5 } },
+    { say: ['rook', 'The relays stand. Today you are only what is in the way.'],
+      shot: { at: 'mech', look: 'rival', from: [2.6, 1.8, -6], to: [2.3, 1.6, -5], lookOff: [0, 2, 0], fov: 34, time: 5, free: true } },
+    { hold: 1.2, shot: { play: true, time: 1.2 }, pose: { rival: null } },
   ] },
 
   // The hall's end, before the rival gets up. The reactor's light white
@@ -426,11 +451,22 @@ export const SCENES = [
   // the hall, and nothing answering. Then it looks across at the mech and at
   // the far door, as built.
   // Poses: the rival kneeling; its head coming up.
+  // Shots: beyond the rival, the white well behind it; in front of it, low,
+  // as its head comes up; high over the hall, shaking (art/hall.js: the
+  // well goes white and the roof sheds grit from the last relay on, and
+  // `shake`); over its shoulder at the far door, and into play.
   { id: 'hall-falls', stage: 4, on: 'hallend', beats: [
-    { say: ['unknown', 'FLAGSHIP. COST ACCEPTED.'] },
-    { say: ['rook', 'Helm? There are two thousand aboard. I am aboard.'] },
-    { hold: 2.5, beat: true },
-    { say: ['rook', 'The far door. I am not dying in its sums, and you are not dying before I beat you.'] },
+    { say: ['unknown', 'FLAGSHIP. COST ACCEPTED.'],
+      shot: { at: 'rival', look: 'arena', from: [3, 0.6, -10], to: [2.6, 0.5, -8.8], lookOff: [0, 2, 0], fov: 46, time: 6 },
+      pose: { rival: 'kneel' }, fx: { shake: 0.5 } },
+    { say: ['rook', 'Helm? There are two thousand aboard. I am aboard.'],
+      shot: { at: 'rival', look: 'rival', frame: 'face', from: [1.6, -0.3, 6], to: [1.4, -0.4, 5.2], lookOff: [0, 0.8, 0], fov: 38, time: 5 },
+      pose: { rival: 'kneelup' } },
+    { hold: 2.5, beat: true,
+      shot: { at: 'arena', look: 'rival', from: [-26, 42, -55], to: [-30, 44, -62], lookOff: [0, -2, 0], fov: 50, time: 4 }, fx: { shake: 1 } },
+    { say: ['rook', 'The far door. I am not dying in its sums, and you are not dying before I beat you.'],
+      shot: { at: 'rival', look: { s: 8040, x: 0, y: 0 }, from: [-2.2, 0.9, -8], to: [-2, 0.8, -7], lookOff: [0, 4, 0], fov: 44, time: 5 }, fx: { shake: 0.4 } },
+    { hold: 1.2, shot: { play: true, time: 1.2 }, pose: { rival: null }, fx: { shake: 0 } },
   ] },
 
   // Out of the ship, while the rival holds beside the mech: the third
@@ -442,21 +478,37 @@ export const SCENES = [
   // The plan's `outside` is made as the mech leaves the hall by its far door,
   // not out of the ship: `flagship` is the flagship going up behind, made
   // while the rival is beside the mech (escort.beside to escort.away).
+  // Shots: from behind and to the left, the two of them and the sun beyond;
+  // from in front, the stern going up behind them (art/space.js); close on
+  // each; side on, the rival's head turning away, and into play.
   { id: 'sunrise', stage: 4, on: 'flagship', beats: [
-    { say: ['rook', 'You shot the door.'] },
-    { say: ['argent', 'It was in my way.'] },
-    { say: ['rook', 'It was in mine.'] },
-    { say: ['rook', 'What do they call you? Not the frame. You.'] },
-    { say: ['argent', 'Ask me next time.'] },
-    { say: ['rook', 'There will be one. Helm will see to it.'] },
+    { say: ['rook', 'You shot the door.'],
+      shot: { at: 'mech', look: { ds: 60, x: 4, y: -2 }, frame: 'path', from: [-6, 2.5, -26], to: [-5, 2.3, -22], fov: 46, time: 6, free: true } },
+    { say: ['argent', 'It was in my way.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-8, 6, 46], to: [-6, 5, 38], lookOff: [4.7, 6, -20], fov: 46, time: 6, free: true } },
+    { say: ['rook', 'It was in mine.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [4, 0.8, 8], to: [3.4, 0.7, 6.8], lookOff: [0, 1.6, 0], fov: 38, time: 5, free: true } },
+    { say: ['rook', 'What do they call you? Not the frame. You.'],
+      shot: { at: 'rival', look: 'mech', from: [1.6, 1.8, -5.5], to: [1.4, 1.6, -4.8], lookOff: [0, 1.2, 0], fov: 38, time: 5, free: true } },
+    { say: ['argent', 'Ask me next time.'],
+      shot: { at: 'mech', look: 'rival', from: [-2.8, 2.4, -5.5], to: [-2.5, 2.2, -4.8], lookOff: [0, 1, 0], fov: 38, time: 5, free: true } },
+    { say: ['rook', 'There will be one. Helm will see to it.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [30, 1.5, 2], to: [27, 1.4, 3], lookOff: [5.5, 1.2, 3], fov: 32, time: 6, free: true },
+      pose: { rival: 'aside' } },
+    { hold: 1.2, shot: { play: true, time: 1.4 }, pose: { rival: null } },
   ] },
 
   // The stage clear. The sunrise, and the wreck's light going out of the
   // picture.
+  // Shots: ahead of the mech looking back past it at the stern burning out
+  // (art/space.js); close on it; and turning off the wreck to the sun.
   { id: 'line-close', stage: 4, on: 'clear', beats: [
-    { say: ['lantern', 'Flagship is gone. Their line is breaking up. Argent, they are running.'] },
-    { say: ['argent', 'Two thousand aboard, and their command let it burn.'] },
-    { say: ['lantern', 'Their command was not aboard. We never found the ship it was on.'] },
+    { say: ['lantern', 'Flagship is gone. Their line is breaking up. Argent, they are running.'],
+      shot: { at: 'mech', look: { ds: -320, x: 0, y: 10 }, from: [3.5, 1.2, -12], to: [3, 1.5, -10], lookOff: [0, 0, 0], fov: 46, time: 7, free: true } },
+    { say: ['argent', 'Two thousand aboard, and their command let it burn.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [2.2, 0.9, 4.8], to: [1.9, 0.8, 4.2], lookOff: [0, 1.3, 0], fov: 40, time: 5, free: true } },
+    { say: ['lantern', 'Their command was not aboard. We never found the ship it was on.'],
+      shot: { at: 'mech', look: { ds: -250, x: -40, y: 30 }, frame: 'path', from: [14, 2, 2], lookOff: [0, 0, 0], lookTo: [-250, 90, 1500], fov: 50, time: 9, free: true } },
   ] },
 
   // --- Stage 5: Sorrel Flats ---
