@@ -6,7 +6,8 @@
 // needs: menu(-1 or 1) to move up or down it, side(-1 or 1) to move left or
 // right, and confirm() to take what is chosen; and hangar() and stages(), to
 // open the hangar and the stage menu, which answer true if they did (the press
-// then does nothing else). It also keeps track of which device
+// then does nothing else); and tap(), for a press of the screen or the mouse
+// anywhere, which a cutscene takes for the fire control. It also keeps track of which device
 // was used last, so the game can name the right buttons: `device` is
 // { kind: 'keyboard' | 'gamepad' | 'touch', pad: whose gamepad }, and
 // handlers.device is called when it changes.
@@ -68,6 +69,7 @@ export function createInput(handlers = {}) {
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' || e.pointerType === 'pen') use('touch');   // a mouse click says nothing either way
     handlers.any?.();
+    handlers.tap?.();           // in a cutscene a tap anywhere is the fire control
   });
   // Browsers only let sound start from a finger lifting, not from it landing.
   window.addEventListener('pointerup', () => handlers.gesture?.());

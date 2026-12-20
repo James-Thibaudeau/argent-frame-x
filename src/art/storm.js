@@ -15,7 +15,8 @@
 // is the path's in the storm (desert.js), so it does not change at the gate.
 // The train's cars lie along the track behind the engine (the arena's
 // `train`), and drop back along it and out through the storm when the engine
-// lets them go (`shed`). Over the sand the mech throws up a plume.
+// lets them go (`shed`). Over the sand the mech throws up a plume. Once the
+// engine has gone up, its wreck's smoke climbs out through the lid.
 //
 // Everything is built in the arena's own space, as the plaza is: x to the
 // right as you come in, y up, z towards the gate, its middle at x = z = 0.
@@ -219,6 +220,55 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   air.frustumCulled = false; air.renderOrder = 4;
   root.add(air);
 
+  // --- The wreck's smoke: once the engine has gone up, a column of it climbs
+  // from the wreck, leaning back on the wind, and out through the lid, where it
+  // spreads over the storm's top. Its head climbs SMOKE_RISE a second from when
+  // the engine went up (by the simulation's clock, so it stands where it has
+  // got to under a scene), and the puffs in it go on climbing by the picture's.
+  const SMOKE = 120, SMOKE_RISE = 22, SMOKE_TALL = TOP - Y + 230;
+  const puffPic = (() => {
+    const N = 128, g = canvas(N, N);
+    g.clearRect(0, 0, N, N);
+    // Lumps of it, close-packed, with a ragged edge.
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * N * 0.24;
+      const x = N / 2 + Math.cos(a) * d, y = N / 2 + Math.sin(a) * d, r = N * (0.08 + rnd() * 0.12);
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(255,255,255,0.5)'); grad.addColorStop(0.6, 'rgba(255,255,255,0.3)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad; g.fillRect(0, 0, N, N);
+    }
+    return g.canvas;
+  })();
+  const puffMap = new THREE.CanvasTexture(puffPic);
+  puffMap.colorSpace = THREE.SRGBColorSpace;
+  const SOOT = new THREE.Color(0.03, 0.026, 0.024), ASH = new THREE.Color(0.1, 0.085, 0.078);
+  const puffs = Array.from({ length: SMOKE }, (_, i) => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffMap, transparent: true, depthWrite: false, rotation: rnd() * TAU }));
+    m.renderOrder = 3; m.frustumCulled = false; m.visible = false;
+    root.add(m);
+    return { m, at: i / SMOKE, dx: rnd() - 0.5, dz: rnd() - 0.5, grow: 0.6 + 0.8 * rnd(), ph: rnd() * TAU, dark: 0.7 + 0.6 * rnd() };
+  });
+  let smokeT = 0;
+  function stepSmoke(loco, dt) {
+    if (!loco || !loco.blown) { for (const q of puffs) q.m.visible = false; return; }
+    smokeT += dt;
+    const h = loco.hull, x0 = h.x - A.cx, z0 = -(h.s - A.cs), y0 = h.y + CFG.LOCO_HULL[2];
+    const since = Math.max(0, loco.endT - CFG.LOCO_BLOW), head = since * SMOKE_RISE, k = clamp(since / 3, 0, 1);
+    for (const q of puffs) {
+      const u = (q.at + smokeT * SMOKE_RISE / SMOKE_TALL) % 1, up = u * SMOKE_TALL, y = y0 + up;
+      const out = Math.max(0, y - TOP);
+      // Wider as it climbs, and much wider once it is out on top, drifting off.
+      const r = (5 + 0.06 * up + 0.32 * out) * q.grow, wander = Math.sin(smokeT * 0.35 + q.ph) * r * 0.35;
+      q.m.visible = up < head;
+      if (!q.m.visible) continue;
+      q.m.position.set(x0 + q.dx * r * 0.8 + wander - 0.3 * out, y + q.dz * r * 0.3, z0 + q.dz * r * 0.8 + 0.12 * up + 0.45 * out);
+      q.m.scale.setScalar(2.2 * r);
+      q.m.material.color.copy(SOOT).lerp(ASH, clamp(out / 60, 0, 1)).multiplyScalar(q.dark);
+      q.m.material.opacity = 0.6 * k * smooth01(u / 0.04) * (1 - smooth01((u - 0.7) / 0.3));
+    }
+  }
+  const smooth01 = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
+
   // --- The train: its cars behind the engine (art/cars.js) ----------------------------
   // Each car is a group of its own, about its middle, so that it can drop back.
   const cars = [], wheelSpots = [];
@@ -279,6 +329,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     const k = clamp(inT / IN_TIME, 0, 1);
     shared.uIn.value = k * k * (3 - 2 * k);
     const loco = [sim.boss, sim.leaving].find((b) => b && b.kind === 'loco'), go = loco ? loco.sand : 1, shed = loco ? loco.shed : 0;
+    stepSmoke(loco, dt);
     const v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     slid += v * dt;
     shared.uTime.value = clock % 1000; shared.uSand.value = slid; shared.uGo.value = go;

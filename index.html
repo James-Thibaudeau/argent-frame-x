@@ -66,6 +66,22 @@
     <div id="flash"></div>
   </div>
 
+  <!-- The radio (src/comms.js): one line at a time, under the progress bar. -->
+  <div id="comms" hidden><b id="commsWho"></b><span id="commsText"></span></div>
+
+  <!-- A cutscene (src/scene.js): bars above and below the picture, and the words in a box between them. -->
+  <div id="show" hidden>
+    <div id="showTop"></div>
+    <p id="showCaption"><b id="showStage"></b><span id="showPlace"></span></p>
+    <div id="showBox" hidden><b id="showWho"></b><p id="showText"><span id="showUp"></span><span id="showRest"></span></p><i id="showNext" hidden></i></div>
+    <div id="showBottom">
+      <span id="showKeys" class="label"></span>
+      <svg id="showRing" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" pathLength="100"/><circle id="showRingFill" r="9" pathLength="100"/></svg>
+      <span id="showSkip" class="label"></span>
+    </div>
+    <button id="showSkipBtn" type="button">Skip</button>
+  </div>
+
   <!-- The touch screen's controls (src/touch.js). Under the cards, over the HUD. -->
   <div id="touch" hidden>
     <div id="stickZone"></div>
@@ -87,7 +103,9 @@
       <div id="heading">
         <p id="kicker">Stage 01</p>
         <h1 id="title">Station Meridian</h1>
+        <p id="orders" hidden></p>
         <p id="subtitle"></p>
+        <ol id="log" hidden></ol>
         <div id="results" hidden>
           <div id="rank"></div>
           <dl id="stats"></dl>

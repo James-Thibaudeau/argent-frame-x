@@ -1063,13 +1063,71 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   }
   const SPRAY = new THREE.Color(0.55, 0.7, 0.8), SPRAY_UP = new THREE.Vector3(), SPRAY_V = new THREE.Vector3(), landed = new Set();
 
+  // --- Smoke over the beachhead: a few columns standing up out of the trees
+  // behind the beach, leaning in the wind, seen from the canopy as a line of
+  // smoke far off (coast-open's picture). Each is one card turned about its
+  // own upright to face the camera, soft at its edges and stirring as it
+  // rises, and faded into the haze by how far off it is.
+  const smokeU = { uTime: { value: 0 }, uCol: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFar: { value: 3000 } };
+  const smokeMat = new THREE.ShaderMaterial({
+    uniforms: smokeU,
+    vertexShader: `uniform float uTime; attribute vec4 shape; varying vec2 vUv; varying float vDist, vSeed;
+      void main() {
+        vec3 base = position; float v = uv.y, tall = shape.x, wide = shape.y * (0.35 + 0.9 * v + 1.4 * v * v);
+        vec3 c = base + vec3(shape.z * v * v, tall * v, shape.w * v * v);
+        vec3 to = cameraPosition - c; to.y = 0.0;
+        vec3 side = normalize(vec3(to.z, 0.0, -to.x));
+        vec3 w = c + side * (uv.x - 0.5) * wide;
+        vUv = uv; vDist = length(cameraPosition - w); vSeed = fract(base.x * 0.013 + base.z * 0.007);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: `uniform float uTime, uFar; uniform vec3 uCol, uHaze; varying vec2 vUv; varying float vDist, vSeed;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float y = vUv.y, rise = uTime * 0.035 + vSeed * 9.0;
+        float wob = 0.09 * sin(y * 7.0 + uTime * 0.4 + vSeed * 6.0) + 0.05 * (n(vec2(y * 5.0 - rise * 3.0, vSeed * 17.0)) - 0.5);
+        float x = abs(vUv.x - 0.5 - wob) * 2.0;
+        float puff = 0.55 * n(vec2(vUv.x * 4.0, y * 9.0 - rise * 4.0)) + 0.45 * n(vec2(vUv.x * 9.0 + 3.0, y * 21.0 - rise * 9.0));
+        float a = (1.0 - smoothstep(0.25 + 0.4 * puff, 1.0, x)) * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.45, 1.0, y)) * (0.45 + 0.55 * puff);
+        float haze = smoothstep(0.0, uFar * 2.4, vDist);
+        gl_FragColor = vec4(mix(uCol * (0.7 + 0.6 * y), uHaze, 0.12 + 0.38 * haze), min(1.0, a * 1.5) * (0.95 - 0.25 * haze));
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  {
+    // Inland of the beach, along it: where the path runs by the shore with the land on its left.
+    const pos = [], uv = [], shape = [], index = [], ROWS = 18;
+    for (const [s, x, tall, wide] of [[4720, -230, 560, 120], [4900, -320, 820, 190], [5080, -190, 460, 110], [5260, -280, 700, 160], [5480, -360, 900, 220]]) {
+      const q = P(s, x, 0);
+      topAt(q[0], q[2], 0, T);
+      const first = pos.length / 3;
+      for (let r = 0; r <= ROWS; r++) for (const u of [0, 1]) {
+        pos.push(q[0], T.h - 4, q[2]); uv.push(u, r / ROWS);
+        // It leans away from the sea, the way the wind off it blows.
+        shape.push(tall, wide, 0.12 * tall, 0.22 * tall);
+      }
+      for (let r = 0; r < ROWS; r++) { const a = first + r * 2; index.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('shape', new THREE.Float32BufferAttribute(shape, 4));
+    g.setIndex(index);
+    const smoke = new THREE.Mesh(g, smokeMat);
+    smoke.frustumCulled = false; smoke.renderOrder = 2;
+    scene.add(smoke);
+  }
+
   // --- Each picture: the light for where the mech is, and what moves ----------------
   const foe = { tint: 1, lamp: 1 };
   const now = {}, sunDir = new THREE.Vector3(), keyDir = new THREE.Vector3(), C = new THREE.Color();
   const aim = (az, el, out) => out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
   const base = { rim: lights.rim.intensity, fill: lights.fill.intensity };
-  let clock = 0, sprayT = 0;
-  function frame(sim, dt, camera, fx) {
+  let clock = 0, sprayT = 0, smokeT = 0;
+  const SMOKE = new THREE.Color(0.2, 0.2, 0.21), PUFF_V = new THREE.Vector3();
+  function frame(sim, dt, camera, fx, show = null) {
     const p = sim.player;
     clock += dt;
     dayAt(p.s, now);
@@ -1108,6 +1166,27 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     const lit = 0.25 * now.hemi * (now.sky[0] + now.sky[1] + now.sky[2]) + 0.25 * now.key * Math.max(0, keyDir.y);
     seaU.uFoam.value.setRGB(0.9 * lit + 0.02 + 0.5 * now.hor[0], 0.92 * lit + 0.025 + 0.5 * now.hor[1], 0.95 * lit + 0.03 + 0.5 * now.hor[2]);
     seaU.uNear.value = now.near; seaU.uFar.value = now.far;
+    // The beachhead's smoke: grey, lit by the sky of the moment.
+    // Darker than the sky behind it, and gone into the dark at night.
+    const sunlit = 0.22 * Math.max(0, sunDir.y);
+    smokeU.uTime.value = clock; smokeU.uFar.value = now.far;
+    smokeU.uCol.value.setRGB(0.5 * now.hor[0] + sunlit * now.sun[0], 0.47 * now.hor[1] + sunlit * now.sun[1], 0.44 * now.hor[2] + sunlit * now.sun[2]);
+    smokeU.uHaze.value.copy(skyU.uHor.value).lerp(scene.fog.color, 0.5);
+
+    // deck-part: the shell smoke the rival kneels in, drifting low over the
+    // deck round it while the scene is up (its `smoke`).
+    smokeT -= dt;
+    const kneel = show && show.fx.smoke && sim.leaving;
+    if (kneel && dt > 0 && smokeT <= 0) {
+      smokeT = 0.12;
+      const b = sim.leaving, a = Math.random() * TAU, r = 3 + Math.random() * 9;
+      tools.world(b.s + Math.cos(a) * r, b.x + Math.sin(a) * r, b.groundY + 0.4 + Math.random() * 1.5, V);
+      // Not in the camera's face: added light that near is a white-out.
+      if (V.distanceTo(camera.position) > 7) {
+        PUFF_V.set((Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2);
+        fx.spawn({ p: V, v: PUFF_V, size: 2 + Math.random() * 1.5, grow: 0.4, color: SMOKE, gain: 0.08, life: 2.5 + Math.random(), drag: 0.3, fade: 1.2 });
+      }
+    }
     sea.position.x = camera.position.x; sea.position.z = camera.position.z;
 
     // The barrage.

@@ -6,15 +6,17 @@
 // else in the game knows Tone is there. Browser only.
 //
 // What sounds, and how it is wired:
-//   pad (supersaw) → grit → low-pass (an LFO swinging it) → chorus ┐
-//   bass (FM) → distortion → low-pass ───────────────────────────────┼ pump → bus
-//   sub (sine) → saturation ─────────────────────────────────────────┘
-//   kick, snare, hats, ride, crash, boom, arp lead, tune, stabs ───────────── bus
+//   pad (supersaw) → grit → low-pass (an LFO swinging it) → chorus ── pump → bus
+//   bass (FM) → distortion → low-pass ─┬ pump → band → bus
+//   sub (sine) → saturation ───────────┘
+//   kick, snare, hats, ride, crash, boom, arp lead, tune, stabs ────── band → bus
 //   bus (cut dead when the power goes) → mix → warmth → glue → limiter → duck → fader → level → out
 //   the kick left in the dark → mix;  the drone → level
 //   sends: one reverb and one delay, in time with the tempo, back into the bus
 // The pump is the sidechain sound: on every beat the pad and bass drop and
 // come back. The duck is the music pushed down for sounds that must be heard.
+// The band is everything but the pad and the drone: under a cutscene it fades
+// out (score.js says when), and the two carry on.
 
 import { MUSIC } from './config.js';
 import { RIG, KICK_HZ, BODY_HZ, createScore, hz, toneOf } from './score.js';
@@ -45,7 +47,9 @@ export async function createMusic(Tone, out, { lite = false } = {}) {
     mix.chain(clip, new Tone.Gain(share).connect(glue));
   } else mix.connect(glue);
   const bus = new Tone.Gain(1).connect(mix);
-  const pump = new Tone.Gain(1).connect(bus);
+  const band = new Tone.Gain(1).connect(bus);
+  const pump = new Tone.Gain(1).connect(bus);           // the pad's
+  const pumpBass = new Tone.Gain(1).connect(band);      // the bass's, moved with it
   const gain = (v, to) => new Tone.Gain(v).connect(to);
 
   const reverb = new Tone.Reverb({ decay: 2.5, preDelay: 0.012, wet: 1 }).connect(bus);
@@ -69,39 +73,39 @@ export async function createMusic(Tone, out, { lite = false } = {}) {
   const bass = new Tone.FMSynth(strip(RIG.bass));
   const bassDrive = new Tone.Distortion({ distortion: 0.35, oversample: '2x' });
   const bassFilter = new Tone.Filter({ type: 'lowpass', frequency: 900, rolloff: -24, Q: 1 });
-  bass.chain(bassDrive, bassFilter, gain(MIX.bass, pump));
+  bass.chain(bassDrive, bassFilter, gain(MIX.bass, pumpBass));
   const sub = new Tone.Synth(strip(RIG.sub));
-  sub.chain(new Tone.Chebyshev({ order: 2, wet: 0.3 }), gain(MIX.sub, pump));
+  sub.chain(new Tone.Chebyshev({ order: 2, wet: 0.3 }), gain(MIX.sub, pumpBass));
 
   const kick = new Tone.MembraneSynth(strip(RIG.kick));
-  kick.chain(new Tone.Distortion({ distortion: 0.12, wet: 0.5 }), gain(MIX.kick, bus));
+  kick.chain(new Tone.Distortion({ distortion: 0.12, wet: 0.5 }), gain(MIX.kick, band));
   const click = new Tone.NoiseSynth(strip(RIG.click));
-  click.chain(new Tone.Filter(3000, 'highpass'), gain(MIX.click, bus));
+  click.chain(new Tone.Filter(3000, 'highpass'), gain(MIX.click, band));
   const street = new Tone.MembraneSynth(strip(RIG.kick));       // the kick left in the dark, around the bus
   street.chain(gain(MIX.kick, mix));
   const snare = new Tone.NoiseSynth(strip(RIG.snare));
-  snare.chain(new Tone.Filter({ type: 'bandpass', frequency: 1900, Q: 0.9 }), send(gain(MIX.snare, bus), MIX.verb.snare));
+  snare.chain(new Tone.Filter({ type: 'bandpass', frequency: 1900, Q: 0.9 }), send(gain(MIX.snare, band), MIX.verb.snare));
   const body = new Tone.MembraneSynth(strip(RIG.body));
-  body.chain(gain(MIX.body, bus));
+  body.chain(gain(MIX.body, band));
   const hats = new Tone.Filter(8000, 'highpass');
-  hats.chain(new Tone.Filter({ type: 'peaking', frequency: 10000, gain: 3, Q: 0.8 }), bus);
+  hats.chain(new Tone.Filter({ type: 'peaking', frequency: 10000, gain: 3, Q: 0.8 }), band);
   const hat = new Tone.NoiseSynth(strip(RIG.hat)), ohat = new Tone.NoiseSynth(strip(RIG.ohat));
   hat.chain(gain(MIX.hat, hats));
   ohat.chain(gain(MIX.ohat, hats));
   const ride = new Tone.NoiseSynth(strip(RIG.ride));
-  ride.chain(new Tone.Filter(6500, 'highpass'), gain(MIX.ride, bus));
+  ride.chain(new Tone.Filter(6500, 'highpass'), gain(MIX.ride, band));
   const crash = new Tone.NoiseSynth(strip(RIG.crash));
-  crash.chain(new Tone.Filter(7000, 'highpass'), send(gain(MIX.crash, bus), 0.3));
+  crash.chain(new Tone.Filter(7000, 'highpass'), send(gain(MIX.crash, band), 0.3));
   const boom = new Tone.MembraneSynth(strip(RIG.boom));
-  boom.chain(gain(MIX.boom, bus));
+  boom.chain(gain(MIX.boom, band));
 
   const arp = poly(Tone.MonoSynth, 'arp');
   const arpFilter = new Tone.Filter({ type: 'lowpass', frequency: 2500, rolloff: -12 });
-  arp.chain(arpFilter, send(gain(MIX.arp, bus), MIX.verb.arp, MIX.echo.arp));
+  arp.chain(arpFilter, send(gain(MIX.arp, band), MIX.verb.arp, MIX.echo.arp));
   const motif = poly(Tone.Synth, 'motif');
-  motif.chain(new Tone.Filter({ type: 'lowpass', frequency: 3200, rolloff: -12 }), send(gain(MIX.motif, bus), MIX.verb.motif, MIX.echo.motif));
+  motif.chain(new Tone.Filter({ type: 'lowpass', frequency: 3200, rolloff: -12 }), send(gain(MIX.motif, band), MIX.verb.motif, MIX.echo.motif));
   const stab = poly(Tone.Synth, 'stab');
-  stab.chain(new Tone.Filter({ type: 'lowpass', frequency: 2600, rolloff: -12 }), send(gain(MIX.stab, bus), MIX.verb.stab, MIX.echo.stab));
+  stab.chain(new Tone.Filter({ type: 'lowpass', frequency: 2600, rolloff: -12 }), send(gain(MIX.stab, band), MIX.verb.stab, MIX.echo.stab));
 
   // The drone: what is left when everything else stops. It plays into the
   // top, so a pause does not silence it.
@@ -135,8 +139,9 @@ export async function createMusic(Tone, out, { lite = false } = {}) {
       case 'stab': stab.triggerAttackRelease(pitches(n.n), n.d, t, n.v); break;
       case 'drone': for (const v of drone) v.o.frequency.setTargetAtTime(hz(n.n) * (n.tense ? v.tense : v.ratio), t, 0.08); break;
       // Down at the beat, smoothly enough not to click, and back over about a dotted sixteenth.
-      case 'pump': pump.gain.setTargetAtTime(1 - n.v, t - 0.003, 0.002); pump.gain.setTargetAtTime(1, t + 0.012, n.tau); break;
+      case 'pump': for (const p of [pump, pumpBass]) { p.gain.setTargetAtTime(1 - n.v, t - 0.003, 0.002); p.gain.setTargetAtTime(1, t + 0.012, n.tau); } break;
       case 'bus': bus.gain.cancelScheduledValues(t); bus.gain.setTargetAtTime(n.v, t, n.tau); break;
+      case 'band': band.gain.cancelScheduledValues(t); band.gain.setTargetAtTime(n.v, t, n.tau); break;
       case 'fader': fader.gain.cancelScheduledValues(t); fader.gain.setTargetAtTime(n.v, t, n.tau); break;
       default: break;
     }

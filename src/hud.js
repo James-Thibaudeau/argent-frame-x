@@ -4,6 +4,9 @@
 // picture, which also covers the loading) and the cards: launch briefing,
 // pause, result, the stage menu, and the hangar with its list of parts.
 // The cards name the controls of whichever device is in use (controls()).
+// The story's part of it: the orders on the launch briefing, the radio's line
+// in its strip (comms()) and its log on the pause card, and a cutscene's bars,
+// caption and words (scene()).
 
 import { CFG } from './config.js';
 import { underBarrage } from './sim.js';
@@ -24,6 +27,7 @@ import { companionWarning } from './companion.js';
 import { tooFar } from './body.js';
 import { online } from './power.js';
 import { SLOTS, nextMark, rank } from './parts.js';
+import { CAST, ORDERS } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,11 +35,11 @@ const $ = (id) => document.getElementById(id);
 // made of them; power: it can put the mech's out.
 const FOES = {
   warden: { name: 'Reactor warden', short: 'Boss', end: 'destroyed', where: 'the reactor' },
-  rival: { name: 'Rival ace', short: 'Rival', end: 'beaten', where: 'the duel', down: 'The rival breaks off' },
+  rival: { name: 'Rook Frame', short: 'Rook', end: 'beaten', where: 'the duel', down: 'Rook breaks off' },
   walker: { name: 'Walker', short: 'Walker', end: 'destroyed', where: 'the plaza', down: 'Walker destroyed', core: 'It is down: go for the core', parts: true, power: true },
   // Stage 4's: the rival, guarding the flagship's relays. The fight ends with
   // the third, and the stage at the end of the way out (`clear`).
-  hall: { name: 'Rival ace', short: 'Rival', end: 'outrun', where: 'the relay hall', down: 'Last relay gone: get out', clear: 'Out of the flagship, ahead of the fire', parts: true },
+  hall: { name: 'Rook Frame', short: 'Rook', end: 'outrun', where: 'the relay hall', down: 'Last relay gone: get out', clear: 'Out of the flagship, ahead of the fire', parts: true },
   // Stage 5's: the engine, fought for its main gun; the stage is clear once the
   // mech is up out of the storm.
   loco: { name: 'Engine', short: 'Engine', end: 'destroyed', where: 'the storm', down: 'Main gun destroyed', clear: 'Engine destroyed, and out of the storm', parts: true },
@@ -44,8 +48,9 @@ const FOES = {
   // Stage 6's hangar door, fought on the path with the rival (door.js): its
   // projectors and its shutter, and then the lens behind.
   door: { name: 'Hangar door', short: 'Door', end: 'broken', where: 'the hangar door', down: 'Into the ship', parts: true },
-  // Stage 6's, in the core: its claws, then its face.
-  crab: { name: 'Crab', short: 'Crab', end: 'destroyed', where: 'the core', down: 'Into the core', core: 'The face is open: hit the lens', parts: true },
+  // Stage 6's, in the core: its claws, then its face. Once the face is open
+  // its bar has its name (`named`).
+  crab: { name: 'Crab', short: 'Crab', end: 'destroyed', where: 'the core', down: 'Into the core', core: 'The face is open: hit the lens', parts: true, named: 'Helm' },
 };
 
 // What the box says of the hall's dangers (hall.js, hallWarning()) and of those
@@ -202,6 +207,9 @@ export function createHud(stage) {
     splash: $('splash'), splashPrompt: $('splashPrompt'), splashNote: $('splashNote'),
     hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'), locks: $('locks'),
     banner: $('banner'), bannerIndex: $('bannerIndex'), bannerName: $('bannerName'), warning: $('warning'), toasts: $('toasts'),
+    orders: $('orders'), log: $('log'), comms: $('comms'), commsWho: $('commsWho'), commsText: $('commsText'),
+    show: $('show'), showCaption: $('showCaption'), showStage: $('showStage'), showPlace: $('showPlace'), showBox: $('showBox'), showWho: $('showWho'),
+    showUp: $('showUp'), showRest: $('showRest'), showNext: $('showNext'), showKeys: $('showKeys'), showSkip: $('showSkip'), showRing: $('showRingFill'), showSkipBtn: $('showSkipBtn'),
   };
   // Enough pips for the best frame and shield; the ones not fitted stay hidden.
   for (let i = 0; i < CFG.HULL + Math.max(...CFG.FRAME_HULL); i++) el.hull.appendChild(document.createElement('i'));
@@ -232,7 +240,9 @@ export function createHud(stage) {
     const arena = sim.mode === 'arena';
     // Held at a fight on the path, the HUD is a boss fight's, but the boss is
     // the path's own, not the arena's.
-    const held = sim.mode === 'held', fight = arena || held, here = held && sim.boss ? FOES[sim.boss.kind] || foe : foe;
+    const held = sim.mode === 'held', fight = arena || held, whose = held && sim.boss ? FOES[sim.boss.kind] || foe : foe;
+    // The crab's bar has its name once its face is open.
+    const here = whose.named && sim.boss && sim.boss.core ? { ...whose, short: whose.named } : whose;
     set('maxHull', p.maxHull, (v) => { [...el.hull.children].forEach((c, i) => { c.hidden = i >= v; }); });
     set('hull', p.hull, (v) => {
       [...el.hull.children].forEach((c, i) => c.classList.toggle('on', i < v));
@@ -416,6 +426,67 @@ export function createHud(stage) {
     set('note', notes.join('\n'), (v) => { el.note.innerHTML = v.split('\n').join('<br>'); });
   }
 
+  // Is the warning box up and red: something of the enemy's is winding up
+  // (the radio's lines in a fight wait for it: comms.js).
+  const red = () => !!last.doorOn && !!last.doorFoe && !last.doorSafe;
+
+  // --- The story --------------------------------------------------------------
+  const TONES = [...new Set(Object.values(CAST).map((c) => c.tone))];
+  const tone = (node, t) => { for (const k of TONES) node.classList.toggle(`tone-${k}`, k === t); };
+  // The radio's line (comms.now in comms.js), or null: who, in their colour,
+  // and what they say.
+  let said = null;
+  function comms(now) {
+    if (now === said) return;
+    said = now;
+    el.comms.hidden = !now;
+    if (!now) return;
+    tone(el.comms, now.tone);
+    el.commsWho.textContent = now.heading;
+    el.commsText.textContent = now.text;
+    el.comms.classList.remove('in'); void el.comms.offsetWidth; el.comms.classList.add('in');
+  }
+  // The cutscene that is up (a show: scene.js), or null. Bars above and below
+  // the picture; a caption as an opening scene begins; the line that is up,
+  // as far as it has come, in a box; and what the two controls do.
+  let showing = null;
+  function scene(show) {
+    set('showOn', !!show, (v) => { el.show.hidden = !v; el.hud.classList.toggle('scene', v); });
+    if (!show) { showing = null; return; }
+    if (show !== showing) {
+      showing = show;
+      el.showStage.textContent = show.caption ? stage.name : '';
+      el.showPlace.textContent = show.caption;
+      el.showCaption.classList.remove('on'); void el.showCaption.offsetWidth;
+      if (show.caption) el.showCaption.classList.add('on');
+      delete last.showLine; delete last.showUp;
+    }
+    const line = show.line;
+    set('showLine', line ? `${show.i}` : '', (v) => {
+      el.showBox.hidden = !v;
+      if (line) { tone(el.showBox, line.tone); el.showWho.textContent = line.heading; }
+    });
+    if (line) set('showUp', `${show.i}:${Math.floor(line.shown)}`, () => {
+      const n = Math.floor(line.shown);
+      el.showUp.textContent = line.text.slice(0, n);
+      el.showRest.textContent = line.text.slice(n);
+    });
+    set('showNext', !!line && line.full, (v) => { el.showNext.hidden = !v; });
+    set('showKeys', names ? names.sceneNext : '', (v) => { el.showKeys.textContent = v; });
+    set('showSkip', names ? (show.seen ? names.sceneSkipSeen : names.sceneSkip) : '', (v) => { el.showSkip.textContent = v; });
+    set('showRing', show.seen ? 0 : Math.round(show.skip * 100), (v) => { el.showRing.style.strokeDasharray = `${v} 100`; });
+  }
+  // The pause card's log: the last few lines the radio said (comms.log).
+  function logList(lines) {
+    el.log.textContent = '';
+    for (const l of lines) {
+      const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+      b.className = `tone-${l.tone}`; b.textContent = l.heading; s.textContent = l.text;
+      li.append(b, s);
+      el.log.appendChild(li);
+    }
+  }
+
   // On the path with the power out, until when the box says what to do, and how
   // much longer it is to from now.
   let tell = 0, again = 0, felled = 0;       // felled: lancers cut down in this run
@@ -511,6 +582,9 @@ export function createHud(stage) {
     el.toStages.addEventListener('click', () => handlers.stages());
     // On the briefing a touch anywhere launches; one on these buttons must not.
     for (const b of [el.toHangar, el.toStages]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    // A cutscene's Skip button, on a touch screen: a touch on it is not a tap for the next line.
+    el.showSkipBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.showSkipBtn.addEventListener('click', () => handlers.skip());
     pick = handlers.pick; choose = handlers.choose;
   }
 
@@ -580,7 +654,8 @@ export function createHud(stage) {
   // it. 'title' is the launch briefing, with the controls, over the level.
   // 'ending' is the last picture by itself, with no card and no HUD; the
   // result that comes up after it is at the side, and the picture goes on.
-  // more: for 'title', { threat }; for a result, { payout, salvage } (what the
+  // more: for 'title', { threat }; for 'pause', { log } (what the radio last
+  // said: comms.js); for a result, { payout, salvage } (what the
   // run paid and what is banked) and opened (the name of the stage that clearing
   // this one has opened, if it has); for 'hangar', { salvage, threat, parts,
   // cursor }; for 'stages', { menu, cursor }.
@@ -623,6 +698,13 @@ export function createHud(stage) {
     if (hangar && more) partsList(more);
     el.stages.hidden = !stages;
     if (stages && more) stageTiles(more);
+    // The stage's orders (story.js), on its launch briefing: not on a trial's.
+    const orders = front && !stage.trial ? ORDERS[stage.number] : '';
+    el.orders.hidden = !orders;
+    el.orders.textContent = orders || '';
+    const log = kind === 'pause' && more && more.log && more.log.length ? more.log : null;
+    el.log.hidden = !log;
+    if (log) logList(log);
     // The hangar and the stage menu are one press away from any other card
     // (but for the hangar from the pause card, where its button restarts).
     el.hint.textContent = [kind !== 'pause' && !hangar && names.hangar, !stages && names.stages].filter(Boolean).join(' · ');
@@ -673,5 +755,5 @@ export function createHud(stage) {
   // The hangar's camera puts the mech there.
   function clear() { return Math.max(0, $('card').getBoundingClientRect().left / window.innerWidth); }
 
-  return { update, consume, reset, flash, card, controls, actions, clear, stageColumns, refuse };
+  return { update, consume, reset, flash, card, controls, actions, clear, stageColumns, refuse, comms, scene, red };
 }

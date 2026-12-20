@@ -1,5 +1,6 @@
 // save.js — what is kept between visits: salvage, the parts fitted, what has
-// been done on each stage, and a few totals. Also which stages that opens: the
+// been done on each stage, a few totals, which of the story's scenes have been
+// seen, and how much of the story is wanted. Also which stages that opens: the
 // first is always open, and clearing one opens the next. It is one JSON object under one key, with a version number and
 // a list of migrations that bring an older save up to date. No three.js and
 // no DOM: the storage (the browser's localStorage, or a stand-in) is passed
@@ -9,7 +10,10 @@ import { CFG } from './config.js';
 import { SLOTS, baseParts, topMark } from './parts.js';
 
 export const SAVE_KEY = 'argent-frame-x.save';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+// How much of the story is told: all of it, the radio only (no scenes), or
+// neither. Orders on the briefing are always shown.
+export const STORY = ['full', 'radio', 'off'];
 
 // MIGRATIONS[n] turns a version n save into a version n + 1 save. A change to
 // the format adds its step here and raises SAVE_VERSION.
@@ -22,10 +26,13 @@ export const MIGRATIONS = {
   // was one of each for the whole game, and stage 2 was only to be had by its
   // address or a development key, so they are taken to be stage 1's.
   3: ({ best, ...d }) => ({ ...d, stages: [{ clears: d.clears, best }] }),
+  // Version 5 keeps the scenes that have been seen (none yet), and how much of
+  // the story is wanted (all of it).
+  4: (d) => ({ ...d, seen: [], story: 'full' }),
 };
 
 export function freshSave() {
-  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, stages: Array.from({ length: CFG.STAGE_SLOTS }, () => ({ clears: 0, best: 0 })) };
+  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, stages: Array.from({ length: CFG.STAGE_SLOTS }, () => ({ clears: 0, best: 0 })), seen: [], story: 'full' };
 }
 
 const whole = (v, max = 1e9) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
@@ -54,6 +61,8 @@ export function migrate(data, migrations = MIGRATIONS, version = SAVE_VERSION) {
     const mark = d.parts && Number.isInteger(d.parts[s.id]) ? d.parts[s.id] : 1;
     save.parts[s.id] = Math.min(topMark(s.id), Math.max(1, mark));
   }
+  save.seen = Array.isArray(d.seen) ? [...new Set(d.seen.filter((id) => typeof id === 'string' && id.length <= 40))].slice(0, 200) : [];
+  save.story = STORY.includes(d.story) ? d.story : 'full';
   return save;
 }
 
@@ -104,4 +113,12 @@ export function stageMenu(save, names) {
     const state = i >= names.length ? 'coming' : stageOpen(save, i + 1) ? 'open' : 'locked';
     return { n: i + 1, state, name: state === 'open' ? names[i] : null, best: state === 'open' ? st.best : 0, cleared: state === 'open' && st.clears > 0 };
   });
+}
+
+// --- The story ------------------------------------------------------------------
+// A scene has been played. Returns true if that is the first time.
+export function sawScene(save, id) {
+  if (save.seen.includes(id)) return false;
+  save.seen.push(id);
+  return true;
 }

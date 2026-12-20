@@ -3055,14 +3055,15 @@ long, and which of its fights would go first; whether the mech's leaving
 should be flown, as an escape from the asteroid; what comes after the last
 picture; all the numbers; the names.
 
-## Story and cutscenes (planned)
+## Story and cutscenes
 
-Nothing of this is built. The game has a story already, in what its stages
-show: a colony invaded, a rival met three times, a stone coming down. This
-section says what that story is, who is in it, and how the game tells it:
-orders on the briefing card, lines on the radio while the mech is flown, and
-scenes in the game's own engine at the places where the mech is not flown
-anyway. Every line of it is written out below, stage by stage.
+Built (2026-12-20): all of it but what "As built" below says is left. The
+game has a story already, in what its stages show: a colony invaded, a rival
+met three times, a stone coming down. This section says what that story is,
+who is in it, and how the game tells it: orders on the briefing card, lines
+on the radio while the mech is flown, and scenes in the game's own engine at
+the places where the mech is not flown anyway. Every line of it is written
+out below, stage by stage, and is in the game as written.
 
 Settled, from the owner (2026-12-19):
 
@@ -3309,8 +3310,9 @@ is read at the player's pace.
   mech comes through the gate. Helm's lines have a sound of their own, low,
   and the same one each time, so that the voice is known before it is named.
   `docs/MUSIC.md` is to say so when it is built.
-- **The option** (proposed, with the options when they come): story in full,
-  radio only, or off. Orders are always shown.
+- **The option:** story in full, radio only, or off. Orders are always
+  shown. The save keeps it, and until there are options it is set from the
+  address: `?story=full`, `?story=radio`, `?story=off`.
 
 ### The script
 
@@ -3767,18 +3769,29 @@ the end.
   the scene with the simulation, stands the camera where it says, and poses
   the mech's and the rival's rigs (`src/art/mech.js`, `src/art/rival.js`);
   `src/hud.js` draws the bars and the box.
-- **A scene is data like this** (a sketch, not the last word):
+- **A scene is data like this** (the shapes are written out at the top of
+  `src/story.js`):
 
   ```js
   { id: 'deck-meet', stage: 2, on: 'arena', beats: [
-    { shot: { at: 'mech', from: [3, 4, -14], look: 'boss' }, hold: 1.5 },
-    { shot: { at: 'boss', from: [-6, 3, 10], look: 'boss', to: [-4, 3, 7] },
-      pose: { boss: 'back-turned' }, hold: 2 },
-    { say: ['ROOK', 'The frame that put out Meridian. I asked Helm for you.'],
-      pose: { boss: 'turn' } },
+    { shot: { at: 'mech', from: [3, 4, -14], look: 'rival' }, hold: 1.5,
+      pose: { rival: 'back' } },
+    { say: ['rook', 'The frame that put out Meridian. I asked Helm for you.'],
+      shot: { at: 'rival', from: [-6, 3, 10], to: [-4, 3, 7], look: 'rival', time: 5 },
+      pose: { rival: 'still' } },
     // ...
   ] }
   ```
+
+  A beat is a line (`say`: who, and the words), or a wait (`hold`, seconds)
+  or a moment with no words that waits for the fire control (`beat`). Its
+  `shot` stands the camera `from` so far to the side of, above and ahead of
+  its `at`, looking at its `look` ("ahead" is from the one towards the
+  other), and may move `to` another place in `time`; `{ play: true }` is the
+  game's own camera, which an opening scene ends on. `pose` names a pose of
+  the mech's or the rival's rig, `move` draws one of them so far from where
+  the simulation has it, and `fx` is handed to the place's art. A shot, a
+  pose and a move stay until a later beat changes them.
 
 - **Poses** are few, and most are ones a rig already takes in play: the
   rival kneeling (the hall), looking up (the dish), holding beside the mech
@@ -3815,29 +3828,146 @@ the end.
   three plain files in the list of those that run in Node, `say()` beside
   `cue()`, and that nothing in a scene may change the simulation.
 
-### What it needs built
+### As built
 
-In an order that has the whole story readable early, and the costly part
-last.
+All seven steps this section asked for are built: the words
+(`src/story.js`, `tools/story.mjs`), comms (`src/comms.js`), the scene player
+(`src/scene.js`) with every scene of the six stages directed, poses on the
+mech's and the rival's rigs, the save's part (version 5: the scenes seen and
+the story option), and the ending's lines with the second lamp. The words are
+the script above, mark for mark. What follows is where the building differs
+from what is written above, or adds to it.
 
-1. **The words.** `src/story.js` with everything in The script; the check's
-   rules for it; `tools/story.mjs`. Orders on the briefing card.
-2. **Comms.** The box, `say()`, the fight lines, the power rule, the log on
-   the pause card. After this step the story can be followed from end to
-   end on the radio, with each scene's lines still to come.
-3. **The scene player,** with one scene: `deck-meet`. The mode, the bars and
-   the box, next and skip on keyboard, gamepad and touch, shots in
-   `src/render.js`, and the rule that lifts a camera out of cover. The
-   question for it is the prototypes' question: is it good to meet the rival
-   this way, and does it get out of the way fast enough.
-4. **Poses** for the mech and the rival.
-5. **The scenes, a stage at a time,** in the game's order, each with the
-   events it needs. The rival's five conversations first if time is short:
-   `deck-meet`, `hall-meet`, `sunrise`, `dish-meet`, `the-ward`, and with
-   them `deck-part` and `hall-falls`, which end the first two fights.
-6. **The save:** what has been seen, and the option.
-7. **The ending's lines,** and if it is wanted the second lamp on the
-   plateau in the last picture (`src/art/ending.js`). Credits.
+**The engine**
+
+- Which scene a moment calls for is `createDirector()` and `direct()` in
+  `src/scene.js`; the show that plays is `createShow()`, stepped by
+  `stepShow()`. Whether an event is a line's or a scene's moment is one rule
+  for both (`isMoment()` in `src/comms.js`).
+- A call may be `rare`: its moment is one only a player makes (`turned-it`,
+  on a parry), so the test pilot's clear need not make it, though the
+  simulation must be able to. A call may be `keep` (it never goes stale: the
+  ending's three). A scene may have a `delay`, as a call may.
+- `SEQUENCE` in `src/story.js` is the order the game says things in, which
+  `tools/story.mjs` prints.
+- A shot may also be `free` (it may stand outside the arena: at a gate, or
+  over the storm), may have `face` (an anchor that "ahead" is towards, so a
+  camera can stand in front of one actor on its line to another), and may be
+  framed `frame: 'face'` (the way the actor it stands by faces, whichever way
+  it fell).
+- In a scene, shots in the air and their halos, the reticle, the mech's
+  drop-line and the ring under it are not drawn.
+- The story option has no menu yet: `?story=full`, `radio` or `off` sets it
+  and the save keeps it.
+- The HUD's bars name the rival's frame Rook Frame (Rook, in the hall), and
+  the crab Helm once its face is open.
+- A call that is being said when a scene comes up waits under it and goes on
+  after: `counted-lost`'s answer can come after `the-ward` when the door is
+  broken in two windows. Open: whether a scene should cut the radio instead.
+- A run picked up at a place skips the calls and cues laid behind it
+  (`pickUp()` in `src/escape.js`); before, it would have said them all at
+  once at the door.
+- For looking at a scene: `?scene=<id>` flies the stage unseen on the
+  autopilot to the scene's moment. From the console `argent.playScene(id)`
+  plays one again where the simulation stands, `argent.sceneNext()` is the
+  fire control and `argent.skipScene()` the skip.
+
+**Stage 1**
+
+- `meridian-dark`: the warden leaves no wreck (it is destroyed, as built),
+  so the picture is the dead reactor and the mech alone. The well dies
+  first, then the drum's lamps go out ring by ring from the middle
+  (`drumLights()` in `src/art/world.js`), and they stay out behind the
+  result. The same happens with no scene, once the stage is clear.
+- The hull plain's lamp strips are cyan, as the station is drawn, not violet.
+
+**Stage 2**
+
+- `deck-part` is on the rival's landing, not on `bossdown`: beaten in the
+  air on the deck, it now comes down onto what is under it (`foeland` with
+  `beaten`), reels there and then leaves, and the stage is clear no sooner
+  than `RIVAL_GONE` after it is through the shield. This is a change to the
+  fight's end, made so that the scene's picture (on one knee, on the deck)
+  is what the simulation has. The dish is not changed.
+- New in the scenery: smoke over the beachhead on the horizon, thin smoke
+  about the kneeling rival (`fx.smoke`), and the deck's dome going out at
+  the clear (`fx.dome`).
+
+**Stage 3**
+
+- `walker-meet` draws a foot coming down in front of the mech (`fx.stomp`
+  in `src/art/walker.js`): drawing only, onto where the simulation has it.
+- `veyra-lit`: the core's last light is violet over the wreck (`fx.core`);
+  the plaza's lamps come back (`fx.lamps`, `fx.rise`), and are on from then
+  whatever the mech's power; the city beyond is seen from over the cloud
+  (`fx.city`), which is the only place it is seen from.
+
+**Stage 4**
+
+- `sunrise` is on `flagship` (the ship going up behind the two of them), not
+  on `outside`.
+- `shoot-it` is laid on the path, where the shut bulkhead comes into reach
+  and the rival's lance begins on it, not on the `lance` event.
+- The way out was laid again so that what the rival says fits what is
+  there: the jammed bulkhead and its slot come first (150 past the door, the
+  rival's cut with it), the frame coming down second (300), and the shut
+  bulkhead comes into reach only where the lance begins (780). The rival's
+  lances come one every 30 from its first, and it draws level with the mech
+  faster, so the two are side by side as the flagship goes. This is a change
+  to the level, not only to the story.
+- Still short: flat out, `shoot-it` is said about half a second after the
+  bulkhead breaks. The rival's three calls on the way out take 12.5 seconds
+  together, and above about 1.2x they cannot all come before it.
+- New in the scenery: the hall's well and columns go white after the last
+  relay and grit falls from the roof; `fx.find` lights each relay's ward as
+  the camera finds it and `fx.shake` shakes the hall; the stern bursts and
+  glows after the blast (`src/art/space.js`).
+
+**Stage 5**
+
+- `engine-meet` is on the first `klaxon`, 0.7 seconds on, not on `arena`: at
+  the gate the storm is still coming out of the dust and no drone has left
+  its rack. Nothing has fired by then.
+- The engine's wreck smokes, a column out through the storm's lid
+  (`src/art/storm.js`), in play as in `flats-close`.
+
+**Stage 6**
+
+- `dish-meet` and `core-meet` are told apart by the arena event's `look`
+  (`dish`, `core`).
+- `sky-opens` is on `aceup` with `away`, 1.2 seconds on (the rival getting
+  up out of the wreck with the dish down), not on `dishdown`. The shield
+  goes out over about ten seconds, and goes on going out under the scene.
+- `the-stone` is said on `unroll`, after `i-have-them`, as the script has
+  them; laid on the path it sent the other stale at the fastest.
+- `the-ward` is on `finsout` with `ward`, 0.8 seconds on, when the fins are
+  out and it faces the lens. The lens is violet, as built.
+- Events made for the story: `throughcut` (the mech through a stone the
+  rival cut, `src/companion.js`), `laserdone` (a great laser has burnt out)
+  and `facethird` (the face down to a third; if the lens is lit then, as it
+  goes dark, so that `six-rods` comes first), both in `src/crab.js`.
+- `helm-ends`: the crab's lamps flicker out and its cables let go one at a
+  time (`fx.end` in `src/art/crab.js`).
+- The ending: its three calls come 2, 9 and 16 seconds into the last
+  picture, and the result waits for the last. The second lamp is an ember
+  at the foot of the bowl (`src/art/ending.js`), up as `second-beacon`
+  begins.
+
+**Poses** (`POSES` in each rig; the gallery shows them with `&scene=`)
+
+- The mech: `still`, `ready`, `hang`, `lookup`, `guard`.
+- The rival: `still`, `back`, `rest`, `kneel`, `lookup`, `away`, `ward`,
+  `half`, and from the directing `lean` and `over` (the dish), `kneelup`
+  (the hall's end) and `aside` (out of the ship). At the dish it holds
+  `lookup` in play as well, while it looks up.
+
+**Not done**
+
+- Credits, and whatever follows the last picture.
+- An options menu for the story option, and lines that move on by
+  themselves.
+- Nothing here has been tried on a phone.
+- A drawn `move` does not move the mech's shadow on the ground.
 
 ### Open
 

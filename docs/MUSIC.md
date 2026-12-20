@@ -58,11 +58,11 @@ stage's own; the instruments were rebuilt on Tone.js; intensity is new.
 | `index.html` | The import map gets `"tone": "https://cdn.jsdelivr.net/npm/tone@15.1.22/+esm"`, pinned as three.js is. jsDelivr's `+esm` build resolves Tone's own import (`standardized-audio-context`); the plain `build/esm` does not. |
 | `src/score.js` | The notes: every suite as data, the rig's settings as data (`RIG`), the sequencer (`createScore`), what plays on each sixteenth (`notesAt`), which track is wanted now (`scene`), how intense it is (`intensity`), and how the sound follows it (`toneOf`). No Tone, no three.js, no DOM: the check runs it in Node, and it is on CLAUDE.md's list of such files. |
 | `src/music.js` | The rig: Tone's instruments and effects, built from `score.js`'s settings, playing the notes the sequencer hands over at the times it gives. Browser only, as `render.js` is. Nothing else in the game knows Tone is there. |
-| `src/audio.js` | Loads Tone on the first key press (`import('tone')`), hands it its AudioContext and master gain, and passes frames and events on as now. If Tone fails to load (offline, the CDN down) there is no music, a line in the console, and every sound effect still plays. |
+| `src/audio.js` | Loads Tone on the first key press (`import('tone')`), hands it its AudioContext and master gain, and passes frames and events on as now. If Tone fails to load (offline, the CDN down) there is no music, a line in the console, and every sound effect still plays. The story's two sounds are here too (Helm's voice and the radio's click: see Cutscenes and the radio). |
 | `src/config.js` | `MUSIC`: the mix (`MIX`), the ducking, the pump, intensity's floors (`FLOORS`) and what it moves (`TONE`), smoothing times, the layers' thresholds (`PATH_LAYERS`, `FIGHT_LAYERS` for drive, `LEVEL_LAYERS` for intensity), the lead-in and the rest. Tempos and keys are the suites' in `score.js`. |
 | `src/stage.js` | Every stage, practice arena and practice path names its suite (`music`). A fight or section says which track it takes where the default is wrong (`cue`). |
 | `src/main.js` | Each frame, asks `score.js` for the scene and the intensity, and hands them on. |
-| `jukebox.html`, `src/jukebox.js` | What `gallery.html` is for the models: every suite and track on its own, with sliders for the throttle and the locks, and buttons for what the game does (a second phase, a new fight, the boss down, a clear, the power out, stage 4's way out). A meter shows the level. `?suite=&track=&throttle=&locks=` sets it, and `&lite` plays it as a phone does. It is where the music is judged by ear. |
+| `jukebox.html`, `src/jukebox.js` | What `gallery.html` is for the models: every suite and track on its own, with sliders for the throttle and the locks, and buttons for what the game does (a second phase, a new fight, the boss down, a clear, the power out, stage 4's way out, a cutscene up), and two that play the story's sounds (Helm, Radio). A meter shows the level. `?suite=&track=&throttle=&locks=` sets it, `&scene` starts it under a cutscene, and `&lite` plays it as a phone does. It is where the music is judged by ear. |
 | `tools/check.mjs` | The music's checks, rewritten against `score.js`: see Checks. |
 
 ### Why the notes are apart from the sound
@@ -83,15 +83,19 @@ numbers are `RIG` in `score.js` and `MUSIC.MIX` in config, set by measuring
 
 ```
 drone ──────────────────────────────────────────────────────┐
-pad ── low-pass (LFO) ── chorus ──┐                         │
-bass: FM ── distortion ── LP ─────┼── pump ──┐              │
-      sub ── saturation ──────────┘          │              │
-kick, snare, hats, ride, crash ──────────────┼── warmth ── glue ── limiter ── duck ── fader ──> audio.js master ── limiter
+pad ── low-pass (LFO) ── chorus ─────── pump ──────────┐   │
+bass: FM ── distortion ── LP ─────┬── pump ──┐          │   │
+      sub ── saturation ──────────┘          │          │   │
+kick, snare, hats, ride, crash ──────────────┼─ band ───┼── warmth ── glue ── limiter ── duck ── fader ──> audio.js master ── limiter
 arp lead ── low-pass ── delay ───────────────┤
 stabs, motif ────────────────────────────────┘
 sends: one reverb, one delay in time with the tempo
 ```
 
+- **The band** is everything but the pad and the drone, on a gain of its
+  own, so that under a cutscene it can go and they stay. The sends to the
+  reverb and the delay are taken before it, so what was ringing dies away in
+  them rather than stopping.
 - **Drone.** Two detuned sawtooths, a triangle a fifth up and one an octave
   up, through a low-pass at 300 to 700 Hz, as now, tuned to the suite's
   root. It is what is left when everything else stops.
@@ -339,6 +343,60 @@ A switch lands on the old track's next beat. The tempo changes only in a
 lead-in, ramping over it. Coming back to the path after a fight, the path
 track starts again from the top at its own tempo.
 
+## Cutscenes and the radio
+
+The story is told on the radio while the mech is flown, and in cutscenes
+where it is not (`docs/PLAN.md`, Story and cutscenes). `main.js` tells the
+audio two things: `show`, true on every frame a cutscene is up, and a `line`
+event as each line begins, with `who`, `machine` (Helm's voice, under either
+of its headings) and `scene` (in a cutscene, or on the radio). A cutscene is
+not a pause: the music goes on under it, and `running` is as it would be in
+play.
+
+**Under a cutscene** the suite is down to its drone and pad. Which parts
+those are is the score's (`UNDER` in `score.js`: the pad of all the notes,
+and the drone, which is the sequencer's own); everything else fades out on
+the band over about a second (a time constant of 0.3 s), and the pad goes on
+through the track's chords in its key and tempo, with no pump, there being
+no kick to pump to. The track that was playing is held: nothing changes
+under a cutscene, whatever the moment wants.
+
+**Out of one**, what is wanted comes in afresh on the next beat:
+
+| The cutscene | Under it | As it ends |
+|---|---|---|
+| as a stage begins | the path track's pad | the path track from the top, on a crash |
+| at a boss's gate | the drone and pad of what was playing | the two bars of lead-in, then the drop |
+| at a fight on the path | the same | the bar of lead-in, then the drop |
+| in the middle of a track still wanted after it | its pad | the same track from the top of its loop, with a crash and no second drop |
+| after a boss is down, or at a clear | only the drone, as there now | as there now |
+
+So the build-up into a fight begins as a cutscene at its gate ends, not as
+the mech comes through it; with no cutscene there (practice, or one already
+seen this visit) it begins at the gate, as before. If the lead-in had begun
+a frame before the cutscene came up, it begins again from its first bar as
+the cutscene ends. A pause in a cutscene is a pause: the music fades, and
+comes back still under it.
+
+**Helm's voice.** A line with `machine` set has a sound of its own, the same
+every time, so that the voice is known before it is named. It is low, about a
+second long, and a little wrong: a struck tone between D♯2 and E2 (a
+triangle at 79.9 Hz) that sags about a quarter of a semitone as it dies, with
+two partials at 2.83 times it, 2.3 Hz apart, that beat slowly against each
+other, and a glint at 5.4 times it that goes first. Every partial is a
+quarter-tone or so from any note, so it is in no suite's key and sounds the
+same in stage 1 as in stage 6. No noise in it, so it does not vary. It is
+played in `audio.js` into the master, under the limiter like everything
+else, with its numbers in `HELM` there: 0.2 for the body and 0.06 for each
+of the pair, about the low note of a kill, and under a boss's alarms. It is heard on the radio and in a cutscene alike.
+
+**The radio.** A line on the radio that is not Helm's begins with a click: a
+12 ms burst of noise band-passed at 3.2 kHz (0.03), the same again 70 ms
+later at 0.6 of it, and a short chirp up from 1.9 to 2.3 kHz (0.012), so that
+a line arriving is heard without being looked for. It is far under a rifle
+shot (0.05). An ordinary line in a cutscene has no sound at all. (Whether each
+speaker should have a sound of its own is still open in the plan; none does.)
+
 ## Intensity
 
 `setIntensity(x)`, 0 to 1. The music only takes the number. Where it comes
@@ -400,7 +458,7 @@ Tone.setContext(ctx);                                // the AudioContext audio.j
 const music = await createMusic(Tone, master, { lite });   // once the reverb is made
 
 music.setIntensity(x);      // the locks' share, 0 to 1: intensity(sim)
-music.update(frame);        // each frame: { running, suite, track, chase, dark, drive }
+music.update(frame);        // each frame: { running, suite, track, chase, dark, show, drive }
 music.consume(events);      // ducking, arena, hold, phase, bossdown, daylight, dead, clear
 music.state                 // what it is playing: suite, track, bar, bpm, level, drive
 ```
@@ -464,6 +522,15 @@ The check's music section runs `score.js`. It holds:
   a mid-boss's bar of lead-in, and the path from the top once it is won;
   notes handed over just ahead and never late, every one with an end and
   numbers the sound can use.
+- Under a cutscene: every suite's every track is its drone and pad, and not
+  silence. A cutscene at a boss's gate plays over them and the lead-in
+  begins as it ends (and starts over if it had begun a frame before); with
+  none, the lead-in begins at the gate. A cutscene as a stage begins leads
+  into the path from the top; one in the middle of a fight lets it back in
+  with no second drop; a fight on the path has its bar of lead-in after one;
+  a pause in a cutscene keeps it under.
+- Helm's voice is low, about a second, beats, and is in no key; the radio's
+  click is far under a rifle shot.
 
 ## Still to do
 
@@ -472,6 +539,8 @@ The check's music section runs `score.js`. It holds:
   meter, so the whole is about as loud as the old music; the balance between
   the parts is a first guess.
 - Phones: `lite`, judged on a real one.
+- Helm's voice and the radio's click, judged by ear against the music, in
+  `jukebox.html` (Scene, Helm, Radio) and in the stages.
 - Stage 6's sections name their tracks (`cue`: `'climb'`, `'drone'`) when
   the stage is built. The hangar door's hold already names `'door'`, at
   `?path=door`.

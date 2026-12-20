@@ -20,7 +20,7 @@
 //   back. When the mech is CLEAVE_LATE from it at the speed it is going, it
 //   winds and swings it through, and the cut parts over CLEAVE_OPEN, from
 //   its gap shut (gw0, gh0) to as wide as it goes. Then it goes through, and
-//   back to its place.
+//   back to its place. The mech past the far side of one is `throughcut`.
 // - Under the asteroid (acts.roll), while interceptors come up from behind, it
 //   rolls over to fly backwards ahead of the mech, and shoots past it at them.
 // - Along the seam (from acts.seam) it flies further ahead, and is first to
@@ -76,6 +76,12 @@ export function stepCompanion(sim, r, dt) {
   r.slash = null; r.charge = 0; r.ai = 'roam'; r.attack = null;
   // The cuts it has made, parting.
   for (const o of sim.obstacles) if (o.cut && o.cut.t0 >= 0 && o.cut.k < 1) o.cut.k = clamp((sim.t - o.cut.t0) / CFG.CLEAVE_OPEN, 0, 1);
+  // The mech through one of them: past its far side, once it was cut.
+  for (const o of sim.obstacles) {
+    if (!o.cut || o.cut.t0 < 0 || o.cut.through || p.s < o.s1) continue;
+    o.cut.through = true;
+    sim.events.push({ type: 'throughcut', s: o.s1, x: p.x, y: p.y, look: o.look, index: o.index });
+  }
 
   const act = companionAct(sim);
   if ((act === 'roll') !== !!r.rolled) {

@@ -13,12 +13,18 @@
 // down (src/fallen.js): the plates of its back torn open round the core, which
 // snap shut as that draws down, its eye in place of the turret, and the fires
 // it burns with when it is done for.
+//
+// In a scene (scene.js), what its fx asks: `stomp`, which of its legs (an
+// index into w.legs) is drawn lifted as the scene begins and coming down to
+// where the simulation has it planted, with the dust and the ring of a
+// footfall (walker-meet). A leg is not drawn faint in a scene.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
 import { inFootprint } from '../body.js';
+import { kneeOf } from '../walker.js';
 
 export const WALKER_MODELS = ['hull', 'turret', 'hip', 'thigh', 'shin', 'foot', 'core', 'socket', 'petal'].map((n) => `walker_${n}`);
 
@@ -27,6 +33,7 @@ const TOPPLE = 1.05;          // seconds a shot-off shin takes to go over before
 const BARREL = 4.6;           // from the middle of the turret to its muzzle
 const HANG = 2.45;            // how far round from straight up a thigh hangs with nothing on the end of it
 const PETALS = 8;             // torn plates round the core
+const STOMP = [0.7, 0.42, 9]; // a foot drawn coming down in a scene: seconds it hangs, seconds it falls, how high it is
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -145,11 +152,29 @@ export function buildWalker(models, { spot, up }) {
     return R.addScaledVector(D1, i).addScaledVector(D2, -j).length();
   }
 
+  // A foot drawn coming down in a scene, as it was a moment before the scene's:
+  // how long since it began, and where its foot, ankle and knee are drawn.
+  const stomp = { t: -1, of: null, foot: { s: 0, x: 0, y: 0 }, ankle: { s: 0, x: 0, y: 0 }, knee: { s: 0, x: 0, y: 0 } };
+  const DUST = new THREE.Color(0.32, 0.31, 0.33);
+  // ...and the low ring that runs out over the paving from it, as a footfall's does.
+  const front = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 96, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({
+    uniforms: { uGain: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying float vUp; void main() { vUp = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uGain; varying float vUp; void main() { gl_FragColor = vec4(vec3(2.4, 0.6, 0.16) * uGain * (0.15 + 0.85 * pow(1.0 - vUp, 3.0)), 1.0); }',
+  }));
+  front.matrixAutoUpdate = false; front.frustumCulled = false; front.visible = false; front.renderOrder = 3;
+  root.add(front);
+
   // w: the walker as the simulation has it. floorY: the paving. fx: where its
   // sparks go (fx.js). from, mech: where the camera and the mech are, if there
-  // are any. beam: its sweep, while there is one.
-  function animate(w, dt, floorY, fx, from = null, mech = null, beam = null) {
+  // are any. beam: its sweep, while there is one. show: the scene that is up, or null.
+  function animate(w, dt, floorY, fx, from = null, mech = null, beam = null, show = null) {
     state.t += dt;
+    const down = show && show.fx.stomp !== undefined ? w.legs[show.fx.stomp] : null;
+    const was = stomp.t;
+    front.visible = false;
+    stomp.t = down && !down.gone && down.swing < 0 && !down.at ? (stomp.of === show ? Math.max(0, stomp.t) : 0) + dt : -1;
+    stomp.of = show;
     const t = state.t, h = w.hull;
     spot(w.s, w.x, w.y, Q); spot(w.s + h.hs, w.x + h.hx, w.y, AHEAD); AHEAD.sub(Q).normalize();
     RIGHT.crossVectors(AHEAD, up).normalize();
@@ -226,8 +251,35 @@ export function buildWalker(models, { spot, up }) {
     w.legs.forEach((e, i) => {
       const leg = legs[i];
       if (leg.was && !e.gone) { leg.was = leg.blown = false; leg.toes.set(0, 0, 0); }      // a new fight
+      let swing = e.swing, footY = e.foot.y;
       if (!e.gone) {
         spot(e.hip.s, e.hip.x, e.hip.y, H); spot(e.knee.s, e.knee.x, e.knee.y, K); spot(e.ankle.s, e.ankle.x, e.ankle.y, A); spot(e.foot.s, e.foot.x, e.foot.y, F);
+        if (e === down && stomp.t >= 0) {
+          // Hanging, then down: a little back along the way it walks, and up.
+          const k = clamp((stomp.t - STOMP[0]) / STOMP[1], 0, 1), up01 = 1 - k * k, back = 3 * up01;
+          const q = stomp.foot;
+          q.s = e.foot.s - w.hull.hs * back; q.x = e.foot.x - w.hull.hx * back; q.y = e.foot.y + STOMP[2] * up01;
+          stomp.ankle.s = q.s; stomp.ankle.x = q.x; stomp.ankle.y = q.y + CFG.WALKER_ANKLE;
+          kneeOf(e.hip, stomp.ankle, stomp.knee);
+          spot(stomp.knee.s, stomp.knee.x, stomp.knee.y, K); spot(stomp.ankle.s, stomp.ankle.x, stomp.ankle.y, A); spot(q.s, q.x, q.y, F);
+          swing = up01 > 0 ? 1 - 0.5 * up01 : -1; footY = q.y;
+          // It lands like the weight it is.
+          if (k >= 1 && was >= 0 && was < STOMP[0] + STOMP[1] && dt > 0) {
+            spot(e.foot.s, e.foot.x, e.foot.y + 0.4, T);
+            fx.dust(T, up, 30, DUST, 30, 2.2); fx.dust(T, up, 22, DUST, 60, 1.6);
+            fx.ring(T, null, 10, DUST, 0.5, 0.9);
+          }
+          // The ring, for a second and a half after.
+          const ran = (stomp.t - STOMP[0] - STOMP[1]) / 1.5;
+          front.visible = ran > 0 && ran < 1;
+          if (front.visible) {
+            spot(e.foot.s, e.foot.x, floorY, T);
+            const r = 6 + 50 * Math.sqrt(ran), h = 2.2 * (1 - 0.4 * ran);
+            front.matrix.makeBasis(RIGHT, up, AHEAD).setPosition(T).scale(Q.set(r, h, r));
+            front.matrixWorldNeedsUpdate = true;
+            front.material.uniforms.uGain.value = 0.9 * (1 - ran) * (1 - ran);
+          }
+        }
       } else {
         // The simulation has let go of it: its hip still goes with the hull.
         H.set(e.side * CFG.WALKER_HIP[1], CFG.WALKER_HIP[2], -e.end * CFG.WALKER_HIP[0]).applyMatrix4(HM);
@@ -259,15 +311,15 @@ export function buildWalker(models, { spot, up }) {
           set(leg.foot, F.clone(), Q.clone(), T.copy(leg.toes).multiplyScalar(1 - flatOut).addScaledVector(up, flatOut).clone());
         } else {
           // The foot: in the air its claws hang.
-          const droop = e.swing >= 0 ? 0.42 * Math.sin(Math.PI * Math.min(1, e.swing * 1.12)) : 0;
+          const droop = swing >= 0 ? 0.42 * Math.sin(Math.PI * Math.min(1, swing * 1.12)) : 0;
           Q.copy(up).addScaledVector(leg.toes, droop).normalize();
           set(leg.foot, T.copy(A).addScaledVector(Q, -CFG.WALKER_ANKLE).clone(), Q, leg.toes);
         }
         // Over its own back the shade is on that.
-        const on = lies && inFootprint(h, e.foot, -1) ? h.y + h.half[2] : floorY, up01 = clamp((e.foot.y - on) / CFG.WALKER_LIFT, 0, 1);
+        const on = lies && inFootprint(h, e.foot, -1) ? h.y + h.half[2] : floorY, up01 = clamp((footY - on) / CFG.WALKER_LIFT, 0, 1);
         spot(e.foot.s, e.foot.x, on, F);
         flat(leg.shade, F, leg.toes, 0.12, 7 + 2 * up01, 9 + 2 * up01);
-        leg.shade.material.opacity = (0.8 - 0.4 * up01) * clamp(1.6 - (e.foot.y - on) / 30, 0, 1);
+        leg.shade.material.opacity = (0.8 - 0.4 * up01) * clamp(1.6 - (footY - on) / 30, 0, 1);
       } else {
         if (!leg.was) {
           // It has just gone: the knee bursts.
@@ -321,7 +373,7 @@ export function buildWalker(models, { spot, up }) {
 
       // In the way of seeing the mech, it fades.
       const [thick, thin, sole] = CFG.WALKER_LIMB;
-      const hides = !!from && !e.gone && (apart(from, mech, H, K) < thick + 0.7 || apart(from, mech, K, A) < thin + 0.7 || apart(from, mech, A, F) < sole);
+      const hides = !show && !!from && !e.gone && (apart(from, mech, H, K) < thick + 0.7 || apart(from, mech, K, A) < thin + 0.7 || apart(from, mech, A, F) < sole);
       leg.see = lerp(leg.see, hides ? 0.22 : 1, ease(12, dt));
       for (const k of [leg.mats.armor, leg.mats.frame, leg.mats.glow]) k.opacity = leg.see > 0.99 ? 1 : leg.see;
 

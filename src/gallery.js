@@ -3,6 +3,10 @@
 // view: ?show=mech&weapon=3&back=2&shoulders=2&frame=4&blade=3&guard=1&pose=run&yaw=140&tilt=10&dist=9
 // &swing=1 swings the blade over and over; &swing=0.4 holds it that far through a swing.
 // Standing, the guns are carried low; &aim=1 (or &fire=1) brings them up.
+// &scene=<name> puts the mech or the rival in one of its cutscene poses (the
+// rig's POSES: ?show=rival&scene=kneel, ?show=mech&scene=hang), taken up and
+// let go over and over so the blend shows; &scene=all goes through them all in
+// turn; &hold=1 keeps it. It is laid over pose=, so pose=fly shows it in the air.
 
 import * as THREE from 'three';
 import { CFG } from './config.js';
@@ -31,6 +35,15 @@ import { createLancers, LANCER_MODELS } from './art/lancer.js';
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
 
+// Which cutscene pose a rig is in at t (&scene=): held 3.5 seconds and let go
+// for 1.5, or, for all, each in turn for 2.5 and then let go.
+function scenePose(names, t) {
+  const want = q.get('scene');
+  if (!want) return null;
+  if (want === 'all') { const k = t % (names.length * 2.5 + 1.5); return k < names.length * 2.5 ? names[Math.floor(k / 2.5)] : null; }
+  return q.has('hold') || t % 5 < 3.5 ? want : null;
+}
+
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -57,7 +70,7 @@ const SHOWS = {
     let cycle = 0;
     const arm = { bladeT: 0, bladeN: 0 }, pose = {};
     return {
-      object: mech.root, radius: 3.4, floorY: -2.5,
+      object: mech.root, radius: 3.4, floorY: -2.5, rig: mech,
       update(dt, t, o) {
         mech.setLoadout(o);
         const run = o.pose === 'run', fly = o.pose === 'fly';
@@ -69,6 +82,7 @@ const SHOWS = {
         else if (o.swing) { const k = t % 1.2; arm.bladeT = Math.max(0, CFG.BLADE_TIME - k); arm.bladeN = Math.floor(t / 1.2) + 1; }
         else arm.bladeT = 0;
         mech.animate({ dt, grounded: !fly, pitch: fly ? -0.5 : run ? -0.2 : -0.03, over: run ? 50 : 0, top: 50, dirA: 1, dirR: 0, cycle, thrust: fly ? 1.6 : 0.2, boost: o.boost, safe: o.safe, guard: o.guard, locked: o.locked, blade: bladePose(arm, pose), carry: run || fly || o.aim || o.fire ? 0 : 1 });
+        mech.pose(scenePose(mech.POSES, t), dt);
       },
     };
   },
@@ -82,11 +96,11 @@ const SHOWS = {
     const rival = buildRival(await loadModels(RIVAL_MODELS, PAINT));
     let cycle = 0;
     return {
-      object: rival.root, radius: 4.4, floorY: -2.5,
+      object: rival.root, radius: 4.4, floorY: -2.5, rig: rival,
       update(dt, t, o) {
         const run = o.pose === 'run', fly = o.pose === 'fly', cut = o.pose === 'cut', attack = ['wind', 'rush', 'open', 'reel', 'shift', 'swarm', 'cut'].includes(o.pose);
         rival.wield(cut);
-        if (!run && !fly && !attack) { rival.stand(t); return; }
+        if (!run && !fly && !attack) { rival.stand(t); rival.pose(scenePose(rival.POSES, t), dt); return; }
         if (run) cycle += dt * 50 / 4.5 * Math.PI;
         // The cut's beat: drawn back, through to the right, held, and back again.
         let blade = -1, swing = false;
@@ -103,6 +117,7 @@ const SHOWS = {
           dt, grounded: run || o.pose === 'wind' || o.pose === 'open' || o.pose === 'shift' || cut, ahead: run ? 50 : fly ? 38 : 0, across: 0, climb: 0, top: 50, cycle, wait: false,
           pose: attack ? o.pose : null, charge: 1, rise: 0, second: !!o.boost, blade, swing,
         });
+        rival.pose(scenePose(rival.POSES, t), dt);
       },
     };
   },
@@ -388,4 +403,4 @@ function draw(dt) {
 resize();
 await show(SHOWS[state.show] ? state.show : 'mech');
 requestAnimationFrame(frame);
-window.gallery = { state, view, scene, camera, renderer, show, draw };
+window.gallery = { state, view, scene, camera, renderer, show, draw, get rig() { return current && current.rig; } };

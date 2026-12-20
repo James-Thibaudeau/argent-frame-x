@@ -102,6 +102,10 @@ const DASH = 'With a direction: dash (passes through shots). With none: hold to 
 // stage's places (stage 4's way out, stage 6's lift-off and core), which can
 // take that again or the whole stage (escape.js); `downNote` what
 // the relay hall says the first time its rival goes down (hall.js).
+// `sceneNext` and `sceneSkip` are what a cutscene says of the two controls it
+// takes (the fire control brings the next line, the dash control held skips
+// it), and `sceneSkipSeen` of the second in a scene seen before, which one
+// press skips.
 // `jump` is what jumps when the mech's power is out, in an arena: the control
 // that climbs, and so a function of whether that is swapped with the other, as
 // `arena` is. `run` is what jumps and what slides in a section on foot, and `cuts`
@@ -149,6 +153,9 @@ export function controlText(device) {
       jump: () => `${b(PAD.FASTER)} jumps`,
       run: `${b(PAD.FASTER)} jumps  ·  ${b(PAD.SLOWER)} slides`,
       cuts: `${b(PAD.BLADE)} cuts`,
+      sceneNext: `${b(PAD.FIRE)}: next`,
+      sceneSkip: `Hold ${b(PAD.DASH)} to skip`,
+      sceneSkipSeen: `${b(PAD.DASH)} skips`,
     };
   }
   if (device.kind === 'touch') {
@@ -186,6 +193,8 @@ export function controlText(device) {
       jump: () => '▲ jumps',
       run: 'Left thumb: up jumps, down slides',
       cuts: 'The blade cuts',                    // it swings by itself
+      sceneNext: 'Tap: next',
+      sceneSkip: '', sceneSkipSeen: '',          // there is a button for it
     };
   }
   return {
@@ -230,6 +239,9 @@ export function controlText(device) {
     jump: (swapped) => (swapped ? 'W jumps' : '↑ jumps'),
     run: 'W jumps  ·  S slides',
     cuts: 'L or F cuts',
+    sceneNext: 'Space: next',
+    sceneSkip: 'Hold Shift to skip',
+    sceneSkipSeen: 'Shift skips',
   };
 }
 

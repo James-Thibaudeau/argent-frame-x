@@ -18,6 +18,9 @@ so a push to `main` publishes the game: keep every path in the pages relative.
   places it. `gallery.html` shows the models on their own.
 - The music: `docs/MUSIC.md`. Its notes are `src/score.js`, its sound
   `src/music.js` (Tone.js); `jukebox.html` plays every track on its own.
+- The story: `docs/PLAN.md`, "Story and cutscenes". Its words are
+  `src/story.js`; `node tools/story.mjs` prints them in the game's order. A
+  scene is tried with `?scene=<id>`.
 
 ## Check your work
 
@@ -26,7 +29,11 @@ node tools/check.mjs
 ```
 
 Run it after every change. It needs no browser. If you change a rule on
-purpose, change its check in the same edit. It cannot see the picture: after
+purpose, change its check in the same edit. The story's checks are files of
+their own that it runs (`tools/check_story.mjs`, the words;
+`tools/check_scenes.mjs`, the radio, the scene player and each stage flown
+with the story listening: `node tools/check_scenes.mjs 4` flies one stage
+alone). It cannot see the picture: after
 changing anything drawn, look at it in the browser too. A browser pane that is
 hidden draws few frames or none: from its console `argent.advance(1 / 60)`
 steps the game by one and `gallery.draw(1 / 60)` the gallery.
@@ -37,7 +44,7 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js`, `src/story.js`, `src/comms.js`, `src/scene.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - Only `src/music.js` uses Tone.js, and it is handed it: `src/audio.js` loads
   it on the first key press, and the game goes on without music if it
@@ -285,6 +292,45 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `src/render.js`, not `depthTest: false`, and the check says so.
 - Rendering reads the simulation and never changes it. One-off effects and
   sounds come from `sim.events`.
+- The story is told by `src/main.js`, and the simulation knows nothing of
+  it, as it knows nothing of the save. Its words are data in `src/story.js`
+  (`CAST`, `ORDERS`, `CALLS`, `SCENES`); the script is settled in
+  `docs/PLAN.md`, so a line is changed there and here together, and the
+  check holds each to its length, heading and count. No line names a control.
+- A radio line (`CALLS`, `src/comms.js`) is said at a place, laid in a
+  stage's layout with `say(at, id)` beside `cue()`, or at a moment: an event
+  the simulation makes (`on`, with `nth`, `where`, `after`, `delay`). An
+  event says what happened in the fight, never what the story does with it,
+  and it must be one the test pilot's clear of the stage makes (`rare` marks
+  a line for a moment only a player makes, a parry). The radio needs the
+  mech's power, and no line is laid where it is out or inside an arena.
+- A cutscene (`SCENES`, `src/scene.js`) plays with the simulation stopped, as
+  the pause card stops it, and nothing in a scene may change the simulation:
+  a run with its scenes played and one without are the same run, and the
+  check flies both. A scene is beats, each with perhaps a line (`say`), a
+  shot, poses and moves. A shot is given from anchors in the simulation's
+  coordinates (`anchorOf()`); only `src/render.js` turns it into world
+  space, and `clearCamera()` keeps it inside the arena and out of cover.
+  Poses are the rigs' (`POSES` and `pose()` in `src/art/mech.js` and
+  `src/art/rival.js`) and moves are drawing only; both are back to nothing
+  by a scene's last beat, so nothing jumps when play comes back. What a
+  scene does to a place is drawn by the place's own art, which is handed the
+  show (`frame(sim, dt, camera, fx, show)`). Scenes play only where the mech
+  is not flown anyway, once a visit, and never in practice.
+- Events made for the story say what happened, like any other: `foeland`
+  with `beaten` (the rival, beaten on the deck, has come down onto it, and
+  only then reels and leaves; the stage is clear `RIVAL_GONE` after),
+  `throughcut` (the mech through a stone the rival cut, `src/companion.js`),
+  `laserdone` and `facethird` (`src/crab.js`), and the arena event's `look`.
+- What a scene asks of a place is its `fx`, read by that place's art and by
+  nothing else: `dark` (the station's drum, `world.js`), `dome` and `smoke`
+  (the deck), `stomp` (`walker.js`), `lamps`, `rise`, `core` and `city`
+  (`plaza.js`), `find` and `shake` (`hall.js`), `sky` (`dish.js`), `end`
+  (`crab.js`). Whatever one changes is either what the game shows afterwards
+  or put back as the scene ends.
+- The save holds the scenes seen and how much of the story is told
+  (`story`: `full`, `radio` or `off`; set with `?story=` until there are
+  options).
 
 ## Models
 

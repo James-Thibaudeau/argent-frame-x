@@ -54,7 +54,18 @@ by turns and its racks' tubes warming; `&pose=stand` shows it shut up,
 `&pose=down` with its weapons gone and burning, and `&boost=1` makes it the
 wreck. `?show=crab` is stage 6's crab, let down onto the floor and stepping
 round after something going round it; `&pose=stand` holds it still and
-`&pose=open` takes its claws off and opens its face.
+`&pose=open` takes its claws off and opens its face. `&scene=<name>` puts the
+mech or the rival in one of its cutscene poses (`?show=rival&scene=kneel`,
+`?show=mech&scene=hang`), taken up and let go over and over; `&scene=all` goes
+through them in turn and `&hold=1` keeps one. It is laid over `&pose=`.
+
+For the story: `?scene=<id>` flies a stage on the autopilot, unseen, to one
+scene's moment and plays it there (`?scene=deck-meet`; the ids are in
+`src/story.js`). `?story=radio` tells the story on the radio only, with no
+cutscenes, `?story=off` tells none of it but the orders, and `?story=full`
+puts it back; the choice is kept in the save. `node tools/story.mjs` prints
+the whole script in the order the game says it (`node tools/story.mjs 4` for
+one stage).
 
 ## Controls
 
@@ -139,12 +150,31 @@ play, and come up on any device the moment its screen is touched:
 
 It plays with the phone either way up, but is laid out for it on its side.
 
+In a cutscene the fire control finishes the line that is coming up and then
+takes the next, and the dash control, held for half a second, skips the
+scene; one press skips a scene seen before. On a touch screen a tap anywhere
+is the fire control and there is a Skip button. Pause works there as in play.
+The scene's own bar names the controls of the device in hand.
+
 ## What is in the slice
 
 - **A start screen:** the title picture, which also covers the loading. Any
   key, button or tap brings up the stage menu. Taking a stage there brings up
   its launch briefing, with the controls of the device in hand, over the level
   drifting by; another press launches.
+- **A story,** told three ways (the design and every line are in
+  `docs/PLAN.md`, "Story and cutscenes"). **Orders** on the launch briefing:
+  two or three sentences on where the mech is going and why. **The radio:**
+  lines in a strip across the top of the picture while the mech is flown,
+  said at places on the path and at moments in a fight; the level never stops
+  for one, it needs the mech's power (the blackout is silent), a line that
+  has waited too long is dropped, and the pause card lists the last six.
+  **Cutscenes,** in the game's own engine, where the mech is not flown anyway:
+  as a stage begins, as the mech comes into an arena, when a boss is beaten,
+  and when a stage is clear. The simulation is stopped as it is by the pause
+  card, the camera is directed, the mech and the rival take poses, and the
+  conversation is text read at the player's pace. A scene is shown once a
+  visit, and never in practice.
 - **A stage menu** with a place for each of the six stages, all of them in
   the game. Clearing one opens the next. Those not open yet are greyed-out
   question marks. Practice runs open nothing. For development, `?stage=2` in
@@ -457,8 +487,21 @@ behind a rod or a claw, a rod gone after one beam), and that the test pilots
 beat it and doing nothing does not. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
-cleared with everything fitted at full threat. It cannot see the picture or
-hear the sound: look at those in the browser.
+cleared with everything fitted at full threat. And the story
+(`tools/check_story.mjs` and `tools/check_scenes.mjs`, which it runs; each
+runs alone too, the second with a stage's number to fly only that one): that
+every heading is one of the cast and Helm is not named before it should be,
+every line within its length and every scene and stage within its count, every
+line laid on a path once, far enough from the next to be read at the fastest
+the level goes, and not where the power is out; that no line names a control;
+the radio's rules (one line at a time, the stale dropped, nothing with the
+power out, a fight's line waiting while the warning box is red); the scene
+player's (next, skip, a control held as a scene begins); that the test
+pilot's clear of each stage makes every scene's and fight line's moment and
+that every line is really said in it; that every camera stands inside the
+arena and out of its cover; that every scene ends on the pose the simulation
+has; and that a run with its scenes played is the same run as one without. It
+cannot see the picture or hear the sound: look at those in the browser.
 
 ## Files
 
@@ -466,7 +509,7 @@ hear the sound: look at those in the browser.
 |---|---|
 | `src/config.js` | Every tunable number |
 | `src/rail.js` | The path, and path coordinates to world positions |
-| `src/stage.js` | The stages as data, one definition each: path points, tube size, arenas (each its boss and its cover; most stages have one, stage 6 two), the places a run can be taken up again, obstacles, spawns, and cues (something that happens in the scenery as the mech passes a point, `cue()`, which the simulation turns into an event) |
+| `src/stage.js` | The stages as data, one definition each: path points, tube size, arenas (each its boss and its cover; most stages have one, stage 6 two), the places a run can be taken up again, obstacles, spawns, cues (something that happens in the scenery as the mech passes a point, `cue()`, which the simulation turns into an event), and where the radio's lines are said on the path (`say()`, an event the same way) |
 | `src/sim.js` | The scrolling stage's rules, and what it shares with the arena; no three.js |
 | `src/arena.js` | The boss fight: free movement, cover, and which boss the arena names; no three.js |
 | `src/warden.js` | The stage 1 boss, the reactor warden: its entrance, movement and attacks; no three.js |
@@ -496,12 +539,15 @@ hear the sound: look at those in the browser.
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key. It finds its way round what is in the way, to its target |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
-| `src/save.js` | What is kept between visits, its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
+| `src/save.js` | What is kept between visits (salvage, parts, stages cleared, the scenes seen and how much of the story is told), its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
+| `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
+| `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
+| `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
-| `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, and thrusters |
+| `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, thrusters, and the poses a cutscene gives it (`POSES`, `pose()`) |
 | `src/art/foes.js` | Enemies (instanced, a pool for each look a stage has: `FOE_LOOKS` in `src/stage.js`), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
@@ -540,11 +586,11 @@ hear the sound: look at those in the browser.
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
-| `src/hud.js` | The HUD, its pop-ups, the start screen, and the stage menu / briefing / pause / result / hangar cards |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / briefing / pause / result / hangar cards, the radio's strip, and a cutscene's bars and box |
 | `src/audio.js` | Synthesised sound: the one-shot sounds, and the master everything plays into, with a limiter after it |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
 | `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
-| `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, and at the end of the game the last picture before the result |
+| `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, the story's telling (the radio stepped, a scene's mode beside pause), and at the end of the game the last picture before the result |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
@@ -558,9 +604,11 @@ hear the sound: look at those in the browser.
 | `tools/crab_model.mjs` | The crab as numbers; writes `crab.forma` and exports its GLBs |
 | `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
 | `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
-| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), and where its joints are |
+| `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), the poses a cutscene gives it (`POSES`, `pose()`), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
+| `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's checks, run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
+| `tools/story.mjs` | Prints the script in the order the game says it |
 | `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |
 
 ## Models
