@@ -4784,42 +4784,63 @@ for (const throttle of [-1, 0, 1]) {
   ok('...the level is taken up again only once the mech is over the rim, and the core is next', tries.every((q) => q.rim && q.rim.rim && q.rim.mode === 'path' && q.rim.s >= D.exitS && q.rim.arena === C));
   ok('...where it would be taken up again: nowhere before the rim, then the lift-off, then the core', tries.every((q) => q.kept === '-1,0,1'), tries.map((q) => q.kept).join('; '));
   ok('...and once the dome is out the box says the way on is over the far rim', tries.every((q) => q.way && q.way.what === 'out' && q.way.m > 0 && q.way.m <= 2 * D.radius), JSON.stringify(tries.map((q) => q.way)));
-  // The way out is not the player's to find: once the rival has gone and the
-  // way opens, the mech flies itself out over the rim, from wherever it was
-  // and facing anywhere, whatever is held. Until then it is the player's.
-  const toOpen = () => {
+  // Neither the way out nor the dish's fall is the player's: from the moment
+  // the rival is beaten the mech is flown (flownDish), from wherever it was
+  // and facing anywhere, whatever is held. Back, clear of the mount and of
+  // where the bowl comes down, to watch; and as the rival takes off, over
+  // what the wreck left and out over the rim. Smoothly: it changes its speed
+  // and turns only so fast, and once it is going out it does not stop.
+  const toEnd = () => {
     const sim = createSim(st, { seed: 2, threat: level });
-    let moved = null;
-    for (let i = 0; i < 700 / DT && sim.state === 'play' && !(sim.mode === 'arena' && !sim.boss && sim.exit && sim.exit.open >= 1); i++) {
-      // While the dish comes down, a stick held moves the mech.
-      if (moved === null && sim.mode === 'arena' && !sim.boss && sim.leaving) {
-        const was = sim.player.s;
-        for (let k = 0; k < 0.5 / DT; k++) { step(sim, { ...NONE, throttle: -1 }, DT); sim.events.length = 0; }
-        moved = Math.abs(sim.player.s - was);
-      }
-      step(sim, pilot(sim), DT); sim.events.length = 0;
-    }
-    return { sim, moved };
+    for (let i = 0; i < 700 / DT && sim.state === 'play' && !(sim.mode === 'arena' && !sim.boss && sim.leaving); i++) { step(sim, pilot(sim), DT); sim.events.length = 0; }
+    return sim;
   };
-  const outFrom = ([ds, dx], face) => {
-    const { sim, moved } = toOpen(), p = sim.player, at = sim.t, l = Math.hypot(...face), y = D.floorY + CFG.ARENA_STAND;
-    Object.assign(p, { s: D.cs + ds, x: D.cx + dx, y, ps: D.cs + ds, px: D.cx + dx, py: y, vs: 0, vx: 0, vy: 0, grounded: true, groundY: D.floorY });
+  // at: from the middle, and how high over the floor (on it, if not given).
+  const outFrom = ([ds, dx, dy], face, held) => {
+    const sim = toEnd(), p = sim.player, at = sim.t, l = Math.hypot(...face), y = D.floorY + (dy ?? CFG.ARENA_STAND), hull = p.hull;
+    Object.assign(p, { s: D.cs + ds, x: D.cx + dx, y, ps: D.cs + ds, px: D.cx + dx, py: y, vs: 0, vx: 0, vy: 0, grounded: dy === undefined, groundY: D.floorY, dashT: 0, boosting: false });
     Object.assign(p.face, { s: face[0] / l, x: face[1] / l });
-    let wrong = false;
-    const lying = sim.pickups.map((u) => u.kind).sort().join(), took = [];
+    let wrong = false, accel = 0, turned = 0, slow = Infinity, goT = null, v = [0, 0, 0], f = Math.atan2(p.face.x, p.face.s), lying = '', open = null;
+    const took = [];
     for (let i = 0; i < 30 / DT && sim.state === 'play' && sim.mode === 'arena'; i++) {
-      step(sim, { ...NONE, throttle: -1, x: 1, y: -1 }, DT);
-      for (const e of sim.events) if (e.type === 'pickup') took.push(e.kind);
+      step(sim, held, DT);
+      for (const e of sim.events) {
+        if (e.type === 'pickup') took.push(e.kind);
+        if (e.type === 'dishdown') lying = sim.pickups.map((u) => u.kind).concat(took).sort().join();
+        if (e.type === 'foetakeoff') goT = sim.t;
+        if (e.type === 'rivalgone') open = sim.t - at;
+      }
       sim.events.length = 0;
+      if (sim.mode !== 'arena') break;
       if (Math.hypot(p.s - D.cs, p.x - D.cx) > D.radius + 40) wrong = true;
+      accel = Math.max(accel, Math.hypot(p.vs - v[0], p.vx - v[1], p.vy - v[2]) / DT);
+      v = [p.vs, p.vx, p.vy];
+      const g = Math.atan2(p.face.x, p.face.s);
+      turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(g - f), Math.cos(g - f))) / DT);
+      f = g;
+      if (goT !== null && sim.t > goT + 1) slow = Math.min(slow, Math.hypot(p.vs, p.vx));
     }
-    return { mode: sim.mode, s: p.s, took: sim.t - at, wrong, moved, lying, picked: took.sort().join() };
+    return { mode: sim.mode, s: p.s, x: p.x, took: sim.t - at, open, wrong, lost: hull - Math.min(hull, p.hull), accel, turned, slow, lying, picked: took.sort().join() };
   };
-  const outs = [[[-90, 0], [-1, 0]], [[0, 100], [0, 1]], [[95, -10], [-1, 0]], [[-40, -90], [-0.6, -0.8]]].map(([at, face]) => outFrom(at, face));
-  ok('while the dish comes down the mech is the player\'s, and once the way on is open it flies itself out: from anywhere, facing anywhere, whatever is held, over the rim and on the path',
-    outs.every((q) => q.moved > 5 && q.mode === 'path' && q.s >= D.exitS && q.took < 12 && !q.wrong),
-    outs.map((q) => `${q.mode} at ${(q.s - D.exitS).toFixed(0)} after ${q.took.toFixed(1)}s, moved ${q.moved && q.moved.toFixed(1)}`).join('; '));
+  const HELD = { ...NONE, throttle: -1, x: 1, y: -1, fire: true };
+  // On the floor at the gate, at the side, by the far rim and across the
+  // arena; where the bowl comes down; beyond the mount, under the bowl; on
+  // the bowl; and in the air beside it.
+  const onBowl = D.cover.find((o) => o.name === 'bowl' && D.cs + 2 > o.s0 && D.cs + 2 < o.s1 && D.cx - 4 > o.x0 && D.cx - 4 < o.x1);
+  const [fallS, fallX] = CFG.DISH_FALL_AT;
+  const outs = [[[-90, 0], [-1, 0]], [[0, 100], [0, 1]], [[95, -10], [-1, 0]], [[-40, -90], [-0.6, -0.8]], [[fallS, fallX], [1, 0]], [[30, 0], [0, -1]],
+    [[2, -4, onBowl.y1 - D.floorY + CFG.ARENA_STAND], [1, 0]], [[60, 30, 40], [1, 0]]].map(([at, face]) => outFrom(at, face, HELD));
+  const free = outFrom([-90, 0], [-1, 0], NONE);
+  ok('from the moment the rival is beaten the mech is flown, and out over the rim onto the path once the way is open: from anywhere, facing anywhere, whatever is held',
+    outs.every((q) => q.mode === 'path' && q.s >= D.exitS && Math.abs(q.x - D.cx) < 4 && q.open !== null && q.took > q.open && q.took < q.open + 6 && !q.wrong)
+    && free.s === outs[0].s && free.x === outs[0].x && free.took === outs[0].took,
+    outs.map((q) => `${q.mode} at ${(q.s - D.exitS).toFixed(0)} after ${q.took.toFixed(1)}s`).join('; '));
+  ok('...the dish coming down costs it nothing: it is clear of the bowl before it lands, wherever it was', outs.every((q) => q.lost === 0), outs.map((q) => q.lost).join());
   ok('...taking on the way what the wreck left lying: the repair on it and the power by it', outs.every((q) => q.lying === 'power,repair' && q.picked === 'power,repair'), outs.map((q) => `${q.lying} -> ${q.picked}`).join('; '));
+  ok('...and it is flown smoothly: its speed changes no faster than DISH_OUT_ACCEL, it turns no faster than DISH_OUT_TURN, and once it goes out it does not stop on the way',
+    outs.every((q) => q.accel <= CFG.DISH_OUT_ACCEL + 1e-6 && q.turned <= CFG.DISH_OUT_TURN + 1e-6 && q.slow > CFG.ARENA_SPEED * CFG.DISH_OUT_PACE[1] * 0.9)
+    && CFG.DISH_OUT_ACCEL < CFG.ARENA_ACCEL / 2,
+    outs.map((q) => `${q.accel.toFixed(0)}, ${q.turned.toFixed(2)}, ${q.slow.toFixed(0)}`).join('; '));
   const idle = createSim(st, { threat: level });
   run(idle, 700, NONE);
   ok('doing nothing does not clear stage 6', idle.state === 'dead' && idle.player.s < D.entryS, `${idle.state} at ${idle.player.s.toFixed(0)}`);

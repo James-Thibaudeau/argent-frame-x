@@ -735,9 +735,15 @@ export const CFG = {
   DISH_STUMP: 12,           // ...and how tall the mount is after
   DISH_UP: 1.8,             // seconds after it lands before the rival gets up out of the wreck...
   DISH_LOOK: 2.6,           // ...and looks up at the sky, before it goes
-  DISH_OUT_TURN: 2.4,       // once it has gone the mech flies itself out: it turns to the far rim this fast, radians a second...
-  DISH_OUT_Y: 16,           // ...and goes over the floor this high, over the wreck
-  DISH_OUT_PICK: 6,         // ...first taking what the wreck left lying, for no longer than this, seconds
+  // Beaten, the mech is flown (flownDish): back to watch the dish come down, and out after the rival.
+  DISH_OUT_WATCH: [-24, 25],        // where it watches from, from the middle: on the gate's side, in line with what the wreck will leave
+  DISH_OUT_CLEAR: 4,        // it keeps this far out from the mount and from where the bowl comes down, until it is down
+  DISH_OUT_Y: 16,           // how high over the floor it goes: over the wreck, the stump and all the station's cover
+  DISH_OUT_PACE: [0.8, 0.5, 1],     // of its top speed: back to its place, over what is lying (slow enough for it to be drawn up), and out over the rim
+  DISH_OUT_SLOW: 24,        // it is slowing into a place from this far off, times its pace
+  DISH_OUT_EASE: 3,         // what it asks for comes round to what it wants at this rate, a second...
+  DISH_OUT_ACCEL: 100,      // ...and by no more than this, a second: half the top speed in a quarter of one
+  DISH_OUT_TURN: 2.4,       // ...and it turns no faster than this, radians a second
 
   // Stage 6's last boss (crab.js): a machine like a crab, the mind that steers
   // the asteroid, in the room that drives it. Its shell is measured as the
