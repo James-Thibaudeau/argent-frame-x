@@ -4598,6 +4598,17 @@ for (const throttle of [-1, 0, 1]) {
     const gathers = of(all, 'gather'), fired = of(all, 'greatlaser');
     ok('below a third of the face, the beam comes twice: it scuttles and gathers again, in two seconds', gathers.length === 2 && fired.length === 2 && gathers[1].again && gathers[1].time === CFG.CRAB_TWICE_GATHER
       && fired[1].at - fired[0].at <= CFG.CRAB_BEAM_TIME + CFG.CRAB_TWICE_SCUTTLE + CFG.CRAB_TWICE_GATHER + 0.1 && of(all, 'scuttle').length >= 1, fired.map((e) => e.at.toFixed(1)).join(', '));
+    // What the story is told of it (story.js): each beam as it ends, and the
+    // face down to a third, once; here it is there while the lens is lit, so
+    // that is told as the lens goes dark, after the beam.
+    const done = of(all, 'laserdone'), third = of(all, 'facethird');
+    ok('each beam is told as it ends, whether it saw the mech and how many rods stood it', done.length === 2 && done.every((e, i) => e.seen === true && e.rods === 0 && Math.abs(e.at - fired[i].at - CFG.CRAB_BEAM_TIME) < 2 * DT),
+      JSON.stringify(done.map((e) => [e.seen, e.rods, e.at])));
+    ok('...and the face down to a third once: if the lens is lit then, as it goes dark, after the beam is told', third.length === 1 && third[0].at === done[0].at && all.indexOf(third[0]) > all.indexOf(done[0]));
+    const h = faced(), t0 = h.t;
+    h.boss.face.hp = h.boss.face.maxHp * CFG.CRAB_TWICE - 1;
+    const ev = watch(h, 1, hold({ s: A.cs + 100, x: A.cx, y: A.floorY + 40 }));
+    ok('...and if it is dark, there and then', !h.boss.laser && of(ev, 'facethird').length === 1 && of(ev, 'facethird')[0].at - t0 < 2 * DT);
   }
   // Threat: more hit points, never a shorter wind-up, and the same room.
   {

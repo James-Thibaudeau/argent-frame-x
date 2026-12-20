@@ -167,15 +167,18 @@ export const CALLS = [
   // The first claw off.
   { id: 'claw', stage: 6, on: 'clawoff', lines: [['helm', 'CLAW. COST ACCEPTED.']] },
   { id: 'cost-unknown', stage: 6, on: 'faceopen', lines: [['helm', 'REVISING. ARGENT FRAME: COST UNKNOWN.']] },
-  // After the first great laser: the crab's has stopped firing.
-  { id: 'six-rods', stage: 6, on: 'laserdone', lines: [['argent', 'Sena held that light with four fins. I have six rods.']] }, // event to be made
-  // The face below a third of its hull.
-  { id: 'impact', stage: 6, on: 'facethird', lines: [['helm', 'IMPACT IN FOUR MINUTES. THIS UNIT NEED LAST NO LONGER.']] }, // event to be made
+  // After the first great laser: the crab's has burnt for all its time.
+  { id: 'six-rods', stage: 6, on: 'laserdone', lines: [['argent', 'Sena held that light with four fins. I have six rods.']] },
+  // The face below a third of its hull (told as the lens goes dark, if it is
+  // lit as it gets there: so after six-rods, when the first beam takes it there).
+  { id: 'impact', stage: 6, on: 'facethird', lines: [['helm', 'IMPACT IN FOUR MINUTES. THIS UNIT NEED LAST NO LONGER.']] },
   // starfall-home: the ending's, over the last picture (not a scene). The
   // result comes up after the last line or at its usual time, whichever is
-  // later. The first line as the stars begin, the third call as the blue
-  // light comes over the peaks. The delays are guesses (2, 9 and 16 seconds
-  // into the picture) for the stage 6 director to time to it.
+  // later. The first line as the stars begin (the picture is up out of black
+  // by 2.6 seconds), the third call as the blue light comes over the peaks
+  // (it shows at 5.5 and is at them by 16). The second lamp on the plateau
+  // comes up as that call begins: art/ending.js reads its delay. The last
+  // line ends about 28 seconds in, with the camera still drifting.
   { id: 'home', stage: 6, on: 'ending', keep: true, delay: 2, lines: [['lantern', 'Argent, Lantern. It is breaking up, and every piece burns. Come home.']] },
   { id: 'stand-down', stage: 6, on: 'ending', keep: true, delay: 9, lines: [['lantern', 'Home fleet to every Directorate soldier: stand down, and look up.']] },
   { id: 'second-beacon', stage: 6, on: 'ending', keep: true, delay: 16, lines: [
@@ -485,13 +488,26 @@ export const SCENES = [
   // white, filling the door. Then its face in the light, turned half round.
   // When the scene ends the beam fires and the shadow has to be kept, as built.
   // Poses: the rival behind its ward; the mech with its rifle low.
-  // `finsout` with `ward` is the rival there, its fins out at the lens.
-  { id: 'the-ward', stage: 6, on: 'finsout', where: { ward: true }, beats: [
-    { say: ['rook', 'Behind me. That light is not one you dodge.'] },
-    { say: ['argent', "Your fins won't hold that."] },
-    { say: ['rook', 'Five seconds. It is all the door needs. You owe me a name.'] },
-    { say: ['argent', 'Mika. Mika Soren.'] },
-    { say: ['rook', 'Sena Dray. Stay in my shadow, Mika.'] },
+  // `finsout` with `ward` is the rival there, its fins going out at the lens;
+  // the scene comes up 0.8 seconds on, when they are out and it has turned to
+  // the lens, which has a second and a half still to gather.
+  { id: 'the-ward', stage: 6, on: 'finsout', where: { ward: true }, delay: 0.8, beats: [
+    // From behind the mech: the rival's back, its fins out, the lens past them.
+    { say: ['rook', 'Behind me. That light is not one you dodge.'], pose: { mech: 'guard', rival: 'ward' },
+      shot: { at: 'mech', look: 'rival', from: [3.4, 3.2, -11], to: [2.8, 2.8, -8.5], lookOff: [0, 0.8, 0], fov: 32, fovTo: 30, time: 7 } },
+    // The mech, from by the rival, in the lens's light.
+    { say: ['argent', "Your fins won't hold that."],
+      shot: { at: 'rival', look: 'mech', from: [-5.5, 1.6, -5], to: [-4.8, 1.8, -4], lookOff: [0, 1.2, 0], fov: 30, fovTo: 28, time: 6 } },
+    // Its face in the light, turned half round: from between it and the lens.
+    { say: ['rook', 'Five seconds. It is all the door needs. You owe me a name.'], pose: { rival: 'half' },
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [4.5, 1.3, 2.5], to: [3.8, 1.3, 2.2], lookOff: [0, 1, 0], fov: 34, fovTo: 32, time: 7 } },
+    // Over its shoulder at the mech.
+    { say: ['argent', 'Mika. Mika Soren.'],
+      shot: { at: 'rival', look: 'mech', from: [-2.8, 1.5, -4.6], to: [-2.5, 1.5, -4], lookOff: [0, 0.4, 0], fov: 30, fovTo: 28, time: 6 } },
+    // The two of them from the side, small, on the lens's line, the door's wall beside them.
+    { say: ['rook', 'Sena Dray. Stay in my shadow, Mika.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-32, 2.5, -7], to: [-28, 2.2, -6], lookOff: [0, -1.5, -7], fov: 44, fovTo: 42, time: 7 } },
+    { hold: 1.2, pose: { mech: null, rival: null }, shot: { play: true, time: 1.2 } },
   ] },
 
   // Into the core: the enemy, seen. The room white and violet, the size of
@@ -503,21 +519,50 @@ export const SCENES = [
   // is said with the camera close along its shell. On the last line it lets
   // go and lands, as built.
   { id: 'core-meet', stage: 6, on: 'arena', where: { look: 'core' }, beats: [
-    { say: ['helm', 'ARGENT FRAME. YOU WERE NOT COUNTED PAST THE DOOR.'] },
-    { say: ['argent', "Violet. Meridian's lamps were this colour."] },
-    { say: ['helm', 'MERIDIAN WAS THE FIRST DOOR. THE DISH WAS THE LAST.'] },
-    { say: ['argent', 'And under the lamps, rust. How long has the Directorate kept you?'] },
-    { say: ['helm', 'FORTY-ONE WARS, ENDED AT LEAST COST. EACH BEGAN THE NEXT. THE LEAST COST IS NO ONE LEFT.'] },
-    { say: ['argent', 'Eleven thousand of your own are under that stone. So are you.'] },
-    { say: ['helm', 'COUNTED. COUNTED. ONDINE IS THE FIRST.'] },
-    { say: ['argent', 'Count again.'] },
+    // From the gate, low (the mech stands in it, at the wall): the whole room,
+    // and the crab high in its cables over the well.
+    { say: ['helm', 'ARGENT FRAME. YOU WERE NOT COUNTED PAST THE DOOR.'],
+      shot: { at: 'mech', look: 'boss', from: [0, -9, 1.5], to: [0, -6, 10], lookOff: [0, 6, 0], fov: 60, fovTo: 54, time: 8 } },
+    // From beside the mech, its lamps, near.
+    { say: ['argent', "Violet. Meridian's lamps were this colour."],
+      shot: { at: 'mech', look: 'boss', from: [2.4, 1.2, 1], to: [2.2, 1, 2], lookOff: [0, 1, -14], fov: 26, fovTo: 22, time: 7 } },
+    // The camera goes slowly up to it.
+    { say: ['helm', 'MERIDIAN WAS THE FIRST DOOR. THE DISH WAS THE LAST.'],
+      shot: { at: 'boss', look: 'boss', frame: 'path', from: [-16, -24, -100], to: [-10, -14, -62], lookOff: [0, 2, 0], fov: 44, fovTo: 40, time: 9 } },
+    // Close along its shell: rust, blotched and worn through, between the lamps.
+    { say: ['argent', 'And under the lamps, rust. How long has the Directorate kept you?'],
+      shot: { at: 'boss', look: 'boss', frame: 'path', from: [30, 14, -20], to: [26, 13, -4], lookOff: [-10, 8, -8], lookTo: [-14, 8, -4], fov: 42, time: 9 } },
+    // Its front, low: the claws held up, and the one light behind them.
+    { say: ['helm', 'FORTY-ONE WARS, ENDED AT LEAST COST. EACH BEGAN THE NEXT. THE LEAST COST IS NO ONE LEFT.'],
+      shot: { at: 'boss', look: 'boss', frame: 'path', from: [-6, -14, -48], to: [-4, -11, -38], lookOff: [0, 1, -16], fov: 38, fovTo: 34, time: 9 } },
+    // From over its claw, down at the mech at the gate.
+    { say: ['argent', 'Eleven thousand of your own are under that stone. So are you.'], pose: { mech: 'ready' },
+      shot: { at: 'boss', look: 'mech', from: [10, 8, 20], to: [9, 7, 24], lookOff: [0, 1, 0], fov: 28, fovTo: 24, time: 8 } },
+    // Its face, close.
+    { say: ['helm', 'COUNTED. COUNTED. ONDINE IS THE FIRST.'],
+      shot: { at: 'boss.face', look: 'boss.face', frame: 'path', from: [-5, -1, -34], to: [-3.5, -0.5, -27], lookOff: [0, -2.5, 0], fov: 38, fovTo: 34, time: 7 } },
+    // The mech, low in front of it, looking up.
+    { say: ['argent', 'Count again.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-3, -2.5, 7], to: [-2.6, -2.2, 6], lookOff: [0, 1.4, 0], fov: 40, time: 6 } },
+    // It lets go and lands as play comes back, as built.
+    { hold: 1.4, pose: { mech: null }, shot: { play: true, time: 1.4 } },
   ] },
 
   // The crab down, before the shell goes through the well. The lens
   // flickering, and the cables letting go one at a time.
+  // fx.end is art/crab.js's: its lamps flicker until `dark` seconds in, and
+  // its three cables let go at the times in `letgo`.
   { id: 'helm-ends', stage: 6, on: 'crabdown', beats: [
-    { say: ['helm', 'ERROR IN THE COUNT. TWO FRAMES. NOT COUNTED. TOGETHER.'] },
-    { say: ['argent', 'Cost accepted.'] },
+    // Its face, the lens flickering.
+    { hold: 1.4, fx: { end: { dark: 6, letgo: [2.4, 3.8, 5.2] } },
+      shot: { at: 'boss.face', look: 'boss.face', frame: 'path', from: [-5, -1, -34], to: [-4, -1, -30], lookOff: [0, -1.5, 0], fov: 36, fovTo: 34, time: 6 } },
+    // Low in front of it, from the mech's side: the cables over it letting go one at a time.
+    { say: ['helm', 'ERROR IN THE COUNT. TWO FRAMES. NOT COUNTED. TOGETHER.'],
+      shot: { at: 'mech', look: 'boss', from: [8, -8, 22], to: [7, -8, 28], lookOff: [0, 14, 0], fov: 52, time: 7 } },
+    // The mech, and past it the crab, dark.
+    { say: ['argent', 'Cost accepted.'],
+      shot: { at: 'mech', look: 'boss', from: [-3.6, 1.8, -9], to: [-3, 1.5, -7.5], lookOff: [0, 2, 0], fov: 40, fovTo: 36, time: 6 } },
+    { hold: 1.2, shot: { play: true, time: 1.2 } },
   ] },
 ];
 

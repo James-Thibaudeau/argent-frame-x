@@ -1165,8 +1165,10 @@ const STAGE_6 = {
 
     seamLayout(tools, SEAM_6);
     // The seam's calls are this stage's, not the door path's: the plan for the
-    // door, and Lantern's last before the core, inside past the door.
-    say(SEAM_6 + 160, 'one-each');
+    // door, and Lantern's last before the core, inside past the door. The plan
+    // is three lines long (11 seconds), and laid early enough in the seam that
+    // its last is said before the rival's first rush even at the fastest.
+    say(SEAM_6 + 80, 'one-each');
     say(SEAM_6 + DOOR_AT + 20, 'inside');
   },
 };

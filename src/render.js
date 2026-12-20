@@ -1360,7 +1360,8 @@ export async function createView(canvas, stage, rail) {
     // beams and marks, until it has gone down through the well.
     const crabB = [boss, sim.leaving].find((b) => b && b.kind === 'crab');
     if (crab) crab.root.visible = !!crabB && arena && !crabB.gone;
-    if (crabB && crab && arena && !crabB.gone) { crab.animate(crabB, dt, fx, spot(p.s, p.x, p.y, V3)); crab.marks(crabB, dt, clock, fx); }
+    // (Handed the scene that is up: in helm-ends its lamps flicker and its cables let go one at a time.)
+    if (crabB && crab && arena && !crabB.gone) { crab.animate(crabB, dt, fx, spot(p.s, p.x, p.y, V3), show); crab.marks(crabB, dt, clock, fx); }
     // --- The battle car: where the stage lays it, as the simulation has it
     // once it is fought, and its wreck after, rolling on.
     if (battle) {
