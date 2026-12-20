@@ -314,6 +314,17 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   scene does to a place is drawn by the place's own art, which is handed the
   show (`frame(sim, dt, camera, fx, show)`). Scenes play only where the mech
   is not flown anyway, once a visit, and never in practice.
+- Events made for the story say what happened, like any other: `foeland`
+  with `beaten` (the rival, beaten on the deck, has come down onto it, and
+  only then reels and leaves; the stage is clear `RIVAL_GONE` after),
+  `throughcut` (the mech through a stone the rival cut, `src/companion.js`),
+  `laserdone` and `facethird` (`src/crab.js`), and the arena event's `look`.
+- What a scene asks of a place is its `fx`, read by that place's art and by
+  nothing else: `dark` (the station's drum, `world.js`), `dome` and `smoke`
+  (the deck), `stomp` (`walker.js`), `lamps`, `rise`, `core` and `city`
+  (`plaza.js`), `find` and `shake` (`hall.js`), `sky` (`dish.js`), `end`
+  (`crab.js`). Whatever one changes is either what the game shows afterwards
+  or put back as the scene ends.
 - The save holds the scenes seen and how much of the story is told
   (`story`: `full`, `radio` or `off`; set with `?story=` until there are
   options).
