@@ -2911,11 +2911,19 @@ and on the lift-off the asteroid growing in the sky with its tail. Past
 that the asteroid is a body of its own in front of the sky, the same size
 (`rockAngle` in `src/art/dish.js`), coming on all the way, its underside
 burning and the ship built into it showing. The stones burn underneath and
-trail fire. At the top the smoke off the rock closes in, and the cliff the
-seam is cut into comes out of it (`src/art/rock.js`, built by starfall.js
-and kept out of sight until then). The sky goes the smoke's colour as it
-closes in, the fog's, so that what is still far off in it is lost in the
-smoke, not a flat shape of fog standing against the stars.
+trail fire. Under it the asteroid is all there is: from 1340 short of the
+seam the body swells faster than the sky's (`bodyAngle`), until its edge is
+past the picture's and rock, plating and red lamps go from side to side,
+darkening to the cliff's own tones. Then the smoke off the rock closes in,
+the body is lost in it, and only then is the cliff the seam is cut into
+shown (`src/art/rock.js`, built by starfall.js and kept out of sight until
+then), 660 short of the seam. It is 340 off by then, half-way into the
+fog, so it is shown in smoke of its own on top of the fog (`veiled`), too
+thick to see it through, that thins over the next 170: the cliff comes out
+of the smoke near side first, and is never switched on in view. The sky
+goes the smoke's colour as it closes in, the fog's, so that what is still
+far off in it is lost in the smoke, not a flat shape of fog standing
+against the stars.
 
 The rival beside the mech fights (`src/companion.js`, `stage.acts`). Its
 lance fires every 0.9 seconds, a flyer's worth a shot: on the lift-off at
