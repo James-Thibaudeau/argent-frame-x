@@ -300,28 +300,38 @@ export const SCENES = [
   // windows of the towers going down into the streets. The mech drops out of
   // the cloud into the picture.
   { id: 'veyra-open', stage: 3, on: 'begin', caption: 'VEYRA, THE CAPITAL · DAY 12, 23:10', beats: [
-    { say: ['lantern', 'Veyra. Four hundred thousand people, told to keep away from the windows.'] },
-    { say: ['lantern', 'The thing in the plaza walks. That is all anyone has come back to say.'] },
-    { say: ['argent', "I'll bring you more."] },
+    { hold: 3.4, shot: { at: 'mech', look: { ds: 140, x: 6, y: 4 }, from: [-6, -6, -24], to: [-5, -6.5, -21], fov: 58, time: 3.4 }, move: { mech: { from: [0, 50, -12], time: 3 } } },
+    // Down the left side street, the windows going down into the light of it.
+    { say: ['lantern', 'Veyra. Four hundred thousand people, told to keep away from the windows.'], shot: { at: 'mech', frame: 'path', look: { ds: 170, x: -38.5, y: -38 }, from: [-37.5, -5, 4], to: [-38, -11, 30], fov: 55, time: 7 } },
+    { say: ['lantern', 'The thing in the plaza walks. That is all anyone has come back to say.'], shot: { at: 'mech', look: { ds: 500, x: 0, y: 10 }, from: [3.4, 1.2, -10], to: [3, 1.6, -8.5], fov: 46, time: 6 } },
+    { say: ['argent', "I'll bring you more."], shot: { at: 'mech', look: 'mech', frame: 'path', from: [-3.2, -0.6, 8], to: [-2.8, -0.5, 7], lookOff: [0, 1.1, 0], fov: 44, time: 5 } },
+    { hold: 1.3, shot: { play: true, time: 1.3 } },
   ] },
 
   // Into the arena. From the paving, looking up. A foot comes down between the
   // camera and the mech, and the ring goes out over the wet stone. Then up the
   // leg to the hull against the cloud.
   { id: 'walker-meet', stage: 3, on: 'arena', beats: [
-    { say: ['lantern', 'No crew aboard. Nothing in it to surrender.'] },
-    { say: ['argent', 'Good.'] },
+    // Far off and long, from the paving by the left wall: the walker's near
+    // left foot (fx stomp: src/art/walker.js) comes down in front of the mech.
+    { hold: 2.8, shot: { at: { s: 9296, x: -66, y: -13.4 }, look: { s: 9150, x: -14, y: 2 }, from: [0, 0, 0], to: [0, 0.3, 1.5], fov: 18, time: 2.8 }, fx: { stomp: 2 } },
+    { say: ['lantern', 'No crew aboard. Nothing in it to surrender.'], shot: { at: { s: 9236, x: -44, y: -13.3 }, look: { s: 9215, x: -26, y: -12 }, from: [0, 0, 0], to: [-2, 1.5, -4], lookOff: [0, 2, 0], lookTo: [-30, 33, 0], fov: 54, time: 5.5 } },
+    { say: ['argent', 'Good.'], shot: { at: 'mech', look: 'mech', frame: 'path', from: [-2.8, -0.3, 7.5], to: [-2.4, -0.1, 6.6], lookOff: [0, 1, 0], fov: 42, time: 4 } },
+    { hold: 1.2, shot: { play: true, time: 1.2 } },
   ] },
 
   // The stage clear. The wreck, and its core's last light, violet. The
   // plaza's lamps come on. The camera rises past the great tower as the city
   // lights again block by block, out to its edge.
   { id: 'veyra-lit', stage: 3, on: 'clear', beats: [
-    { say: ['unknown', 'VEYRA. COST ACCEPTED.'] },
-    { say: ['lantern', 'That voice again. On the band Meridian used.'] },
-    { say: ['lantern', 'Look at the city, Argent.'] },
-    { say: ['argent', 'They can come to the glass now.'] },
-    { say: ['lantern', 'The fleet goes up at first light, for their flagship. You are how we get in.'] },
+    // The plaza's fx (src/art/plaza.js): lamps out and the core's violet, then
+    // the lamps back, then the city outside from over the cloud.
+    { hold: 3.0, shot: { at: 'arena', look: 'leaving', from: [-6, 19, 36], to: [-3, 17, 42], lookOff: [0, 7, 0], fov: 48, time: 3.0 }, fx: { lamps: 0, core: 1 } },
+    { say: ['unknown', 'VEYRA. COST ACCEPTED.'], shot: { at: 'leaving.core', look: 'mech', from: [5, 11, -22], to: [4, 10, -19], lookOff: [0, 1.5, 0], fov: 40, time: 5 } },
+    { say: ['lantern', 'That voice again. On the band Meridian used.'], shot: { at: 'mech', look: 'arena', frame: 'path', from: [2.5, 3.2, -7], to: [2.2, 3.4, -6], lookOff: [0, 22, 161], fov: 50, time: 6 }, fx: { lamps: 1, rise: 3.5 } },
+    { say: ['lantern', 'Look at the city, Argent.'], shot: { at: 'arena', frame: 'path', look: 'arena', from: [-20, 8, 20], to: [-30, 120, -10], lookOff: [0, 30, 165], lookTo: [0, 200, 175], fov: 50, time: 8, free: true }, fx: { city: 1 } },
+    { say: ['argent', 'They can come to the glass now.'], shot: { at: 'arena', frame: 'path', look: 'arena', from: [-30, 120, -10], to: [-60, 190, -40], lookOff: [0, 200, 175], lookTo: [-300, 60, 500], fov: 55, time: 9, free: true } },
+    { say: ['lantern', 'The fleet goes up at first light, for their flagship. You are how we get in.'], shot: { at: 'arena', frame: 'path', look: 'arena', from: [-60, 190, -40], to: [-70, 200, -60], lookOff: [-300, 60, 500], lookTo: [-380, 50, 420], fov: 55, time: 10, free: true } },
   ] },
 
   // --- Stage 4: Dawn Line ---
