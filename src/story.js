@@ -142,12 +142,15 @@ export const CALLS = [
     ['argent', 'You cut that one for me.'],
     ['rook', "Don't make it mean anything."],
   ] },
-  { id: 'the-stone', stage: 6, lines: [
+  // The roll, under the asteroid.
+  { id: 'i-have-them', stage: 6, on: 'roll', lines: [['rook', "They are coming up behind. I have them. Don't look back."]] },
+  // Back from the roll, at its side again, with the stone over them both.
+  // (A fight's moment, not laid: laid short of the roll it was still being
+  // said when the roll came at the fastest, and the roll's call went stale.)
+  { id: 'the-stone', stage: 6, on: 'unroll', lines: [
     ['rook', 'Look at it. Half of it is ship. Helm was never in the fleet.'],
     ['rook', 'Helm is the stone.'],
   ] },
-  // The roll, under the asteroid.
-  { id: 'i-have-them', stage: 6, on: 'roll', lines: [['rook', "They are coming up behind. I have them. Don't look back."]] },
   { id: 'one-each', stage: 6, lines: [
     ['rook', "Hangar door. Two projectors hold its barrier, and I can't cut both."],
     ['argent', 'One each.'],
@@ -393,11 +396,23 @@ export const SCENES = [
   // the mech hanging nose down, and past it, through the open doors, the
   // planet's evening edge.
   // Poses: the mech hanging in the chute.
+  // Directed: in the path's frame the chute runs straight ahead to its mouth,
+  // and hanging the mech lies along it, its head to the mouth. Down the
+  // whole chute's rows of lamps to it, small at the far end; along its side;
+  // over its back, out of the mouth at the cloud; its head, face on; then
+  // from behind it, the mouth wide, as it lets go.
   { id: 'drop-open', stage: 6, on: 'begin', caption: 'LOW ORBIT · DAY 13, 18:50', beats: [
-    { say: ['lantern', 'The shield will let a frame through. It was built for stones.'] },
-    { say: ['lantern', 'Whatever they want that dish down for, they want it by seven. It is ten to.'] },
-    { say: ['argent', 'Then drop me.'] },
-    { say: ['lantern', 'Dropping. Mika. Bring it back.'] },
+    { hold: 2.4, shot: { at: 'mech', look: 'mech', frame: 'path', from: [6, -4, 150], to: [2, -1.5, 70], fov: 30, fovTo: 34, time: 8 },
+      pose: { mech: 'hang' } },
+    { say: ['lantern', 'The shield will let a frame through. It was built for stones.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [7.5, 0.3, 1], to: [7, 0.2, -1.5], fov: 50, time: 6 } },
+    { say: ['lantern', 'Whatever they want that dish down for, they want it by seven. It is ten to.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [1.6, 0.2, -6], to: [1.2, 0.1, -5], lookOff: [0, -1.6, 30], fov: 50, time: 7 } },
+    { say: ['argent', 'Then drop me.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [0.8, -0.6, 5.5], to: [0.6, -0.5, 4.8], lookOff: [0, 0.2, 0], fov: 42, time: 4 } },
+    { say: ['lantern', 'Dropping. Mika. Bring it back.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [0, 1.2, -9], to: [0, 0.8, -5], lookOff: [0, -7, 60], fov: 60, time: 5 } },
+    { hold: 1.2, shot: { play: true, time: 1.2 }, pose: { mech: null } },
   ] },
 
   // Into the dish's arena: the fourth conversation, and the one the others
@@ -408,15 +423,34 @@ export const SCENES = [
   // Poses: the rival with its back turned, its lance resting; turning.
   // The stage has two arenas, and a run picked up at the core's gate has only
   // the second: the arena event is to say which it is.
+  // Directed: the mech is at the gate, 114 short of the rival, which stands at
+  // the mount's foot facing it, its back to the gate, as the simulation has it
+  // (and turns round itself once the fight begins). From low by the gate, the
+  // whole dish and its column; its back, leaning on its lance; the mech; then
+  // its head and shoulders come round over its shoulder for the rest of it.
+  // The mech is at the dome's edge, so nothing is seen over its shoulder: the
+  // rival is seen as the mech sees it, along the ground, on a long lens.
   { id: 'dish-meet', stage: 6, on: 'arena', where: { look: 'dish' }, beats: [
-    { say: ['rook', 'You burned the train.'] },
-    { say: ['argent', 'I stopped it.'] },
-    { say: ['rook', 'Eleven thousand were to lift from Sorrel at dusk. Now Helm must come down for them.'] },
-    { say: ['rook', 'So the dish comes down first.'] },
-    { say: ['argent', 'Come down with what? Your fleet died at dawn. You were there.'] },
-    { say: ['rook', 'Helm does not tell me what it has. It tells me what to do, and it is never wrong.'] },
-    { say: ['argent', 'It wrote off your flagship with you inside.'] },
-    { say: ['rook', 'And I walked out. Draw, Argent. No relays, no guns but ours.'] },
+    { hold: 2.8, shot: { at: 'gate', look: 'rival', from: [-14, -16, 6], to: [-10, -16.5, 16], lookOff: [0, 18, 0], lookTo: [0, 12, 0], fov: 54, fovTo: 48, time: 9 },
+      pose: { rival: 'lean', mech: 'still' } },
+    { say: ['rook', 'You burned the train.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-7, -0.8, -7], to: [-6, -0.6, -5], lookOff: [0, -0.6, 1.5], fov: 44, time: 6 } },
+    { say: ['argent', 'I stopped it.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-3, -1.2, 8], to: [-2.6, -1, 7], lookOff: [0, 0.4, 0], fov: 40, time: 5 } },
+    { say: ['rook', 'Eleven thousand were to lift from Sorrel at dusk. Now Helm must come down for them.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [6.5, 1.3, -7], to: [5.6, 1.2, -6], lookOff: [0, 1.6, 0], fov: 30, time: 7 },
+      pose: { rival: 'over' } },
+    { say: ['rook', 'So the dish comes down first.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [7, -2, -30], to: [6, -2, -31], lookOff: [0, 1.5, 0], lookTo: [0, 34, 16], fov: 46, fovTo: 58, time: 5 } },
+    { say: ['argent', 'Come down with what? Your fleet died at dawn. You were there.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [3.4, -2.6, 7], to: [3, -2.4, 6.2], lookOff: [0, 0.8, 0], fov: 36, time: 7 } },
+    { say: ['rook', 'Helm does not tell me what it has. It tells me what to do, and it is never wrong.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [5.4, 1.5, -5.6], to: [4.8, 1.5, -5], lookOff: [0, 1.8, 0], fov: 24, fovTo: 21, time: 7 } },
+    { say: ['argent', 'It wrote off your flagship with you inside.'],
+      shot: { at: 'rival', look: 'mech', from: [7, 2.5, 4], lookOff: [0, 0.6, 0], fov: 8, fovTo: 7, time: 6 } },
+    { say: ['rook', 'And I walked out. Draw, Argent. No relays, no guns but ours.'],
+      shot: { at: 'mech', look: 'rival', from: [-3, -8, 1.5], lookOff: [0, 0.2, 0], fov: 12, fovTo: 9, time: 6 } },
+    { hold: 1.4, shot: { play: true, time: 1.4 }, pose: { rival: null, mech: null } },
   ] },
 
   // The dish down, once the shield has gone dark: the reveal. The wreck of the
@@ -428,15 +462,33 @@ export const SCENES = [
   // Poses: the rival looking up, its head tipped back.
   // `aceup` with `away` is the rival up out of the wreck, looking up, a while
   // after `dishdown` and before it goes.
-  { id: 'sky-opens', stage: 6, on: 'aceup', where: { away: true }, beats: [
-    { say: ['helm', 'SHIELD STATION. DISH DOWN. ROOK FRAME: TASK COMPLETE.'] },
-    { say: ['rook', 'Helm. The dish is down. When do you come for them?'] },
-    { say: ['helm', 'NO RECOVERY IS PLANNED. ELEVEN THOUSAND. ONE FRAME. COST ACCEPTED.'] },
-    { say: ['lantern', 'Argent, we have a track. A stone the size of the Ilmara sea, and it is steered.'] },
-    { say: ['lantern', 'It comes down inside the hour. Nothing we have can turn it.'] },
-    { say: ['argent', 'Rook.'] },
-    { hold: 2.5, beat: true },
-    { say: ['argent', 'Lantern, I am going up after it.'] },
+  // Directed: `delay` lets the rival get up onto the wreck first (it rises
+  // over a second), and it looks up for a while after the scene before it
+  // goes. Where both stand is the run's. The sky goes on going out while the
+  // scene is up (fx.sky, art/dish.js), and stays as far gone after it. The
+  // stone is up and on past the mount (ROCK_DIR): the first shot tilts from
+  // the last cells going out low down up to it. Cover may be anywhere about
+  // the mech, so it is seen from above or below.
+  { id: 'sky-opens', stage: 6, on: 'aceup', where: { away: true }, delay: 1.2, beats: [
+    { say: ['helm', 'SHIELD STATION. DISH DOWN. ROOK FRAME: TASK COMPLETE.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-12, -1.5, -4], lookOff: [-6, 14, 80], lookTo: [-10, 66, 48], fov: 66, time: 7 },
+      pose: { rival: 'lookup', mech: 'still' }, fx: { sky: 0.6 } },
+    { say: ['rook', 'Helm. The dish is down. When do you come for them?'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-9, -1, -7], to: [-8, -1.2, -6], lookOff: [0, -0.4, 0], fov: 34, time: 6 } },
+    { say: ['helm', 'NO RECOVERY IS PLANNED. ELEVEN THOUSAND. ONE FRAME. COST ACCEPTED.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-2, 3, -3], lookOff: [-14, 83, 55], fov: 18, fovTo: 13, time: 7 } },
+    { say: ['lantern', 'Argent, we have a track. A stone the size of the Ilmara sea, and it is steered.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-4.5, 6.5, -7.5], to: [-4, 5.5, -6.5], lookOff: [0, 0.6, 0], fov: 40, time: 6 },
+      pose: { mech: 'lookup' } },
+    { say: ['lantern', 'It comes down inside the hour. Nothing we have can turn it.'],
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-30, 18, -48], to: [-33, 24, -52], lookOff: [8, -5, 10], fov: 46, time: 7 } },
+    { say: ['argent', 'Rook.'],
+      shot: { at: 'mech', look: 'rival', from: [1.5, 2.2, -1], lookOff: [0, -0.4, 0], fov: 15, fovTo: 13, time: 4 }, pose: { mech: 'still' } },
+    { hold: 2.5, beat: true,
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [14, -1.2, 4.5], to: [13, -1.2, 4], lookOff: [0, 0.9, 0], fov: 30, time: 3 } },
+    { say: ['argent', 'Lantern, I am going up after it.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-3, -6, -5], to: [-2.6, -6, -4.4], lookOff: [0, 1.2, 0], fov: 50, time: 6 } },
+    { hold: 1.4, shot: { play: true, time: 1.4 }, pose: { rival: null, mech: null } },
   ] },
 
   // When the shutter has fallen and the ward is up, before the lens fires:
@@ -489,10 +541,8 @@ export const SEQUENCE = {
   4: ['line-open', 'still-lit', 'crossfire', 'flank', 'decks', 'hall-meet', 'guard-gone', 'relay-one', 'relay-two', 'hall-falls',
     'cut-for-me', 'once-more', 'shoot-it', 'sunrise', 'line-close'],
   5: ['flats-open', 'last-car', 'tail-to-engine', 'battle-car', 'four-minutes', 'storm-front', 'engine-meet', 'flats-close'],
-  // The stone is laid before the roll comes (the script has them the other
-  // way round): under the asteroid the roll is where interceptors come up.
   6: ['drop-open', 'burn', 'shield-whole', 'the-dish', 'dish-meet', 'you-could-stop', 'sky-opens',
-    'lift-off', 'own-count', 'through-now', 'cut-that-one', 'the-stone', 'i-have-them', 'one-each', 'it-is-down', 'counted-lost',
+    'lift-off', 'own-count', 'through-now', 'cut-that-one', 'i-have-them', 'the-stone', 'one-each', 'it-is-down', 'counted-lost',
     'the-ward', 'one-left', 'rook-lost', 'inside',
     'core-meet', 'claw', 'cost-unknown', 'six-rods', 'impact', 'helm-ends', 'home', 'stand-down', 'second-beacon'],
 };

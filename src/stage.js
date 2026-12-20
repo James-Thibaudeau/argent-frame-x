@@ -1146,10 +1146,9 @@ const STAGE_6 = {
 
     // --- Under it: it fills the sky, and it is not all rock. The biggest
     // waves of the game come out of it, and interceptors up from below. A
-    // power pickup. The rival's call about the stone is laid a little short
-    // of it, so that it has been read before the roll's at the fastest.
+    // power pickup. The rival's call about the stone comes once it is back
+    // from the roll (on 'unroll', in src/story.js).
     const U = UNDER;
-    say(U - 40, 'the-stone');
     flyerWave(U + 60, 4, 2);
     flyerWave(U + 200, 4, -3);
     // Interceptors up from below, and the rival rolls over to take them; the

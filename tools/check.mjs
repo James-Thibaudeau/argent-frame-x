@@ -4886,7 +4886,7 @@ for (const throttle of [-1, 0, 1]) {
 
   // Flown from the lift-off: what it does, and the cuts, at the speeds the mech can go.
   const fly = (seed, how = 'pilot', opts = {}) => {
-    const g = createSim(st, { from, seed, threat: level, ...opts }), o = { sim: g, rfire: 0, back: 0, shrug: 0, taken: 0, mine: 0, hurtR: false, listed: false, targeted: false, crashes: [], cuts: [], at: [], rolled: [], fast: 0, warn: new Set() };
+    const g = createSim(st, { from, seed, threat: level, ...opts }), o = { sim: g, rfire: 0, back: 0, shrug: 0, taken: 0, mine: 0, hurtR: false, listed: false, targeted: false, crashes: [], cuts: [], at: [], rolled: [], through: [], fast: 0, warn: new Set() };
     const cut = g.obstacles.filter((q) => q.cut);
     const reached = new Set();
     for (let i = 0; i < 400 / DT && g.state === 'play' && g.mode !== 'held'; i++) {
@@ -4902,6 +4902,7 @@ for (const throttle of [-1, 0, 1]) {
         if (e.type === 'kill') e.taken ? o.taken++ : o.mine++;
         if (e.type === 'hurt' && e.kind === 'crash' && cut.some((q) => p.s > q.s0 - 3 && p.s < q.s1 + 3)) o.crashes.push(Math.round(p.s));
         if (e.type === 'cleave') o.cuts.push({ look: e.look, s: e.s, ahead: e.s - p.s, t: g.t });
+        if (e.type === 'throughcut') o.through.push({ look: e.look, after: o.cuts.some((c) => c.look === e.look), past: p.s >= cut.find((q) => q.index === e.index).s1 });
       }
       g.events.length = 0;
       if (r && (r.hp !== 1e9)) o.hurtR = true;
@@ -4921,6 +4922,8 @@ for (const throttle of [-1, 0, 1]) {
   ok('...it cuts the stone across the rockfall and the seam\'s frames, each ahead of the mech, and each is open as the mech comes to it',
     tries.every((q) => q.cuts.map((c) => c.look).join() === 'split,girder,girder' && q.cuts.every((c) => c.ahead > 20) && q.at.length === 3 && q.at.every((a) => a.k === 1) && !q.crashes.length),
     tries.map((q) => `${q.cuts.map((c) => `${c.look} ${c.ahead.toFixed(0)} ahead`).join(', ')}; crashes ${q.crashes.join()}`).join(' | '));
+  ok('...and the mech through each, past its far side once it is cut, is an event (throughcut)', tries.every((q) => q.through.map((c) => c.look).join() === 'split,girder,girder' && q.through.every((c) => c.after && c.past)),
+    tries.map((q) => q.through.map((c) => c.look).join()).join(' | '));
   const backAt = t1.rolled.filter(([, act]) => act === 'roll'), foreAt = t1.rolled.filter(([s, act]) => act !== 'roll' && s > D.exitS + 50);
   ok('...under the asteroid it rolls over to fly backwards and shoots behind, and otherwise faces the way it goes',
     backAt.length > 60 && backAt.filter(([, , yaw]) => yaw > 3).length > backAt.length * 0.7 && t1.back > 2 && foreAt.filter(([, , yaw]) => yaw < 0.2).length > foreAt.length * 0.9,
