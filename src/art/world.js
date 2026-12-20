@@ -377,6 +377,10 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const solid = new Mass(5), glow = new Mass(9);
   const linePos = [], lineCol = [];
   const seg = (a, b, col) => { linePos.push(a[0], a[1], a[2], b[0], b[1], b[2]); lineCol.push(col[0], col[1], col[2], col[0], col[1], col[2]); };
+  // The deck's shield (stage 2's arena) is lines and a ring of its own, so that
+  // it can go out when the fight is over (frame, below).
+  const shield = { glow: new Mass(13), pos: [], col: [], mesh: null, lines: null, out: 0 };
+  const shieldSeg = (a, b, col) => { shield.pos.push(a[0], a[1], a[2], b[0], b[1], b[2]); shield.col.push(col[0], col[1], col[2], col[0], col[1], col[2]); };
   let seed = 21;
   const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -707,7 +711,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
         if (station) arc(RIM, 1400, a0, a1, SEA_Y, SEA);       // the coast has a sea of its own
         // Where the shield meets the deck, a line of light; inside it, the
         // deck's edge painted in dashes.
-        arc(R - 0.15, R + 0.15, a0, a1, Y + 0.07, SHIELD);
+        shield.glow.quad(AP(R - 0.15, a0, Y + 0.07), AP(R + 0.15, a0, Y + 0.07), AP(R + 0.15, a1, Y + 0.07), AP(R - 0.15, a1, Y + 0.07), SHIELD);
         if (i % 2 === 0) arc(R - 5.4, R - 5, a0, a1, Y + 0.05, YELLOW);
         // The landing circle.
         arc(11.7, 12.1, a0, a1, Y + 0.05, PAINT);
@@ -725,10 +729,10 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       const dome = (az, el) => P(A.cs + R * Math.cos(el) * Math.cos(az), A.cx + R * Math.cos(el) * Math.sin(az), Y + R * Math.sin(el));
       const lit = (el) => { const k = 1 - 0.75 * el / (Math.PI / 2); return [MESH[0] * k, MESH[1] * k, MESH[2] * k]; };
       for (let m = 0; m < 24; m++) {
-        for (let j = 0; j < 12; j++) seg(dome(m / 24 * TAU, j / 12 * Math.PI / 2), dome(m / 24 * TAU, (j + 1) / 12 * Math.PI / 2), lit(j / 12 * Math.PI / 2));
+        for (let j = 0; j < 12; j++) shieldSeg(dome(m / 24 * TAU, j / 12 * Math.PI / 2), dome(m / 24 * TAU, (j + 1) / 12 * Math.PI / 2), lit(j / 12 * Math.PI / 2));
       }
       for (const el of [0.2, 0.42, 0.66, 0.92, 1.2]) {
-        for (let i = 0; i < 72; i++) seg(dome(i / 72 * TAU, el), dome((i + 1) / 72 * TAU, el), lit(el));
+        for (let i = 0; i < 72; i++) shieldSeg(dome(i / 72 * TAU, el), dome((i + 1) / 72 * TAU, el), lit(el));
       }
 
       // Floodlights on masts round the edge, clear of the way in.
@@ -806,6 +810,15 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const lines = new THREE.LineSegments(lg, lineMat);
   lines.frustumCulled = false;
   scene.add(lines);
+  if (shield.pos.length) {
+    shield.mesh = shield.glow.mesh(glowMat.clone());
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(shield.pos, 3));
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(shield.col, 3));
+    shield.lines = new THREE.LineSegments(sg, lineMat.clone());
+    shield.lines.frustumCulled = false;
+    scene.add(shield.mesh, shield.lines);
+  }
 
   const lamps = drum ? drumLights(scene, drum, P, lights, solidMat) : null;
 
@@ -828,6 +841,16 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // seconds since the scene and its beat began).
   function frame(sim, dt, camera, fx, show = null) {
     if (lamps) lamps.frame(sim, dt, show);
+    if (shield.mesh) {
+      // The deck's shield goes out once the stage is clear, with a flare and a
+      // stutter; in coast-close, as its `dome: 'out'` asks. A new run has it lit.
+      if (sim.state === 'play') shield.out = 0;
+      else if (sim.state === 'clear' && (!show || show.fx.dome === 'out')) shield.out = Math.min(1, shield.out + dt / 4.5);
+      const k = shield.out, stutter = k > 0 && k < 1 ? 0.55 + 0.45 * Math.sin(k * 61) * Math.sin(k * 23 + 1) : 1;
+      const level = (1 + 2.2 * Math.sin(Math.PI * Math.min(1, k * 4)) * (k < 0.25 ? 1 : 0)) * (1 - k) * (1 - k) * stutter;
+      shield.mesh.material.color.setScalar(level); shield.lines.material.color.setScalar(level);
+      shield.mesh.visible = shield.lines.visible = level > 0.002;
+    }
     if (place) place.frame(sim, dt, camera, fx, show);
     if (hall) hall.frame(sim, dt, camera, fx, show);
     if (core) core.frame(sim, dt, camera, fx, show);

@@ -259,9 +259,18 @@ export const SCENES = [
   // leaves, and far off a line of smoke standing over the trees. The mech
   // comes in low from behind.
   { id: 'coast-open', stage: 2, on: 'begin', caption: 'ILMARA COAST · DAY 12, 16:40', beats: [
+    // Low over the leaves, looking out to the smoke; the mech comes in over
+    // the camera from behind and settles to its place in the tube.
+    { hold: 3.4, shot: { at: 'mech', look: { ds: 900, x: -150, y: 40 }, frame: 'path', from: [2.5, -5, -23], to: [2, -4.5, -19], time: 6, fov: 52 },
+      move: { mech: { from: [-3, -4, -70], time: 3.6 } } },
     { say: ['lantern', 'Feet dry over Ilmara. The beachhead is past the trees, the carrier past that.'] },
-    { say: ['lantern', 'Nothing of ours can follow you down till dark.'] },
-    { say: ['argent', "It's a long way to dark."] },
+    // Beside it over the canopy, the smoke beyond.
+    { say: ['lantern', 'Nothing of ours can follow you down till dark.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [17, -1.5, -5], to: [15, -0.8, -1.5], lookOff: [0, -0.6, 3], time: 7, fov: 40 } },
+    // Over its shoulder, out at the smoke.
+    { say: ['argent', "It's a long way to dark."],
+      shot: { at: 'mech', look: { ds: 900, x: -150, y: 60 }, frame: 'path', from: [3.4, 0.3, -9.5], to: [3, 0.2, -8.5], time: 6, fov: 46 } },
+    { hold: 1.2, shot: { play: true, time: 1.2 } },
   ] },
 
   // Into the arena: the first conversation with the rival. The deck under
@@ -269,32 +278,67 @@ export const SCENES = [
   // the Rook Frame with its back half turned and its lance grounded. Its lamp
   // comes round. Then over its shoulder, down the deck at the mech.
   // Poses: the rival with its back turned and its lance grounded, and turning.
+  // The rival waits at the same place every time, facing the gate: shots
+  // of it alone are laid along the path (frame 'path').
   { id: 'deck-meet', stage: 2, on: 'arena', beats: [
-    { say: ['rook', 'The frame that put out Meridian. I asked Helm for you.'] },
-    { say: ['argent', "I don't know you."] },
+    // The mech has just come in through the shield, so this camera is out
+    // past it, over the stern's plating (free).
+    { hold: 2.6, shot: { at: 'mech', look: 'boss', from: [2.6, 3.4, -10], to: [1.9, 2.7, -7], lookOff: [0, 2, 0], time: 3.5, fov: 55, free: true }, pose: { rival: 'back' } },
+    { say: ['rook', 'The frame that put out Meridian. I asked Helm for you.'],
+      shot: { at: 'boss', look: 'boss', frame: 'path', from: [-6.5, 0.8, -12], to: [-5.5, 1, -10], lookOff: [-1.6, 0.4, 0], lookTo: [-1.4, 0.5, 0], time: 6, fov: 42 } },
+    { say: ['argent', "I don't know you."],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-2.6, 0.6, 6.5], to: [-2.3, 0.6, 6], lookOff: [0, 0.5, 0], time: 5, fov: 36 } },
+    // Its lamp comes round.
+    { hold: 1.6, pose: { rival: 'still' },
+      shot: { at: 'boss', look: 'boss', frame: 'path', from: [-2.2, 1.3, -6.5], to: [-1.8, 1.4, -5.6], lookOff: [0, 1, 0], time: 6, fov: 36 } },
     { say: ['rook', 'Rook. Helm named the frame, and the name does for me.'] },
-    { say: ['rook', 'Helm wants this deck held. I want to know what the tenth one is worth.'] },
-    { say: ['argent', 'Come and find out.'] },
+    // Over its shoulder, down the deck at the mech.
+    { say: ['rook', 'Helm wants this deck held. I want to know what the tenth one is worth.'],
+      shot: { at: 'boss', look: 'mech', from: [2.6, 0.9, -5.5], to: [2.4, 0.9, -4.8], lookOff: [0, 1.5, 0], time: 6, fov: 24 } },
+    // The mech brings its rifle up.
+    { say: ['argent', 'Come and find out.'], pose: { mech: 'ready' },
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [3, 0.6, 6.5], to: [2.6, 0.7, 5.8], lookOff: [0, 0.7, 0], time: 5, fov: 38 } },
+    // Behind it, as the game's own camera will be, and over to that.
+    { hold: 1, pose: { rival: null }, shot: { at: 'mech', look: 'boss', from: [2.6, 1.8, -6.5], to: [2.4, 1.7, -5.8], lookOff: [0, 1, 0], time: 2, fov: 40, free: true } },
+    { hold: 1.2, pose: { mech: null }, shot: { play: true, time: 1.2 } },
   ] },
 
   // The rival beaten, before it leaves. Rook on one knee among the shell smoke
   // with its vanes hanging. It gets up as it talks, and the scene ends on it
   // looking up at the dome. Then it goes, as built.
   // Poses: the rival on one knee; getting up; looking up.
-  { id: 'deck-part', stage: 2, on: 'bossdown', beats: [
-    { say: ['rook', "Enough. Half of that was the deck's guns."] },
-    { say: ['argent', 'Then come back without them.'] },
-    { say: ['rook', 'Helm is calling me off. It says it has seen what it needed.'] },
-    { say: ['rook', 'Fit something to that frame, Argent. Next time, bring more.'] },
+  // Beaten, it comes down onto whatever is under it, and this is the moment
+  // it does (rival.js, leave). Where that is, and where the mech is, are the
+  // player's: shots stand on the line between the two (`face`).
+  { id: 'deck-part', stage: 2, on: 'foeland', where: { beaten: true }, beats: [
+    { say: ['rook', "Enough. Half of that was the deck's guns."], pose: { rival: 'kneel' }, fx: { smoke: 1 },
+      shot: { at: 'boss', look: 'boss', face: 'mech', from: [-7.5, 1.1, 3.8], to: [-6.6, 1.3, 3.2], lookOff: [0, -0.5, 0], time: 6, fov: 40 } },
+    { say: ['argent', 'Then come back without them.'],
+      shot: { at: 'boss', look: 'mech', from: [1.6, 0.6, -3.2], to: [1.5, 0.7, -2.9], lookOff: [0, 0.8, 0], time: 5, fov: 30 } },
+    // It gets up.
+    { say: ['rook', 'Helm is calling me off. It says it has seen what it needed.'], pose: { rival: 'still' },
+      shot: { at: 'boss', look: 'boss', face: 'mech', from: [2.6, 0.8, 7.5], to: [2.2, 1.2, 6.2], lookOff: [0, 1.2, 0], time: 6, fov: 36 } },
+    { say: ['rook', 'Fit something to that frame, Argent. Next time, bring more.'],
+      shot: { at: 'mech', look: 'boss', from: [2, 1.4, -5], to: [1.8, 1.3, -4.4], lookOff: [0, 1, 0], time: 5, fov: 28 } },
+    // And it looks up at the dome.
+    { hold: 2.4, pose: { rival: 'lookup' },
+      shot: { at: 'boss', look: 'boss', face: 'mech', from: [-8, -0.6, 6.5], to: [-7.4, -0.7, 6], lookOff: [0, 1.2, 0], lookTo: [0, 2.2, -0.5], time: 2.6, fov: 44 } },
+    { hold: 1, pose: { rival: null }, fx: { smoke: 0 }, shot: { play: true, time: 1.2 } },
   ] },
 
   // The stage clear. The empty deck, the dome going out over it, and the night
   // sea beyond.
+  // The dome goes out at the clear whether or not this is seen (world.js);
+  // `dome: 'out'` is when, in the scene.
   { id: 'coast-close', stage: 2, on: 'clear', beats: [
-    { say: ['lantern', "Carrier's dome is down. The fleet has it from here."] },
-    { say: ['lantern', 'Seen what it needed. Of you?'] },
-    { say: ['argent', "It wasn't Rook that was looking."] },
-    { say: ['lantern', 'Then get some of that salvage bolted on. Veyra is tonight.'] },
+    { say: ['lantern', "Carrier's dome is down. The fleet has it from here."], fx: { dome: 'out' },
+      shot: { at: 'arena', look: 'arena', frame: 'path', from: [-30, 16, -74], to: [-26, 18, -66], lookOff: [0, 6, 150], time: 8, fov: 55 } },
+    { say: ['lantern', 'Seen what it needed. Of you?'], pose: { mech: 'still' },
+      shot: { at: 'mech', look: 'mech', face: 'arena', from: [-4, 1, 9], to: [-3.6, 1, 8], lookOff: [0, 1.5, 0], time: 6, fov: 40 } },
+    { say: ['argent', "It wasn't Rook that was looking."], pose: { mech: 'lookup' },
+      shot: { at: 'mech', look: 'mech', face: 'arena', from: [1.2, -1.5, -4.5], to: [1, -1.6, -4], lookOff: [0, 8, 6], lookTo: [0, 10, 7], time: 6, fov: 50 } },
+    { say: ['lantern', 'Then get some of that salvage bolted on. Veyra is tonight.'], pose: { mech: null },
+      shot: { at: 'mech', look: 'mech', face: 'arena', from: [-10, 12, -24], to: [-16, 30, -46], lookOff: [0, 0, 20], time: 8, fov: 50, free: true } },
   ] },
 
   // --- Stage 3: Veyra by night ---

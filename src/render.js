@@ -270,6 +270,9 @@ export async function createView(canvas, stage, rail) {
   // And the mech's drop-line and the ring under it, which would stay where
   // the simulation has the mech while a scene draws it moved.
   NOT_IN_SCENES.push(drop, shadow);
+  // ...and the halos of shots in the air, which are not objects to hide: in a
+  // scene the shots are walked as none (NO_SHOTS, where they are drawn).
+  const NO_SHOTS = [];
   const MOVE = [0, 0, 0], SHOT = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
 
   // --- Dust streaks: stretch with speed --------------------------------------
@@ -1461,7 +1464,7 @@ export async function createView(canvas, stage, rail) {
     // --- Shots ---
     let n = 0;
     for (const t of trails.values()) t.live = false;
-    for (const sh of sim.pShots) {
+    for (const sh of show ? NO_SHOTS : sim.pShots) {
       if (n >= 160) break;
       if (sh.kind === 'laser') {
         let t = trails.get(sh);
@@ -1489,7 +1492,7 @@ export async function createView(canvas, stage, rail) {
     }
     done(pShots, n);
     n = 0;
-    for (const sh of sim.eShots) {
+    for (const sh of show ? NO_SHOTS : sim.eShots) {
       if (!sh.kind) continue;
       // The rival's lasers, and the walker's missiles: one that has lost the
       // mech goes dull.
@@ -1527,11 +1530,11 @@ export async function createView(canvas, stage, rail) {
       fx.ribbon(t.pts.length, (i, out) => { const q = t.pts[i]; spot(q.s, q.x, q.y, out); return Math.max(0, 1 - q.age / hangs); }, t.hangs === SMOKE ? 1 : 0.5, t.color || COL.laser, camera.position);
     }
     // A charge gathering at the muzzle. Full, it flickers.
-    const charge = sim.state === 'play' && !title ? p.charge : 0;
+    const charge = sim.state === 'play' && !title && !show ? p.charge : 0;
     if (charge > 0) for (const hand of hands(p)) fx.glow(mech.muzzle(hand, V1), share(p) * (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
     n = 0;
     let nr = 0;
-    for (const sh of sim.eShots) {
+    for (const sh of show ? NO_SHOTS : sim.eShots) {
       if (n >= 512) break;
       if (!sh.kind) {
         const pulse = 1 + 0.15 * Math.sin(clock * 18 + sh.x);
