@@ -267,6 +267,9 @@ export async function createView(canvas, stage, rail) {
   // What a cutscene leaves out of the picture: shots in the air, and what the
   // HUD draws in the world.
   const NOT_IN_SCENES = [pShots, eShots, missiles, rings, lockMarks, nearRing, farRing, lockMark];
+  // (Story, stage 1:) the mech's drop-line and the ring under it, which stay
+  // where the simulation has it while a scene draws it moved.
+  NOT_IN_SCENES.push(drop, shadow);
   const MOVE = [0, 0, 0], SHOT = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
 
   // --- Dust streaks: stretch with speed --------------------------------------

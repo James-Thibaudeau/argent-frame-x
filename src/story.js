@@ -194,29 +194,57 @@ export const SCENES = [
   // running away to the station's edge, violet. The mech comes in over the
   // camera and settles to its place in the tube.
   { id: 'meridian-open', stage: 1, on: 'begin', caption: 'ONDINE ORBIT · STATION MERIDIAN · DAY 12, 09:10', beats: [
+    // Low over the plating, down the path to the edge; the mech comes in over
+    // the camera from behind and settles to its place.
+    { hold: 2.6, shot: { at: 'mech', look: 'mech', frame: 'path', from: [3.2, -12.6, -32], to: [2.4, -12.2, -27], lookOff: [0, -3, 60], lookTo: [0, 1, 60], fov: 54, time: 8 },
+      move: { mech: { from: [-2.5, 6, -70], to: [0, 0, 0], time: 4 } } },
     { say: ['lantern', "Argent, you are on the hull. Meridian's guns are laid for ships, not for a frame."] },
-    { say: ['lantern', 'Twelve days it has kept our fleet off. The reactor is at the far end.'] },
-    { say: ['argent', 'And the other nine frames?'] },
-    { say: ['lantern', 'Burnt in their cradles, the hour the station turned. You are the tenth, and the last.'] },
-    { say: ['argent', 'Copy. Going in.'] },
+    // Over its shoulder, the hull plain running away ahead.
+    { say: ['lantern', 'Twelve days it has kept our fleet off. The reactor is at the far end.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [3.6, 1.9, -9.5], to: [3.1, 1.6, -7.8], lookOff: [0, 2, 60], fov: 48, time: 7 } },
+    // In front of it, close.
+    { say: ['argent', 'And the other nine frames?'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-4.2, 0.9, 8.5], to: [-3.6, 1.1, 7.4], lookOff: [0, 0.9, 0], fov: 40, time: 6 } },
+    // Drawing back and up behind it: one frame on the whole plain.
+    { say: ['lantern', 'Burnt in their cradles, the hour the station turned. You are the tenth, and the last.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-9, 4, -15], to: [-13, 6, -22], lookOff: [0, -1, 30], lookTo: [0, -2, 30], fov: 50, time: 8 } },
+    // Behind it, and into the game's own camera.
+    { say: ['argent', 'Copy. Going in.'], shot: { play: true, time: 1.6 } },
   ] },
 
   // Into the arena. From the gate, the whole drum, and the warden turning in
   // the middle of it over the reactor's light. The camera pushes in until its
   // lamp fills the picture.
   { id: 'warden-meet', stage: 1, on: 'arena', beats: [
-    { say: ['lantern', 'The warden. It kept that reactor safe for nineteen years.'] },
+    // From the gate, over the mech's shoulder: the whole drum, and the warden
+    // coming down over the middle of it. (The camera stands back in the tube,
+    // outside the drum: free.)
+    { hold: 2.4, shot: { at: 'mech', look: 'boss', from: [-3.2, -1.2, -9.5], to: [-2.8, -0.9, -8], lookOff: [0, -28, 0], lookTo: [0, -24, 0], fov: 64, fovTo: 60, time: 6, free: true } },
+    // Pushed in from the gate, slowly, until its lamp fills the picture.
+    { say: ['lantern', 'The warden. It kept that reactor safe for nineteen years.'],
+      shot: { at: 'gate', look: 'boss', from: [0, 3, 6], to: [0, 44, 132], lookOff: [0, -4, 0], lookTo: [0, 0, 0], fov: 50, fovTo: 22, time: 9 } },
     { say: ['argent', 'It can stop now.'] },
+    { hold: 1.4, shot: { play: true, time: 1.4 } },
   ] },
 
   // The stage clear. The warden's wreck. The reactor's light dies, and the
   // drum's lamp strips go out ring by ring from the middle, until the only
   // light is the mech's.
   { id: 'meridian-dark', stage: 1, on: 'clear', beats: [
-    { say: ['unknown', 'MERIDIAN. COST ACCEPTED.'] },
-    { say: ['lantern', "Meridian's guns are cold. The fleet can move. Argent, was that you on the band?"] },
-    { say: ['argent', 'Not me.'] },
-    { say: ['lantern', 'Logged. Come home: they are ashore at Ilmara, and their carrier stands off the coast.'] },
+    // Behind the mech, down at the middle of the drum where the warden was:
+    // the reactor's light dies (fx.dark: src/art/world.js).
+    { say: ['unknown', 'MERIDIAN. COST ACCEPTED.'], fx: { dark: true },
+      shot: { at: 'mech', look: 'arena', from: [3.5, 3, -12], to: [3, 3.5, -14], lookOff: [0, 10, 0], fov: 52, time: 8 } },
+    // High over the drum: the lamps go out ring by ring from the middle.
+    { say: ['lantern', "Meridian's guns are cold. The fleet can move. Argent, was that you on the band?"],
+      shot: { at: 'arena', look: 'arena', frame: 'path', from: [8, 84, -114], to: [-10, 86, -112], lookOff: [0, 0, 24], fov: 62, time: 9 } },
+    // In front of the mech, close: by now its lamps are all there is. (Off to
+    // its left, so that the gate and the lit tube are not behind it.)
+    { say: ['argent', 'Not me.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-6.4, 0.9, 6.6], to: [-5.6, 1.1, 5.8], lookOff: [0, 0.9, 0], fov: 40, time: 6 } },
+    // Drawing back from it, alone in the dark drum.
+    { say: ['lantern', 'Logged. Come home: they are ashore at Ilmara, and their carrier stands off the coast.'],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [-7, 1.4, 7.5], to: [-28, 8, 20], lookOff: [0, 0.6, 0], fov: 46, time: 9 } },
   ] },
 
   // --- Stage 2: Ilmara Coast ---

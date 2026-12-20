@@ -295,6 +295,78 @@ export function solidMaterial(renderer) {
   });
 }
 
+// --- The drum's lamps going out ------------------------------------------------
+// With the warden destroyed the station is dead: the reactor's light dies, and
+// then the drum's lamps go out ring by ring from the middle, the wall's from
+// its foot up, until nothing is lit but the mech. The scene that shows it
+// (meridian-dark) sets `fx.dark`; without one it happens all the same once
+// the stage is clear, and they stay out, so play never comes back to a lit
+// drum. A new run lights them again.
+const REACTOR_DIES = 2.4;     // seconds the reactor's light takes to die
+const RINGS_FROM = 2.0;       // when the first ring goes, after it begins to die
+const RINGS_SPEED = 24;       // metres a second the dark goes out from the middle
+const LEFT = 0.2;             // how much of the scene's own light is left at the end
+const DARK_GLSL = {
+  vertexHead: 'uniform vec3 uMid; uniform vec3 uUp; varying float vR; varying float vH;\n',
+  vertex: 'vec3 dWorld = (modelMatrix * vec4(transformed, 1.0)).xyz - uMid; vH = dot(dWorld, uUp); vR = length(dWorld - uUp * vH);\n',
+  // reach: how far out the dark has to come to put a lamp out. Near the edge
+  // of the dark a lamp stutters before it goes. The reactor's well is the core's.
+  fragmentHead: `uniform float uFront; uniform float uCore; uniform float uTime; varying float vR; varying float vH;
+    float drumLit() {
+      float reach = vR + max(vH, 0.0) * 0.5;
+      float lit = smoothstep(uFront - 1.5, uFront + 0.5, reach);
+      float edge = 1.0 - smoothstep(0.0, 5.0, abs(reach - uFront));
+      lit *= 1.0 - edge * step(0.45, fract(sin(floor(uTime * 22.0) * 7.1 + floor(reach * 0.7) * 3.3) * 43758.5));
+      return vR < 14.0 && vH < 3.0 ? uCore : lit;
+    }
+  `,
+  lamp: ['#include <color_fragment>', 'diffuseColor.rgb *= mix(0.015, 1.0, drumLit());'],              // a lamp
+  plate: ['#include <emissivemap_fragment>', 'totalEmissiveRadiance *= drumLit();'],                    // the plating's own small lamps
+};
+function drumLights(scene, drum, P, lights, solidMat) {
+  const { A } = drum, mid = P(A.cs, A.cx, A.floorY), top = P(A.cs, A.cx, A.floorY + 1);
+  const uniforms = {
+    uMid: { value: new THREE.Vector3(...mid) }, uUp: { value: new THREE.Vector3(top[0] - mid[0], top[1] - mid[1], top[2] - mid[2]).normalize() },
+    uFront: { value: -10 }, uCore: { value: 1 }, uTime: { value: 0 },
+  };
+  const dim = (mat, [at, line]) => {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uniforms);
+      sh.vertexShader = DARK_GLSL.vertexHead + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + DARK_GLSL.vertex);
+      sh.fragmentShader = DARK_GLSL.fragmentHead + sh.fragmentShader.replace(at, at + '\n' + line);
+    };
+    mat.customProgramCacheKey = () => 'drum-dark-' + at;
+    return mat;
+  };
+  scene.add(drum.solid.mesh(dim(solidMat.clone(), DARK_GLSL.plate)));
+  scene.add(drum.glow.mesh(dim(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), DARK_GLSL.lamp)));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(drum.linePos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(drum.lineCol, 3));
+  const lines = new THREE.LineSegments(g, dim(new THREE.LineBasicMaterial({ vertexColors: true }), DARK_GLSL.lamp));
+  lines.frustumCulled = false;
+  scene.add(lines);
+  // The scene's own light, as it was, to be put back.
+  const was = Object.fromEntries(Object.entries(lights || {}).map(([k, l]) => [k, l.intensity])), env = scene.environmentIntensity;
+  const last = 152 + (A.topY - A.floorY) * 0.5 + 4;      // the dark has reached the top of the wall
+  let t = 0;
+  function frame(sim, dt, show) {
+    const out = sim.state === 'clear' && sim.mode === 'arena';
+    // In the scene, from its first beat; without it, from the clear.
+    if (!out) t = 0;
+    else if (show && show.fx.dark) t = show.t;
+    else if (!show) t += dt;
+    uniforms.uTime.value += dt;
+    const die = Math.min(1, t / REACTOR_DIES);
+    uniforms.uCore.value = t <= 0 ? 1 : (1 - die) * (1 - die) * (Math.sin(t * 53) > -0.2 + die ? 1 : 0.15);
+    uniforms.uFront.value = t <= RINGS_FROM ? -10 : 14 + (t - RINGS_FROM) * RINGS_SPEED;
+    const k = 1 - (1 - LEFT) * Math.min(1, Math.max(0, t - RINGS_FROM) * RINGS_SPEED / last);
+    for (const key in was) lights[key].intensity = was[key] * k;
+    scene.environmentIntensity = env * k;
+  }
+  return { frame };
+}
+
 export function createWorld(scene, stage, rail, renderer, lights) {
   const tools = pathTools(rail), { placeAt, P } = tools, before = new Set(scene.children);
   const { sectionValue } = stage;   // this stage's own sections
@@ -524,6 +596,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
   // In here s runs north, x east, y up. a: the angle round from north.
   // Each arena of the stage that is drawn here (most are places of their own).
+  let drum = null;
   for (const A of stage.arenas) {
     if (!['deck', 'plaza', 'hall', 'storm', 'core', 'dish'].includes(A.look)) {
       const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
@@ -532,6 +605,11 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       const planar = (pts) => pts.map((p) => [p[0] / TILE, p[2] / TILE]);
       const gw = wallX(A.entryS), gTop = roofY(A.entryS) + 4, gHalf = Math.asin(gw / R);
       const inGate = (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < gHalf;
+      // Its lamps, and its plating with the small lamps drawn into it, are heaps
+      // of their own, which can go out (drumLights, above).
+      drum = { A, glow: new Mass(13), solid: new Mass(17), linePos: [], lineCol: [] };
+      const dg = drum.glow, ds = drum.solid, dblock = (s0, s1, x0, x1, y0, y1, col) => ds.box(corners(s0, s1, x0, x1, y0, y1), col), dlamp = (s0, s1, x0, x1, y0, y1, col) => dg.box(corners(s0, s1, x0, x1, y0, y1), col);
+      const doutline = (c, col) => { for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) drum.linePos.push(...c[i], ...c[j]), drum.lineCol.push(...col, ...col); };
       const rings = [0, 12, 30, 55, 80, 105, 130, R];
       for (let i = 0; i < SEG; i++) {
         const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU, am = (a0 + a1) / 2;
@@ -539,15 +617,15 @@ export function createWorld(scene, stage, rail, renderer, lights) {
         for (let k = 0; k < rings.length - 1; k++) {
           const q = [AP(rings[k], a0, A.floorY), AP(rings[k + 1], a0, A.floorY), AP(rings[k + 1], a1, A.floorY), AP(rings[k], a1, A.floorY)];
           const shade = 0.66 + 0.12 * (k % 2);
-          solid.quad(q[0], q[1], q[2], q[3], [shade, shade * 1.02, shade * 1.08], above, false, planar(q));
+          ds.quad(q[0], q[1], q[2], q[3], [shade, shade * 1.02, shade * 1.08], above, false, planar(q));
         }
         // Wall: inside, outside and the top. Over the gate only the lintel.
         const lo = inGate(am) ? gTop : A.floorY, u0 = a0 * R / TILE, u1 = a1 * R / TILE;
         const uvs = [[u0, lo / TILE], [u1, lo / TILE], [u1, A.topY / TILE], [u0, A.topY / TILE]];
-        solid.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [0.5, 0.52, 0.6], centre, false, uvs);
-        solid.quad(AP(OUT, a0, Math.max(lo, deckY)), AP(OUT, a1, Math.max(lo, deckY)), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [0.45, 0.47, 0.52], centre, true, uvs);
-        solid.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [0.5, 0.52, 0.58], above);
-        if (inGate(am)) solid.quad(AP(R, a0, gTop), AP(OUT, a0, gTop), AP(OUT, a1, gTop), AP(R, a1, gTop), [0.4, 0.42, 0.48], centre);
+        ds.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [0.5, 0.52, 0.6], centre, false, uvs);
+        ds.quad(AP(OUT, a0, Math.max(lo, deckY)), AP(OUT, a1, Math.max(lo, deckY)), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [0.45, 0.47, 0.52], centre, true, uvs);
+        ds.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [0.5, 0.52, 0.58], above);
+        if (inGate(am)) ds.quad(AP(R, a0, gTop), AP(OUT, a0, gTop), AP(OUT, a1, gTop), AP(R, a1, gTop), [0.4, 0.42, 0.48], centre);
         // The hull outside, as far as the path's own deck reaches.
         const reach = (a) => (Math.cos(a) < -0.001 ? Math.min(640, (A.cs - A.entryS) / -Math.cos(a)) : 640);
         if (reach(a0) > OUT + 1 && reach(a1) > OUT + 1) {
@@ -555,46 +633,46 @@ export function createWorld(scene, stage, rail, renderer, lights) {
           solid.quad(q[0], q[1], q[2], q[3], [0.56, 0.58, 0.62], above, false, planar(q));
         }
         // Lights: rings on the floor, bands round the wall, a strip up it every other panel.
-        for (const r of [30, 60, 90, 120, R - 0.4]) glow.quad(AP(r - 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a1, A.floorY + 0.06), AP(r - 0.12, a1, A.floorY + 0.06), r > 140 ? LINE_HOT : LINE);
+        for (const r of [30, 60, 90, 120, R - 0.4]) dg.quad(AP(r - 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a1, A.floorY + 0.06), AP(r - 0.12, a1, A.floorY + 0.06), r > 140 ? LINE_HOT : LINE);
         for (const [y, col] of [[A.floorY + 14, VIOLET], [A.topY - 0.3, LINE_HOT], [(A.floorY + A.topY) / 2 + 8, LINE]]) {
-          if (y > lo) glow.quad(AP(R - 0.1, a0, y - 0.18), AP(R - 0.1, a1, y - 0.18), AP(R - 0.1, a1, y + 0.18), AP(R - 0.1, a0, y + 0.18), col);
+          if (y > lo) dg.quad(AP(R - 0.1, a0, y - 0.18), AP(R - 0.1, a1, y - 0.18), AP(R - 0.1, a1, y + 0.18), AP(R - 0.1, a0, y + 0.18), col);
         }
         if (i % 2 === 0 && !inGate(am)) {
           const b0 = a0 + 0.004, b1 = a0 + 0.012;
-          glow.quad(AP(R - 0.12, b0, A.floorY + 1), AP(R - 0.12, b1, A.floorY + 1), AP(R - 0.12, b1, A.topY - 1), AP(R - 0.12, b0, A.topY - 1), i % 8 === 0 ? VIOLET : LINE);
+          dg.quad(AP(R - 0.12, b0, A.floorY + 1), AP(R - 0.12, b1, A.floorY + 1), AP(R - 0.12, b1, A.topY - 1), AP(R - 0.12, b0, A.topY - 1), i % 8 === 0 ? VIOLET : LINE);
           // A rib standing off the wall.
-          solid.box([AP(R - 1.6, a0, A.floorY), AP(R, a0, A.floorY), AP(R - 1.6, a0 + 0.02, A.floorY), AP(R, a0 + 0.02, A.floorY),
+          ds.box([AP(R - 1.6, a0, A.floorY), AP(R, a0, A.floorY), AP(R - 1.6, a0 + 0.02, A.floorY), AP(R, a0 + 0.02, A.floorY),
             AP(R - 0.5, a0, A.topY), AP(R, a0, A.topY), AP(R - 0.5, a0 + 0.02, A.topY), AP(R, a0 + 0.02, A.topY)], [0.42, 0.44, 0.52]);
         }
-        if (i % 4 === 0) glow.quad(AP(12, a0 - 0.002, A.floorY + 0.05), AP(12, a0 + 0.002, A.floorY + 0.05), AP(R, a0 + 0.0008, A.floorY + 0.05), AP(R, a0 - 0.0008, A.floorY + 0.05), LINE);
+        if (i % 4 === 0) dg.quad(AP(12, a0 - 0.002, A.floorY + 0.05), AP(12, a0 + 0.002, A.floorY + 0.05), AP(R, a0 + 0.0008, A.floorY + 0.05), AP(R, a0 - 0.0008, A.floorY + 0.05), LINE);
         // A great ring hanging over it.
         const hr = 104, hy = A.topY + 30;
-        solid.box([AP(hr - 5, a0, hy), AP(hr + 5, a0, hy), AP(hr - 5, a1, hy), AP(hr + 5, a1, hy), AP(hr - 3, a0, hy + 6), AP(hr + 3, a0, hy + 6), AP(hr - 3, a1, hy + 6), AP(hr + 3, a1, hy + 6)], [0.4, 0.42, 0.5]);
-        if (i % 3) glow.quad(AP(hr - 0.6, a0, hy - 0.05), AP(hr + 0.6, a0, hy - 0.05), AP(hr + 0.6, a1, hy - 0.05), AP(hr - 0.6, a1, hy - 0.05), VIOLET);
+        ds.box([AP(hr - 5, a0, hy), AP(hr + 5, a0, hy), AP(hr - 5, a1, hy), AP(hr + 5, a1, hy), AP(hr - 3, a0, hy + 6), AP(hr + 3, a0, hy + 6), AP(hr - 3, a1, hy + 6), AP(hr + 3, a1, hy + 6)], [0.4, 0.42, 0.5]);
+        if (i % 3) dg.quad(AP(hr - 0.6, a0, hy - 0.05), AP(hr + 0.6, a0, hy - 0.05), AP(hr + 0.6, a1, hy - 0.05), AP(hr - 0.6, a1, hy - 0.05), VIOLET);
       }
       // The middle of the floor: a lit well under the boss.
       for (let i = 0; i < 48; i++) {
         const a0 = (i / 48) * TAU, a1 = ((i + 1) / 48) * TAU;
-        glow.quad(AP(11.6, a0, A.floorY + 0.07), AP(12.4, a0, A.floorY + 0.07), AP(12.4, a1, A.floorY + 0.07), AP(11.6, a1, A.floorY + 0.07), VIOLET);
+        dg.quad(AP(11.6, a0, A.floorY + 0.07), AP(12.4, a0, A.floorY + 0.07), AP(12.4, a1, A.floorY + 0.07), AP(11.6, a1, A.floorY + 0.07), VIOLET);
       }
       // The gate: a frame of green light on the inside.
       const gs = A.entryS + 2.2, t = 0.4;
-      lamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); lamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
-      lamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
+      dlamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); dlamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
+      dlamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
       // A ramp of floor from the path's end down into the drum.
-      solid.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
+      ds.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
       // Cover: boxes of any size. A band of light near the foot, one near the
       // top, and one between on those tall enough to have a between.
       for (const o of A.cover) {
         const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
-        solid.box(c, HAZARD);
-        outline(c, AMBER);
+        ds.box(c, HAZARD);
+        doutline(c, AMBER);
         const tall = o.y1 - o.y0;
         for (const y of [o.y0 + 6, o.y0 + 30, o.y1 - 6]) {
           if (y < o.y0 + 2 || y > o.y1 - 2 || (y === o.y0 + 30 && tall < 60)) continue;
-          lamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
+          dlamp(o.s0 - 0.08, o.s1 + 0.08, o.x0 - 0.08, o.x1 + 0.08, y, y + 0.3, AMBER);
         }
-        block(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
+        dblock(o.s0 - 1.5, o.s1 + 1.5, o.x0 - 1.5, o.x1 + 1.5, o.y0, o.y0 + 1.6, [0.5, 0.5, 0.55]);
       }
     }
 
@@ -729,6 +807,8 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   lines.frustumCulled = false;
   scene.add(lines);
 
+  const lamps = drum ? drumLights(scene, drum, P, lights, solidMat) : null;
+
   const sky = place ? place.sky : buildSky();
   scene.add(sky);
 
@@ -747,6 +827,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // a scene asks of the scenery from show.fx, with show.t and show.bt (the
   // seconds since the scene and its beat began).
   function frame(sim, dt, camera, fx, show = null) {
+    if (lamps) lamps.frame(sim, dt, show);
     if (place) place.frame(sim, dt, camera, fx, show);
     if (hall) hall.frame(sim, dt, camera, fx, show);
     if (core) core.frame(sim, dt, camera, fx, show);
