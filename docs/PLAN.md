@@ -3040,14 +3040,15 @@ long, and which of its fights would go first; whether the mech's leaving
 should be flown, as an escape from the asteroid; what comes after the last
 picture; all the numbers; the names.
 
-## Story and cutscenes (planned)
+## Story and cutscenes
 
-Nothing of this is built. The game has a story already, in what its stages
-show: a colony invaded, a rival met three times, a stone coming down. This
-section says what that story is, who is in it, and how the game tells it:
-orders on the briefing card, lines on the radio while the mech is flown, and
-scenes in the game's own engine at the places where the mech is not flown
-anyway. Every line of it is written out below, stage by stage.
+Built (2026-12-20): all of it but what "As built" below says is left. The
+game has a story already, in what its stages show: a colony invaded, a rival
+met three times, a stone coming down. This section says what that story is,
+who is in it, and how the game tells it: orders on the briefing card, lines
+on the radio while the mech is flown, and scenes in the game's own engine at
+the places where the mech is not flown anyway. Every line of it is written
+out below, stage by stage, and is in the game as written.
 
 Settled, from the owner (2026-12-19):
 
@@ -3294,8 +3295,9 @@ is read at the player's pace.
   mech comes through the gate. Helm's lines have a sound of their own, low,
   and the same one each time, so that the voice is known before it is named.
   `docs/MUSIC.md` is to say so when it is built.
-- **The option** (proposed, with the options when they come): story in full,
-  radio only, or off. Orders are always shown.
+- **The option:** story in full, radio only, or off. Orders are always
+  shown. The save keeps it, and until there are options it is set from the
+  address: `?story=full`, `?story=radio`, `?story=off`.
 
 ### The script
 
@@ -3752,18 +3754,29 @@ the end.
   the scene with the simulation, stands the camera where it says, and poses
   the mech's and the rival's rigs (`src/art/mech.js`, `src/art/rival.js`);
   `src/hud.js` draws the bars and the box.
-- **A scene is data like this** (a sketch, not the last word):
+- **A scene is data like this** (the shapes are written out at the top of
+  `src/story.js`):
 
   ```js
   { id: 'deck-meet', stage: 2, on: 'arena', beats: [
-    { shot: { at: 'mech', from: [3, 4, -14], look: 'boss' }, hold: 1.5 },
-    { shot: { at: 'boss', from: [-6, 3, 10], look: 'boss', to: [-4, 3, 7] },
-      pose: { boss: 'back-turned' }, hold: 2 },
-    { say: ['ROOK', 'The frame that put out Meridian. I asked Helm for you.'],
-      pose: { boss: 'turn' } },
+    { shot: { at: 'mech', from: [3, 4, -14], look: 'rival' }, hold: 1.5,
+      pose: { rival: 'back' } },
+    { say: ['rook', 'The frame that put out Meridian. I asked Helm for you.'],
+      shot: { at: 'rival', from: [-6, 3, 10], to: [-4, 3, 7], look: 'rival', time: 5 },
+      pose: { rival: 'still' } },
     // ...
   ] }
   ```
+
+  A beat is a line (`say`: who, and the words), or a wait (`hold`, seconds)
+  or a moment with no words that waits for the fire control (`beat`). Its
+  `shot` stands the camera `from` so far to the side of, above and ahead of
+  its `at`, looking at its `look` ("ahead" is from the one towards the
+  other), and may move `to` another place in `time`; `{ play: true }` is the
+  game's own camera, which an opening scene ends on. `pose` names a pose of
+  the mech's or the rival's rig, `move` draws one of them so far from where
+  the simulation has it, and `fx` is handed to the place's art. A shot, a
+  pose and a move stay until a later beat changes them.
 
 - **Poses** are few, and most are ones a rig already takes in play: the
   rival kneeling (the hall), looking up (the dish), holding beside the mech
