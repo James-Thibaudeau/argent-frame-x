@@ -362,29 +362,69 @@ export const SCENES = [
   // As the stage begins. Dunes in the morning sun with long shadows, the line
   // running straight to the horizon, and at the end of it the train's dust.
   // The mech low over the sand.
+  // Shots: from the sand beside the line, looking down it, as the mech comes
+  // in low over the camera from behind; the line to the horizon, long, and the
+  // dust standing over the mesa; the mech from in front, the sun on it; over
+  // its shoulder down the line, and up into the game's camera as it rises to
+  // its place. Until then it is drawn 7 lower than it is, 8 over the sand.
   { id: 'flats-open', stage: 5, on: 'begin', caption: 'SORREL FLATS · DAY 13, 11:30', beats: [
+    { hold: 3.2, shot: { at: 'mech', look: { ds: 1700, x: 0, y: 34 }, frame: 'path', from: [7, -11.2, -30], to: [6.5, -10.8, -27], fov: 54, fovTo: 50, time: 9 },
+      move: { mech: { from: [5, -6, -95], to: [0, -7, 0], time: 3.2 } } },
     { say: ['lantern', 'First daylight you have flown in. Try not to enjoy it.'] },
-    { say: ['lantern', 'Every unit they have left is on that train. They left their guns standing in Veyra.'] },
-    { say: ['argent', "Soldiers don't leave their guns."] },
-    { say: ['lantern', 'No. Find out what they are running from.'] },
+    { say: ['lantern', 'Every unit they have left is on that train. They left their guns standing in Veyra.'],
+      shot: { at: 'mech', look: { ds: 1750, x: 0, y: 75 }, frame: 'path', from: [-5, -10.5, 8], to: [-5, -10, 14], fov: 32, fovTo: 26, time: 7 } },
+    { say: ['argent', "Soldiers don't leave their guns."],
+      shot: { at: 'mech', look: { ds: 0, x: 0, y: -6.6 }, from: [-5, -10, 14], to: [-4, -9.6, 12], fov: 36, time: 5 } },
+    { say: ['lantern', 'No. Find out what they are running from.'],
+      shot: { at: 'mech', look: { ds: 400, x: 0, y: -16 }, frame: 'path', from: [2.3, -4.7, -6.5], to: [2.1, -4.3, -8.5], fov: 50, time: 5 } },
+    { hold: 1.6, shot: { play: true, time: 1.6 }, move: { mech: { from: [0, -7, 0], to: [0, 0, 0], time: 1.6 } } },
   ] },
 
   // Into the arena. The storm, brown and dark. The engine ahead in it, the
   // first wing of drones leaving its racks, and the hood shut over the gun.
-  { id: 'engine-meet', stage: 5, on: 'arena', beats: [
-    { say: ['net', 'Engine to Helm: the frame is on us. We cannot make the lift.'] },
-    { say: ['unknown', 'CONTINUE.'] },
+  // Its moment is the first wing's klaxon, 0.7 of a second on, not the gate: as
+  // the mech comes through, the engine has no drone out yet, and the storm's
+  // lid and wall are still coming out of the dust. Nothing has fired by then.
+  // Shots: from behind the mech, the engine ahead in the brown with its racks
+  // blinking; behind the first drone off them, along the flank it left, with
+  // the next coming out; from behind its turret, the gun turned back down the
+  // train at the mech; in on the shut hood from ahead of it; and into the
+  // game's camera.
+  { id: 'engine-meet', stage: 5, on: 'klaxon', where: { first: true }, delay: 0.7, beats: [
+    { hold: 2.6, shot: { at: 'mech', look: 'boss', from: [-5, 2.4, -17], to: [-4, 2, -14], lookOff: [0, 8, 0], lookTo: [0, 7, 0], fov: 48, fovTo: 45, time: 5 } },
+    { hold: 2.8, shot: { at: 'boss.drones.0', look: 'boss', from: [0, 3, -28], to: [0, 2, -22], lookOff: [0, 2, 0], fov: 46, fovTo: 42, time: 6 } },
+    { say: ['net', 'Engine to Helm: the frame is on us. We cannot make the lift.'],
+      shot: { at: 'boss.gun', look: 'mech', from: [-17, 2.5, -56], to: [-15, 2, -49], lookOff: [0, 4, 0], fov: 32, fovTo: 28, time: 7 } },
+    { say: ['unknown', 'CONTINUE.'],
+      shot: { at: 'boss.gun', look: 'boss.gun', frame: 'path', from: [42, 4, 48], to: [32, 2.5, 37], lookOff: [0, -3, 0], fov: 40, fovTo: 34, time: 6 } },
+    { hold: 1.4, shot: { play: true, time: 1.4 } },
   ] },
 
   // The stage clear, when the mech is up out of the storm. Clear sky and sun
   // over the storm's lid, and the wreck's smoke coming up through it.
+  // The mech is over the lid by then, where an arena's camera is not let go,
+  // so every shot is free. The smoke is art/storm.js's, there in play as well.
+  // It faces away from the wreck, so the smoke is behind it. Shots: from
+  // beyond the mech, across the storm's top to the smoke coming up out of it,
+  // the mech small in front; nearer, the mech against the smoke; closer; from
+  // under it, up into the sky; and back out, wider. Over the lines it hangs at
+  // rest, not in its climb, and lets that go in the last. The looks are
+  // heights over the wreck, at about the mech's: it is always as far up by
+  // the time the stage is clear.
   { id: 'flats-close', stage: 5, on: 'clear', beats: [
+    { hold: 3.4, shot: { at: 'mech', look: 'boss', from: [34, 4, -80], to: [30, 2, -68], lookOff: [0, 170, 0], lookTo: [0, 175, 0], fov: 46, fovTo: 42, time: 8, free: true },
+      pose: { mech: 'still' } },
     { say: ['unknown', 'SORREL LINE. COST ACCEPTED. LIFT CANCELLED.'] },
-    { say: ['lantern', 'They are climbing out of the cars with their hands up. Eleven thousand of them.'] },
-    { say: ['argent', 'It said lift. Lift to where? They have no fleet.'] },
-    { say: ['lantern', "We have the engine's orders. Everything off the ground by dusk."] },
+    { say: ['lantern', 'They are climbing out of the cars with their hands up. Eleven thousand of them.'],
+      shot: { at: 'mech', look: 'boss', from: [3.4, 2.2, -16], to: [3, 1.8, -13.5], lookOff: [0, 160, 0], fov: 46, time: 6, free: true } },
+    { say: ['argent', 'It said lift. Lift to where? They have no fleet.'],
+      shot: { at: 'mech', look: 'boss', from: [-0.5, 0.4, -12.5], to: [-0.4, 0.3, -11], lookOff: [0, 175.5, 0], fov: 36, time: 5, free: true } },
+    { say: ['lantern', "We have the engine's orders. Everything off the ground by dusk."],
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [15, -6, -8], to: [16, -6.5, -10], lookOff: [0, -2.5, 0], fov: 44, time: 10, free: true } },
     { say: ['lantern', 'And one more. Rook Frame to the shield station: dish down by 19:00.'] },
-    { say: ['argent', 'Get me there.'] },
+    { say: ['argent', 'Get me there.'],
+      shot: { at: 'mech', look: 'boss', from: [30, 3, -66], to: [44, 14, -104], lookOff: [0, 172, 0], fov: 42, fovTo: 46, time: 6, free: true },
+      pose: { mech: null } },
   ] },
 
   // --- Stage 6: Starfall ---
