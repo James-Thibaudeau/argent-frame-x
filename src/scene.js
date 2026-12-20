@@ -159,14 +159,17 @@ export function anchorOf(sim, a, out = { s: 0, x: 0, y: 0 }) {
 
 const smooth = (k) => { const t = k < 0 ? 0 : k > 1 ? 1 : k; return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k;
-const A0 = { s: 0, x: 0, y: 0 }, L0 = { s: 0, x: 0, y: 0 }, ZERO = [0, 0, 0];
+const A0 = { s: 0, x: 0, y: 0 }, L0 = { s: 0, x: 0, y: 0 }, F0 = { s: 0, x: 0, y: 0 }, ZERO = [0, 0, 0];
 
 // A shot, T seconds in: into out go pos and look ([s, x, y] each) and fov.
 export function shotCamera(shot, T, sim, out) {
   const at = anchorOf(sim, shot.at || 'mech', A0), to = anchorOf(sim, shot.look || 'boss', L0);
   // Ahead is from what the camera stands by towards what it looks at, flat;
-  // side is to the right of that.
-  let fs = to.s - at.s, fx = to.x - at.x;
+  // side is to the right of that. (Stage 2's addition: `face`, an anchor, is
+  // what ahead is towards instead, so that a camera can stand in front of one
+  // actor and look at it, on its line to another, however far apart they are.)
+  const toward = shot.face ? anchorOf(sim, shot.face, F0) : to;
+  let fs = toward.s - at.s, fx = toward.x - at.x;
   const d = Math.hypot(fs, fx);
   if (shot.frame === 'path' || d < 0.01) { fs = 1; fx = 0; } else { fs /= d; fx /= d; }
   const k = smooth(T / (shot.time || SHOT_TIME));

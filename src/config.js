@@ -250,7 +250,9 @@ export const CFG = {
   RIVAL_GUN_FUSE: 1.6,      // seconds from a circle appearing to its shell landing
   RIVAL_GUN_RADIUS: 10,
   RIVAL_GUN_DAMAGE: 1,
-  RIVAL_REEL: 0.6,          // beaten, it reels for this long, then leaves
+  RIVAL_FALL: 60,           // beaten in the air on the deck, it comes down this fast (a second, each second)
+  RIVAL_REEL: 0.6,          // ...and once down it reels for this long, then leaves
+  RIVAL_GONE: 0.5,          // the stage is called clear no sooner than this after it is through the shield
   RIVAL_LEAVE_SPEED: 150,
   // Stage 3's boss: a walker on four legs. Its hull turns everything aside, and
   // it falls when two of its legs are destroyed. Where it is measured from:

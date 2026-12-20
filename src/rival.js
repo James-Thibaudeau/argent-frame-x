@@ -555,15 +555,35 @@ function step(sim, boss, dt) {
   }
 }
 
-// Beaten: it reels where it is, then goes, up and away from the mech and out
-// through the shield. Nothing holds it in any more.
+// Beaten: it comes down onto whatever is under it (the deck, or the top of a
+// piece of cover) and reels there, then goes, up and away from the mech and
+// out through the shield. Nothing holds it in any more. The stage is not
+// called clear until it is through.
 function leave(sim, boss, dt) {
   if (boss.dish) { leaveDish(sim, boss, dt); return; }
   const p = sim.player, a = sim.stage.arena;
   boss.ps = boss.s; boss.px = boss.x; boss.py = boss.y;
   boss.flash = Math.max(0, boss.flash - dt);
-  if (boss.ai !== 'gone') { boss.ai = 'gone'; boss.aiT = CFG.RIVAL_REEL; boss.rushing = false; boss.charge = 0; boss.grounded = false; }
+  if (boss.ai !== 'gone') { boss.ai = 'gone'; boss.aiT = CFG.RIVAL_REEL; boss.rushing = false; boss.charge = 0; boss.down = false; }
+  if (!boss.shell) sim.clearT = Math.max(sim.clearT, CFG.RIVAL_GONE);
+  if (!boss.down) {
+    // Down, its way across bleeding off: the deck's guns and the fight are over.
+    const keep = Math.exp(-4 * dt);
+    boss.vs *= keep; boss.vx *= keep;
+    boss.vy = boss.grounded ? 0 : Math.max(Math.min(boss.vy, 0) - CFG.RIVAL_FALL * dt, -45);
+    boss.s += boss.vs * dt; boss.x += boss.vx * dt; boss.y += boss.vy * dt;
+    boss.speed = Math.hypot(boss.vs, boss.vx, boss.vy);
+    confine(boss, a);
+    const ground = solid(boss, a, sim.arenaObstacles);
+    if (ground === null) { boss.grounded = false; return; }
+    // On its feet, or on one knee: down, beaten (a scene may stand on this).
+    boss.down = true; boss.grounded = true; boss.groundY = ground;
+    boss.vs = boss.vx = boss.vy = boss.speed = 0;
+    sim.events.push({ type: 'foeland', s: boss.s, x: boss.x, y: ground, hard: 1.5, beaten: true });
+    return;
+  }
   boss.aiT -= dt;
+  if (boss.aiT <= 0) boss.grounded = false;
   let ws = 0, wx = 0, wy = 0;
   if (boss.aiT <= 0) {
     const ds = boss.s - p.s, dx = boss.x - p.x, d = Math.hypot(ds, dx) || 1;

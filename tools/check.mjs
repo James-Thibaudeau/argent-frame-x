@@ -1835,6 +1835,17 @@ for (const throttle of [-1, 0, 1]) {
   ok('...it reels, then leaves through the shield before the stage is called clear', !!pass && !!clear && pass.t - down.t > CFG.RIVAL_REEL && pass.t < clear.t - 0.3
     && risen > D.radius + 20 && below === 0 && b.y > D.floorY + 40 && g.state === 'clear' && r.of('shellpass').length === 1, pass ? `out ${(pass.t - down.t).toFixed(2)} s after it is beaten` : 'never out');
   ok('...and nothing of its attacks is left behind', g.beam === null && g.eShots.length === 0 && r.of('efire').length === 0 && r.of('windup').length === 0 && r.of('hurt').length === 0 && !b.rushing);
+  // (Stage 2's) Beaten in the air, it comes down onto the deck first, where
+  // deck-part has it kneel: a foeland marked beaten, and only then it goes.
+  g = duel(); b = g.boss; q = g.player;
+  put(q, 0, 0);
+  play(g, CFG.RIVAL_INTRO + 3, NONE, () => put(q, 0, 0));
+  b.y = D.floorY + 14; b.vy = 0; b.grounded = false;
+  b.hp = 0;
+  r = play(g, 6, NONE);
+  const fell = r.of('foeland').filter((e) => e.beaten), out = r.of('shellpass')[0], done = r.of('clear')[0];
+  ok('beaten in the air on the deck, the rival comes down onto it before it leaves', fell.length === 1 && Math.abs(fell[0].y - D.floorY) < 0.5 && !!out && !!done
+    && out.t - fell[0].t > CFG.RIVAL_REEL && done.t - out.t >= CFG.RIVAL_GONE - DT, fell.length ? `down ${(fell[0].t - r.of('bossdown')[0].t).toFixed(2)} s after it is beaten` : 'never down');
   g = about('rush'); b = g.boss;
   play(g, CFG.RIVAL_WINDUP.rush - 0.1);
   b.hp = 0;
