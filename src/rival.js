@@ -584,9 +584,9 @@ function leave(sim, boss, dt) {
   if (out && !boss.shell) { boss.shell = true; sim.events.push({ type: 'shellpass', s: boss.s, x: boss.x, y: boss.y }); }
 }
 
-// The fight is over: at the dish the mech is flown out over the far rim once
-// the rival has gone (dish.js). On the deck the stage is clear, and the mech
-// stays the player's.
+// The fight is over: at the dish the mech is flown from then on, back to
+// watch the dish come down and out over the far rim after the rival
+// (dish.js). On the deck the stage is clear, and the mech stays the player's.
 function flown(sim, boss) { return boss.dish ? flownDish(sim, boss) : null; }
 
 export const rival = { spawn, step, leave, flown };

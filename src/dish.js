@@ -34,8 +34,9 @@
 //     in the wreck and a power pickup by it. The rival gets up out of the
 //     wreck, its fins coming back to it, looks up at the sky for a while, and
 //     goes straight up. Once it has gone, where the path goes on from the
-//     station (stage 6's), the way on over the far rim is open (sim.exit),
-//     and the mech flies itself out over it (flownDish).
+//     station (stage 6's), the way on over the far rim is open (sim.exit).
+//     From the moment the rival is beaten the mech is flown (flownDish): back
+//     to watch the dish come down, and out over the rim after the rival.
 
 import { CFG } from './config.js';
 import { dropPickup, hurt } from './sim.js';
@@ -370,33 +371,93 @@ export function leaveDish(sim, boss, dt) {
 }
 
 // --- The way on ---------------------------------------------------------------------------
-// Once the rival has gone and the way on is open, the mech is no longer the
-// player's (rival.flown). It takes what the wreck left that is still lying
-// there, the nearest first (the repair on it and the power by it), then
-// turns to the far rim, climbs over the wreck, and flies out over the middle
-// of the rim, where the path takes it (arena.js). After DISH_OUT_PICK it goes
-// out whatever is left. Until the way opens, nothing: the mech is the
-// player's while the dish comes down.
+// From the moment the rival is beaten the mech is no longer the player's
+// (rival.flown): the dish is coming down, and there is one way on. It is flown
+// in one go, with no stops and no turning back:
+//   Back, to watch — away from the mount and from under the bowl, round them
+//     if they are in the way (one circle about the two, until the bowl is
+//     down), to a place on the gate's side in line with what the wreck will
+//     leave (DISH_OUT_WATCH), slowing into it. It faces the rival all the
+//     while, as it did in the fight, so it backs off looking at it.
+//   Out — as the rival takes off it goes after it: over what the wreck left
+//     lying, the nearest the gate first (the power by it and the repair on
+//     it), slowly enough for each to be drawn up to it, and then faster, out
+//     over the middle of the far rim, where the path takes it (arena.js).
+//     What it has gone by it does not go back for.
+// It asks for a velocity, and what it asks for changes only so fast
+// (DISH_OUT_EASE, DISH_OUT_ACCEL), from what the mech was doing when the fight ended; and it
+// turns no faster than DISH_OUT_TURN, slower the nearer it is to facing right.
+// So it neither starts nor stops nor turns in a moment. boss.out is what it
+// asks for, as parts of the mech's top speed.
 export function flownDish(sim, boss) {
-  if (!boss.gone || !sim.exit || sim.exit.open < 1) return null;
-  const p = sim.player, a = sim.stage.arena, high = a.floorY + CFG.DISH_OUT_Y;
-  boss.outT = (boss.outT || 0) + CFG.STEP;
-  let pick = null, near = Infinity;
-  if (boss.outT < CFG.DISH_OUT_PICK) {
-    for (const u of sim.pickups) {
-      const d = Math.hypot(u.s - p.s, u.x - p.x, u.y - p.y);
-      if (d < near && Math.hypot(u.s - a.cs, u.x - a.cx) < a.radius) { near = d; pick = u; }
-    }
+  const p = sim.player, a = sim.stage.arena, d = sim.dish, top = CFG.ARENA_SPEED, high = a.floorY + CFG.DISH_OUT_Y;
+  const [toWatch, overPick, away] = CFG.DISH_OUT_PACE;
+  if (!boss.out) {
+    const v = Math.max(1, Math.hypot(p.vs, p.vx, p.vy) / top);
+    boss.out = { s: p.vs / top / v, x: p.vx / top / v, y: p.vy / top / v };
   }
-  const to = pick || { s: a.exitS + 20, x: a.cx, y: high };
-  const ds = to.s - p.s, dx = to.x - p.x, d = Math.hypot(ds, dx);
-  if (d > 1) turn(p.face, ds / d, dx / d, CFG.DISH_OUT_TURN * CFG.STEP);
-  const ahead = d > 1 ? (p.face.s * ds + p.face.x * dx) / d : 1;
-  // Up over the wreck first, and forward once it faces where it is going (a
-  // little before). Over a pickup it comes down to it, slower: it is drawn in.
-  const over = pick && d < 4, y = over ? pick.y : high;
-  const pace = p.y > high - 3 || over ? (pick ? clamp(d / 20, 0.35, 1) : 1) : 0.25;
-  return { throttle: Math.max(0, ahead) * pace, x: 0, y: clamp((y - p.y) / 4, -1, 1) };
+  const out = boss.out;
+  let ts, tx, ty = high, pace, ls, lx;        // where to, how fast, and what it faces
+  if (boss.act !== 'away') {
+    ts = a.cs + CFG.DISH_OUT_WATCH[0]; tx = a.cx + CFG.DISH_OUT_WATCH[1];
+    ls = boss.s; lx = boss.x;
+    pace = Math.min(toWatch, Math.hypot(ts - p.s, tx - p.x) / CFG.DISH_OUT_SLOW);
+    if (d.fall !== 'down') {
+      // The mount, and where the bowl comes down: one circle about the two.
+      const M = CFG.DISH_MOUNT, [fs, fx, fr] = CFG.DISH_FALL_AT, mr = M.half * Math.SQRT2, gap = Math.hypot(fs - M.s, fx - M.x);
+      const r = (gap + mr + fr) / 2, k = (r - mr) / gap, R = r + CFG.DISH_OUT_CLEAR;
+      const zs = a.cs + M.s + (fs - M.s) * k, zx = a.cx + M.x + (fx - M.x) * k;
+      const cs = zs - p.s, cx = zx - p.x, cd = Math.hypot(cs, cx);
+      if (cd < R) {
+        // In it: out as fast as it goes. Straight to its place if the mount
+        // is not in the way, and if it is, straight away from the mount.
+        const ms = p.s - (a.cs + M.s), mx = p.x - (a.cx + M.x), ml = Math.hypot(ms, mx);
+        const ws = ts - p.s, wx = tx - p.x, wl = Math.hypot(ws, wx) || 1, along = -(ms * ws + mx * wx) / wl;
+        if (along > 0 && along < wl && Math.abs(ms * wx - mx * ws) / wl < mr + CFG.DISH_OUT_CLEAR) { ts = p.s + (ml > 0.5 ? ms / ml : -1) * 40; tx = p.x + (ml > 0.5 ? mx / ml : 0) * 40; }
+        pace = 1;
+      } else {
+        // Out of it, with it in the way: round it, on the side the place is.
+        const ws = ts - p.s, wx = tx - p.x, wl = ws * ws + wx * wx, u = wl > 0 ? clamp((cs * ws + cx * wx) / wl, 0, 1) : 0;
+        if (Math.hypot(cs - ws * u, cx - wx * u) < R) {
+          const side = cs * wx - cx * ws < 0 ? -1 : 1, to = Math.atan2(cx, cs) + side * Math.asin(Math.min(1, (R + 2) / cd));
+          ts = p.s + Math.cos(to) * 40; tx = p.x + Math.sin(to) * 40;
+          pace = toWatch;
+        }
+      }
+      // On the bowl, or up beside it: over the top of all of it first, and then away.
+      let crest = -Infinity, by = false, under = false;
+      for (const o of sim.arenaObstacles) {
+        if (o.name !== 'bowl') continue;
+        crest = Math.max(crest, o.y1);
+        if (p.s > o.s0 - 3 && p.s < o.s1 + 3 && p.x > o.x0 - 3 && p.x < o.x1 + 3) { if (o.y0 > p.y) under = true; else by = true; }
+      }
+      if (by && !under && p.y > high + 4) { ty = crest + CFG.ARENA_STAND + 3; if (p.y < ty - 2) pace = 0; }
+    }
+  } else {
+    // What is lying ahead, the nearest the gate first; then the rim, once it is open.
+    let pick = null;
+    for (const u of sim.pickups) if (u.s > p.s - 1 && Math.hypot(u.s - a.cs, u.x - a.cx) < a.radius && (!pick || u.s < pick.s)) pick = u;
+    const open = !!sim.exit && sim.exit.open >= 1;
+    if (pick) { ts = pick.s; tx = pick.x; pace = overPick; }
+    else if (open) { ts = a.exitS + 20; tx = a.cx; pace = away; }
+    else { ts = a.exitS - 40; tx = a.cx; pace = Math.min(toWatch, Math.max(0, ts - p.s) / CFG.DISH_OUT_SLOW); }
+    ls = ts; lx = tx;
+  }
+  // It turns to what it faces: quicker the further off it is, and no quicker than DISH_OUT_TURN.
+  const fs = ls - p.s, fx = lx - p.x, fl = Math.hypot(fs, fx);
+  if (fl > 3) {
+    const off = Math.abs(Math.atan2(p.face.s * fx - p.face.x * fs, p.face.s * fs + p.face.x * fx));
+    turn(p.face, fs / fl, fx / fl, Math.min(CFG.DISH_OUT_TURN, off * CFG.DISH_OUT_EASE) * CFG.STEP);
+  }
+  // What it asks for comes round to what it wants, and is handed over as the stick would be: along its facing and across it.
+  // (Right over what it is taking, it keeps the way it is going: that is coming up to it.)
+  let ds = ts - p.s, dx = tx - p.x, dl = Math.hypot(ds, dx);
+  if (boss.act === 'away' && dl < 8) { ds = out.s; dx = out.x; dl = Math.hypot(ds, dx); }
+  dl = dl || 1;
+  const as = ds / dl * pace - out.s, ax = dx / dl * pace - out.x, ay = clamp((ty - p.y) / 10, -0.6, 0.6) - out.y;
+  const k = Math.min(ease(CFG.DISH_OUT_EASE, CFG.STEP), CFG.DISH_OUT_ACCEL / top * CFG.STEP / (Math.hypot(as, ax, ay) || 1));
+  out.s += as * k; out.x += ax * k; out.y += ay * k;
+  return { throttle: out.s * p.face.s + out.x * p.face.x, x: out.x * p.face.s - out.s * p.face.x, y: out.y };
 }
 
 // --- What the HUD's box says of it --------------------------------------------------------
