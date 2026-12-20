@@ -1346,7 +1346,8 @@ export async function createView(canvas, stage, rail) {
     // left lying where it fell.
     const beast = [boss, sim.leaving].find((b) => b && b.kind === 'walker');
     if (giant) giant.root.visible = !!beast;
-    if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam);
+    // (Stage 3's story: the scene is handed on, for a foot it draws coming down.)
+    if (beast) giant.animate(beast, dt, A.floorY, fx, camera.position, spot(p.s, p.x, p.y, V3), sim.beam, show);
     // --- The engine: where the simulation has it, and its gun.
     const loco = [boss, sim.leaving].find((b) => b && b.kind === 'loco');
     const unmet = !!unfought && !arena && sim.mode === 'path' && p.s > locoA.entryS - ENGINE_SEEN;

@@ -19,11 +19,22 @@
 // The street that leads here (city.js) is made of the same things, and borrows
 // them: the fronts' picture, the stone, the paving, the noise and the rain.
 //
+// Once the walker is down the plaza's lights are its own again, whatever the
+// mech's power. What the scene after it (veyra-lit) asks of the place, by its
+// fx: `lamps` the plaza's lights going to that, over `rise` seconds; `core`
+// the walker's core's last light, violet, in its well, flaring and dying; and
+// `city` the city outside lighting again out from the square, seen only from
+// over the cloud: the great tower above it, the towers round about through
+// it, and the streets' light under it. None of that is drawn out of a scene,
+// and none of it can be seen from inside the square.
+//
 // Everything is built in the arena's own space: x to the right as you come in,
 // y up, z towards the gate, its middle at x = z = 0.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { PAL } from './materials.js';
+import { Towers, windowMaterial, GLASS, PUNCHED, BANDS, FLATS } from './towers.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -542,13 +553,15 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   // --- The cloud: two sheets of it over the square, lit from below, with the
   // searchlights' spots going over them.
   const BEAMS = [[-118, 62], [60, -128], [134, 40], [-70, -118]];
-  const cloudU = { ...shared, uFog: { value: new THREE.Color() }, uSpots: { value: BEAMS.map(() => new THREE.Vector2()) }, uShift: { value: 0 } };
+  // uOut, uCity: how far out from the middle the city outside is lit again, and
+  // whether it is drawn at all (veyra-lit, below).
+  const cloudU = { ...shared, uFog: { value: new THREE.Color() }, uSpots: { value: BEAMS.map(() => new THREE.Vector2()) }, uShift: { value: 0 }, uOut: { value: 0 }, uCity: { value: 0 } };
   const cloud = (y, shift, order, floor) => {
     const u = { ...cloudU, uShift: { value: shift }, uFloor: { value: floor } };
     const m = mesh(new THREE.CircleGeometry(900, 64).rotateX(Math.PI / 2).translate(0, y, 0), new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uGrid, uTime, uShift, uFloor; uniform vec3 uFog; uniform vec2 uSpots[${BEAMS.length}]; varying vec3 vAt;
+      fragmentShader: `uniform float uGrid, uTime, uShift, uFloor, uOut, uCity; uniform vec3 uFog; uniform vec2 uSpots[${BEAMS.length}]; varying vec3 vAt;
         ${NOISE}
         void main() {
           vec2 p = vAt.xz * 0.011 + uShift + vec2(uTime * 0.012, uTime * 0.005);
@@ -559,6 +572,19 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
           for (int i = 0; i < ${BEAMS.length}; i++) { float d = length(vAt.xz - uSpots[i]); col += vec3(0.5, 0.6, 0.72) * (exp(-d * d / 90.0) + 0.25 * exp(-d * d / 700.0)) * uGrid * (0.4 + n); }
           float a = mix(uFloor, 1.0, smoothstep(0.28, 0.62, n));
           col = mix(col, uFog, smoothstep(170.0, 480.0, r));
+          // The streets outside the square, through the cloud from over it: a
+          // block at a time as the light gets out to it, blurred by the cloud.
+          if (uCity > 0.0) {
+            vec2 q = vAt.xz / 64.0, c = floor(q - 0.5), f = fract(q - 0.5);
+            f = f * f * (3.0 - 2.0 * f);
+            float lit = 0.0;
+            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+              vec2 k = c + vec2(float(i), float(j));
+              float h = pzHash(k + 17.0), d = length((k + 0.5) * 64.0);
+              lit += smoothstep(uOut, uOut - 50.0, d + h * 90.0) * step(${(FRONT + 10).toFixed(1)}, d) * (0.35 + 0.65 * h) * (i == 0 ? 1.0 - f.x : f.x) * (j == 0 ? 1.0 - f.y : f.y);
+            }
+            col += vec3(0.3, 0.19, 0.1) * lit * (0.2 + 0.8 * (1.0 - smoothstep(0.3, 0.8, n))) * smoothstep(890.0, 560.0, r) * uCity;
+          }
           gl_FragColor = vec4(col, a);
         }`,
     }), order);
@@ -578,7 +604,52 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   for (const [x, z] of BEAMS) { vans.box(cornersOf(-z - 2, -z + 2, x - 1.4, x + 1.4, Y, Y + 1.7), DARK); vanGlow.box(cornersOf(-z - 0.7, -z + 0.7, x - 0.7, x + 0.7, Y + 1.7, Y + 2.1), [2.2, 2.4, 2.8]); }
   root.add(vans.mesh(stoneMat), vanGlow.mesh(glowMat));
 
-  root.add(makeRain(shared, Y, rnd));
+  const rain = makeRain(shared, Y, rnd);
+  root.add(rain);
+
+  // --- What the scene after the fight shows of the city outside, from over the
+  // cloud: the great tower going on up out of it, and the towers round about
+  // standing up through it, their windows lit again a block at a time out from
+  // the square. Hidden from inside by the fronts and the cloud, and not drawn
+  // out of the scene at all.
+  const beyond = new THREE.Group();
+  beyond.visible = false;
+  root.add(beyond);
+  const outU = { uOut: cloudU.uOut };
+  const OUT_LIT = 'uniform float uOut; float ctLit(float s, float side) { return 0.6 * smoothstep(s + side, s + side + 12.0, uOut); }';
+  {
+    const heap = new Towers(), crowns = new Mass(51), lamps = new Mass(52), at = seeded(3121);
+    const GLASSY = [[0.06, 0.07, 0.09], [0.09, 0.09, 0.1], [0.05, 0.06, 0.075], [0.11, 0.1, 0.095]];
+    // The great tower, on up from where the square's own stops: set back, and set back again.
+    const face = FRONT - 1, half = FRONT * Math.sin(0.2) + 1;
+    for (const [k, y0, y1] of [[0.8, TALL - 2, TALL + 70], [0.62, TALL + 70, TALL + 150], [0.4, TALL + 150, TALL + 205]]) {
+      heap.block(L, face + 15 - half * k * 0.45, face + 15 + half * k * 0.45, -half * k, half * k, Y + y0, Y + y1, Y, [0.08, 0.09, 0.115], GLASS, 401 + y0, [face, 0], [0.06, 0.065, 0.08]);
+    }
+    for (let i = -5; i <= 5; i++) {
+      const x = i * 3.5 * 0.8;
+      if (Math.abs(x) < half * 0.8 - 1) lamps.box(cornersOf(face + 15 - half * 0.36 - 0.2, face + 15 - half * 0.36, x - 0.13, x + 0.13, Y + TALL, Y + TALL + 70), TOWER.map((v) => v * (i % 5 ? 0.45 : 1)));
+    }
+    lamps.box(cornersOf(face + 15 - 1.2, face + 15 + 1.2, -1.2, 1.2, Y + TALL + 205, Y + TALL + 232), TOWER);
+    // Round about it, out to where the fog takes them; none in the streets that lead off the square.
+    const lanes = [Math.PI, SIDE, SIDE + Math.PI];
+    for (let n = 0; n < 150; n++) {
+      const a = at() * TAU, r = FRONT + 32 + Math.pow(at(), 0.8) * 690;
+      if (lanes.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < (b === Math.PI ? 0.26 : 0.12) + 14 / r)) continue;
+      if (Math.abs(a) < 0.35 && r < FRONT + 80) continue;              // the great tower's own block
+      const [x, , z] = AP(r, a, 0), w = 9 + at() * 14, d = 9 + at() * 14, h = TALL - 10 + Math.pow(at(), 1.6) * 170, s = -z;
+      heap.block(L, s - d, s + d, x - w, x + w, Y, Y + h, Y, GLASSY[n % 4], [GLASS, PUNCHED, BANDS, FLATS][Math.floor(at() * 4)], Math.floor(at() * 900), [r, at() * 70], [0.07, 0.07, 0.08]);
+      if (h > TALL + 60) crowns.box(cornersOf(s - d * 0.6, s + d * 0.6, x - w * 0.6, x + w * 0.6, Y + h, Y + h + 4 + at() * 8), [0.07, 0.075, 0.09]);
+    }
+    const winMat = windowMaterial(outU, OUT_LIT, NOISE);
+    const crownMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
+    const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    for (const m of [heap.mesh(winMat), crowns.mesh(crownMat), lamps.mesh(lampMat)]) { m.frustumCulled = false; beyond.add(m); }
+  }
+
+  // The walker's core's last light, in its well: a lamp that lights the wreck
+  // and whatever stands on it.
+  const last = new THREE.PointLight(PAL.violet.clone().multiplyScalar(0.42), 0, 90, 1.5);
+  scene.add(last);
 
   // --- The light, while the mech is in here; what it was is put back after.
   const FOG = [new THREE.Color(0.031, 0.037, 0.055), new THREE.Color(0.009, 0.011, 0.018)];
@@ -591,6 +662,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   const keyAt = dir(0.35, 0.85, -0.45), rimAt = dir(-0.5, 0.25, 0.8);
   const SODIUM_C = new THREE.Color(...SODIUM);
   let grid = 1, clock = 0, inside = false;
+  let coreT = 0, cityT = 0, of = null;   // since the scene's fx asked for the core's last light, and for the city; in which scene
 
   function enter() {
     root.visible = true;
@@ -608,17 +680,44 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     grid = 1;
   }
 
-  // Once a picture. Returns whether the mech is in here.
-  function frame(sim, dt, camera, fx) {
+  // Once a picture. Returns whether the mech is in here. show: the scene that
+  // is up, if one is (see the top of the file for what its fx can ask).
+  function frame(sim, dt, camera, fx, show = null) {
     const here = sim.mode === 'arena' && sim.player.s > A.entryS - 60, now = here || (approach > 0 && sim.player.s > A.entryS - approach);
     fence.visible = here;                     // it is shut behind the mech, not in front of it
     if (now !== inside) { inside = now; if (now) enter(); else leave(); }
-    if (!inside) return false;
+    last.intensity = 0;
+    if (!inside) { beyond.visible = false; return false; }
     clock += dt;
-    // The city's power goes with the mech's, block by block.
-    // While the walker's pulse gathers it is drawn down, a few blocks at a time.
-    const most = !sim.player.power ? 0 : sim.pulse && !sim.pulse.out ? 1 - 0.4 * sim.pulse.k : 1;
-    grid = grid < most ? Math.min(most, grid + dt / 1.1) : Math.max(most, grid - dt / 0.45);
+    const ask = (show && show.fx) || {};
+    if (show !== of) { of = show; coreT = cityT = 0; }
+    // The city's power goes with the mech's, block by block, until the walker
+    // is down. While its pulse gathers it is drawn down, a few blocks at a time.
+    let most = sim.state === 'clear' ? 1 : !sim.player.power ? 0 : sim.pulse && !sim.pulse.out ? 1 - 0.4 * sim.pulse.k : 1;
+    if (ask.lamps !== undefined) most = ask.lamps;
+    grid = grid < most ? Math.min(most, grid + dt / (ask.rise || 1.1)) : Math.max(most, grid - dt / 0.45);
+
+    // The walker's core's last light: it flares in the well, gutters, and is gone.
+    coreT = ask.core ? coreT + dt : 0;
+    const w = sim.leaving && sim.leaving.kind === 'walker' ? sim.leaving : null;
+    if (coreT > 0 && w && w.core) {
+      const k = clamp(coreT / 0.5, 0, 1) * (1 - clamp((coreT - 2.6) / 3.4, 0, 1)), beat = 0.7 + 0.3 * Math.sin(clock * 23) * Math.sin(clock * 9 + 1);
+      if (k > 0) {
+        CORE.set(w.core.x - A.cx, w.y + CFG.WALKER_HULL[2] + 1.4, -(w.core.s - A.cs)).applyMatrix4(root.matrix);      // over its well
+        fx.glow(CORE, 4.5 + 3.5 * k * beat, PAL.violet, 0.42 * k * beat);
+        fx.glow(CORE, 1.8, PAL.white, 0.25 * k * beat);
+        if (dt > 0 && Math.random() < dt * 30 * k) fx.sparks(CORE, null, 4, PAL.violet, 18, 0.16, 0.8);
+        last.position.copy(CORE); last.intensity = 320 * k * beat;
+      }
+    }
+
+    // The city outside, lit again out from the square, and seen from over the cloud.
+    cityT = ask.city ? cityT + dt : 0;
+    beyond.visible = cityT > 0;
+    cloudU.uCity.value = cityT > 0 ? 1 : 0;
+    cloudU.uOut.value = FRONT + Math.pow(cityT, 1.3) * 52;
+    const over = clamp((EYE.copy(camera.position).applyMatrix4(inverse).y - CLOUD) / 40, 0, 1);
+    rain.visible = over < 0.5;
     const on = grid * (grid > 0.02 && grid < 0.98 ? 0.75 + 0.25 * Math.sin(clock * 60) : 1);
     shared.uGrid.value = grid; shared.uTime.value = clock % 1000;
     shared.uEye.value.copy(camera.position).applyMatrix4(inverse);
@@ -626,7 +725,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     ownMat.color.setScalar(0.8 + 0.2 * Math.sin(clock * 3));
     for (const q of posts) if (on > 0.05) fx.glow(q, 5.5, SODIUM_C, 0.16 * on);
 
-    scene.fog.color.copy(FOG[1]).lerp(FOG[0], grid); scene.fog.near = 60; scene.fog.far = 560;
+    scene.fog.color.copy(FOG[1]).lerp(FOG[0], grid); scene.fog.near = lerp(60, 200, over); scene.fog.far = lerp(560, 1500, over);
     scene.background.copy(scene.fog.color); cloudU.uFog.value.copy(scene.fog.color);
     scene.environmentIntensity = lerp(0.3, 0.62, grid);
     renderer.toneMappingExposure = 1.2;
@@ -642,7 +741,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     });
     return here;
   }
-  const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), CORE = new THREE.Vector3(), EYE = new THREE.Vector3();
 
   return { frame };
 }
