@@ -180,7 +180,8 @@ export const SKY_FRAG = `
         float n = noise(lc * 2.4 + 7.0) * 0.6 + noise(lc * 6.0) * 0.4;
         vec3 rock = vec3(0.32, 0.27, 0.25) * (0.5 + 0.7 * n) * lit;
         rock += vec3(1.6, 0.6, 0.15) * smoothstep(0.7, 1.0, l) * max(0.0, -lc.y) * 1.2;
-        float along = lc.y, wide = lc.x / (0.9 + max(along, 0.0) * 0.22), tail = along > 0.0 ? exp(-along / 9.0) * exp(-wide * wide) : 0.0;
+        // (The tail fades in across the disc's middle, so that no edge shows on a long lens.)
+        float along = lc.y, wide = lc.x / (0.9 + max(along, 0.0) * 0.22), tail = exp(-max(along, 0.0) / 9.0) * exp(-wide * wide) * smoothstep(-0.6, 0.9, along);
         tail *= 1.0 - disc;
         col = mix(col, rock, disc * uSeen);
         col += vec3(1.0, 0.55, 0.3) * tail * 0.4 * uSeen;
@@ -702,7 +703,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   };
   const dir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(root.matrix);
   const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7);
-  let inside = false, clock = 0, flick = 0, armT = -1, gone = 0;
+  let inside = false, clock = 0, flick = 0, armT = -1, gone = 0, lead = 0;
   // Where the way in comes out of cloud: the first stretch drawn as this place.
   const outOf = (stage.sections.find((q) => q.look === 'dish' && q.from < A.entryS) || {}).from;
 
@@ -725,7 +726,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   // on a stretch of the path drawn as the plateau (stage 6's way in and its
   // lift-off, look 'dish'), or past its far rim where the stage ends there.
   // And once a stage that ends the game is clear, the last picture is here.
-  function frame(sim, dt, camera, fx) {
+  function frame(sim, dt, camera, fx, show = null) {
     const s = sim.player.s, last = stage.arenas.at(-1) === A;
     const end = !!ending && sim.state === 'clear';
     const here = end || (sim.mode === 'arena' ? sim.stage.arena === A && s > A.entryS - 60
@@ -739,7 +740,12 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     const d = end ? DOWN : sim.dish || { arm: 'up', fall: 'up', downT: -1 };
     // Past the far rim the dish is down and the shield out, however the run got there.
     const past = end || (sim.mode !== 'arena' && !!A.exitS && s > A.exitS);
-    const since = d.fall === 'down' && !end ? sim.t - d.downT : past ? 60 : -1;
+    // A scene up over the wreck (fx.sky: sky-opens) lets the shield go on
+    // going out, at that rate, while the simulation stands still; what it
+    // drew on is kept (lead), so nothing comes back when play does.
+    if (d.fall !== 'down') lead = 0;
+    else if (show && show.fx.sky) lead += dt * show.fx.sky;
+    const since = d.fall === 'down' && !end ? sim.t - d.downT + lead : past ? 60 : -1;
 
     // The light: dusk, and darker once the shield is out; by night in the last picture.
     gone = since < 0 ? 0 : Math.min(1, since / 3);
@@ -761,10 +767,12 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
       lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
     }
 
-    // The sky: cells go overhead once the arm is down, and all of them once the dish is.
+    // The sky: cells go overhead once the arm is down, and all of them once the
+    // dish is: the hole is over the rival as it gets up out of the wreck, and
+    // the last of them are out about ten seconds after the fall.
     if (d.arm !== 'up' && armT < 0) armT = clock;
     skyU.uGone.value = past ? 0.45 : armT < 0 ? 0 : Math.min(0.45, (clock - armT) / 40);
-    skyU.uDark.value = since < 0 ? 0 : since * since * 6;
+    skyU.uDark.value = since < 0 ? 0 : since * since * 1.6;
     // In the last picture the asteroid is gone: it is what is falling.
     skyU.uSeen.value = since < 0 || end ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
     // The rock: it grows as it comes, and on the climb past the far rim, as the mech goes up to it.

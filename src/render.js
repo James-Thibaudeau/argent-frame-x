@@ -1263,7 +1263,9 @@ export async function createView(canvas, stage, rail) {
         second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
         blade: slash ? slash.blade : swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing, dark: !!ace.dark,
       });
-      if (rival.pose) rival.pose(show ? show.pose.rival || null : null, dt);
+      // (Stage 6's first half: up out of the dish's wreck it looks up at the
+      // sky, in play as in the scene there, so the scene ends on it.)
+      if (rival.pose) rival.pose((show && show.pose.rival) || (ace.dish && ace.ai === 'look' ? 'lookup' : null), dt);
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
       const push = fast || escort ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);

@@ -16,7 +16,9 @@
 // grounded at its side), rest (its back to the gate, leaning on its lance),
 // kneel (down on one knee, vanes hanging), lookup (head back, at the sky), away
 // (looking off to one side), ward (braced behind its fins, arms out) and half
-// (braced so, its head and shoulders turned round over its right shoulder).
+// (braced so, its head and shoulders turned round over its right shoulder);
+// and for the dish, lean (rest, not turned round) and over (standing, its head
+// and shoulders turned round over its right shoulder).
 //
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
@@ -421,6 +423,19 @@ export function buildRival(models) {
       POSE.ward(c);
       rot(torso, -0.06, -0.65, 0); rot(head, 0.1, -1.35, 0.05);
       rot(lance.upper, 0.55, 0, 0.5); rot(lance.fore, -0.4, 0, -0.2);
+    },
+    // Stage 6's first half (the dish): at the dish the rival waits facing the
+    // mount, its back to the gate already, so these are not turned round.
+    // lean: rest as it faces, the lance lying forward on the mount.
+    lean(c) {
+      POSE.rest(c);
+      rot(turn, 0, 0, 0);
+    },
+    // over: standing as still, its head and shoulders turned round over its
+    // right shoulder, at whoever is behind it.
+    over(c) {
+      POSE.still(c);
+      rot(body, 0, -0.45, 0); rot(torso, -0.04, -0.7, 0); rot(head, 0.04, -1.25, 0.05);
     },
   };
   const POSES = Object.keys(POSE);
