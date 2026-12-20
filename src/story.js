@@ -674,7 +674,7 @@ export const SCENES = [
     { say: ['lantern', 'It comes down inside the hour. Nothing we have can turn it.'],
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [-30, 18, -48], to: [-33, 24, -52], lookOff: [8, -5, 10], fov: 46, time: 7 } },
     { say: ['argent', 'Rook.'],
-      shot: { at: 'mech', look: 'rival', from: [1.5, 2.2, -1], lookOff: [0, -0.4, 0], fov: 15, fovTo: 13, time: 4 }, pose: { mech: 'still' } },
+      shot: { at: 'mech', look: 'mech', face: 'rival', from: [2.4, 0.6, 7], to: [2, 0.6, 6], lookOff: [0, 1.5, 0], fov: 30, fovTo: 28, time: 4 }, pose: { mech: 'still' } },
     { hold: 2.5, beat: true,
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [14, -1.2, 4.5], to: [13, -1.2, 4], lookOff: [0, 0.9, 0], fov: 30, time: 3 } },
     { say: ['argent', 'Lantern, I am going up after it.'],
