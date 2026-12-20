@@ -31,6 +31,12 @@
 // showing as it comes. The stones in the way (look 'stone') burn on their
 // undersides and trail fire up behind them.
 //
+// Coming up under it the asteroid is all there is: from CLOSE short of the seam
+// the body swells past the picture's edges (bodyAngle), rock and plating and
+// red lamps from side to side. Then its smoke closes in and it is lost in it,
+// and only then is the seam's cliff shown, in smoke of its own (veiled) that
+// thins from the near side: it comes out of the smoke, as the same rock.
+//
 // What is drawn in the path's coordinates is made once. The light of each part
 // of the way is in LIGHT, eased from one into the next.
 
@@ -90,6 +96,18 @@ function heated(material, color, uniforms) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = heat;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeat; uniform float uBurn;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(${color.join(', ')}) * vHeat * vHeat * uBurn;`);
+  };
+  return material;
+}
+
+// A material in smoke of its own, on top of the scene's fog: uVeil is how thick
+// it is, one over how far can be seen into it (0: none).
+function veiled(material, uniforms) {
+  material.customProgramCacheKey = () => 'veiled';
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uVeil;')
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(vFogDepth * uVeil, 0.0, 1.0));\n#endif');
   };
   return material;
 }
@@ -262,8 +280,21 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   // --- The seam, kept out of sight until the climb is near it ---------------------------
   const rockSolid = new Mass(71), rockGlow = new Mass(73);
   const rock = buildRock({ scene, stage, lights, tools, Mass, solid: rockSolid, glow: rockGlow, floorY, wallX, renderer, solidMat });
-  rock.root.add(rockSolid.mesh(solidMat), rockGlow.mesh(glowMat));
+  // It is shown in smoke of its own, which thins: materials of its own for
+  // that, all but the frames' leaves (far along the seam, and the world's).
+  const veilU = { uVeil: { value: 0 } };
+  rock.root.traverse((o) => { if (o.material && o.material !== solidMat) veiled(o.material, veilU); });
+  rock.root.add(rockSolid.mesh(veiled(solidMat.clone(), veilU)), rockGlow.mesh(veiled(glowMat.clone(), veilU)));
   rock.root.visible = false;
+  // The top of the climb, in order: the asteroid swells from CLOSE and is past
+  // the picture's edges by FILLS; its smoke closes in over SMOKE; it is lost in
+  // it over LOST; and from SHOWN the cliff comes out of it, over VEIL.
+  const CLOSE = SEAM - 1340, FILLS = SEAM - 700, FULL = 1.0;
+  const SMOKE = [SEAM - 900, SEAM - 640], LOST = [SEAM - 740, SEAM - 660], SHOWN = SEAM - 660, VEIL = 170, THICK = 1 / 260;      // THICK: the cliff is 340 off when it is shown
+  const between = (s, [a, b]) => smooth((s - a) / (b - a));
+  // How big the asteroid looks from s (its radius, in radians): the sky's own
+  // growing (rockAngle), and from CLOSE on up to all of the picture and more.
+  const bodyAngle = (s) => { const a = rockAngle(s, RIM); return a + (FULL - a) * smooth(Math.pow(clamp((s - CLOSE) / (FILLS - CLOSE), 0, 1), 1.8)); };
 
   // --- The drop ship, where the mech is let go from ------------------------------------------
   const ship = buildDropship({ tools, Mass, solidMat, glowMat });
@@ -712,6 +743,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3, fog: false, transparent: true, emissive: new THREE.Color(0.09, 0.03, 0.02) });
     const lm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true });
     bodyMats.push(pm, lm);
+    for (const m of [mat, pm]) m.userData.tone = m.color.clone();
     for (const mm of [plate.mesh(pm), lampsM.mesh(lm)]) { mm.renderOrder = -8; body.add(mm); }
   }
   body.visible = false;
@@ -721,7 +753,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   const foe = { tint: 1, lamp: 1 };
   const mine = {}, theirs = {}, mixed = {};
   const keyDir = new THREE.Vector3(), V = new THREE.Vector3(), W = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
-  const BELOW = new THREE.Vector3(0.2, -1, 0.3).normalize(), SMOKE = [0.075, 0.03, 0.03];
+  const BELOW = new THREE.Vector3(0.2, -1, 0.3).normalize(), SMOKE_COL = [0.075, 0.03, 0.03];
   let clock = 0, skinT = -1, bolt = 0;
 
   function lightAt(s, out) {
@@ -756,8 +788,9 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const inCore = !!A && A.look === 'core';
     ship.root.visible = !arena && s < SHIP_SEEN;
     const drop = !arena && s < PULL + 60, climb = !arena && s > RIM - 60;
-    const near = inCore || (!arena && s > SEAM - 720);
+    const near = inCore || (!arena && s > SHOWN);
     rock.root.visible = near;
+    veilU.uVeil.value = arena ? 0 : THICK * (1 - smooth((s - SHOWN) / VEIL));
     both.visible = climb && s < SEAM;
     if (both.visible) { splitFrame(sim); fieldFrame(sim); }
     if (inCore) {
@@ -773,9 +806,9 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     // top of the climb the burning rock's smoke closes in, and the cliff the
     // seam is cut into comes out of it.
     lightAt(s, mine);
-    const smoke = !arena ? smooth((s - (SEAM - 1050)) / 330) : 0;
+    const smoke = !arena ? between(s, SMOKE) : 0;
     if (smoke > 0) {
-      mine.fog = mine.fog.map((v, j) => lerp(v, SMOKE[j], smoke));
+      mine.fog = mine.fog.map((v, j) => lerp(v, SMOKE_COL[j], smoke));
       mine.near = lerp(mine.near, 25, smoke); mine.far = lerp(mine.far, 520, smoke);
     }
     if (s > SEAM - 300) {
@@ -925,16 +958,18 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     climbSky.visible = climb && into < 1;
     rock.sky.visible = near && into > 0;
     climbU.uAlpha.value = 1 - into;
-    const grow = rockAngle(s, RIM);
-    climbU.uGrow.value = grow / 0.045 * 0.82;          // inside the body's edge: only its glow and its tail show
+    const grow = bodyAngle(s);
+    climbU.uGrow.value = Math.sin(grow) / 0.045 * 0.82;          // inside the body's edge: only its glow and its tail show
     climbU.uSeen.value = 1 - smoke; climbU.uDim.value = 0.75 * (1 - 0.55 * smoke);
     climbU.uSmoke.value = smoke; climbU.uSmokeCol.value.copy(scene.fog.color);
-    const fade = (1 - 0.9 * smoke) * (1 - smooth((s - (SEAM - 700)) / 200));
+    const fade = (1 - 0.5 * smoke) * (1 - between(s, LOST));       // dimmed by its smoke, then lost in it
     body.visible = climb && s > ROCKFALL - 30 && fade > 0;
     if (body.visible) {
       body.position.copy(camera.position).addScaledVector(ROCK_DIR, BODY_D);
       body.scale.setScalar(BODY_D * Math.sin(grow));
-      for (const m of bodyMats) m.opacity = fade;
+      // Close to, it is as dark as the cliff that comes out of its smoke.
+      const dark = 1 - 0.5 * smooth((s - CLOSE) / (FILLS - CLOSE));
+      for (const m of bodyMats) { m.opacity = fade; if (m.userData.tone) m.color.copy(m.userData.tone).multiplyScalar(dark); }
       burnU.uBurn.value = 0.8 + 0.2 * Math.sin(clock * 1.7);
     }
     tailU.uOn.value = 1;
