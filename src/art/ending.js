@@ -17,12 +17,17 @@
 //     fades. While one burns its light is on the plateau (flash).
 //   And a while in, one light that does not burn out, blue, slowing as it
 //     comes down over the peaks: the mech coming home.
+//   And as it comes over them, a second light, on the ground by the bowl: the
+//     Rook Frame's lamp, lit (LAMP). It comes up as Lantern reports it on the
+//     radio (story.js, `second-beacon`, whose delay is its time), and beats
+//     slowly from then on.
 //
 // All of it is drawn FAR off, in the dish's place's own space (x right as you
 // come in, y up, z towards the gate, the middle at x = z = 0): past the peaks,
 // inside the sky, so that the peaks stand in front of it.
 
 import * as THREE from 'three';
+import { CALLS } from '../story.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -49,6 +54,12 @@ const RATE = [16, 110], RATE_RISE = 7, FIREBALL = [0.8, 2.0], FIRST_FIREBALL = 1
 // The mech's light: when it shows, how long it takes to come down, and where
 // from and to (elevation, and how far to the left of where the camera looks, in radians).
 const HOME = { at: 5.5, time: 17, from: [0.55, 0.34], to: [0.09, 0.14] };
+// The second lamp: when it comes up (as its call is said), how long that
+// takes, where it lies (x, up off the plateau's floor, z: on the ground at the
+// foot of the bowl, on the camera's side of it), its colour (the rival's
+// lamps', PAL.ember) and its size.
+const BEACON = CALLS.find((c) => c.id === 'second-beacon');
+const LAMP = { at: BEACON ? BEACON.delay : 16, rise: 1.2, where: [34, 1.6, -24], hot: [2.6, 0.85, 0.18], size: 7 };
 
 const STREAK_VERT = `
   attribute vec2 at; attribute vec4 shape; attribute vec3 hot;
@@ -71,6 +82,14 @@ const STREAK_FRAG = `
     else col = vHot * (pow(ca, vShape.z) * core * 0.5 + head * 1.6);
     gl_FragColor = vec4(col * vShape.y, 1.0);
   }`;
+
+// The second lamp: a quad that faces the camera, a hard point in a soft halo.
+const LAMP_VERT = `
+  uniform float uSize; varying vec2 vAt;
+  void main() { vAt = position.xy * 2.0; vec4 mid = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); gl_Position = projectionMatrix * (mid + vec4(position.xy * uSize, 0.0, 0.0)); }`;
+const LAMP_FRAG = `
+  uniform vec3 uHot; uniform float uGain; varying vec2 vAt;
+  void main() { float r2 = dot(vAt, vAt); gl_FragColor = vec4(uHot * uGain * (exp(-r2 * 180.0) * 2.0 + exp(-r2 * 9.0) * 0.18), 1.0); }`;
 
 // root: the dish's place, whose matrix takes its space to the world's;
 // inverse, the other way. radiant: where the asteroid was, in its space.
@@ -96,6 +115,15 @@ export function buildEnding({ root, inverse, radiant, seed = 6161 }) {
   }));
   mesh.frustumCulled = false; mesh.visible = false;
   root.add(mesh);
+
+  const lampU = { uHot: { value: new THREE.Color(...LAMP.hot) }, uGain: { value: 0 }, uSize: { value: LAMP.size } };
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: lampU, vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  lamp.position.set(LAMP.where[0], LAMP.where[1], LAMP.where[2]);     // over the floor, once view() knows where that is
+  lamp.frustumCulled = false; lamp.visible = false;
+  root.add(lamp);
 
   let rnd = seeded(seed), t = 0, small = 0, nextBall = FIRST_FIREBALL, homeShown = false;
   // Where the camera looks, as an angle off the radiant and round it.
@@ -206,6 +234,10 @@ export function buildEnding({ root, inverse, radiant, seed = 6161 }) {
     while (small >= 1) { small -= 1; meteor(false); }
     if (t >= nextBall) { meteor(true); nextBall = t + lerp(FIREBALL[0], FIREBALL[1], rnd()); }
     if (!homeShown && t >= HOME.at) { homeShown = true; home(); }
+    // The second lamp: up as its call is said, and beating slowly.
+    const up = smooth(clamp((t - LAMP.at) / LAMP.rise, 0, 1));
+    lamp.visible = up > 0;
+    lampU.uGain.value = up * (0.8 + 0.2 * Math.sin((t - LAMP.at) * 2.4));
 
     n = 0;
     flash.k = 0;
@@ -260,7 +292,7 @@ export function buildEnding({ root, inverse, radiant, seed = 6161 }) {
   // The picture gone (a new run): it starts again from the beginning next time.
   function stop() {
     if (!mesh.visible && !t) return;
-    mesh.visible = false;
+    mesh.visible = false; lamp.visible = false;
     rnd = seeded(seed); t = 0; small = 0; nextBall = FIRST_FIREBALL; homeShown = false;
     live.length = 0;
     flash.k = 0;
@@ -270,6 +302,7 @@ export function buildEnding({ root, inverse, radiant, seed = 6161 }) {
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), aim = new THREE.Vector3();
   function view(camera, floorY) {
     const k = smooth(clamp(t / VIEW.drift, 0, 1)), E = VIEW.eye, L = VIEW.look;
+    lamp.position.y = floorY + LAMP.where[1];
     eye.set(lerp(E[0][0], E[1][0], k), floorY + lerp(E[0][1], E[1][1], k), lerp(E[0][2], E[1][2], k));
     look.set(lerp(L[0][0], L[1][0], k), floorY + lerp(L[0][1], L[1][1], k), lerp(L[0][2], L[1][2], k));
     aim.subVectors(look, eye).normalize();

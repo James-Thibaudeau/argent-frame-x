@@ -127,6 +127,7 @@ function spawn(sim, a) {
     shotsLeft: 0, shotCd: 0, fired: 0,
     laser: null,              // the great laser: { state: 'gather' | 'fire', t, time, k, s, x, y, ds, dx, dy, len, hit, burnt: [] }
     again: false,             // the beam being made is the second of two
+    third: false,             // the face has been told to be down to a third ('facethird')
     goal: null, goalT: 0,     // where a scuttle is going, and how long it has left
     thrown: [],               // claws in the air: { side, from, s, x, t, box }
     fallen: [],               // ...and lying where they came down: the boxes
@@ -544,7 +545,10 @@ function stepLaser(sim, c, dt) {
   if (!seen(sim, c)) { if (hit.box && hit.box.rod !== undefined && !z.burnt.includes(hit.box.rod)) z.burnt.push(hit.box.rod); }
   else if (!z.hit && sim.state === 'play') { z.hit = true; hurt(sim, CFG.CRAB_BEAM_DAMAGE, 'laser', true); }
   if (z.t > 0) return;
-  // Spent. The rods that stood it fall.
+  // Spent: it has burnt for all its time. seen: whether it saw the mech;
+  // rods: how many rods stood it.
+  sim.events.push({ type: 'laserdone', s: z.s, x: z.x, y: z.y, seen: z.hit, rods: z.burnt.length, again: c.again });
+  // The rods that stood it fall.
   for (const rod of z.burnt) {
     const box = sim.arenaObstacles.find((o) => o.rod === rod);
     if (!box) continue;
@@ -889,6 +893,12 @@ function step(sim, c, dt) {
   stepScissors(sim, c, dt);
   stepSnap(sim, c);
   stepLaser(sim, c, dt);
+  // The face down to a third of what it had, once: where it gets there, or
+  // as the lens goes dark if it was lit then.
+  if (!c.third && c.phase === 2 && !c.laser && c.face.hp > 0 && c.face.hp <= c.face.maxHp * CFG.CRAB_TWICE) {
+    c.third = true;
+    sim.events.push({ type: 'facethird', s: c.face.s, x: c.face.x, y: c.face.y });
+  }
   stepShell(sim, c);
   stepThrown(sim, c, dt);
   stepMites(sim, c, dt);

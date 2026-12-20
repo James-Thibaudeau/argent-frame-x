@@ -152,7 +152,11 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
 
   // c: the crab as the simulation has it. fx: where its sparks go (fx.js).
   // mech: where the mech is, in the scene, for its mites to face.
-  function animate(c, dt, fx, mech) {
+  // show: the cutscene that is up, or null. With `end` in its fx (helm-ends,
+  // the crab down) its lamps flicker until end.dark seconds into the scene,
+  // and each cable holds on until its time in end.letgo, one at a time. Both
+  // then go as they do in play (out, and drawn up), so nothing jumps after.
+  function animate(c, dt, fx, mech, show = null) {
     state.t += dt;
     const t = state.t, h = c.hull, floor = arena.floorY;
     spot(h.s, h.x, h.y, Q); spot(h.s + h.hs, h.x + h.hx, h.y, AHEAD); AHEAD.sub(Q).normalize();
@@ -166,7 +170,11 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
     shell.matrixWorldNeedsUpdate = true;
 
     // Its lamps: steady, burning up as the lens gathers, out once it is done for.
-    state.lit = lerp(state.lit, c.ended ? 0.05 : 1, ease(c.ended ? 3 : 2, dt));
+    const end = c.ended && show && show.fx.end;
+    if (end && show.t < end.dark) {
+      const k = show.t / end.dark, n = Math.sin(t * 37.1) * Math.sin(t * 11.3 + 1.7) + 0.35 * Math.sin(t * 5.3);
+      state.lit = n > 0.25 * k ? 1 - 0.5 * k : 0.12;
+    } else state.lit = lerp(state.lit, c.ended ? 0.05 : 1, ease(c.ended ? 3 : 2, dt));
     const beat = 0.75 + 0.25 * Math.sin(t * (10 + 30 * gathering));
     shellMats.glow.color.setScalar(state.lit * (1 + 2.4 * gathering * beat + 1.6 * firing + 0.6 * c.open));
     shellMats.armor.color.copy(startPaint).multiplyScalar(c.ended ? lerp(0.35, 1, state.lit) : 1);
@@ -276,10 +284,11 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
     const lit = c.phase === 2 || c.ai === 'open' || c.ai === 'cables' ? (c.ended ? 0 : 1) : 0.25;
     cableGlow.uniforms.uTime.value = t;
     cableGlow.uniforms.uGain.value = state.lit * lit * (1 + 1.5 * gathering);
-    for (const q of cables) {
+    cables.forEach((q, i) => {
       shellAt(c, q.at[0], q.at[1], q.at[2], P1);
       // Coming down onto it, it reaches as far as `held` says; let go, it is drawn up.
-      q.held = c.ai === 'cables' ? held : lerp(q.held, held, ease(held > q.held ? 8 : 1.2, dt));
+      const hold = end && show.t < (end.letgo[i] ?? 0) ? 1 : held;
+      q.held = c.ai === 'cables' ? held : lerp(q.held, hold, ease(hold > q.held ? 8 : 1.2, dt));
       q.end.s = lerp(q.top.s, P1.s, q.held); q.end.x = lerp(q.top.x, P1.x, q.held); q.end.y = lerp(q.top.y - 4, P1.y, q.held);
       spot(q.top.s, q.top.x, q.top.y, A1); spot(q.end.s, q.end.x, q.end.y, C1);
       const len = A1.distanceTo(C1);
@@ -292,7 +301,7 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
         mesh.visible = len > 1;
       }
       cableGlow.uniforms.uLen.value = len;
-    }
+    });
 
     // The mites: facing the mech, banking as they go round it.
     mites.forEach((g, i) => {
