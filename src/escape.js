@@ -167,6 +167,9 @@ export function pickUp(sim, from, startS = 0) {
   }
   sim.mode = 'path';
   p.s = p.ps = Math.max(a.exitS + 0.5, startS);
+  // What was laid behind the door is not said or seen again (the radio's
+  // calls on the way in, the scenery's cues).
+  while (sim.cueIdx < st.cues.length && st.cues[sim.cueIdx].at < p.s) sim.cueIdx++;
   sim.arenaObstacles = a.cover;
   if (a.boss === 'hall') {
     sim.arenaObstacles = a.cover.filter((o) => o.relay === undefined);
@@ -244,7 +247,9 @@ export function stepEscort(sim, dt) {
     // last of it to the mech, or to the mech flying into it.
     const plate = plateAt(sim, E.plate);
     if (plate && d >= E.lance) {
-      if (d >= E.lance + e.lances * 30) {
+      // One every 30 along from its first, however late that is.
+      if (e.lances === 0) e.lanceAt = d;
+      if (d >= e.lanceAt + e.lances * 30) {
         e.lances++;
         if (plate.hp - CFG.ESCORT_LANCE > 4) { plate.hp -= CFG.ESCORT_LANCE; plate.flash = 0.08; }
         sim.events.push({ type: 'lance', s: e.s, x: e.x, y: e.y, to: plate.s });
@@ -254,7 +259,8 @@ export function stepEscort(sim, dt) {
       wantX = CFG.ESCORT_SIDE; wantY = -1;
     }
     if (d >= E.bay && d < E.door) wantRel = 30;
-    if (d >= E.beside) { wantRel = 3; wantX = 9.5; wantY = 0; rate = 1.6; }
+    // Level with the mech by the time the flagship goes up (sunrise).
+    if (d >= E.beside) { wantRel = 3; wantX = 9.5; wantY = 0; rate = 4; }
     if (d >= E.away) { e.act = 'away'; e.aiT = 0; sim.events.push({ type: 'away', s: e.s, x: e.x, y: e.y }); }
   }
 

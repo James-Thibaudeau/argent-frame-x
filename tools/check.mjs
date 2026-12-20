@@ -887,6 +887,12 @@ for (const [at, st] of LATER) {
     const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 40, kills: 0 };
     const sim = createSim(dawn, { from: door, seed: 4, threat: level }), p = sim.player;
     ok('picked up at the door: past it, the rival ahead, the fire behind', p.s > out.from && p.s < out.from + 2 && !!sim.escort && !!sim.fire && sim.fire.s < p.s && sim.mode === 'path' && sim.picked);
+    {
+      const again = createSim(dawn, { from: door, seed: 4, threat: level, noEnemies: true });
+      step(again, NONE, DT);
+      const behind = again.events.filter((e) => e.type === 'say').map((e) => e.id);
+      ok('...and nothing the radio says on the way in is said there', behind.length === 0, behind.join());
+    }
     sim.fire.s = p.s - CFG.FIRE_REACH * 0.5; p.inv = 0; p.dashInv = 0;
     const was = p.hull;
     let caught = false;

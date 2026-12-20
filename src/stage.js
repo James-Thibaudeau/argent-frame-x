@@ -555,7 +555,7 @@ const STAGE_4 = {
   // door (escape.js): it cuts the jammed bulkhead's slot; turns on the mech;
   // fires its lance at the shut one, a plate; races the bay's door; comes out
   // beside the mech, and breaks away.
-  escort: { cut: 320, turn: 380, rush: 500, plate: 900, lance: 720, bay: 1000, door: 1560, mouth: 1600, beside: 1640, away: 1730 },
+  escort: { cut: 150, turn: 380, rush: 500, plate: 900, lance: 780, bay: 1000, door: 1560, mouth: 1600, beside: 1640, away: 1730 },
 
   // Which way the path heads, as stage 3's does, and how high it is: it weaves
   // across the line, swings through the wreck and the crossfire, comes round
@@ -703,13 +703,18 @@ const STAGE_4 = {
     // mech: frames coming down, bulkheads closing, wreckage.
     {
       const lo = -(8 + FLOOR_MARGIN), bay = -(11 + FLOOR_MARGIN);
-      gate(OUT + 150, 0, 0, 11, 8, { trigger: OUT + 40, time: 2.6, drop: true }, 'frame');
-      gate(OUT + 320, 2.5, 0.5, 2.8, 6.2, null, 'slot', 0.45);        // the jammed bulkhead, and the rival's cut through it
+      // The jammed bulkhead first, near the door, so that what the rival says of
+      // its slot is over before it turns on the mech.
+      gate(OUT + 150, 2.5, 0.5, 2.8, 6.2, null, 'slot', 0.45);        // the jammed bulkhead, and the rival's cut through it
+      gate(OUT + 300, 0, 0, 11, 8, { trigger: OUT + 190, time: 2.6, drop: true }, 'frame');
       box(OUT + 470, 8, -11 - WALL_MARGIN, -3, lo, lo + 4, 'wreckage');
       box(OUT + 560, 6, 2, 11 + WALL_MARGIN, 3, 8 + FLOOR_MARGIN, 'wreckage');
       gate(OUT + 760, 0, 0, 11, 40, { trigger: OUT + 600, time: 3.1 }, 'blastdoor');
-      plate(OUT + 900, 30, 'bulkhead');
-      say(OUT + this.escort.lance, 'shoot-it');                       // the rival's, where its lance begins on it
+      // The shut bulkhead comes into reach only past the blast door, once the
+      // rival has done with the mech (its rush is over by then at any speed),
+      // where its lance begins on it: so the two break it together.
+      plate(OUT + 900, 30, 'bulkhead', 900 - this.escort.lance);
+      say(OUT + this.escort.lance, 'shoot-it');                       // in sight, and in reach
       box(OUT + 980, 6, -4, 11 + WALL_MARGIN, lo, lo + 5, 'wreckage');
       // Launch bay: parked craft on fire, a gantry coming down, and the outer
       // door closing.
@@ -1768,11 +1773,11 @@ export function makeStage(number = 1, opts = {}) {
     kind: 'gate', s0: s, s1: s + len, gx, gy, gw, gh, closing: null, look, ...(tilt ? { tilt } : {}), cut: { gw0, gh0 }, ...ofField(),
   }); };
   // A plate across the whole tube at s, with hit points (plate.js): a target
-  // fixed to the world, which comes into reach PLATE_FAR before it. Flown into
-  // while it stands it is a crash, and it breaks.
-  const plate = (s, hp, look) => {
+  // fixed to the world, which comes into reach PLATE_FAR before it (or `far`).
+  // Flown into while it stands it is a crash, and it breaks.
+  const plate = (s, hp, look, far = CFG.PLATE_FAR) => {
     obstacles.push({ kind: 'box', s0: s, s1: s + 4, x0: -60, x1: 60, y0: -40, y1: 40, plate: true, ...(look ? { look } : {}) });
-    spawns.push({ at: s - CFG.PLATE_FAR, type: 'plate', s, hp: Math.round(hp), look });
+    spawns.push({ at: s - far, type: 'plate', s, hp: Math.round(hp), look });
   };
   // A battery of the broadside (broadside.js), firing across the tube at s on a
   // clock of its own, which starts when the mech passes `lead` short of it.

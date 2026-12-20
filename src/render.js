@@ -1304,6 +1304,8 @@ export async function createView(canvas, stage, rail) {
         g.visible = off;
         if (!off) continue;
         spot(f.s, f.x, f.y, V1);
+        // Stage 4: a cutscene may draw the rival's own fin (not a relay's) moved, coming home.
+        if (show && f.state === 'home') { moveOf(show, 'fin', MOVE); spot(f.s + MOVE[2], f.x + MOVE[0], f.y + MOVE[1], V1); }
         let spin = 0;
         if (f.line) spot(f.s + f.line.ds, f.x + f.line.dx, f.y + f.line.dy, V3).sub(V1).normalize();
         else if (f.state === 'ward') { V3.copy(upV).negate(); spin = clock * 1.3 + i; }

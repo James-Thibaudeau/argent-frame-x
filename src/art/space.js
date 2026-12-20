@@ -809,7 +809,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   // How far the sun is up: a glow at the limb on the way in, risen at the end.
   const dawnAt = (s) => (out && s > A.exitS ? lerp(0.3, 1, smooth((s - (out.mouth - 300)) / 400)) : 0.08 + 0.22 * smooth(s / 6300));
   const inside = (s) => ['decks', 'spine', 'bay'].includes(lookAt(s)) || (s > A.entryS && s < A.exitS);
-  let clock = 0, flash = 0, dawn = 0;
+  let clock = 0, flash = 0, dawn = 0, blastT = 0;
+  const BLAST = new THREE.Color(2.4, 1.0, 0.3), EMBER = new THREE.Color(1.6, 0.45, 0.1);
 
   function frame(sim, dt, camera, fx) {
     clock += dt;
@@ -831,6 +832,21 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     runningLights.visible = sunlit.visible = lit;
     sunlit.material.color.setRGB(0.95, 0.58, 0.32).multiplyScalar(0.18 + 0.55 * dawn);
     strobeLights.forEach((m, i) => { const t = (clock + i * 0.6) % 1.2; m.visible = lit && t < 0.09; });
+    // Gone up: fire bursting out all over its stern, most of it about the
+    // way out, for as long as the scene there lasts, and then its glow dying
+    // away (seen behind the mech, and in the scenes there).
+    if (!lit && out) {
+      blastT += dt;
+      if (dt > 0 && blastT < 16 && Math.random() < dt * (12 - 0.7 * blastT)) {
+        const side = Math.random() < 0.5 ? -1 : 1, r = Math.random();
+        fx.explosion(world(out.mouth + 2 + Math.random() * 8, side * (14 + r * r * 250), -140 + Math.random() * 240, V), null, 10 + Math.random() * 22, BLAST);
+      }
+      const k = clamp(1 - blastT / 50, 0, 1);
+      if (k > 0) {
+        fx.glow(world(out.mouth + 4, 0, 0, V), 70 * (0.6 + 0.4 * k), EMBER, 0.55 * k * (0.85 + 0.15 * Math.sin(clock * 9)));
+        for (const x of [-150, 150]) for (const y of [-115, 95]) fx.glow(world(out.mouth + 26, x, y, V), 55, EMBER, 0.4 * k * (0.8 + 0.2 * Math.sin(clock * 7 + x + y)));
+      }
+    } else blastT = 0;
     skyU.uFlash.value = flash * flash * 0.6 + glare * 0.06;
 
     // Batteries: their mouths hotter through the count, and the sights; then

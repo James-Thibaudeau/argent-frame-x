@@ -157,6 +157,9 @@ export function anchorOf(sim, a, out = { s: 0, x: 0, y: 0 }) {
   return out;
 }
 
+// The actor an anchor names, for a shot framed the way it faces (stage 4).
+const actorOf = (sim, a) => (a === 'mech' ? sim.player : a === 'rival' ? rivalOf(sim) : a === 'boss' ? sim.boss || sim.leaving : null);
+
 const smooth = (k) => { const t = k < 0 ? 0 : k > 1 ? 1 : k; return t * t * (3 - 2 * t); };
 const mix = (a, b, k) => a + (b - a) * k;
 const A0 = { s: 0, x: 0, y: 0 }, L0 = { s: 0, x: 0, y: 0 }, ZERO = [0, 0, 0];
@@ -168,7 +171,11 @@ export function shotCamera(shot, T, sim, out) {
   // side is to the right of that.
   let fs = to.s - at.s, fx = to.x - at.x;
   const d = Math.hypot(fs, fx);
-  if (shot.frame === 'path' || d < 0.01) { fs = 1; fx = 0; } else { fs /= d; fx /= d; }
+  // Stage 4: frame 'face' is the way the actor stood by faces (its `face`),
+  // for a shot of it from in front whichever way it fell.
+  const faced = shot.frame === 'face' ? actorOf(sim, shot.at) : null;
+  if (faced && faced.face && Math.hypot(faced.face.s, faced.face.x) > 0.01) { const l = Math.hypot(faced.face.s, faced.face.x); fs = faced.face.s / l; fx = faced.face.x / l; }
+  else if (shot.frame === 'path' || d < 0.01) { fs = 1; fx = 0; } else { fs /= d; fx /= d; }
   const k = smooth(T / (shot.time || SHOT_TIME));
   const a = shot.from || OVER_SHOULDER.from, b = shot.to || a;
   const side = mix(a[0], b[0], k), up = mix(a[1], b[1], k), ahead = mix(a[2], b[2], k);

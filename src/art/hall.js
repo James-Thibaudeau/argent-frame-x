@@ -94,19 +94,27 @@ export function buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners
     if (i % 8 === 0) for (const r of [12, 14]) glow.quad(AP(r, a0 + 0.02, Y0 + 0.07), AP(r + 1.4, a0 + 0.02, Y0 + 0.07), AP(r + 1.4, a0 + 0.08, Y0 + 0.07), AP(r, a0 + 0.08, Y0 + 0.07), HAZARD);
   }
   const column = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9, Y1 - Y0 + 6, 40, 1, true), new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uGain: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { uTime: { value: 0 }, uGain: { value: 1 }, uWhite: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime, uGain; varying vec2 vUv;
+    fragmentShader: `uniform float uTime, uGain, uWhite; varying vec2 vUv;
       void main() {
-        float bands = 0.55 + 0.45 * sin(vUv.y * 60.0 - uTime * 7.0) * sin(vUv.x * 18.85 + vUv.y * 9.0);
+        float bands = 0.55 + 0.45 * sin(vUv.y * 60.0 - uTime * (7.0 + 9.0 * uWhite)) * sin(vUv.x * 18.85 + vUv.y * 9.0);
         float fade = smoothstep(0.0, 0.25, vUv.y) * 0.6 + 0.4 * smoothstep(1.0, 0.7, vUv.y);
-        gl_FragColor = vec4(vec3(0.55, 0.14, 0.8) * bands * fade * 0.28 * uGain, 1.0);
+        vec3 col = mix(vec3(0.55, 0.14, 0.8), vec3(1.3, 1.25, 1.2), uWhite);
+        gl_FragColor = vec4(col * bands * fade * (0.28 + 0.2 * uWhite) * uGain, 1.0);
       }`,
   }));
   column.matrixAutoUpdate = false;
   placeAt(A.cs, A.cx, (Y0 + Y1) / 2 - 3, column.matrix);
   column.renderOrder = 2;
   scene.add(column);
+  // Once the last relay has gone the reactor's light comes up white through
+  // the grating: a glare over the pit, over the violet drawn in it.
+  const pit = new THREE.Mesh(new THREE.CircleGeometry(10, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.1, 2.0), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  pit.matrixAutoUpdate = false;
+  placeAt(A.cs, A.cx, Y0 - 5.8, pit.matrix);
+  pit.visible = false;
+  scene.add(pit);
   for (let i = 0; i < 48; i++) {
     const a0 = (i / 48) * TAU, a1 = ((i + 1) / 48) * TAU;
     solid.quad(AP(9, a0, Y1 - 6), AP(9, a1, Y1 - 6), AP(9, a1, Y1), AP(9, a0, Y1), RIB, centre, true);
@@ -262,20 +270,36 @@ export function buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners
   const FOG = new THREE.Color(), ARC = new THREE.Color(0.6, 1.6, 2.6), SPARK = new THREE.Color(2.4, 1.2, 0.4), HOT = new THREE.Color(3, 2.4, 1.6), C = new THREE.Color();
   const V = new THREE.Vector3(), V2 = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
   const SC = new THREE.Vector3();
-  let clock = 0, alarm = 0, inside = 0;
+  let clock = 0, alarm = 0, inside = 0, white = 0;
+  const NDC = new THREE.Vector3(), DUST = new THREE.Color(0.9, 0.75, 0.6);
   // Which of the fight's relays a drawn one is, in whatever state the fight is.
   const fight = (sim) => [sim.boss, sim.leaving].find((b) => b && b.kind === 'hall');
 
-  function frame(sim, dt, camera, fx) {
+  // show: the cutscene that is up, or null. Its fx: `find`, the wards light
+  // one by one as the camera finds them (stage 4's hall-meet: they are all lit
+  // by the end, as in play); `shake`, the picture trembles that much.
+  function frame(sim, dt, camera, fx, show = null) {
     clock += dt;
     const p = sim.player, h = fight(sim), here = sim.mode === 'arena' || (p.s > A.entryS - 30 && p.s < A.exitS + 20);
+    const find = !!(show && show.fx.find);
     column.material.uniforms.uTime.value = clock;
+    // The reactor's light, white from the last relay on.
+    white = lerp(white, h && h.state === 'end' && sim.mode === 'arena' ? 1 : 0, ease(1.5, dt || 1));
+    column.material.uniforms.uWhite.value = white;
+    pit.visible = white > 0.01; pit.material.opacity = white * (0.55 + 0.1 * Math.sin(clock * 23));
     // The relays: up and warded, up and bare, or a stump.
     for (const r of relays) {
       const e = h && h.relays[r.index], gone = sim.mode === 'arena' || sim.outside ? (e ? e.gone : !sim.arenaObstacles.some((o) => o.relay === r.index)) : false;
       if (gone && !r.gone) { r.gone = true; r.sparkT = 0; }
       r.up.visible = !gone; r.down.visible = gone;
-      const warded = !gone && (!h || (e && e.proof)) ? 1 : 0;
+      let warded = !gone && (!h || (e && e.proof)) ? 1 : 0;
+      // In a scene that finds them, a ward is dark until the camera has it in view.
+      if (!find) r.found = false;
+      else if (warded && !r.found) {
+        NDC.copy(world(r.s, r.x, A.floorY + r.h * 0.6, V)).project(camera);
+        if (NDC.z < 1 && Math.abs(NDC.x) < 0.7 && Math.abs(NDC.y) < 0.9) { r.found = true; r.warded = 0; fx.flash(world(r.s, r.x, A.floorY + r.h * 0.5, V), null, 9, ARC, 0.35, 0.8); }
+        else { warded = 0; r.warded = 0; }
+      }
       r.warded = lerp(r.warded, warded, ease(warded ? 6 : 10, dt));
       r.hit = Math.max(0, r.hit - dt * 4);
       if (e && e.flash > 0.05) r.hit = 1;
@@ -331,6 +355,16 @@ export function buildHall({ scene, stage, tools, Mass, solid, glow, seg, corners
     inside = lerp(inside, sim.mode === 'arena' ? 1 : 0, ease(sim.mode === 'arena' ? 2 : 6, dt || 1));
     if (!here && inside < 0.02) return false;
     alarm = sim.fire && sim.mode === 'arena' ? 1 : 0;
+    // The hall breaking up: grit and sparks coming down from the roof.
+    if (alarm && dt > 0) for (let i = 0; i < 3; i++) if (Math.random() < dt * 14) {
+      const a = Math.random() * TAU, r = 15 + Math.random() * (A.radius - 25);
+      fx.spawn({ p: world(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), Y1 - 2, V), v: V2.set(0, -18 - Math.random() * 14, 0), size: 0.35 + Math.random() * 0.5, color: i ? DUST : SPARK, gain: i ? 0.25 : 0.7, life: 2.2, fade: 0.6, kind: fx.STREAK, stretch: 0.04 });
+    }
+    // A scene's tremble, round where render.js stood the camera.
+    if (show && show.fx.shake && dt > 0) {
+      const a = show.fx.shake * (0.7 + 0.3 * Math.sin(clock * 3.1));
+      camera.position.x += Math.sin(clock * 83) * a * 0.12; camera.position.y += Math.sin(clock * 97 + 1) * a * 0.12; camera.position.z += Math.sin(clock * 71 + 2) * a * 0.12;
+    }
     const strobe = alarm ? 0.5 + 0.5 * Math.sin(clock * 6) : 0;
     FOG.setRGB(...LIGHT.fog).lerp(C.setRGB(0.09, 0.012, 0.01), 0.6 * strobe);
     if (sim.mode === 'arena') {
