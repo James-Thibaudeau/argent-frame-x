@@ -525,6 +525,7 @@ export function notesAt(tr, bar, i, { drive = 0, level = 0, phase2 = false } = {
   }
 
   // The tune, on the passes that have it; on the path it comes in with drive.
+// (Under a scene only the pad of all this is played: UNDER.)
   if (tr.motif && pass.motif) {
     const v = tr.kind === 'path' ? lay('lead') : 1, up = phase2 && tr.phase2 && tr.phase2.motifUp;
     for (const [at, n, len] of tr.motif[inLoop]) {
@@ -561,6 +562,13 @@ export function toneOf(level, drive, tone = {}, bpm = 132) {
   };
 }
 
+// --- Under a scene ----------------------------------------------------------------
+// While a cutscene is up the suite is down to its drone and pad: parts is what
+// of a track's notes still plays (the drone is the sequencer's own), and fade
+// the time constant, in seconds, of the rest going (so about a second).
+export const UNDER = { parts: ['pad'], fade: 0.3 };
+export const underScene = (notes) => notes.filter((n) => UNDER.parts.includes(n.part));
+
 // --- The sequencer ----------------------------------------------------------------
 const PHASES = ['phase', 'walkerdown', 'relay', 'hoodopen'];   // what starts a boss's second phase: the warden's and rival's, the walker's, the hall's, the engine's
 const STREET = 'X.........x.....';                            // the run in the dark: the kick, half as often again
@@ -569,12 +577,22 @@ const HEART = 'X..x....X..x....';                             // the lead-in: a 
 // update(now, frame, emit) is called every frame. frame: { running (false
 // when paused or on a card), suite, track ('path', 'mid', 'boss', 'climb',
 // 'door', or 'drone' for none), chase (stage 4's way out: the fight's track at
-// its busiest), dark (the path run with the power out), drive (the speed
-// multiplier, as main.js works it out) }. emit(note) is handed each note as it
-// is scheduled, with t (when) and d (how long) in seconds, and these besides:
-// 'drone' (n: its pitch, tense), 'pump' (v: how far the pad and bass drop,
-// tau), 'bus' (v: the track's level, tau; to 0 when the power goes) and
-// 'fader' (v, tau). consume(events) takes the simulation's events.
+// its busiest), dark (the path run with the power out), show (a cutscene is
+// up), drive (the speed multiplier, as main.js works it out) }. emit(note) is
+// handed each note as it is scheduled, with t (when) and d (how long) in
+// seconds, and these besides: 'drone' (n: its pitch, tense), 'pump' (v: how
+// far the pad and bass drop, tau), 'bus' (v: the track's level, tau; to 0
+// when the power goes), 'band' (v, tau: everything but the pad and drone, to
+// 0 under a scene) and 'fader' (v, tau). consume(events) takes the
+// simulation's events.
+//
+// Under a scene the track that was playing goes on as its pad and the drone
+// only, and does not change, whatever the moment wants. As the scene ends
+// what is wanted comes in afresh on the next beat: a fight's track with its
+// lead-in, a path's from the top. So the build-up into a fight begins as a
+// scene at its gate ends, not at the gate. A scene in the middle of a track
+// that is still wanted after it lets the track back in from the top of its
+// loop, with no second lead-in.
 // setIntensity(x): the mech's locks, 0..1 (intensity()); a fight's floor is
 // added here. state: what music.js sets the sound by each frame.
 export function createScore() {
@@ -587,8 +605,10 @@ export function createScore() {
   let drive = 0, level = 0, input = 0, holdUntil = 0, phase2 = false;
   let rest = 0;                // seconds of drone still to go after the boss falls
   let dark = false, back = -1; // the path is being run in the dark; and since, how many bars the track has built for, or -1
+  let under = false;           // a scene is up: the drone and pad only
+  let heldFrom = null;         // the track that was playing in full when the scene came up, if any
   let last = null;
-  const state = { level: 0, drive: 0, bpm: 132, suite: suiteName, tone: MERIDIAN.tone, mode: 'idle', playing: false, phase2: false, track: null, bar: 0 };
+  const state = { level: 0, drive: 0, bpm: 132, suite: suiteName, tone: MERIDIAN.tone, mode: 'idle', playing: false, phase2: false, under: false, track: null, bar: 0 };
 
   // A lead-in ramps the tempo from the last track's to this one's.
   function stepTime() {
@@ -608,6 +628,7 @@ export function createScore() {
     bar = tr.first; step = 0; next = at; back = -1;
     fromTop = false;
     emit({ part: 'bus', t: at, v: 1, tau: 0.004 });
+    emit({ part: 'band', t: at, v: under ? 0 : 1, tau: 0.004 });
   }
   const droneTo = (emit, t, n, tense) => emit({ part: 'drone', t, n: n - 12, tense });
 
@@ -616,6 +637,14 @@ export function createScore() {
     const emit = (n) => hand({ bar, ...n });         // which bar each is in, for the check
     const send = (n) => emit({ ...n, t: t + n.at * dur, d: n.len * dur });
     const street = () => { const v = W[STREET[i]]; if (v) emit({ part: 'street', t, d: dur, v }); };
+    // Under a scene: the pad through the track's chords, and the drone. No
+    // pump, with no kick to pump to.
+    if (under) {
+      const b = Math.max(0, bar);
+      for (const n of underScene(notesAt(tr, b, i, { drive, level, phase2 }))) send(n);
+      if (i === 0) droneTo(emit, t, tr.chords[mod(b, 8)].root, tr.kind === 'fight');
+      return;
+    }
     if (tr.kind === 'path' && dark) {
       street();
       if (i === 0) droneTo(emit, t, tr.chords[0].root, false);
@@ -683,12 +712,25 @@ export function createScore() {
     if (aim >= level) { if (dt > 0) level += (aim - level) * (1 - Math.exp(-dt / MUSIC.INTENSITY_RISE)); holdUntil = now + 16 * (track || tr || { step: 15 / 132 }).step; }
     else if (now >= holdUntil && dt > 0) level += (aim - level) * (1 - Math.exp(-dt / MUSIC.INTENSITY_FALL));
 
+    // A scene coming up, or going. What was playing in full is kept, so that
+    // the end of the scene knows whether a new track is wanted.
+    const show = !!f.show;
+    let ended = false;
+    if (show !== under) {
+      under = show;
+      if (show) {
+        heldFrom = playing && track && bar >= 0 ? track : null;
+        if (playing) emit({ part: 'band', t: now, v: 0, tau: UNDER.fade });
+      } else ended = true;
+    }
+
     const playingTrack = track || tr;
+    const heard = under && track ? track : tr;     // under a scene, the one held
     Object.assign(state, {
-      level, drive, phase2, suite: suiteName,
+      level, drive, phase2, suite: suiteName, under,
       bpm: playingTrack ? playingTrack.bpm : 132,
       tone: playingTrack ? playingTrack.tone : SUITES[suiteName].tone,
-      mode: !running ? 'idle' : fight || f.dark ? 'tense' : 'path',
+      mode: !running ? 'idle' : (heard && heard.kind === 'fight') || f.dark ? 'tense' : 'path',
     });
 
     if (!running || rest > 0 || !tr) {
@@ -706,14 +748,28 @@ export function createScore() {
       // It stops dead, with the notes already handed over.
       if (dark) emit({ part: 'bus', t: now, v: 0, tau: 0.025 });
     }
+    const nextBeat = () => Math.max(now + 0.03, next + mod(4 - step % 4, 4) * stepTime());
     if (!playing) {
       playing = true;
       emit({ part: 'fader', t: now, v: 1, tau: 0.02 });
-      if (fromTop || track !== tr) cue(tr, now + 0.08, emit);
-      else { step = 0; next = now + 0.08; }           // from the top of the bar it stopped in
-    } else if (track !== tr) {
-      cue(tr, Math.max(now + 0.03, next + mod(4 - step % 4, 4) * track.step), emit);    // on the old track's next beat
+      if (fromTop || !track || (track !== tr && !under)) cue(tr, now + 0.08, emit);
+      else {                                           // from the top of the bar it stopped in
+        step = 0; next = now + 0.08;
+        emit({ part: 'band', t: now, v: under ? 0 : 1, tau: 0.004 });
+      }
+    } else if (ended) {
+      // Out of a scene: the same track goes on from the top of its loop, and
+      // anything else comes in afresh (a fight's with its lead-in).
+      // (A fight's from bar 8, which is its bar 0 with a crash but no drop.)
+      if (tr === heldFrom && track === tr) {
+        const at = nextBeat();
+        bar = tr.first < 0 ? 8 : 0; step = 0; next = at;
+        emit({ part: 'band', t: at, v: 1, tau: 0.004 });
+      } else cue(tr, nextBeat(), emit);
+    } else if (track !== tr && !under) {
+      cue(tr, nextBeat(), emit);    // on the old track's next beat
     }
+    if (ended) heldFrom = null;
 
     // If frames were missed, skip what should have sounded and stay on the beat.
     while (next < now) advance();

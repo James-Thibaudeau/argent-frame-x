@@ -4,7 +4,8 @@
 // drop-line, and runs the cameras (chase, side-on, the arena's lock-on, a
 // slow orbit for the title, and a closer one for the hangar). The models,
 // scenery, effects and post-processing themselves live in src/art. Reads the
-// simulation; never changes it.
+// simulation; never changes it. While a cutscene is up (scene.js) the camera is
+// the scene's, and it poses the mech's and the rival's rigs.
 
 import * as THREE from 'three';
 
@@ -34,6 +35,7 @@ import { createFx } from './art/fx.js';
 import { createGuns } from './art/guns.js';
 import { createCut } from './art/cut.js';
 import { bladeAngle } from './dish.js';
+import { cameraOf, moveOf } from './scene.js';
 import { createLancers, LANCER_MODELS } from './art/lancer.js';
 import { createFalls } from './art/falls.js';
 import { createShock } from './art/shock.js';
@@ -262,6 +264,10 @@ export async function createView(canvas, stage, rail) {
   const farRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), reticleMat(COL.player));
   const lockMark = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.42, 4), reticleMat(new THREE.Color(2.4, 2.0, 0.5)));
   for (const m of [nearRing, farRing, lockMark]) { m.matrixAutoUpdate = false; m.renderOrder = 6; m.frustumCulled = false; scene.add(m); }
+  // What a cutscene leaves out of the picture: shots in the air, and what the
+  // HUD draws in the world.
+  const NOT_IN_SCENES = [pShots, eShots, missiles, rings, lockMarks, nearRing, farRing, lockMark];
+  const MOVE = [0, 0, 0], SHOT = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
 
   // --- Dust streaks: stretch with speed --------------------------------------
   const DUST = 260;
@@ -996,7 +1002,11 @@ export async function createView(canvas, stage, rail) {
   // 'title' is the slow orbit behind the start screen and the briefing;
   // 'hangar' a closer one, with the mech in what the hangar's card leaves
   // clear: `free` is that much of the picture's width, from the left.
-  function render(sim, dt, sideOn, front, free = 0) {
+  // show: the cutscene that is up (scene.js), or null. The simulation stands
+  // still under one; the camera is the scene's, the mech's and the rival's
+  // rigs take the poses it names and are drawn moved as it says, and shots,
+  // marks and the reticle are not drawn. Drawing only, as all of this is.
+  function render(sim, dt, sideOn, front, free = 0, show = null) {
     const title = !!front, hangar = front === 'hangar';
     const p = sim.player;
     const arena = sim.mode === 'arena';
@@ -1038,7 +1048,8 @@ export async function createView(canvas, stage, rail) {
     // --- The mech: placed on the path frame. On the path it banks into
     // sideways movement; in the arena it also turns to face the boss and
     // stands more upright, tipping forward as it flies at it.
-    placeAt(p.s, p.x, p.y, mech.root.matrix);
+    moveOf(show, 'mech', MOVE);
+    placeAt(p.s + MOVE[2], p.x + MOVE[0], p.y + MOVE[1], mech.root.matrix);
     mech.root.matrixWorldNeedsUpdate = true;
     const onFloor = p.grounded;                 // on the path only with its power out, when it runs
     const sliding = !p.power && !loose && p.slideT > 0;
@@ -1084,6 +1095,7 @@ export async function createView(canvas, stage, rail) {
       carry: hangar ? 1 : !p.power && !loose ? 0.55 : 0,
       slide: sliding ? 1 : 0, leap: !p.power && !onFloor ? 1 : 0, sprint: !p.power && !loose ? 1 : 0,
     });
+    if (mech.pose) mech.pose(show ? show.pose.mech || null : null, dt);
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
 
@@ -1230,8 +1242,9 @@ export async function createView(canvas, stage, rail) {
       const swing = cutting ? sim.cut.state === 'cut' : !!slash && slash.swing;
       const flying = Math.hypot(ace.vs, ace.vx);
       const aUp = escort ? pathUp : upV;
-      spot(ace.s, ace.x, ace.y, V1);
-      spot(ace.s + ace.face.s, ace.x + ace.face.x, ace.y, V3);
+      moveOf(show, 'rival', MOVE);
+      spot(ace.s + MOVE[2], ace.x + MOVE[0], ace.y + MOVE[1], V1);
+      spot(ace.s + MOVE[2] + ace.face.s, ace.x + MOVE[0] + ace.face.x, ace.y + MOVE[1], V3);
       rival.root.matrix.identity().lookAt(V1, V3, aUp).setPosition(V1);
       rival.root.matrixWorldNeedsUpdate = true;
       // On the path it goes as fast as the mech: it flies flat out, whichever
@@ -1247,6 +1260,7 @@ export async function createView(canvas, stage, rail) {
         second: ace.phase === 2, charge: ace.charge, rise: escort ? 0 : Math.atan2(ace.vy, flying || 1e-6),
         blade: slash ? slash.blade : swing ? bladeAngle(sim.cut) / sim.cut.half : cutting ? -sim.cut.way : -1, swing, dark: !!ace.dark,
       });
+      if (rival.pose) rival.pose(show ? show.pose.rival || null : null, dt);
       rival.root.updateMatrixWorld(true);
       const fast = ace.rushing || away;
       const push = fast || escort ? 1.5 : ace.grounded ? 0.25 : 0.6 + 0.6 * Math.min(1.5, ace.speed / CFG.ARENA_SPEED);
@@ -1807,6 +1821,19 @@ export async function createView(canvas, stage, rail) {
       cPos.lerp(sPos, cam.title); cLook.lerp(sLook, cam.title);
       fov = lerp(fov, 44, cam.title);
     }
+    // A cutscene's camera (scene.js says where, in the path's coordinates):
+    // in place of the game's, or part of the way back to it as a scene ends
+    // on a `play` shot.
+    if (show) {
+      cameraOf(show, sim, SHOT);
+      const k = 1 - SHOT.play;
+      spot(SHOT.pos[0], SHOT.pos[1], SHOT.pos[2], sPos);
+      spot(SHOT.look[0], SHOT.look[1], SHOT.look[2], sLook);
+      if (arena) V1.copy(upV); else { placeAt(SHOT.pos[0], 0, 0, M); V1.setFromMatrixColumn(M, 1); }
+      cPos.lerp(sPos, k); cLook.lerp(sLook, k); cUp.lerp(V1, k);
+      fov = lerp(fov, SHOT.fov, k);
+      cam.shake = 0;
+    }
     if (cam.shake > 0) {
       cam.shake = Math.max(0, cam.shake - dt * 2.6);
       const a = Math.min(1, cam.shake) * cam.shake * 0.9;
@@ -1825,7 +1852,7 @@ export async function createView(canvas, stage, rail) {
     if (last) world.ending.view(camera, world.endingFloor);
     world.sky.position.copy(camera.position);
     // The place's own light and weather, and whatever in it moves.
-    world.frame(sim, dt, camera, fx);
+    world.frame(sim, dt, camera, fx, show);
 
     // Where the boss is on screen. If it is out of view the HUD points at it:
     // at the part locked, but at the engine's gun whatever is (its line comes
@@ -1847,7 +1874,7 @@ export async function createView(canvas, stage, rail) {
     hurt = Math.max(0, hurt - dt * 2.2);
     flash = Math.max(0, flash - dt * 1.6);
     const rush = arena ? clamp(p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST) - 0.6, 0, 1) * 0.8 : Math.max(0, cam.k - 0.3) * 0.6 + (p.boosting ? 0.4 : 0);
-    post.grade.uBlur.value = lerp(post.grade.uBlur.value, title || last ? 0 : rush, ease(last ? 20 : 5, dt));
+    post.grade.uBlur.value = lerp(post.grade.uBlur.value, title || last || show ? 0 : rush, ease(last ? 20 : 5, dt));
     post.grade.uHurt.value = hurt * hurt;
     post.grade.uFlash.value = flash * flash * 0.5;
     // Into the last picture: the way out of the core fades to black as the
@@ -1860,6 +1887,7 @@ export async function createView(canvas, stage, rail) {
     // In the last picture only the dish's place is drawn, and the lights: the
     // rest of the stage's places and all that is in them are put out for it.
     if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }
+    if (show) for (const o of NOT_IN_SCENES) if (o.visible) { o.visible = false; unseen.push(o); }
     post.render(dt, title ? 0 : world.haze);
     for (const o of unseen) o.visible = true;
     unseen.length = 0;

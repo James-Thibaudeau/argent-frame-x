@@ -44,6 +44,8 @@ import { PAD, PAD_FAMILIES, padFamily, controlText, createTriggers, stickVector,
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
 import { SUITES, RIG, trackOf, notesAt, toneOf, createScore, intensity, scene } from '../src/score.js';
+import { checkStory } from './check_story.mjs';
+import { checkScenes } from './check_scenes.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0, passed = 0;
@@ -91,7 +93,7 @@ for (const dir of ['src', 'src/art', 'tools']) {
 // score.js, run as the game runs it, with the notes it hands over written
 // down. How it sounds has to be judged by ear: jukebox.html.
 {
-  const isNote = (n) => !['drone', 'pump', 'bus', 'fader'].includes(n.part);
+  const isNote = (n) => !['drone', 'pump', 'bus', 'band', 'fader'].includes(n.part);
   const mod12 = (n) => ((n % 12) + 12) % 12;
   const SETTINGS = [[0, 0, false], [0.5, 0.5, false], [1, 1, true], [1.5, 1, true]];
 
@@ -282,6 +284,84 @@ for (const dir of ['src', 'src/art', 'tools']) {
   ok('every note has an end', everything.filter(isNote).every((n) => n.d > 0 && n.d < 5));
   const bad = everything.filter((n) => [n.t, n.d ?? 0, n.v ?? 0, ...[].concat(n.n ?? [])].some((v) => !Number.isFinite(v)) || (n.v !== undefined && (n.v < 0 || n.v > 1)));
   ok('every number handed to the sound is usable', bad.length === 0, `${bad.length} are not`);
+
+  // Under a cutscene: only the drone and the pad, in every suite and track;
+  // and the build-up into a fight begins as the scene ends, not at the gate.
+  const { UNDER, underScene } = await import('../src/score.js');
+  const run = (suite = 'meridian') => {
+    const c = { t: 0 }, sc = createScore(), out = [];
+    const go = (seconds, o = {}) => { const from = out.length; for (let i = 0; i < seconds * 60; i++) { c.t += 1 / 60; sc.update(c.t, { running: true, suite, track: 'path', drive: 1, ...o }, (n) => out.push({ ...n, asked: c.t })); } return out.slice(from); };
+    return { go, sc, now: () => c.t };
+  };
+  const parts = (list) => new Set(list.filter(isNote).map((n) => n.part));
+  const quietUnder = [];
+  for (const tr of tracks) {
+    const r = run(tr.suite), heard = r.go(16 * tr.step * 4, { track: tr.name, show: true });
+    const p = [...parts(heard)];
+    if (p.some((x) => !UNDER.parts.includes(x)) || !p.includes('pad') || !heard.some((n) => n.part === 'drone')) quietUnder.push(`${tr.suite} ${tr.name}: ${p.join(' ')}`);
+  }
+  ok('under a scene every track is its drone and pad, and not silence', quietUnder.length === 0 && UNDER.parts.join() === 'pad', quietUnder.slice(0, 4).join('; '));
+  ok('...which is what the score keeps of a bar of notes', underScene(notesAt(path, 0, 0, { drive: 1, level: 1 })).every((n) => n.part === 'pad') && underScene(notesAt(path, 0, 0, { drive: 1 })).length === 1);
+
+  const booms = (list) => list.filter((n) => n.part === 'boom');
+  const leadOf = (from, to) => [-boss.first * 16 * 15 / Math.max(from, to), -boss.first * 16 * 15 / Math.min(from, to)];
+  const within = (dt, [a, b]) => dt > a * 0.95 && dt < b + 4 * 15 / Math.min(path.bpm, boss.bpm) + MUSIC.AHEAD;
+  {
+    // At the gate with no scene: the lead-in from the gate.
+    const r = run(); r.go(4); r.sc.consume([{ type: 'arena' }]);
+    const gate = r.now(), after = r.go(8, { track: 'boss' }), b = booms(after);
+    ok('with no scene the build-up into a fight begins at the gate', b.length === 1 && within(b[0].t - gate, leadOf(path.bpm, boss.bpm)), b.map((n) => (n.t - gate).toFixed(2)).join());
+  }
+  {
+    // A scene at the gate: over it the drone and pad; the lead-in once it ends.
+    const r = run(); r.go(4); r.sc.consume([{ type: 'arena' }]);
+    const during = r.go(6, { track: 'boss', show: true }), end = r.now(), after = r.go(8, { track: 'boss' }), b = booms(after);
+    ok('a scene at a fight\'s gate plays over the drone and pad', [...parts(during.filter((n) => n.t > during[0].asked + 1.2))].every((x) => x === 'pad') && booms(during).length === 0
+      && during.some((n) => n.part === 'band' && n.v === 0 && n.tau === UNDER.fade));
+    ok('...and the build-up into the fight begins as the scene ends', b.length === 1 && within(b[0].t - end, leadOf(path.bpm, boss.bpm)) && after.some((n) => n.part === 'band' && n.v === 1), b.map((n) => (n.t - end).toFixed(2)).join());
+  }
+  {
+    // The scene coming up a frame after the lead-in has begun: it begins again after.
+    const r = run(); r.go(4); r.sc.consume([{ type: 'arena' }]);
+    r.go(1 / 60, { track: 'boss' });
+    const during = r.go(6, { track: 'boss', show: true }), end = r.now(), b = booms(r.go(8, { track: 'boss' }));
+    ok('...even a frame after the gate, the lead-in starts over as it ends', booms(during).length === 0 && b.length === 1 && within(b[0].t - end, leadOf(boss.bpm, boss.bpm)), b.map((n) => (n.t - end).toFixed(2)).join());
+  }
+  {
+    // A scene as a stage begins: the drone and pad, then the path from the top.
+    const r = run(), during = r.go(5, { show: true }), end = r.now(), after = r.go(2);
+    const crash = after.find((n) => n.part === 'crash');
+    ok('a scene as a stage begins leads into the path\'s track from the top', [...parts(during)].every((x) => x === 'pad') && !!crash && crash.t - end < 4 * path.step + MUSIC.AHEAD + 0.05 && after.filter((n) => n.part === 'kick').length > 3);
+  }
+  {
+    // A scene in the middle of a fight that goes on after it: back on the next beat, no second drop.
+    const r = run(); r.go(2); r.sc.consume([{ type: 'arena' }]); r.go(8, { track: 'boss' });
+    r.go(4, { track: 'boss', show: true });
+    const end = r.now(), after = r.go(4, { track: 'boss' }), kick = after.find((n) => n.part === 'kick');
+    ok('a scene in the middle of a fight lets it back in with no second build-up', booms(after).length === 0 && !!kick && kick.t - end < 4 * boss.step + MUSIC.AHEAD + 0.05);
+  }
+  {
+    // A fight on the path: its bar of lead-in once the scene at it ends.
+    const r = run('sorrel'); r.go(4); r.sc.consume([{ type: 'hold' }]);
+    const during = r.go(5, { track: 'mid', show: true }), end = r.now(), b = booms(r.go(6, { track: 'mid' }));
+    ok('...and so for a fight on the path', [...parts(during.filter((n) => n.t > during[0].asked + 1.2))].every((x) => x === 'pad') && b.length === 1 && b[0].t - end > 16 * car.step * 0.95 && b[0].t - end < 20 * car.step + MUSIC.AHEAD);
+  }
+  {
+    // Paused in a scene, and played again: still under it, the track it held.
+    const r = run(); r.go(4); r.sc.consume([{ type: 'arena' }]);
+    r.go(2, { track: 'boss', show: true }); r.go(1, { track: 'boss', show: true, running: false });
+    const back = r.go(3, { track: 'boss', show: true }), b = booms(r.go(8, { track: 'boss' }));
+    ok('...a pause in a scene keeps it under, and the build-up for its end', [...parts(back.filter((n) => n.t > back[0].asked + 1.2))].every((x) => x === 'pad') && b.length === 1);
+  }
+
+  // Helm's voice: low, about a second, the same every time, and in no key: its
+  // partials are a quarter-tone or so from any note, so no suite has them.
+  const { HELM, RADIO } = await import('../src/audio.js');
+  const cents = (f) => { const n = 12 * Math.log2(f / 440); return Math.abs(n - Math.round(n)) * 100; };
+  ok('Helm\'s voice is low, about a second long, and in no key', HELM.partials[0][1] < 120 && HELM.dur >= 0.8 && HELM.dur <= 1.5
+    && HELM.partials.every(([, f0, f1, , d]) => cents(f0) >= 25 && f1 < f0 && f0 / f1 < 2 ** (1 / 12) && d <= HELM.dur)
+    && HELM.partials.some(([, a], i) => HELM.partials.some(([, b], j) => j !== i && Math.abs(a - b) > 1 && Math.abs(a - b) < 4)));
+  ok('the radio\'s click is far under a rifle shot', RADIO.click[1] < 0.05 && RADIO.chirp[4] < 0.05 / 2 && RADIO.chirp[3] < 0.1);
 }
 
 // --- The path ---------------------------------------------------------------
@@ -6034,6 +6114,10 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   console.log(`doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${stage.length}`);
   ok('doing nothing does not clear the stage', idle.state === 'dead');
 }
+
+// --- The story: its words (check_story.mjs), and how it is told (check_scenes.mjs) ---
+checkStory(ok);
+checkScenes(ok);
 
 console.log(failed ? `\n${failed} failed, ${passed} passed` : `all ${passed} checks passed`);
 process.exit(failed ? 1 : 0);

@@ -743,12 +743,15 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   let hidden = null;
   // frame(sim, dt, camera, fx): called once a picture, for a place whose
   // light changes along the path or that has things in it that move.
-  function frame(sim, dt, camera, fx) {
-    if (place) place.frame(sim, dt, camera, fx);
-    if (hall) hall.frame(sim, dt, camera, fx);
-    if (core) core.frame(sim, dt, camera, fx);
+  // show: the cutscene that is up (scene.js), or null: a place may read what
+  // a scene asks of the scenery from show.fx, with show.t and show.bt (the
+  // seconds since the scene and its beat began).
+  function frame(sim, dt, camera, fx, show = null) {
+    if (place) place.frame(sim, dt, camera, fx, show);
+    if (hall) hall.frame(sim, dt, camera, fx, show);
+    if (core) core.frame(sim, dt, camera, fx, show);
     if (!plaza) return;
-    const inside = plaza.frame(sim, dt, camera, fx);
+    const inside = plaza.frame(sim, dt, camera, fx, show);
     if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }
     else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
   }

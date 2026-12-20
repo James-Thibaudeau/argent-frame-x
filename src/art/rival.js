@@ -11,6 +11,13 @@
 // (wield) its forearm blades are locked into the great blade, carried in its
 // left hand, and it has the cut: the blade drawn back, then swung flat.
 //
+// For a cutscene (pose) it can be put in a pose of its own, laid over the rest:
+// still (standing at rest, the lance low), back (half turned away, the lance
+// grounded at its side), rest (its back to the gate, leaning on its lance),
+// kneel (down on one knee, vanes hanging), lookup (head back, at the sky), away
+// (looking off to one side), ward (braced behind its fins, arms out) and half
+// (braced so, its head and shoulders turned round over its right shoulder).
+//
 // Body space: Y up, facing -Z, soles at y = SOLE; the whole is scaled SCALE and
 // lifted so that the soles are 2.5 below its middle, as the player's mech is.
 
@@ -47,8 +54,9 @@ function segment(parent, parentPivot, pivot, model, mats, own = false) {
 export function buildRival(models) {
   const m = (name) => models[`rival_${name}`];
   const root = new THREE.Group();          // placed in the world by whoever shows it
+  const turn = new THREE.Group();          // turns the whole of it about its middle, for a pose only
   const body = new THREE.Group();
-  root.add(body);
+  root.add(turn); turn.add(body);
   body.scale.setScalar(SCALE);
   body.position.y = LIFT;
 
@@ -95,8 +103,23 @@ export function buildRival(models) {
     for (let i = 0; at && i < at.count; i++) if (at.getX(i) ** 2 + at.getY(i) ** 2 + at.getZ(i) ** 2 > tip.lengthSq()) tip.set(at.getX(i), at.getY(i), at.getZ(i));
   }
 
+  // What a pose may move: the turn of the whole, the body's tip and height, and
+  // every joint (each a channel of three numbers). What animate() or stand()
+  // left in them is kept aside while a pose is laid, and put back before they
+  // run again, so a pose never feeds into their own easing.
+  const chans = [];
+  const channel = (obj, prop) => { obj.userData.ch = obj.userData.ch || {}; obj.userData.ch[prop] = chans.length; for (const a of 'xyz') chans.push([obj[prop], a]); };
+  const kept = [];
+  let laid = false;
+  function unpose() {
+    if (!laid) return;
+    for (let i = 0; i < chans.length; i++) chans[i][0][chans[i][1]] = kept[i];
+    laid = false;
+  }
+
   // Standing at rest; t (seconds) only stirs the vanes a little.
   function stand(t = 0) {
+    unpose();
     for (const arm of arms) {
       // The lance is held low and forward; the empty hand hangs lower.
       arm.upper.rotation.set(0.12, 0, arm.side * 0.14);
@@ -128,10 +151,12 @@ export function buildRival(models) {
   // going) | 'cut' (the great blade drawn back and swung: blade, where it is,
   // -1 round to its left and 1 to its right, and swing: true while it goes
   // through), with rise: the angle of its rush above level, in radians; and
-  // second: true in its second phase }.
+  // second: true in its second phase }. In a cutscene pose(name, dt) is called
+  // straight after it, and lays one of POSES over what it did (see below).
   const state = { ground: 1, run: 0, pitch: 0, bank: 0, wait: 1, t: 0, wind: 0, rush: 0, open: 0, reel: 0, kick: 0, shift: 0, swarm: 0, second: 0, cut: 0, blade: -1 };
   function fired() { state.kick = 1; }
   function animate(st) {
+    unpose();
     const dt = st.dt;
     state.t += dt;
     const g = state.ground = lerp(state.ground, st.grounded ? 1 : 0, ease(14, dt));
@@ -291,6 +316,136 @@ export function buildRival(models) {
   // Where the end of a vane is: 0 and 1 the long pair, 2 and 3 the short.
   function vaneAt(i, out) { const v = vanes[i % 2]; return (i < 2 ? v.high : v.low).localToWorld(out.copy(tip)); }
 
+  // --- Poses, for a cutscene -------------------------------------------------
+  // Each pose says where it wants the joints it cares about; what it does not
+  // say stays as animate() left it.
+  const lance = arms[0], smooth = (w) => w * w * (3 - 2 * w);
+  channel(turn, 'rotation'); channel(body, 'rotation'); channel(body, 'position'); channel(torso, 'rotation'); channel(head, 'rotation');
+  for (const arm of arms) { channel(arm.upper, 'rotation'); channel(arm.fore, 'rotation'); }
+  channel(lance.weapon, 'rotation'); channel(lance.weapon, 'position');
+  for (const leg of legs) for (const j of [leg.hip, leg.knee, leg.ankle]) channel(j, 'rotation');
+  for (const v of vanes) { channel(v.high, 'rotation'); channel(v.low, 'rotation'); }
+  const want = new Float64Array(chans.length), mix = new Float64Array(chans.length);
+  const put = (obj, prop, x, y, z) => { const i = obj.userData.ch[prop]; if (x !== undefined) want[i] = x; if (y !== undefined) want[i + 1] = y; if (z !== undefined) want[i + 2] = z; };
+  const rot = (obj, x, y, z) => put(obj, 'rotation', x, y, z);
+  // A leg: the hip forward and out, the knee, the ankle.
+  const leg3 = (leg, hip, out, knee, ankle) => { rot(leg.hip, hip, 0, leg.side * out); rot(leg.knee, knee, 0, 0); rot(leg.ankle, ankle, 0, -leg.side * out); };
+  const mixed = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+  // Standing at rest, or, off the ground, hanging easy in the air.
+  const STAND_LEG = [0.05, 0.07, -0.08, 0.03], HOVER_LEG = { lead: [0.2, 0.09, -0.5, -0.5], trail: [-0.04, 0.12, -0.28, -0.62] };
+  // The lance in the hand slid down its own length, and turned about the grip.
+  const GRIP = new THREE.Vector3(0, J.GRIP[1] - J.ELBOW[1], J.GRIP[2] - J.ELBOW[2]), gripTo = new THREE.Vector3(), eul = new THREE.Euler();
+  function lanceIn(x, slide) {
+    gripTo.copy(GRIP).applyEuler(eul.set(x, 0, 0));
+    rot(lance.weapon, x, 0, 0);
+    put(lance.weapon, 'position', 0, GRIP.y - gripTo.y + Math.sin(x) * slide, GRIP.z - gripTo.z - Math.cos(x) * slide);
+  }
+  // How far the hips come down from standing, for legs set so (body space).
+  const thigh = J.HIP[1] - J.KNEE[1], shin = J.KNEE[1] - J.ANKLE[1];
+  const sunk = (hip, knee) => thigh * (1 - Math.cos(hip)) + shin * (1 - Math.cos(hip + knee));
+  const vanesAt = (high, highOut, low, lowOut) => { for (const v of vanes) { rot(v.high, high, 0, -v.side * highOut); rot(v.low, low, 0, -v.side * lowOut); } };
+
+  const POSE = {
+    // Standing at rest facing forward, the lance held low, the vanes at rest.
+    still(c) {
+      rot(turn, 0, 0, 0); rot(body, 0, 0, 0); put(body, 'position', 0, LIFT, 0); rot(torso, 0, 0, 0); rot(head, 0, 0, 0);
+      for (const arm of arms) { rot(arm.upper, 0.12, 0, arm.side * 0.14); rot(arm.fore, arm.side > 0 ? -0.5 : -0.8, 0, -arm.side * 0.14); }
+      lanceIn(0, 0);
+      for (const leg of legs) leg3(leg, ...mixed(leg.side > 0 ? HOVER_LEG.lead : HOVER_LEG.trail, STAND_LEG, c.g));
+      const sway = 0.03 * Math.sin(c.t * 1.7);
+      vanesAt(0.95, 0.72 + sway, 2.4, 0.8 - sway);
+    },
+    // Half turned away, so that it shows its back and its right shoulder, the
+    // lance stood upright at its side with its butt on the floor.
+    back(c) {
+      POSE.still(c);
+      rot(turn, 0, 2.45, 0);
+      rot(head, -0.06, 0.12, 0);
+      rot(lance.upper, 0.02, 0, 0.3); rot(lance.fore, -1.62, 0, -0.06);
+      lanceIn(Math.PI + 0.06, -1.9);
+      rot(arms[1].upper, 0.06, 0, -0.12); rot(arms[1].fore, -1.15, 0, 0.12);
+    },
+    // Its back to the gate, leaning a little on its lance, which lies forward
+    // on something in front of it at waist height, the other hand on it too.
+    rest(c) {
+      POSE.still(c);
+      rot(turn, 0, Math.PI, 0);
+      rot(body, -0.1, 0, 0); rot(torso, -0.08, 0, 0); rot(head, -0.4, 0, 0);
+      rot(lance.upper, 0.42, 0, 0.08); rot(lance.fore, -0.36, 0.12, -0.08);
+      rot(arms[1].upper, 0.5, 0, 0.18); rot(arms[1].fore, -0.4, -0.75, -0.1);
+    },
+    // Down on its right knee (on the point of its knee guard, which stands
+    // 0.9 off the joint), the left foot flat in front of it, head and vanes
+    // hanging, the lance planted point down beside it and leant on.
+    kneel(c) {
+      POSE.still(c);
+      const drop = (J.HIP[1] - J.SOLE) - (thigh * Math.cos(0.16) + 0.88);
+      put(body, 'position', 0, LIFT - drop * SCALE * c.g, 0);
+      rot(body, 0, 0, 0); rot(torso, -0.32, -0.12, 0); rot(head, -0.45, 0.1, 0);
+      leg3(legs[0], 0.16, 0.1, -Math.PI / 2 - 0.31, -0.6);
+      leg3(legs[1], 1.27, 0.16, -1.52, 0.25);
+      rot(lance.upper, 0.62, 0, 0.42); rot(lance.fore, -1.35, 0, -0.25);
+      lanceIn(0, 0.35);
+      rot(arms[1].upper, 0.72, 0, 0.05); rot(arms[1].fore, -0.95, -0.3, 0.05);
+      vanesAt(1.85, 0.3, 1.9, 0.42);
+    },
+    // Standing, its head tipped right back at the sky, arms loose.
+    lookup(c) {
+      POSE.still(c);
+      rot(body, 0.06, 0, 0); rot(torso, 0.16, 0, 0); rot(head, 0.85, 0, 0);
+      rot(lance.upper, 0.04, 0, 0.12); rot(lance.fore, -0.95, 0, -0.1);
+      rot(arms[1].upper, 0.02, 0, -0.1); rot(arms[1].fore, -1.2, 0, 0.1);
+    },
+    // Standing as still, its head turned well away to its left.
+    away(c) {
+      POSE.still(c);
+      rot(torso, 0, 0.18, 0); rot(head, -0.08, 0.95, 0);
+    },
+    // Braced behind its fins: feet set, the left one forward, leaning into it,
+    // both arms out in front and wide, the lance turned up out of the way.
+    ward(c) {
+      POSE.still(c);
+      const lead = [0.5, 0.14, -0.72], trail = [-0.3, 0.16, -0.12];
+      const drop = (sunk(lead[0], lead[2]) + sunk(trail[0], trail[2])) / 2;
+      put(body, 'position', 0, LIFT - drop * SCALE * c.g, 0);
+      rot(body, -0.16, 0, 0); rot(torso, -0.06, 0, 0); rot(head, 0.12, 0, 0);
+      // (The hips take back the body's lean, so that the feet stay flat.)
+      leg3(legs[1], lead[0] + 0.16, lead[1], lead[2], -(lead[0] + lead[2]));
+      leg3(legs[0], trail[0] + 0.16, trail[1], trail[2], -(trail[0] + trail[2]));
+      for (const arm of arms) { rot(arm.upper, 1.25, 0, arm.side * 0.55); rot(arm.fore, -1.05, 0, -arm.side * 0.2); }
+      vanesAt(0.65, 1.12, 2.7, 1.15);
+    },
+    // Braced as in ward, its head and shoulders turned round over its right
+    // shoulder, its face to whoever is behind it.
+    half(c) {
+      POSE.ward(c);
+      rot(torso, -0.06, -0.65, 0); rot(head, 0.1, -1.35, 0.05);
+      rot(lance.upper, 0.55, 0, 0.5); rot(lance.fore, -0.4, 0, -0.2);
+    },
+  };
+  const POSES = Object.keys(POSE);
+  const weight = Object.fromEntries(POSES.map((k) => [k, 0]));
+  // Ease into a pose (one of POSES) and out of any other, at rate a second;
+  // null lets them all go. Call it after animate() or stand(), every frame.
+  function pose(name, dt, rate = 3) {
+    unpose();
+    let sum = 0;
+    for (const k of POSES) { weight[k] = clamp(weight[k] + (k === name ? rate : -rate) * dt, 0, 1); sum += smooth(weight[k]); }
+    if (sum <= 0) return;
+    for (let i = 0; i < chans.length; i++) { kept[i] = chans[i][0][chans[i][1]]; mix[i] = 0; }
+    const c = { g: state.ground, t: state.t };
+    for (const k of POSES) {
+      const w = smooth(weight[k]);
+      if (w <= 0) continue;
+      want.set(kept);
+      POSE[k](c);
+      for (let i = 0; i < chans.length; i++) mix[i] += w * want[i];
+    }
+    const all = Math.min(1, sum);
+    for (let i = 0; i < chans.length; i++) chans[i][0][chans[i][1]] = lerp(kept[i], mix[i] / sum, all);
+    laid = true;
+  }
+
   // tip: the far end of a vane in its own space, for a vane drawn off the rig (stage 4's fins).
-  return { root, body, torso, head, arms, legs, vanes, mats, tip, stand, animate, fired, thrustAt, bladeAt, greatAt, wield, vaneAt };
+  return { root, body, torso, head, arms, legs, vanes, mats, tip, stand, animate, fired, thrustAt, bladeAt, greatAt, wield, vaneAt, pose, POSES };
 }

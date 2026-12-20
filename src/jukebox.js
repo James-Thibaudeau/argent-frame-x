@@ -3,14 +3,15 @@
 // suite and one of its tracks; the throttle is drive (drums and bass come in
 // with it), the locks are intensity (the filters open and the arp lead comes
 // in); the buttons are what the game sends (a boss's second phase, the power
-// out, the boss down, the way out). The address can set it all:
-// ?suite=dawn&track=boss&throttle=1.2&locks=0.5
+// out, the boss down, the way out, a cutscene up). Helm and Radio play the
+// sounds of the story's lines. The address can set it all:
+// ?suite=dawn&track=boss&throttle=1.2&locks=0.5&scene
 // window.jukebox has the music and a meter, for the console.
 
 import { CFG } from './config.js';
 import { SUITES, trackOf } from './score.js';
 import { createMusic } from './music.js';
-import { createMaster } from './audio.js';
+import { createMaster, helmVoice, radioClick } from './audio.js';
 
 const query = new URLSearchParams(window.location.search);
 const STAGES = { meridian: '1 Station Meridian', ilmara: '2 Ilmara Coast', veyra: '3 Veyra by night', dawn: '4 Dawn Line', sorrel: '5 Sorrel Flats', starfall: '6 Starfall' };
@@ -20,9 +21,9 @@ const set = {
   track: query.get('track') || 'path',
   throttle: Number(query.get('throttle')) || 1,
   locks: Number(query.get('locks')) || 0,
-  running: false, dark: false, chase: false,
+  running: false, dark: false, chase: false, show: query.has('scene'),
 };
-let ctx = null, music = null, analyser = null, buf = null;
+let ctx = null, music = null, analyser = null, buf = null, master = null;
 
 const $ = (id) => document.getElementById(id);
 function button(text, on, cls = '') {
@@ -44,7 +45,8 @@ function draw() {
   $('play').textContent = set.running ? 'Pause' : 'Play';
   $('dark').classList.toggle('on', set.dark);
   $('chase').classList.toggle('on', set.chase);
-  const url = `?suite=${set.suite}&track=${set.track}&throttle=${set.throttle}&locks=${set.locks}`;
+  $('scene').classList.toggle('on', set.show);
+  const url = `?suite=${set.suite}&track=${set.track}&throttle=${set.throttle}&locks=${set.locks}${set.show ? '&scene' : ''}`;
   window.history.replaceState(null, '', url);
 }
 
@@ -56,7 +58,7 @@ async function start() {
   analyser.fftSize = 2048;
   buf = new Float32Array(analyser.fftSize);
   analyser.connect(ctx.destination);
-  const master = createMaster(ctx, analyser);    // as audio.js's, limiter and all
+  master = createMaster(ctx, analyser);          // as audio.js's, limiter and all
   window.TONE_SILENCE_LOGGING = true;
   $('status').textContent = 'Loading Tone.js…';
   const Tone = await import('tone');
@@ -78,9 +80,9 @@ function meter() {
 function tick() {
   if (!music) return;
   music.setIntensity(set.locks);
-  music.update({ running: set.running, suite: set.suite, track: set.track, chase: set.chase, dark: set.dark && set.track !== 'boss' && set.track !== 'mid', drive: set.throttle });
+  music.update({ running: set.running, suite: set.suite, track: set.track, chase: set.chase, dark: set.dark && set.track !== 'boss' && set.track !== 'mid', show: set.show, drive: set.throttle });
   const s = music.state, m = meter();
-  $('readout').textContent = `bar ${s.bar}   drive ${s.drive.toFixed(2)}   intensity ${s.level.toFixed(2)}${s.phase2 ? '   second phase' : ''}   peak ${m.peak.toFixed(2)}   rms ${m.rms.toFixed(3)}`;
+  $('readout').textContent = `bar ${s.bar}   drive ${s.drive.toFixed(2)}   intensity ${s.level.toFixed(2)}${s.phase2 ? '   second phase' : ''}${s.under ? '   under a scene' : ''}   peak ${m.peak.toFixed(2)}   rms ${m.rms.toFixed(3)}`;
 }
 function frame() { requestAnimationFrame(frame); tick(); }
 requestAnimationFrame(frame);
@@ -100,6 +102,11 @@ $('down').addEventListener('click', () => send('bossdown', { kind: 'warden' }));
 $('again').addEventListener('click', () => send('clear'));
 $('dark').addEventListener('click', () => { set.dark = !set.dark; draw(); });
 $('chase').addEventListener('click', () => { set.chase = !set.chase; draw(); });
+$('scene').addEventListener('click', () => { set.show = !set.show; draw(); });
+// The story's two sounds, which need no music: Tone need not have loaded.
+// (start() has made the context and master before it waits for Tone.)
+$('helm').addEventListener('click', () => { start(); helmVoice(ctx, master); });
+$('radio').addEventListener('click', () => { start(); radioClick(ctx, master); });
 show();
 draw();
 

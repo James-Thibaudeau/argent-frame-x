@@ -87,7 +87,8 @@ export function enterArena(sim) {
   sim.enemies.push(...(boss.parts || [boss]));
   sim.boss = boss;
   sim.target = boss.parts ? nearestPart(sim) : boss;
-  sim.events.push({ type: 'arena' });
+  // look: which arena, for a stage that has two (the story's scenes ask).
+  sim.events.push({ type: 'arena', look: a.look, boss: a.boss });
 }
 
 // --- The lock, on a boss made of parts ----------------------------------------

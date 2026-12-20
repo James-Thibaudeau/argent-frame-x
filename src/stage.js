@@ -87,7 +87,7 @@ const STAGE_1 = {
     return points;
   },
 
-  layout({ box, gate, flyerWave, gunship, mines, turret, rand }) {
+  layout({ box, gate, flyerWave, gunship, mines, turret, say, rand }) {
     // --- Open sky: flyers, and the first turrets -------------------------------
     flyerWave(140, 2);
     flyerWave(430, 3, 2);
@@ -99,6 +99,7 @@ const STAGE_1 = {
     turret(1260, 'floor', 0.5);
 
     // --- Canyon: pillars and beams to weave through, turrets between -----------
+    say(1350, 'trench');
     {
       const hh = 11, lo = -(hh + FLOOR_MARGIN), hi = hh + 3;
       const hw = 15 + WALL_MARGIN;
@@ -126,6 +127,7 @@ const STAGE_1 = {
     }
 
     // --- Blast door run: the door starts closing as you enter; race it ---------
+    say(2750, 'blast-doors');
     flyerWave(2790, 3, 1);
     turret(3000, 'floor', -0.6);
     flyerWave(3150, 2, -2);
@@ -147,6 +149,7 @@ const STAGE_1 = {
     }
 
     // --- Open sky again: bigger waves, floating blocks, floor turrets ----------
+    say(5650, 'no-codes');
     flyerWave(5720, 3, 0);
     gunship(5800, -6, 2, 'power');
     flyerWave(6000, 4, 3);
@@ -224,7 +227,7 @@ const STAGE_2 = {
     return points;
   },
 
-  layout({ box, gate, flyerWave, gunship, mines, turret, barrage }) {
+  layout({ box, gate, flyerWave, gunship, mines, turret, barrage, say }) {
     // --- Canopy: flyers up out of the leaves, giant trees standing in the way ---
     {
       const lo = -(13 + FLOOR_MARGIN), hi = 13 + 3;
@@ -282,6 +285,7 @@ const STAGE_2 = {
 
     // --- Beach: the beachhead. Turrets in the sand, landed dropships to fly
     // round or over, gunships lifting off, and a repair before the crossing.
+    say(4350, 'beachhead');
     {
       const lo = -(10 + FLOOR_MARGIN);
       const ship = (s, cx) => box(s, 16, cx - 6, cx + 6, lo, lo + 7.5, 'dropship');
@@ -305,6 +309,8 @@ const STAGE_2 = {
     // --- Open water: big waves off the carrier, picket boats, floating mines,
     // and the barrage. The first lines leave a gap at one side; then they span
     // the tube; the last come as a pair that brackets the mech.
+    say(6100, 'horizon');
+    say(7300, 'deck-to-helm');
     flyerWave(6120, 5, 0);
     gunship(6260, 0, 2, 'power');
     turret(6420, 'floor', -0.4);
@@ -328,6 +334,7 @@ const STAGE_2 = {
     barrage(8400, { pair: true });
 
     // --- The wake: the last escorts, under the carrier's running lights ---------
+    say(8650, 'two-names');
     flyerWave(8700, 4, 1);
     turret(8840, 'floor', -0.5);
     turret(8900, 'floor', 0.5);
@@ -392,7 +399,7 @@ const STAGE_3 = {
   },
 
   layout(tools) {
-    const { box, gate, flyerWave, gunship, mines, turret } = tools;
+    const { box, gate, flyerWave, gunship, mines, turret, say } = tools;
     // A box across the tube from wall to wall, to go over or under: a skybridge.
     const across = (s, hw, y0, y1) => box(s, 7, -hw, hw, y0, y1, 'skybridge');
 
@@ -414,6 +421,7 @@ const STAGE_3 = {
     }
 
     // --- Avenue: down between the towers. Skybridges to go over or under, the
+    say(1400, 'glass');
     // raised line down the middle to pick a side of, turrets on the fronts,
     // mines strung across, and a repair near the end.
     {
@@ -445,7 +453,9 @@ const STAGE_3 = {
     }
 
     // --- Underpass: barriers with a gap to thread, the columns that hold up
-    // the centre between them, and turrets on every surface.
+    // the centre between them, and turrets on every surface. Lantern's call is
+    // laid so that at the fastest it has been read before the blackout.
+    say(3540, 'charge');
     {
       const gaps = [[-4, 1.5], [3.5, -2], [0, 2.5], [-4.5, -2.5], [4, 2]];
       const where = ['floor', 'roof', 'left', 'right'];
@@ -489,6 +499,7 @@ const STAGE_3 = {
     }
 
     // --- Boulevard: the last straight to the plaza, under the searchlights.
+    say(7450, 'taller');
     flyerWave(7480, 5, 2);
     turret(7600, 'floor', -0.85);
     turret(7640, 'floor', 0.85);
@@ -567,10 +578,11 @@ const STAGE_4 = {
   },
 
   layout(tools) {
-    const { box, gate, flyerWave, gunship, mines, turret, plate, broadside, interceptor, cue } = tools;
+    const { box, gate, flyerWave, gunship, mines, turret, plate, broadside, interceptor, cue, say } = tools;
 
     // --- The line: out from among our own ships. Flyers from ahead, the first
     // interceptors from behind, the first gunship.
+    say(400, 'still-lit');
     flyerWave(150, 3);
     flyerWave(420, 3, 3);
     interceptor(560, 1);
@@ -623,6 +635,7 @@ const STAGE_4 = {
     // tube. Single beams first, a bar at one height to go over or under; then
     // curtains, floor to roof, to be crossed while dark; last two curtains
     // close together and out of step.
+    say(2750, 'crossfire');
     flyerWave(2760, 3, 0);
     gunship(2820, 6, 2);
     broadside(2980, { y0: -4.5, y1: 0.5, period: 2.2, on: 0.55 });
@@ -646,6 +659,7 @@ const STAGE_4 = {
     // --- The flank: along the flagship's side, its hull a wall down the left.
     // Point-defence turrets all over it, gunships out of its bays, mines, and
     // a power pickup.
+    say(4750, 'flank');
     turret(4820, 'left', 0.3);
     flyerWave(4880, 4, 1);
     turret(4980, 'left', -0.4);
@@ -675,6 +689,7 @@ const STAGE_4 = {
 
     // --- Through the decks: the ship sealing itself. Two bulkheads to race,
     // turrets on every surface, a repair before the hall.
+    say(6950, 'decks');
     gate(7140, 0, 0, 11, 40, { trigger: 6960, time: 3.4 }, 'blastdoor');
     turret(7010, 'roof', 0.3);
     turret(7060, 'left', -0.2);
@@ -694,6 +709,7 @@ const STAGE_4 = {
       box(OUT + 560, 6, 2, 11 + WALL_MARGIN, 3, 8 + FLOOR_MARGIN, 'wreckage');
       gate(OUT + 760, 0, 0, 11, 40, { trigger: OUT + 600, time: 3.1 }, 'blastdoor');
       plate(OUT + 900, 30, 'bulkhead');
+      say(OUT + this.escort.lance, 'shoot-it');                       // the rival's, where its lance begins on it
       box(OUT + 980, 6, -4, 11 + WALL_MARGIN, lo, lo + 5, 'wreckage');
       // Launch bay: parked craft on fire, a gantry coming down, and the outer
       // door closing.
@@ -984,7 +1000,7 @@ const STAGE_6 = {
   },
 
   layout(tools) {
-    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, rockfall, stones, wreckage } = tools;
+    const { box, cut, flyerWave, gunship, interceptor, mines, turret, barrage, cue, say, rockfall, stones, wreckage } = tools;
     // --- Release: out of the drop ship's bay, nose down at the planet. The
     // station's pickets come up to meet the mech: flyers from ahead,
     // interceptors from behind, the first gunship. The ship is the place's
@@ -1000,6 +1016,7 @@ const STAGE_6 = {
     // from ahead, more interceptors from behind, and wreckage coming down
     // behind the mech (burn.js): slower than it, it is caught up; faster, it
     // cooks. Each piece leaves a way past it, and none comes with another.
+    say(850, 'burn');
     wreckage(830, -22, -6, -12, -2, 7);          // a plate low on the left
     wreckage(930, 4, 22, -3, 5, 5);              // a beam across the right
     wreckage(1030, -4, 4, -12, 12, 6);           // a frame upright in the middle
@@ -1021,6 +1038,7 @@ const STAGE_6 = {
     // light, and a jolt, and no harm). Under it the station's guns have the
     // range: flak, laid as the carrier's barrage is. Gunships; a power pickup.
     cue(1850, 'shieldskin', { s: 1850 });
+    say(1900, 'shield-whole');
     flyerWave(1860, 3, 3);
     gunship(1900, 6, 2, 'power');
     barrage(2010, { gap: 1 });
@@ -1055,6 +1073,7 @@ const STAGE_6 = {
     // path levels. Ridges to clear, turrets on the peaks, the last escorts;
     // the column of light from the dish ahead, and in low over the plateau to
     // the station's gate.
+    say(2950, 'the-dish');
     {
       const f = -(PLATEAU_HH + FLOOR_MARGIN), edge = 26 + WALL_MARGIN + 10;
       const ridge = (s, len, x0, x1, top) => { box(s, len, x0, x1, f - 60, f + top, 'ridge'); return { s: s + len / 2, top: f + top }; };
@@ -1068,7 +1087,10 @@ const STAGE_6 = {
     }
 
     // --- Lift-off: up from the plateau, the path on end again, with the rival
-    // beside the mech. The first of what the stone carries comes down.
+    // beside the mech. The first of what the stone carries comes down. The
+    // rival's second call is laid where the first has been read at the fastest.
+    say(LIFT_OFF + 50, 'lift-off');
+    say(LIFT_OFF + 800, 'own-count');
     flyerWave(LIFT_OFF + 140, 4);
     flyerWave(LIFT_OFF + 340, 3, -2);
     flyerWave(LIFT_OFF + 560, 4, 3);
@@ -1124,8 +1146,10 @@ const STAGE_6 = {
 
     // --- Under it: it fills the sky, and it is not all rock. The biggest
     // waves of the game come out of it, and interceptors up from below. A
-    // power pickup.
+    // power pickup. The rival's call about the stone is laid a little short
+    // of it, so that it has been read before the roll's at the fastest.
     const U = UNDER;
+    say(U - 40, 'the-stone');
     flyerWave(U + 60, 4, 2);
     flyerWave(U + 200, 4, -3);
     // Interceptors up from below, and the rival rolls over to take them; the
@@ -1140,6 +1164,10 @@ const STAGE_6 = {
     flyerWave(U + 730, 4, 3);
 
     seamLayout(tools, SEAM_6);
+    // The seam's calls are this stage's, not the door path's: the plan for the
+    // door, and Lantern's last before the core, inside past the door.
+    say(SEAM_6 + 160, 'one-each');
+    say(SEAM_6 + DOOR_AT + 20, 'inside');
   },
 };
 
@@ -1461,7 +1489,7 @@ const STAGE_5 = {
   },
 
   layout(tools) {
-    const { lies, flyerWave, gunship, mines, turret, train, bytrack } = tools;
+    const { lies, flyerWave, gunship, mines, turret, train, bytrack, say } = tools;
     // --- The flats: rock stacks standing in the sand, off the line.
     const butte = (s, x, r, h) => lies(s - r, 2 * r, x - r, x + r, 0, h, 'butte');
     flyerWave(140, 3);
@@ -1501,7 +1529,10 @@ const STAGE_5 = {
     // --- The train. Its cars are twice as long as they were first built, so
     // what is laid along it is spread twice as far, with more between.
     train(TRAIN_5.cars);
-    // The tail: gunships lift off its flat cars.
+    // The tail: gunships lift off its flat cars. On the radio: at the last car,
+    // and a third of the way up the train.
+    say(TAIL + 50, 'last-car');
+    say(TAIL + Math.round((TRAIN_5.end - TAIL) / 3), 'tail-to-engine');
     flyerWave(2720, 4, 2);
     gunship(3000, 8, 3);
     flyerWave(3250, 4, 1);
@@ -1541,8 +1572,9 @@ const STAGE_5 = {
     gunship(A + 2050, -6, 3);
     flyerWave(A + 2300, 4, -1);
     gunship(A + 2700, -6, 4);
-    // Into the storm: the last escorts.
+    // Into the storm: the last escorts, and Lantern lost at its edge.
     const S = TRAIN_5.from.storm;
+    say(S + 50, 'storm-front');
     flyerWave(S + 240, 4, 1);
     flyerWave(S + 540, 4, 2);
     flyerWave(S + 840, 4, -1);
@@ -1840,6 +1872,10 @@ export function makeStage(number = 1, opts = {}) {
   // so in an event of that type, with the rest (a ship going up, ahead).
   const cues = [];
   const cue = (at, type, o = {}) => cues.push({ at, type, ...o });
+  // A call on the radio, said as the mech passes `at` (the story: story.js has
+  // the words under that id, and comms.js says them). A cue of its own kind:
+  // the simulation hands it on like any other and knows nothing more of it.
+  const say = (at, id) => cues.push({ at, type: 'say', id });
   // Wreckage coming down the burn behind the mech (burn.js): as the mech passes
   // `at` it starts DEBRIS_BEHIND behind it, filling x0..x1 and y0..y1 across
   // the tube and `len` along it, and overtakes the mech if the mech is slower.
@@ -1916,7 +1952,7 @@ export function makeStage(number = 1, opts = {}) {
     }
   };
 
-  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, battlecar, hangar, train, bytrack, rockfall, stones, wreckage, rand });
+  def.layout({ box, gate, cut, lies, low, over, tall, flyerWave, gunship, mines, turret, barrage, lancer, roadblock, fall, plate, broadside, interceptor, cue, say, battlecar, hangar, train, bytrack, rockfall, stones, wreckage, rand });
   if (rocks) rocks.spawns.sort((a, b) => a.s - b.s);
 
   obstacles.sort((a, b) => a.s0 - b.s0);

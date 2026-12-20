@@ -12,6 +12,12 @@
 // lamps; the energy shield is a thin outline while it has a charge, and flares
 // when it takes a hit.
 //
+// For a cutscene (pose) it can be put in a pose of its own, laid over the rest:
+// still (upright and at rest, the rifle low at its side), ready (the rifle up,
+// braced), hang (hanging nose down in a drop chute, legs together, arms in),
+// lookup (its head tipped back) and guard (crouched in a shadow, shoulders in,
+// the rifle low).
+//
 // The guns are held: each hangs from the grip in its hand, so it goes where
 // the hand goes, and muzzle() says where its shots leave from. The blade lies
 // folded back under the left forearm; for a swing it turns out to point forward
@@ -68,9 +74,11 @@ export function buildMech(models) {
   const m = (name) => models[`mech_${name}`];
   const root = new THREE.Group();          // placed in the world by the view
   const lean = new THREE.Group();          // turns to face, banks, nods
+  const tip = new THREE.Group();           // tips the whole of it about its middle, for a pose only
   const body = new THREE.Group();          // pitches forward into flight
   lean.rotation.order = 'YXZ';
-  root.add(lean); lean.add(body);
+  tip.rotation.order = 'ZXY';              // so that it can take back the lean's nod and bank
+  root.add(lean); lean.add(tip); tip.add(body);
   body.scale.setScalar(SCALE);
   body.position.y = LIFT;
 
@@ -194,7 +202,21 @@ export function buildMech(models) {
   shield.scale.set(0.85, 1, 0.8);
   shield.position.y = -0.4;
   shield.visible = false;
-  lean.add(shield);
+  tip.add(shield);
+
+  // What a pose may move: the tip of the whole, the body's pitch and height,
+  // every joint, and the binders, pods and fins (each a channel of three
+  // numbers). What animate() left in them is kept aside while a pose is laid,
+  // and put back before it runs again, so a pose never feeds into its easing.
+  const chans = [];
+  const channel = (obj, prop) => { obj.userData.ch = obj.userData.ch || {}; obj.userData.ch[prop] = chans.length; for (const a of 'xyz') chans.push([obj[prop], a]); };
+  const kept = [];
+  let laid = false;
+  function unpose() {
+    if (!laid) return;
+    for (let i = 0; i < chans.length; i++) chans[i][0][chans[i][1]] = kept[i];
+    laid = false;
+  }
 
   // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..3,
   // shoulders: 1..2, frame: 1..4, blade: 1..3 }. The marks are the parts' (parts.js).
@@ -260,7 +282,10 @@ export function buildMech(models) {
   //       leap (0..1: in the air off its own legs, knees drawn up),
   //       sprint (0..1: a run all out, with the whole body in it),
   //       blade (how the blade stands: bladePose() in blade.js; none is folded away) }
+  // In a cutscene pose(name, dt) is called straight after it, and lays one of
+  // POSES over what it did (see below).
   function animate(st) {
+    unpose();
     const dt = st.dt;
     state.t += dt;
     // Its lamps go out at once with its power, and stutter as they come back.
@@ -392,5 +417,118 @@ export function buildMech(models) {
     shield.material.uniforms.uTime.value = state.t;
   }
 
-  return { root, lean, body, setLoadout, kick, muzzle, volley, shieldHit, animate };
+  // --- Poses, for a cutscene -------------------------------------------------
+  // Each pose says where it wants the joints it cares about; what it does not
+  // say stays as animate() left it.
+  const smooth = (w) => w * w * (3 - 2 * w);
+  channel(tip, 'rotation'); channel(body, 'rotation'); channel(body, 'position'); channel(torso, 'rotation'); channel(head, 'rotation');
+  for (const arm of arms) for (const j of [arm.upper, arm.fore, arm.hand]) channel(j, 'rotation');
+  for (const leg of legs) for (const j of [leg.hip, leg.knee, leg.ankle]) channel(j, 'rotation');
+  for (const b of binders) { channel(b.main, 'rotation'); channel(b.low, 'rotation'); }
+  for (const b of pods) channel(b.pod, 'rotation');
+  for (const b of bits) channel(b.g, 'rotation');
+  const want = new Float64Array(chans.length), mix = new Float64Array(chans.length);
+  const put = (obj, prop, x, y, z) => { const i = obj.userData.ch[prop]; if (x !== undefined) want[i] = x; if (y !== undefined) want[i + 1] = y; if (z !== undefined) want[i + 2] = z; };
+  const rot = (obj, x, y, z) => put(obj, 'rotation', x, y, z);
+  // A leg: the hip forward and out, the knee, the ankle.
+  const leg3 = (leg, hip, out, knee, ankle) => { rot(leg.hip, hip, 0, leg.side * out); rot(leg.knee, knee, 0, 0); rot(leg.ankle, ankle, 0, -leg.side * out); };
+  const mixed = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+  // How far the hips come down from standing, for a leg set so (body space).
+  const thigh = HIP[1] - KNEE[1], shin = KNEE[1] - ANKLE[1];
+  const sunk = (hip, knee) => thigh * (1 - Math.cos(hip)) + shin * (1 - Math.cos(hip + knee));
+  // Standing at rest, or, off the ground, hanging easy in the air.
+  const STAND_LEG = [0, 0.07, -0.06, 0.03], HOVER_LEG = { lead: [0.22, 0.1, -0.5, -0.5], trail: [0.02, 0.1, -0.3, -0.6] };
+  // Its arms with the guns carried low, as animate() carries them.
+  const carried = (arm) => {
+    rot(arm.upper, 0.02, 0, arm.side * 0.2);
+    rot(arm.fore, (arm.armed ? -0.72 : -1.12) - 0.02, -arm.side * 0.3, -arm.side * 0.2);
+    rot(arm.hand, 0, 0, 0);
+  };
+  const binderAt = (main, mainOut, low, lowOut) => { for (const b of binders) { rot(b.main, main, 0, -b.side * mainOut); rot(b.low, low, 0, -b.side * lowOut); } };
+  // Upright: the lean's nod and bank taken back (its turn kept), the body level.
+  const upright = (nose = 0) => rot(tip, -lean.rotation.x + nose, 0, -lean.rotation.z);
+
+  const POSE = {
+    // Upright and at rest, the rifle held low at its side.
+    still(c) {
+      upright(); rot(body, 0, 0, 0); put(body, 'position', 0, lift, 0); rot(torso, 0, 0, 0); rot(head, 0, 0, 0);
+      for (const arm of arms) carried(arm);
+      for (const leg of legs) leg3(leg, ...mixed(leg.side > 0 ? HOVER_LEG.lead : HOVER_LEG.trail, STAND_LEG, c.g));
+      binderAt(0.5 + 0.35 * (1 - c.g), 0.6, 1.15 + 0.2 * (1 - c.g), 1.15);
+      for (const b of pods) rot(b.pod, 0, 0, -b.side * 0.1);
+      bits.forEach((b, i) => rot(b.g, -Math.PI / 2, 0, -b.side * 0.12 * Math.sin(c.t * 2.6 + i * 1.7)));
+    },
+    // The rifle up and level, braced to go: the right foot back, the knees
+    // given, the chest turned a little behind the gun.
+    ready(c) {
+      POSE.still(c);
+      const lead = [0.32, 0.12, -0.5], trail = [-0.26, 0.14, -0.2];
+      const drop = (sunk(lead[0], lead[2]) + sunk(trail[0], trail[2])) / 2;
+      put(body, 'position', 0, lift - drop * body.scale.y * c.g, 0);
+      rot(body, -0.08, 0, 0); rot(torso, -0.04, 0.16, 0); rot(head, 0.06, -0.12, 0);
+      const legsAt = (leg, p) => leg3(leg, ...mixed(leg.side > 0 ? HOVER_LEG.trail : HOVER_LEG.lead, [p[0] + 0.08, p[1], p[2], -(p[0] + p[2])], c.g));
+      legsAt(legs[0], trail); legsAt(legs[1], lead);
+      for (const arm of arms) {
+        rot(arm.upper, arm.armed ? 0.18 : 0.3, arm.side * -0.08, arm.side * (arm.armed ? 0.28 : 0.16));
+        rot(arm.fore, arm.armed ? -0.1 : -1.0, 0, -arm.side * 0.28);
+      }
+      binderAt(0.4, 0.75, 1.05, 1.3);
+    },
+    // Hanging nose down in a drop chute, held by the back: legs together and
+    // straight with the toes pointed, arms in at its sides with the guns
+    // stowed along them, the binders folded close, the head up to see ahead.
+    hang(c) {
+      POSE.still(c);
+      upright(-1.72);
+      put(body, 'position', 0, lift, 0);
+      rot(head, 0.4, 0, 0); rot(torso, 0, 0, 0);
+      for (const leg of legs) leg3(leg, 0.02, 0.015, -0.06, -0.75);
+      for (const arm of arms) { rot(arm.upper, 0.04, 0, arm.side * 0.06); rot(arm.fore, -1.56, -arm.side * 0.12, -arm.side * 0.06); }
+      binderAt(0.15, 0.22, 0.75, 0.5);
+    },
+    // Standing at rest, its head tipped back to look up.
+    lookup(c) {
+      POSE.still(c);
+      rot(torso, 0.12, 0, 0); rot(head, 0.78, 0, 0);
+    },
+    // Crouched in a shadow, half behind something: knees given, chest
+    // hunched over, shoulders drawn in, the rifle low, the head up.
+    guard(c) {
+      POSE.still(c);
+      const legsAt = [0.62, 0.05, -1.15], drop = sunk(legsAt[0], legsAt[2]);
+      put(body, 'position', 0, lift - drop * body.scale.y * c.g, 0);
+      rot(body, 0, 0, 0); rot(torso, -0.3, -0.1, 0); rot(head, 0.26, 0.12, 0);
+      for (const leg of legs) leg3(leg, ...mixed(leg.side > 0 ? HOVER_LEG.lead : HOVER_LEG.trail, [legsAt[0] - 0.06, legsAt[1], legsAt[2], -(legsAt[0] + legsAt[2])], c.g));
+      for (const arm of arms) {
+        rot(arm.upper, 0.12, arm.side * 0.15, arm.side * 0.04);
+        rot(arm.fore, arm.armed ? -0.95 : -1.3, -arm.side * 0.45, 0);
+      }
+      binderAt(0.35, 0.3, 1.0, 0.75);
+    },
+  };
+  const POSES = Object.keys(POSE);
+  const weight = Object.fromEntries(POSES.map((k) => [k, 0]));
+  // Ease into a pose (one of POSES) and out of any other, at rate a second;
+  // null lets them all go. Call it after animate(), every frame, before the
+  // matrices are brought up to date (muzzle() and the rest read them).
+  function pose(name, dt, rate = 3) {
+    unpose();
+    let sum = 0;
+    for (const k of POSES) { weight[k] = Math.min(1, Math.max(0, weight[k] + (k === name ? rate : -rate) * dt)); sum += smooth(weight[k]); }
+    if (sum <= 0) return;
+    for (let i = 0; i < chans.length; i++) { kept[i] = chans[i][0][chans[i][1]]; mix[i] = 0; }
+    const c = { g: state.ground, t: state.t };
+    for (const k of POSES) {
+      const w = smooth(weight[k]);
+      if (w <= 0) continue;
+      want.set(kept);
+      POSE[k](c);
+      for (let i = 0; i < chans.length; i++) mix[i] += w * want[i];
+    }
+    const all = Math.min(1, sum);
+    for (let i = 0; i < chans.length; i++) chans[i][0][chans[i][1]] = lerp(kept[i], mix[i] / sum, all);
+    laid = true;
+  }
+
+  return { root, lean, body, setLoadout, kick, muzzle, volley, shieldHit, animate, pose, POSES };
 }

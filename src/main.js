@@ -11,6 +11,11 @@
 // rating of the next run. The hangar is reached from the briefing, the stage
 // menu and a result card, and left by launching. Clearing a stage opens the
 // next one in the stage menu, which can be reached from any card.
+//
+// And it tells the story (story.js has the words): the radio's lines as the
+// mech is flown (comms.js), and the cutscenes (scene.js), for which it has a
+// mode of its own beside pause. The simulation stands still under a scene and
+// knows nothing of either: they are handed its events, and only read it.
 
 import { CFG } from './config.js';
 import { makeRail } from './rail.js';
@@ -19,7 +24,9 @@ import { createSim, step } from './sim.js';
 import { cutPower, restorePower } from './power.js';
 import { fireBehind } from './escape.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
-import { loadSave, storeSave, record, stageOpen, furthest, stageMenu } from './save.js';
+import { loadSave, storeSave, record, stageOpen, furthest, stageMenu, sawScene, STORY } from './save.js';
+import { createComms, hear, stepComms, idle } from './comms.js';
+import { createDirector, direct, next, createShow, stepShow, sceneById } from './scene.js';
 import { pilot } from './pilot.js';
 import { createView } from './render.js';
 import { createInput } from './input.js';
@@ -40,13 +47,20 @@ import { intensity, scene } from './score.js';
 // which comes up at that stage's briefing. ?stage=2 by itself is also for
 // development: it asks nothing about what is open. It also reaches a stage put
 // together and not in the menu yet (?stage=6), which is practice.
+//
+// ?scene=deck-meet plays one cutscene at its place: its stage is flown on the
+// autopilot, fast and unseen, to the scene's moment. ?story=radio (or off, or
+// full) sets how much of the story is told, and keeps it (save.js).
 const query = new URLSearchParams(window.location.search);
-const trialArena = query.get('arena'), trialPath = query.get('path'), asked = Number(query.get('stage'));
+const trialArena = query.get('arena'), trialPath = query.get('path');
+const sceneTrial = sceneById(query.get('scene'));
+const asked = sceneTrial ? sceneTrial.stage : Number(query.get('stage'));
 // The browser may refuse storage altogether (some private windows do); then
 // the save lasts as long as the page.
 let storage = null;
 try { storage = window.localStorage; } catch { /* not allowed */ }
 const save = loadSave(storage);
+if (STORY.includes(query.get('story'))) { save.story = query.get('story'); storeSave(storage, save); }
 const STAGE_NUMBER = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_LAST ? asked : trialArena || trialPath ? 1 : furthest(save, STAGE_COUNT);
 const stage = makeStage(STAGE_NUMBER, Object.hasOwn(PATHS, trialPath || '') ? { path: trialPath } : Object.hasOwn(ARENAS, trialArena || '') ? { arena: trialArena } : {});
 const intoStorm = stage.sections.find((q) => q.look === 'storm');   // where the path goes into a storm, if it does
@@ -66,7 +80,7 @@ try {
 const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
 
 let sim = createSim(stage, kit());
-let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'pause' | 'ending' | 'over' | 'hangar'
+let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'scene' | 'pause' | 'ending' | 'over' | 'hangar'
 let quietUntil = 0;          // until then a card takes no press: the one that brought it up was for something else
 // The end of the game (a stage with an `ending`): the last picture is up by
 // itself until cardAt, or a press after skipAt, and then the result comes up
@@ -85,6 +99,49 @@ let cursor = 0;              // the row chosen in the hangar; the one after the 
 // stage menu or the whole stage again gives it up.
 let again = null;
 
+// The story. The radio and the director are made anew with each run.
+let comms = createComms(STAGE_NUMBER), director = createDirector(STAGE_NUMBER);
+let show = null;             // the cutscene that is up (scene.js), while mode is 'scene' (or it is paused)
+let resume = 'play';         // what the pause card goes back to: 'play' or 'scene'
+let tapped = false;          // the screen was pressed: in a scene that is the fire control
+let seeking = false;         // ?scene=: flying to the scene's moment, unseen
+const shown = new Set();     // the scenes shown this visit: one is not shown twice by itself
+const NONE = [];
+// Is this scene to be played? Practice shows none; nor does a visit show one
+// twice. Tried by its address, that one is played and no other.
+// A mech lost at that very moment gets its result, not a scene.
+const wanted = (q) => sim.state !== 'dead' && (sceneTrial ? q.id === sceneTrial.id && !shown.has(q.id) : save.story === 'full' && !practice && !shown.has(q.id));
+// The events of a step (or 'begin') may be a scene's moment. True if one comes up.
+function cue(events, dt = 0) {
+  let q = direct(director, events, dt);
+  while (q && !wanted(q)) q = next(director);
+  return q ? play(q) : false;
+}
+function play(q) {
+  show = createShow(q, { seen: save.seen.includes(q.id) });
+  shown.add(q.id);
+  // Flown to unseen, the radio has nothing left over from the way there.
+  if (seeking) { comms.now = null; comms.queue.length = comms.due.length = 0; seeking = false; }
+  mode = 'scene';
+  hud.card(null);
+  return true;
+}
+// A scene is over, played out or skipped: on to the next that was waiting, or
+// the result if the run ended under it, or back to the mech.
+function endShow() {
+  const was = show.scene;
+  show = null;
+  if (sawScene(save, was.id)) storeSave(storage, save);
+  let q = next(director);
+  while (q && !wanted(q)) q = next(director);
+  if (q) { play(q); return; }
+  if (sim.state !== 'play') { settle(); return; }
+  mode = 'play';
+  // The boss's warning came up under the scene: again, now that it can be seen.
+  if (was.on === 'arena' && sim.boss) hud.consume([{ type: 'arena' }], sim);
+}
+function skipShow() { if (mode === 'scene' && show) { show.done = true; endShow(); } }
+
 // more: { from, lost } for a run picked up at a place; practice, to make it
 // pay nothing whatever it is.
 function begin(startS = 0, more = {}) {
@@ -92,8 +149,12 @@ function begin(startS = 0, more = {}) {
   practice = (startS > 0 && !more.from) || autopilot || stage.trial || !!more.practice;
   if (!more.from || more.practice) again = null;
   mode = 'play';
+  comms = createComms(STAGE_NUMBER); director = createDirector(STAGE_NUMBER);
+  show = null;
   hud.reset();
   hud.card(null);
+  // From the stage's beginning, its opening scene.
+  if (startS === 0 && !more.from && stage.trial !== 'arena') cue([{ type: 'begin' }]);
 }
 function takeAgain() { begin(0, { from: again.from, lost: again.lost, practice: again.practice }); }
 
@@ -105,9 +166,10 @@ function restart() {
   if ((mode === 'over' && again) || (mode === 'pause' && sim.picked && again)) takeAgain();
   else if (mode === 'pause' || mode === 'over' || mode === 'hangar') begin();
 }
+// From play or from a scene, and back to whichever it was.
 function pause() {
-  if (mode === 'play') { mode = 'pause'; hud.card('pause'); }
-  else if (mode === 'pause') { mode = 'play'; hud.card(null); }
+  if (mode === 'play' || mode === 'scene') { resume = mode; mode = 'pause'; hud.card('pause', null, { log: comms.log }); }
+  else if (mode === 'pause') { mode = resume; hud.card(null); }
 }
 
 // A run has ended: bank what it paid, and show the result.
@@ -129,6 +191,7 @@ function settle() {
   // The game's end: the last picture first, by itself (render.js draws it).
   if (sim.state === 'clear' && stage.ending) {
     mode = 'ending';
+    if (save.story !== 'off') hear(comms, [{ type: 'ending' }], sim);   // what the radio says over it
     const now = performance.now();
     cardAt = now + CFG.END_CARD * 1000; skipAt = now + CFG.END_SKIP * 1000;
     hud.card('ending');
@@ -193,7 +256,7 @@ function briefing() {
 // It comes up after the start screen, and opens from any card. Opened from the
 // pause card it leaves the run. True if it did.
 function openStages() {
-  if (mode === 'splash' || mode === 'play' || mode === 'ending' || mode === 'stages' || performance.now() < quietUntil) return false;
+  if (mode === 'splash' || mode === 'play' || mode === 'scene' || mode === 'ending' || mode === 'stages' || performance.now() < quietUntil) return false;
   audio.start();
   // The trial of a fight is not a stage: leave it.
   if (stage.trial) { window.location.replace(window.location.pathname); return true; }
@@ -236,6 +299,7 @@ const input = createInput({
     } else if (mode === 'title' && performance.now() >= quietUntil) begin();
     else if (mode === 'ending' && performance.now() >= skipAt) showResult();
   },
+  tap() { if (mode === 'scene') tapped = true; },
   hangar: openHangar,
   stages: openStages,
   menu,
@@ -248,7 +312,7 @@ const input = createInput({
   },
   gesture() { audio.start(); },
   // Held at a fight on the path the stage has the camera, until it is over.
-  camera() { if (sim.mode !== 'held') sideOn = !sideOn; },
+  camera() { if (sim.mode !== 'held' && mode !== 'scene') sideOn = !sideOn; },
   restart,
   pause,
   // A gamepad's start button: pause and carry on, go again from a result, or
@@ -296,10 +360,21 @@ const input = createInput({
 
 text = controlText(input.device);
 hud.controls(input.device, text);
-hud.actions({ resume: pause, restart, whole: () => { if (mode === 'over') begin(); }, hangar: openHangar, stages: openStages, pick, choose });
+hud.actions({ resume: pause, restart, whole: () => { if (mode === 'over') begin(); }, hangar: openHangar, stages: openStages, pick, choose, skip: skipShow });
 // Chosen in the stage menu, it goes straight to its briefing; and the address
 // is put back, so that loading the page again starts as usual.
-if (query.has('brief')) { window.history.replaceState(null, '', window.location.pathname); briefing(); } else hud.card('splash');
+if (query.has('brief')) { window.history.replaceState(null, '', window.location.pathname); briefing(); }
+else if (sceneTrial) seek();
+else hud.card('splash');
+
+// ?scene=: the stage from its beginning, as practice, flown by the autopilot
+// with no picture until the scene's moment comes (advance() does the flying).
+function seek() {
+  begin(0, { practice: true });
+  if (mode === 'scene') return;            // it was the opening scene
+  seeking = true;
+  hud.card('loading');
+}
 
 // Side-on, the keys follow the screen: left/right is along the level (the
 // throttle), and the throttle keys move the mech away from and towards the
@@ -324,6 +399,29 @@ function arenaControls(held) {
   return mapped;
 }
 
+// The radio, dt seconds on: a line that begins is heard as well as seen.
+function radio(dt) {
+  const line = stepComms(comms, dt, { power: sim.player.power, red: hud.red() });
+  if (line) audio.consume([{ type: 'line', who: line.who, machine: line.machine, scene: false }]);
+}
+// After each step of the simulation: its events to the view, the sound and
+// the HUD, and to the story. True if the stepping is to stop there: a scene
+// has come up, or the run has ended.
+function after(dt, quiet = false) {
+  const events = sim.events;
+  if (events.length) {
+    view.consume(events, sim);
+    if (!quiet) { audio.consume(events); hud.consume(events, sim); }
+    if (save.story !== 'off') hear(comms, events, sim);
+  }
+  const staged = cue(events, dt);
+  events.length = 0;
+  if (!quiet) radio(dt);
+  if (staged) return true;
+  if (sim.state !== 'play') { seeking = false; settle(); return true; }
+  return false;
+}
+
 let last = performance.now(), acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -333,6 +431,11 @@ function frame(now) {
 }
 // The game and its picture, dt seconds on.
 function advance(dt) {
+  if (seeking) {
+    // Flying to a scene's moment: many steps to a frame, and no picture.
+    for (let n = 0; n < 1500 && seeking; n++) { step(sim, pilot(sim), CFG.STEP); after(CFG.STEP, true); }
+    if (seeking) return;
+  }
   if (mode === 'play') {
     acc += dt;
     const raw = input.read();
@@ -347,19 +450,25 @@ function advance(dt) {
       const want = boxed ? raw : sim.mode === 'arena' || sim.mode === 'held' ? arenaControls(raw) : sideOn ? sideOnControls(raw) : raw;
       step(sim, autopilot ? pilot(sim) : want, CFG.STEP);
       acc -= CFG.STEP;
-      if (sim.events.length) {
-        view.consume(sim.events, sim);
-        audio.consume(sim.events);
-        hud.consume(sim.events, sim);
-        sim.events.length = 0;
-      }
-      if (sim.state !== 'play') { settle(); break; }
+      if (after(CFG.STEP)) break;
     }
+  } else if (mode === 'scene') {
+    // A cutscene: the simulation stands still. The fire control (or a tap)
+    // brings the next line, the dash control held skips the scene.
+    const raw = input.read();
+    acc = 0;
+    for (const e of stepShow(show, { fire: raw.fire || tapped, dash: raw.dash }, dt)) {
+      if (e.type === 'line') audio.consume([{ type: 'line', who: e.who, machine: e.machine, scene: true }]);
+    }
+    if (show.done) endShow();
   } else {
     input.read();            // keeps gamepad buttons working on the cards
     acc = 0;
-    if (mode === 'ending' && performance.now() >= cardAt) showResult();
+    // Over the last picture the radio goes on, and the result waits for it.
+    if (mode === 'ending' || (mode === 'over' && stage.ending)) radio(dt);
+    if (mode === 'ending' && performance.now() >= cardAt && idle(comms)) showResult();
   }
+  tapped = false;
   input.setPlaying(mode === 'play');
   input.setParts(!!(sim.boss && sim.boss.parts));
   input.setRunning(sim.mode === 'path' && !sim.player.power);
@@ -378,6 +487,9 @@ function advance(dt) {
   if (sideOn && sim.mode === 'path') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
   hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run);
+  // The radio's line is up in play, and over the last picture.
+  hud.comms(mode === 'play' || mode === 'ending' || (mode === 'over' && stage.ending) ? comms.now : null);
+  hud.scene(show);
   input.showPlayer(sim.player);
   const behind = fireBehind(sim);
   // In the storm the wind blows, until the mech is up out of it; and on the
@@ -388,14 +500,14 @@ function advance(dt) {
   // how many locks the mech has (score.js).
   audio.update({
     mult: sim.mode !== 'path' ? (sim.player.grounded ? 0.45 : 0.6 + sim.player.speed / 90) : sim.player.mult,
-    running: mode === 'play', ...scene(sim, sim.stage), intensity: intensity(sim),
+    running: mode === 'play' || mode === 'scene', show: mode === 'scene', ...scene(sim, sim.stage), intensity: intensity(sim),
     fire: Number.isFinite(behind) ? Math.max(0, 1 - behind / (CFG.FIRE_WARN * 2.5)) : 0, wind,
   });
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
   const front = mode === 'splash' || mode === 'title' || mode === 'stages';
   if (front) { sim.player.s = (sim.player.s + 25 * dt) % 1100; }
-  view.render(sim, mode === 'pause' ? 0 : dt, sideOn, mode === 'hangar' ? 'hangar' : front ? 'title' : false, mode === 'hangar' ? hud.clear() : 0);
+  view.render(sim, mode === 'pause' ? 0 : dt, sideOn, mode === 'hangar' ? 'hangar' : front ? 'title' : false, mode === 'hangar' ? hud.clear() : 0, show);
 }
 requestAnimationFrame(frame);
 
@@ -407,6 +519,18 @@ window.argent = {
   get again() { return again; },
   cutPower(seconds) { cutPower(sim, seconds); }, restorePower() { restorePower(sim); },
   get mode() { return mode; },
+  // The story: the scene that is up, the radio, and a scene of this stage
+  // played here and now, wherever the simulation stands (for directing one).
+  get show() { return show; }, get comms() { return comms; },
+  playScene(id) { const q = sceneById(id); if (q) { shown.delete(id); play(q); } return !!q; },
+  skipScene: skipShow,
+  // On to the scene's next beat, as the fire control would take it there.
+  sceneNext() {
+    if (!show) return;
+    if (show.line) { show.line.shown = show.line.text.length; show.line.full = true; }
+    stepShow(show, {}, 0); stepShow(show, { fire: true }, 0);
+    if (show.done) endShow();
+  },
   get music() { return audio.music; },   // once Tone has loaded: its state (score.js)
   set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },

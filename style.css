@@ -73,7 +73,7 @@ body {
 #heat + .label { color: #ffb070; }
 #heat[hidden], #heatLabel[hidden] { display: none; }
 
-#door { position: absolute; top: 20%; left: 50%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; transform: translateX(-50%); text-align: center; color: var(--warn); text-shadow: 0 0 10px rgba(255, 90, 60, 0.8); padding: 10px 22px; border: 1px solid var(--warn); background: rgba(30, 6, 2, 0.35); }
+#door { position: absolute; top: max(20%, calc(104px + var(--st))); left: 50%; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; transform: translateX(-50%); text-align: center; color: var(--warn); text-shadow: 0 0 10px rgba(255, 90, 60, 0.8); padding: 10px 22px; border: 1px solid var(--warn); background: rgba(30, 6, 2, 0.35); }
 #door[hidden] { display: none; }
 /* Over the walker, or the light it makes, it needs more behind it. What it
    warns of will miss: it turns from red to the HUD's own colour. */
@@ -437,3 +437,71 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
 }
 #turnHint { display: none; color: var(--line); opacity: 0.9; }
 @media (orientation: portrait) { body[data-device="touch"] #turnHint { display: block; } body[data-device="touch"] #toasts { bottom: 33%; } }
+
+/* --- The story ------------------------------------------------------------- */
+/* Each speaker's colour: the heading of a line, and the rule beside it. */
+.tone-argent { color: #62f5c8; }
+.tone-lantern { color: var(--line); }
+.tone-rook { color: var(--warn); }
+.tone-net { color: #ffb347; }
+.tone-fleet { color: #c9d3da; }
+.tone-helm { color: #b98cff; }
+
+/* The radio: one line at a time, in a strip under the progress bar. It is not
+   the warning box, which keeps its place below it. */
+#comms { position: fixed; top: calc(64px + var(--st)); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(84vw, 780px); display: flex; align-items: baseline; gap: 12px; padding: 5px 14px 6px; font-size: 13px; line-height: 1.4; letter-spacing: 0.03em; background: rgba(4, 10, 18, 0.6); border-left: 2px solid currentColor; pointer-events: none; text-shadow: 0 0 8px rgba(4, 10, 18, 0.9); }
+#comms[hidden] { display: none; }
+#comms.in { animation: commsIn 0.2s ease-out; }
+@keyframes commsIn { 0% { opacity: 0; transform: translateX(-50%) translateY(-5px); } }
+#commsWho { font-size: 11px; letter-spacing: 0.2em; white-space: nowrap; }
+#commsText { color: var(--ink); }
+#comms.tone-helm #commsText { color: #dccbff; letter-spacing: 0.1em; }
+@media (max-width: 719px) { body[data-device="touch"] #comms { top: calc(168px + var(--st)); } }
+@media (max-height: 500px) { #comms { top: calc(48px + var(--st)); max-width: 64vw; font-size: 12px; padding: 3px 10px 4px; gap: 9px; } #commsWho { font-size: 10px; } }
+
+/* The pause card's log of the radio. */
+#log { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 5px; font-size: 12px; line-height: 1.4; text-align: left; }
+#log[hidden], #orders[hidden] { display: none; }
+#log b { font-size: 10px; letter-spacing: 0.18em; margin-right: 10px; }
+#log span { color: var(--ink); opacity: 0.85; }
+/* Orders, on the launch briefing: under the stage's name, over its one line. */
+#orders { margin: 22px 0 4px; max-width: 46ch; font-size: 14px; line-height: 1.6; color: var(--ink); opacity: 0.92; }
+@media (max-height: 500px) { #orders { margin: 8px 0 2px; font-size: 12px; line-height: 1.45; } }
+
+/* A cutscene: bars above and below, the words in a box between them. */
+#hud.scene { opacity: 0; }
+#show { position: fixed; inset: 0; pointer-events: none; }
+#show[hidden] { display: none; }
+#showTop, #showBottom { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+#showTop { top: 0; animation: barDown 0.5s ease-out; }
+#showBottom { bottom: 0; animation: barUp 0.5s ease-out; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 calc(24px + var(--sr)) 0 calc(24px + var(--sl)); }
+@keyframes barDown { 0% { transform: translateY(-100%); } }
+@keyframes barUp { 0% { transform: translateY(100%); } }
+#showCaption { position: absolute; left: calc(5vw + var(--sl)); top: calc(11vh + 20px); margin: 0; display: grid; gap: 6px; font-family: var(--display); text-transform: uppercase; color: var(--ink); text-shadow: 0 0 12px rgba(87, 230, 255, 0.5); opacity: 0; }
+#showCaption.on { animation: caption 7s ease-out both; }
+@keyframes caption { 0% { opacity: 0; transform: translateX(-12px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+#showStage { font-size: clamp(22px, 3.2vw, 40px); font-weight: 600; font-style: italic; letter-spacing: 0.16em; }
+#showPlace { font-size: clamp(11px, 1.25vw, 15px); font-weight: 300; letter-spacing: 0.34em; color: var(--line); }
+#showBox { position: absolute; left: 50%; bottom: calc(11vh + 18px); transform: translateX(-50%); width: min(88vw, 820px); padding: 12px 22px 16px; background: rgba(3, 7, 12, 0.74); border-left: 2px solid currentColor; }
+#showBox[hidden], #showNext[hidden] { display: none; }
+#showWho { display: block; margin-bottom: 6px; font-size: 12px; letter-spacing: 0.28em; }
+#showText { margin: 0; min-height: 2.9em; font-size: clamp(14px, 1.7vw, 19px); line-height: 1.45; color: var(--ink); }
+#showBox.tone-helm #showText { color: #dccbff; letter-spacing: 0.08em; }
+#showRest { visibility: hidden; }
+#showNext { position: absolute; right: 14px; bottom: 9px; border: 6px solid transparent; border-top-color: currentColor; border-bottom-width: 0; animation: blink 0.9s steps(2) infinite; }
+#showKeys, #showSkip { color: var(--ink); opacity: 0.6; }
+#showKeys { margin-right: 14px; }
+#showRing { width: 20px; height: 20px; transform: rotate(-90deg); fill: none; }
+#showRing circle { stroke: rgba(217, 247, 255, 0.25); stroke-width: 2.5; }
+#showRing #showRingFill { stroke: var(--ink); stroke-dasharray: 0 100; }
+#showSkipBtn { display: none; position: absolute; top: calc(11vh + 14px); right: calc(16px + var(--sr)); padding: 11px 18px; font: inherit; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--line); background: rgba(4, 12, 22, 0.5); border: 1px solid var(--dim); pointer-events: auto; }
+body[data-device="touch"] #showSkipBtn { display: block; }
+body[data-device="touch"] #showRing, body[data-device="touch"] #showSkip { display: none; }
+@media (max-height: 500px) {
+  #showTop, #showBottom { height: 9vh; }
+  #showCaption { top: calc(9vh + 10px); }
+  #showSkipBtn { top: calc(9vh + 8px); padding: 8px 14px; }
+  #showBox { bottom: calc(9vh + 8px); padding: 7px 16px 9px; }
+  #showWho { margin-bottom: 2px; font-size: 10px; }
+  #showText { min-height: 2.8em; font-size: 13px; line-height: 1.4; }
+}
