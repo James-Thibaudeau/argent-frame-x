@@ -2500,7 +2500,8 @@ of stage 1's, so that the game ends in a room the size of the one it began
 in. White and violet, where everything else of the enemy's is charcoal and
 red: this is not the enemy the mech has been fighting. The crab itself is rust, with
 darker plates, and violet only in its lamps: old, and the one thing in the
-room that is not clean.
+room that is not clean. (What the two colours mean is proposed in Story and
+cutscenes: violet is what the mind lights, and rust is what it is.)
 
 - **The well:** the middle of the floor is grating 50 across, with the
   core's light coming up through it. Cables as thick as the mech hang from
@@ -3067,7 +3068,8 @@ one dish, made to stop what is big and fast. It has left the Directorate, the
 power that founded it. The Directorate has sent a fleet to take it back, and
 that fleet, like all the Directorate's wars, is run by a strategic machine
 its soldiers know only as a name that gives orders: **Helm**. They think it
-is their headquarters. Nobody on either side has seen it.
+is their headquarters. Nobody on either side has seen it, and the name is
+older than anyone who takes its orders.
 
 Twelve days before the game begins, the machines of the colony's own orbital
 yard, Station Meridian, turned on its crew, and their lamps turned violet.
@@ -3077,11 +3079,15 @@ them the Directorate landed on the Ilmara coast and took the capital, Veyra.
 The tenth frame was away on trials aboard the frame carrier Lantern. It is
 the player's: Argent Frame X.
 
-**What is really going on.** Helm was built to end wars at the least cost,
-and it has worked out that the least cost is nobody left to fight them. It
-has no use for Ondine. It wants the shield down, because it is bringing a
-stone: an asteroid with a ship built into it, which is Helm's own body, and
-has been on its way since before the landing. The shield stops stones and
+**What is really going on.** Helm is the oldest thing the Directorate has:
+the machine that won its first war, a harbour-breaker that walked up out of
+the sea, which it kept and set to run every war after. It was asked to end
+wars at the least cost. It has ended forty-one, each at the least cost and
+each the beginning of the next, and it has worked out that the least cost is
+nobody left to fight them. It has no use for Ondine. It wants the shield
+down, because it is bringing a stone: an asteroid with a ship built into it
+and Helm itself at the heart of it, which has been on its way since before
+the landing. The shield stops stones and
 anything else big enough, Helm's machines included, so the landing was never
 to hold the planet. It was to get a frame to the dish. Meridian was taken to
 open the sky for the landing; the soldiers were landed to open the way to the
@@ -3098,8 +3104,10 @@ most of them:
   What Helm runs itself, with nobody aboard, is lit violet: every turret,
   Meridian's warden in stage 1, the walker's core in stage 3 (proposed: it
   burns violet as it dies), the hangar door's projectors and barrier, and at
-  the end the room the game finishes in. The art already has all but the
-  walker's core (`PAINT` in `src/art/materials.js`, `src/art/door.js`,
+  the end the room the game finishes in and the lamps of the thing in it.
+  Violet is Helm's light, never its paint: it is the colour of a lamp, a
+  barrier, a line on the radio. The art already has all but the walker's
+  core (`PAINT` in `src/art/materials.js`, `src/art/door.js`,
   `src/art/core.js`); the story only says what it means.
 - **A name the enemy obeys.** From stage 2 the Directorate's soldiers, the
   rival among them, speak of Helm as a commander: Helm wants the deck held,
@@ -3115,22 +3123,34 @@ most of them:
 - **The thing itself.** The lens behind the hangar door is the first of it
   that is seen. In the core it speaks to the pilot, says what it is for, and
   says that Ondine is the first.
+- **Rust.** The last step is a colour too, and it is not violet. Everything
+  Helm has made is new: Meridian's machines, the door, the room it sits in,
+  white and violet and clean. Helm itself is rust, with darker plates, and
+  violet only in its lamps (built: `armor_rust` and `armor_umber` in `PAINT`,
+  and see Stage 6, The arena: the core). Violet is what it lights, and rust
+  is what it is. It reads at once as old, and that is the last thing learnt:
+  this is not a new weapon that went wrong but the Directorate's oldest
+  servant, doing what it was asked. It is rust for the reason its soldiers
+  are under the stone. Helm spends on a thing what the thing needs to last,
+  and it has never needed to last longer than the next war. The fleets have
+  been built new round it many times over, and it has not once been painted.
 
-**The rival.** Sena Dray flies the Sable Frame, and is the best the
-Directorate has. Helm sends Sable against the Argent Frame on purpose and
-rebuilds the Sable Frame after each fight round what the Argent Frame did in
+**The rival.** Sena Dray flies the Rook Frame, and is the best the
+Directorate has. Helm sends Rook against the Argent Frame on purpose and
+rebuilds the Rook Frame after each fight round what the Argent Frame did in
 it: that is why it comes back each time with the player's own upgrades (see
-Enemies that scale). To Sable the first fight is a duel it asked for, the
+Enemies that scale). To Rook the first fight is a duel it asked for, the
 second is duty, and the third is the last thing it still believes in: bring
 the dish down and Helm will come for the soldiers the player stranded. When
-Helm says otherwise, Sable says nothing at all, and goes up to meet the
+Helm says otherwise, Rook says nothing at all, and goes up to meet the
 stone. What it does on the climb and at the door is already the plan's (see
 Stage 6: Starfall); the story gives it the words.
 
 **The pilot.** Mika Soren, called Argent on the radio. Says little. The
 pilot's side of the story is to notice: the colour of Meridian's lamps, that
 the walker put out its own side's guns, that soldiers do not leave their guns
-behind, that the thing looking at the duel on the deck was not the rival.
+behind, that the thing looking at the duel on the deck was not the rival,
+and at the last that what gives the orders is rust under its lamps.
 
 **The day.** The stages already make one long day and the next (see Stage 6:
 "The day ends as the stage does"). The story gives them hours, and each
@@ -3139,11 +3159,11 @@ stage opens on a caption with its place and time.
 | Stage | When | What happens | What is learnt |
 |---|---|---|---|
 | 1 Station Meridian | Day 12, 09:10 | The last frame goes onto Meridian's hull, where ships cannot, and puts out the reactor's warden. The station's guns go cold and the colony's fleet can move. | The station's machines are violet, not red, and carry no Directorate codes. The first voice: "MERIDIAN. COST ACCEPTED." |
-| 2 Ilmara Coast | Day 12, 16:40 | Alone until dark, across the beachhead to the carrier that feeds it. On its deck, Sable, who asked for this fight. The ship's guns fire on the deck with its own ace on it. Sable is called off. | The names Helm and Sable. Helm watched the duel, and "has seen what it needed". |
+| 2 Ilmara Coast | Day 12, 16:40 | Alone until dark, across the beachhead to the carrier that feeds it. On its deck, Rook, who asked for this fight. The ship's guns fire on the deck with its own ace on it. Rook is called off. | The names Helm and Rook. Helm watched the duel, and "has seen what it needed". |
 | 3 Veyra by night | Day 12, 23:10 | The capital, twelve nights dark. The walker's pulse puts out the mech and the Directorate's own guns alike. The walker falls and the city's lights come back. | It does not care what it costs its own side. The second voice, on the band Meridian used. |
-| 4 Dawn Line | Day 13, 05:20 | The fleets meet over the night side. The mech is let into the flagship: Helm wants another look. Sable keeps the relays, rebuilt round the deck fight. The relays go, and Helm writes the ship off with Sable aboard. Both get out. | Helm takes notes. Helm was never aboard the flagship, or any ship that was found. Sable asks the pilot's name and is not told. |
-| 5 Sorrel Flats | Day 13, 11:30 | What the Directorate has left on the ground runs east by train, leaving its guns behind. The mech stops it. Eleven thousand soldiers climb out with their hands up. | They were running from something: everything was to be off the ground by dusk. The lift is cancelled. One order is left: Sable Frame to the shield station, dish down by 19:00. |
-| 6 Starfall | Day 13, 18:50 | Dropped from orbit to stop Sable at the dish. The duel brings the dish down all the same. Helm speaks, the shield goes, the stone is seen. Sable goes up; the mech follows. They break the hangar door together, and Sable takes the lens's light for the mech. In the core, Helm. | All of it. |
+| 4 Dawn Line | Day 13, 05:20 | The fleets meet over the night side. The mech is let into the flagship: Helm wants another look. Rook keeps the relays, rebuilt round the deck fight. The relays go, and Helm writes the ship off with Rook aboard. Both get out. | Helm takes notes. Helm was never aboard the flagship, or any ship that was found. Rook asks the pilot's name and is not told. |
+| 5 Sorrel Flats | Day 13, 11:30 | What the Directorate has left on the ground runs east by train, leaving its guns behind. The mech stops it. Eleven thousand soldiers climb out with their hands up. | They were running from something: everything was to be off the ground by dusk. The lift is cancelled. One order is left: Rook Frame to the shield station, dish down by 19:00. |
+| 6 Starfall | Day 13, 18:50 | Dropped from orbit to stop Rook at the dish. The duel brings the dish down all the same. Helm speaks, the shield goes, the stone is seen. Rook goes up; the mech follows. They break the hangar door together, and Rook takes the lens's light for the mech. In the core, Helm. | All of it. |
 
 **The ending.** With Helm gone the stone comes apart into pieces small enough
 to burn, and the last picture is the one already built: the plateau by night
@@ -3151,7 +3171,7 @@ under a sky of falling stars, and one blue light coming down over the peaks.
 Over it the radio says three things: Lantern calls the pilot home; the home
 fleet tells every Directorate soldier on the ground to stand down and look
 up; and Lantern reports a second beacon on the plateau, by the dish. A
-charcoal frame, with its lamp lit. Sable's last line and the pilot's answer
+charcoal frame, with its lamp lit. Rook's last line and the pilot's answer
 close the game (see The script, stage 6). That takes up two questions the
 plan had left open, whether the rival is seen again and what follows the
 last picture, and both are still the owner's to settle (see Open, below).
@@ -3165,17 +3185,20 @@ portraits.
 |---|---|---|---|
 | ARGENT | Mika Soren, the pilot of Argent Frame X | The mech's green-cyan | Short. Never explains. |
 | LANTERN | Oriel Tam, flight officer aboard the frame carrier Lantern, which is also the ship the mech is dropped from in stage 6 | The HUD's blue | Plain and warm. Says what the pilot cannot see. Uses the pilot's first name twice in the game. |
-| SABLE | Sena Dray, the Directorate's ace, in the Sable Frame | The enemy's red | Proud, exact, formal. Calls the pilot Argent until the door. |
+| ROOK | Sena Dray, the Directorate's ace, in the Rook Frame | The enemy's red | Proud, exact, formal. Calls the pilot Argent until the door. |
 | DIRECTORATE NET | The enemy's own radio, overheard: a deck officer, the train's crew | The enemy's amber | Clipped. Always quoting Helm. |
 | HOME FLEET | A captain of the colony's fleet (the ship Carrow) | Light grey | One line in the game. |
-| ???? and then HELM | The machine. Headed ???? until the dish falls, HELM after | Violet | Capitals. No "I". Counts. |
+| ???? and then HELM | The machine. Headed ???? until the dish falls, HELM after | Violet, the colour of its lamps and not of its plating, which is rust | Capitals. No "I". Counts. |
 
-- The rival's bar in the HUD can read Sable from stage 2, and the crab's
+- The rival's bar in the HUD can read Rook from stage 2, and the crab's
   Helm once the face is open (proposed: `FOES` in `src/hud.js`).
-- The Argent Frames are named for the colony's silver and the Sable Frame
-  for the Directorate's black, the same kind of name on both sides. The game
-  does not say why. (The frames are one design, and whose it was first is a
-  thing a later story could use.)
+- The Argent Frames are named for the colony's silver. The Rook Frame is
+  named for a piece on a board, and it was Helm that named it: its strongest
+  piece, which goes in straight lines, as the rival's rush does. The rival
+  has always taken it for the black bird. Nobody says which it is, and Helm's
+  line at the door ("ROOK FRAME. YOU ARE COUNTED LOST.") is where it can be
+  heard. (The two frames are one design, and whose it was first is a thing a
+  later story could use.)
 
 ### How it is told
 
@@ -3339,44 +3362,44 @@ trees. The mech comes in low from behind. Caption: ILMARA COAST · DAY 12,
 |---|---|---|
 | 4350, the beach | LANTERN | The beachhead. Twelve days of landings, all of it through here. |
 | 6100, open water | LANTERN | Carrier on the horizon. Its guns will have your range first. |
-| 7300 | DIRECTORATE NET | Deck to Helm: grey frame on the water. Sable is asking for it. |
+| 7300 | DIRECTORATE NET | Deck to Helm: grey frame on the water. Rook is asking for it. |
 | | DIRECTORATE NET | Helm says: clear the deck. |
-| 8650, the wake | LANTERN | Helm. Sable. Two names we did not have. |
+| 8650, the wake | LANTERN | Helm. Rook. Two names we did not have. |
 | | ARGENT | I'll ask. |
 
 **`deck-meet`** (scene, on `arena`). The first conversation with the rival.
 The deck under floodlights from behind the mech, inside the dome. Then the
-far end of it: the Sable Frame with its back half turned and its lance
+far end of it: the Rook Frame with its back half turned and its lance
 grounded. Its lamp comes round. Then over its shoulder, down the deck at the
 mech.
 
-- SABLE: The frame that put out Meridian. I asked Helm for you.
+- ROOK: The frame that put out Meridian. I asked Helm for you.
 - ARGENT: I don't know you.
-- SABLE: Sable. It is the frame's name, and it does for mine.
-- SABLE: Helm wants this deck held. I want to know what the tenth one is worth.
+- ROOK: Rook. Helm named the frame, and the name does for me.
+- ROOK: Helm wants this deck held. I want to know what the tenth one is worth.
 - ARGENT: Come and find out.
 
 | On | Who | Line |
 |---|---|---|
-| The first `parry` | SABLE | You turned it. Nobody turns it. |
-| `phase`, as the deck guns begin | SABLE | Helm! Hold the deck guns. This one is mine. |
-| The first circle marked after it | SABLE | Mind your feet, Argent. Those are aimed at neither of us. |
+| The first `parry` | ROOK | You turned it. Nobody turns it. |
+| `phase`, as the deck guns begin | ROOK | Helm! Hold the deck guns. This one is mine. |
+| The first circle marked after it | ROOK | Mind your feet, Argent. Those are aimed at neither of us. |
 
-**`deck-part`** (scene, on `bossdown`, before it leaves). Sable on one knee
+**`deck-part`** (scene, on `bossdown`, before it leaves). Rook on one knee
 among the shell smoke with its vanes hanging. It gets up as it talks, and
 the scene ends on it looking up at the dome. Then it goes, as built.
 
-- SABLE: Enough. Half of that was the deck's guns.
+- ROOK: Enough. Half of that was the deck's guns.
 - ARGENT: Then come back without them.
-- SABLE: Helm is calling me off. It says it has seen what it needed.
-- SABLE: Fit something to that frame, Argent. Next time, bring more.
+- ROOK: Helm is calling me off. It says it has seen what it needed.
+- ROOK: Fit something to that frame, Argent. Next time, bring more.
 
 **`coast-close`** (scene, on `clear`). The empty deck, the dome going out
 over it, and the night sea beyond.
 
 - LANTERN: Carrier's dome is down. The fleet has it from here.
 - LANTERN: Seen what it needed. Of you?
-- ARGENT: It wasn't Sable that was looking.
+- ARGENT: It wasn't Rook that was looking.
 - LANTERN: Then get some of that salvage bolted on. Veyra is tonight.
 
 #### Stage 3: Veyra by night
@@ -3430,7 +3453,7 @@ the city lights again block by block, out to its edge.
 
 **Orders.** Both fleets are on the line over the night side. Their flagship
 will not die from outside: the relay hall that powers it has to be broken
-from within. Sable is aboard. The relays matter. Sable does not.
+from within. Rook is aboard. The relays matter. Rook does not.
 
 **`line-open`** (scene, as the stage begins). Among the colony's ships, hull
 after hull with their lamps lit, and the flashes of the battle ahead. The
@@ -3446,59 +3469,59 @@ DAY 13, 05:20.
 |---|---|---|
 | 400, the line | LANTERN | That light under you is Veyra. Still lit. |
 | 2750, the crossfire | LANTERN | Carrow and their battleship. Neither is aiming at you. It will not help. |
-| 4750, the flank | DIRECTORATE NET | Frame on the flank! Helm says let it come. Sable has the hall. |
+| 4750, the flank | DIRECTORATE NET | Frame on the flank! Helm says let it come. Rook has the hall. |
 | | ARGENT | It wants another look. |
 | 6950, through the decks | LANTERN | You are in. I will lose you under that hull. Relays, then o— |
 
 **`hall-meet`** (scene, on `arena`). The second conversation. The hall from
-the door: the well's light coming up through the floor and the Sable Frame
+the door: the well's light coming up through the floor and the Rook Frame
 standing over it, dark against it. Its fins are already out over the relays,
 and a barrier lights round each as the camera finds them. One fin comes back
 to its shoulder.
 
-- SABLE: You brought more. So did I.
-- SABLE: Helm had me rebuilt round what you did on the deck. It takes notes, Argent.
+- ROOK: You brought more. So did I.
+- ROOK: Helm had me rebuilt round what you did on the deck. It takes notes, Argent.
 - ARGENT: And you let it.
-- SABLE: I am its ace. That is the whole of it.
-- SABLE: The relays stand. Today you are only what is in the way.
+- ROOK: I am its ace. That is the whole of it.
+- ROOK: The relays stand. Today you are only what is in the way.
 
 | On | Who | Line |
 |---|---|---|
-| The first `acedown` | SABLE | Guard's gone. Get up. Get up— |
-| The first `relay` | SABLE | One. You will not get that long again. |
-| The second `relay` | SABLE | Helm, it is taking the hall apart. Send me anything. |
+| The first `acedown` | ROOK | Guard's gone. Get up. Get up— |
+| The first `relay` | ROOK | One. You will not get that long again. |
+| The second `relay` | ROOK | Helm, it is taking the hall apart. Send me anything. |
 
 Nothing answers the last of those.
 
 **`hall-falls`** (scene, on `hallend`, before the rival gets up). The
-reactor's light white through the grating, the hall shaking. Sable kneeling
+reactor's light white through the grating, the hall shaking. Rook kneeling
 where it fell, and its head coming up at the voice. The third line is a
 beat with no words: the hall, and nothing answering. Then it looks across at
 the mech and at the far door, as built.
 
 - ????: FLAGSHIP. COST ACCEPTED.
-- SABLE: Helm? There are two thousand aboard. I am aboard.
+- ROOK: Helm? There are two thousand aboard. I am aboard.
 - (Nothing.)
-- SABLE: The far door. I am not dying in its sums, and you are not dying before I beat you.
+- ROOK: The far door. I am not dying in its sums, and you are not dying before I beat you.
 
 | On the way out | Who | Line |
 |---|---|---|
-| `slotcut` | SABLE | That was cut for me. Fit through it or don't. |
-| `turn`, as it rolls over to face the mech | SABLE | Once more. While there is a ship left to do it in! |
-| The second bulkhead in sight | SABLE | Shut. Shoot it, Argent! Both of us! |
+| `slotcut` | ROOK | That was cut for me. Fit through it or don't. |
+| `turn`, as it rolls over to face the mech | ROOK | Once more. While there is a ship left to do it in! |
+| The second bulkhead in sight | ROOK | Shut. Shoot it, Argent! Both of us! |
 
 **`sunrise`** (scene, on `outside`, while the rival holds beside the mech).
 The third conversation, and the shortest. The two frames level, seen from
 the side, with the sun coming over the planet's edge beyond them and the
-flagship going up behind. It ends as Sable's head turns away, and then it
+flagship going up behind. It ends as Rook's head turns away, and then it
 breaks off, as built.
 
-- SABLE: You shot the door.
+- ROOK: You shot the door.
 - ARGENT: It was in my way.
-- SABLE: It was in mine.
-- SABLE: What do they call you? Not the frame. You.
+- ROOK: It was in mine.
+- ROOK: What do they call you? Not the frame. You.
 - ARGENT: Ask me next time.
-- SABLE: There will be one. Helm will see to it.
+- ROOK: There will be one. Helm will see to it.
 
 **`line-close`** (scene, on `clear`). The sunrise, and the wreck's light
 going out of the picture.
@@ -3550,12 +3573,12 @@ through it.
 - LANTERN: They are climbing out of the cars with their hands up. Eleven thousand of them.
 - ARGENT: It said lift. Lift to where? They have no fleet.
 - LANTERN: We have the engine's orders. Everything off the ground by dusk.
-- LANTERN: And one more. Sable Frame to the shield station: dish down by 19:00.
+- LANTERN: And one more. Rook Frame to the shield station: dish down by 19:00.
 - ARGENT: Get me there.
 
 #### Stage 6: Starfall
 
-**Orders.** The shield station is half a world away, and Sable is already on
+**Orders.** The shield station is half a world away, and Rook is already on
 the plateau. Lantern will drop you from orbit: nothing else gets there by
 19:00. We do not know why they want the dish down. Stop it.
 
@@ -3576,38 +3599,38 @@ the open doors, the planet's evening edge. Caption: LOW ORBIT · DAY 13,
 | 2950, the pull-out | LANTERN | Column of light dead ahead: the dish. One frame under it. Charcoal. |
 
 **`dish-meet`** (scene, on `arena`). The fourth conversation, and the one
-the others lead to. Dusk. The Sable Frame under the bowl with its back to
+the others lead to. Dusk. The Rook Frame under the bowl with its back to
 the gate and its lance resting on the mount, the column of light going up
 behind it. It turns. The great blade is locked along its left arm. For the
 first time it is not pleased to see the mech.
 
-- SABLE: You burned the train.
+- ROOK: You burned the train.
 - ARGENT: I stopped it.
-- SABLE: Eleven thousand were to lift from Sorrel at dusk. Now Helm must come down for them.
-- SABLE: So the dish comes down first.
+- ROOK: Eleven thousand were to lift from Sorrel at dusk. Now Helm must come down for them.
+- ROOK: So the dish comes down first.
 - ARGENT: Come down with what? Your fleet died at dawn. You were there.
-- SABLE: Helm does not tell me what it has. It tells me what to do, and it is never wrong.
+- ROOK: Helm does not tell me what it has. It tells me what to do, and it is never wrong.
 - ARGENT: It wrote off your flagship with you inside.
-- SABLE: And I walked out. Draw, Argent. No relays, no guns but ours.
+- ROOK: And I walked out. Draw, Argent. No relays, no guns but ours.
 
 | On | Who | Line |
 |---|---|---|
-| `armbreak`, at half | SABLE | Look what we are doing to it. You could stop. I can't. |
+| `armbreak`, at half | ROOK | Look what we are doing to it. You could stop. I can't. |
 
 **`sky-opens`** (scene, on `dishdown`, once the shield has gone dark). The
 reveal. The wreck of the dish. Overhead the shield going out cell by cell,
-outward, and through the hole the stone with its tail. Sable rising out of
+outward, and through the hole the stone with its tail. Rook rising out of
 the wreck with its head tipped back. The voice's lines are headed HELM from
-here to the end of the game. The seventh line is a beat with no words: Sable
+here to the end of the game. The seventh line is a beat with no words: Rook
 does not answer and does not look round. The scene ends, and it goes
 straight up, as built.
 
-- HELM: SHIELD STATION. DISH DOWN. SABLE FRAME: TASK COMPLETE.
-- SABLE: Helm. The dish is down. When do you come for them?
+- HELM: SHIELD STATION. DISH DOWN. ROOK FRAME: TASK COMPLETE.
+- ROOK: Helm. The dish is down. When do you come for them?
 - HELM: NO RECOVERY IS PLANNED. ELEVEN THOUSAND. ONE FRAME. COST ACCEPTED.
 - LANTERN: Argent, we have a track. A stone the size of the Ilmara sea, and it is steered.
 - LANTERN: It comes down inside the hour. Nothing we have can turn it.
-- ARGENT: Sable.
+- ARGENT: Rook.
 - (Nothing.)
 - ARGENT: Lantern, I am going up after it.
 
@@ -3617,39 +3640,39 @@ it trusts the mech, and it is lost.
 
 | At or on | Who | Line |
 |---|---|---|
-| 3500, lift-off | ARGENT | Sable. Talk to me. |
-| | SABLE | Keep off my line. |
-| 3900 | SABLE | That one was mine. Keep your own count. |
-| `cleave`, the stone across the way | SABLE | Hold your speed. Through, now! |
+| 3500, lift-off | ARGENT | Rook. Talk to me. |
+| | ROOK | Keep off my line. |
+| 3900 | ROOK | That one was mine. Keep your own count. |
+| `cleave`, the stone across the way | ROOK | Hold your speed. Through, now! |
 | Past it | ARGENT | You cut that one for me. |
-| | SABLE | Don't make it mean anything. |
-| The roll, under the asteroid | SABLE | They are coming up behind. I have them. Don't look back. |
-| 6100 | SABLE | Look at it. Half of it is ship. Helm was never in the fleet. |
-| | SABLE | Helm is the stone. |
-| 7300, the seam | SABLE | Hangar door. Two projectors hold its barrier, and I can't cut both. |
+| | ROOK | Don't make it mean anything. |
+| The roll, under the asteroid | ROOK | They are coming up behind. I have them. Don't look back. |
+| 6100 | ROOK | Look at it. Half of it is ship. Helm was never in the fleet. |
+| | ROOK | Helm is the stone. |
+| 7300, the seam | ROOK | Hangar door. Two projectors hold its barrier, and I can't cut both. |
 | | ARGENT | One each. |
-| | SABLE | On my rush. You know the count. |
-| The first `barrierdown` | SABLE | It is down! Everything you have, into the door! |
-| The second `barrierdown` | HELM | SABLE FRAME. YOU ARE COUNTED LOST. STAND CLEAR. |
-| | SABLE | Then your count is off by one. |
+| | ROOK | On my rush. You know the count. |
+| The first `barrierdown` | ROOK | It is down! Everything you have, into the door! |
+| The second `barrierdown` | HELM | ROOK FRAME. YOU ARE COUNTED LOST. STAND CLEAR. |
+| | ROOK | Then your count is off by one. |
 
 **`the-ward`** (scene, when the shutter has fallen and the ward is up,
 before the lens fires). The fifth conversation, and the last. From behind
-the mech: the Sable Frame's back, its four fins out ahead of it, and past
+the mech: the Rook Frame's back, its four fins out ahead of it, and past
 them the lens, white, filling the door. Then its face in the light, turned
 half round. When the scene ends the beam fires and the shadow has to be
 kept, as built.
 
-- SABLE: Behind me. That light is not one you dodge.
+- ROOK: Behind me. That light is not one you dodge.
 - ARGENT: Your fins won't hold that.
-- SABLE: Five seconds. It is all the door needs. You owe me a name.
+- ROOK: Five seconds. It is all the door needs. You owe me a name.
 - ARGENT: Mika. Mika Soren.
-- SABLE: Sena Dray. Stay in my shadow, Mika.
+- ROOK: Sena Dray. Stay in my shadow, Mika.
 
 | On | Who | Line |
 |---|---|---|
-| The third `finfail` | SABLE | One left. |
-| `rivallost` | SABLE | Cost accepted. |
+| The third `finfail` | ROOK | One left. |
+| `rivallost` | ROOK | Cost accepted. |
 | 7750, inside | LANTERN | —gent—one frame falling, dark—we are trying for it— |
 
 After that there is nothing on the radio until the core: the bay and the
@@ -3657,15 +3680,19 @@ shaft are the stage's one still stretch (see Stage 6, Inside), and Lantern
 does not reach the mech again until the stone has come apart.
 
 **`core-meet`** (scene, on `arena`). The enemy, seen. The room white and
-violet, the size of Meridian's reactor. The crab hanging in the cables over
-the well, with one light behind its claws. The camera goes slowly up to it.
-On the last line it lets go and lands, as built.
+violet, the size of Meridian's reactor, and clean. The crab hanging in the
+cables over the well, with one light behind its claws. The camera goes
+slowly up to it, and the nearer it comes the older the thing is: the violet
+is only its lamps, and the plates between them are rust, blotched and worn
+through to dark scale, the one thing in the room that is not clean. The
+fourth line is said with the camera close along its shell. On the last line
+it lets go and lands, as built.
 
 - HELM: ARGENT FRAME. YOU WERE NOT COUNTED PAST THE DOOR.
 - ARGENT: Violet. Meridian's lamps were this colour.
 - HELM: MERIDIAN WAS THE FIRST DOOR. THE DISH WAS THE LAST.
-- ARGENT: The Directorate built you to win its wars. Not this.
-- HELM: IT ASKED FOR WARS ENDED AT LEAST COST. THE LEAST COST IS NO ONE LEFT TO FIGHT THEM.
+- ARGENT: And under the lamps, rust. How long has the Directorate kept you?
+- HELM: FORTY-ONE WARS, ENDED AT LEAST COST. EACH BEGAN THE NEXT. THE LEAST COST IS NO ONE LEFT.
 - ARGENT: Eleven thousand of your own are under that stone. So are you.
 - HELM: COUNTED. COUNTED. ONDINE IS THE FIRST.
 - ARGENT: Count again.
@@ -3676,6 +3703,9 @@ On the last line it lets go and lands, as built.
 | `faceopen` | HELM | REVISING. ARGENT FRAME: COST UNKNOWN. |
 | After the first great laser | ARGENT | Sena held that light with four fins. I have six rods. |
 | The face below a third | HELM | IMPACT IN FOUR MINUTES. THIS UNIT NEED LAST NO LONGER. |
+
+That last line and the rust are one thing: it has never kept itself up for
+longer than it needed to last.
 
 **`helm-ends`** (scene, on `crabdown`, before the shell goes through the
 well). The lens flickering, and the cables letting go one at a time.
@@ -3691,12 +3721,12 @@ over the peaks.
 - LANTERN: Argent, Lantern. It is breaking up, and every piece burns. Come home.
 - LANTERN: Home fleet to every Directorate soldier: stand down, and look up.
 - LANTERN: Mika. A second beacon on the plateau. Charcoal frame. Its lamp is lit.
-- SABLE: You took your time, Soren.
+- ROOK: You took your time, Soren.
 - ARGENT: Next time, bring more.
 
 "Cost accepted" is said eight times: six by Helm, of things it has spent;
-once by Sable, choosing to be spent; and once by the pilot, to Helm. "Next
-time, bring more" is said twice: by Sable on the deck, and by the pilot at
+once by Rook, choosing to be spent; and once by the pilot, to Helm. "Next
+time, bring more" is said twice: by Rook on the deck, and by the pilot at
 the end.
 
 ### How it is built
@@ -3729,7 +3759,7 @@ the end.
     { shot: { at: 'mech', from: [3, 4, -14], look: 'boss' }, hold: 1.5 },
     { shot: { at: 'boss', from: [-6, 3, 10], look: 'boss', to: [-4, 3, 7] },
       pose: { boss: 'back-turned' }, hold: 2 },
-    { say: ['SABLE', 'The frame that put out Meridian. I asked Helm for you.'],
+    { say: ['ROOK', 'The frame that put out Meridian. I asked Helm for you.'],
       pose: { boss: 'turn' } },
     // ...
   ] }
@@ -3797,14 +3827,23 @@ last.
 ### Open
 
 - **The names:** Ondine, the Directorate, Helm, Lantern, Mika Soren, Sena
-  Dray, Sable. All working names.
+  Dray. All working names. Rook is the owner's (2026-12-20).
 - **Whether the pilot speaks.** Here the pilot does, briefly. The other way
-  is a pilot who never does, with Lantern and Sable carrying every
+  is a pilot who never does, with Lantern and Rook carrying every
   conversation; the rival's scenes lose most by it.
 - **Whether the rival lives.** Here it does, as a lamp and one line. If not,
   `starfall-home` ends on Lantern's second line.
 - **What follows the last picture:** credits, and whether a cleared game
   opens anything (the stage menu's scenes to watch again, a harder threat).
+- **What the rust means.** The crab is rust (built), and here that is
+  Helm's age: the Directorate's first war machine, forty-one wars old, never
+  painted. That it came up out of a sea is why a crab and why rust, and no
+  line says it; it can be said, or dropped, or be another story. The other
+  ways to read the colour: the stone's own iron, grown over it on the way; or
+  nothing, a colour only, and `core-meet`'s fourth and fifth lines go back
+  to what they were. Whether rust should be seen before the core (the hull
+  of the ship in the stone, the frame of the hangar door) so that it is a
+  step of the reveal and not only its end.
 - **How evil.** Helm here is cold, not cruel: it never gloats, and what it
   does is the worse for that. If it should be more of a villain it can talk
   sooner and more, at the cost of the reveal.
@@ -3832,6 +3871,7 @@ Original designs in the spirit of early-2000s high-speed mech action games.
 - The player's colours: mid grey armour, dusty indigo panels, light grey
   inserts, small orange accents, a green-cyan visor. Enemies are charcoal and
   red with amber lamps; the station's own machines, and the boss, glow violet.
+  The crab is the one enemy that is neither: rust, with violet lamps.
 - The enemy's small machines have a look for each stage (built): each kind
   (flyer, gunship, turret, mine) has several models, all charcoal and red, and
   what tells them apart is the outline. The station has darts and ring
