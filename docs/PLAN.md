@@ -2716,12 +2716,19 @@ arena, the lasers' cone, cover taken away, and the mech leaving by itself
   over the crown would be hundreds of metres off the path's line, and
   handing it over there would mean hauling it across to the line or making
   the path start from wherever it is. The rim is the one way out, and the
-  dome's height is still capped once it is out. The way out is not the
-  player's to find: once the rival has gone and the way opens, the mech
-  flies itself out, as it leaves the storm and the core. It turns to the far
-  rim, climbs over the wreck, and goes out over the middle of the rim, with
-  the camera behind it (built: `flownDish()` in `src/dish.js`). Until then,
-  while the dish comes down, it is the player's.
+  dome's height is still capped once it is out. Neither the way out nor the
+  dish's fall is the player's: from the moment the rival is beaten the mech
+  is flown, as it leaves the storm and the core. It backs off, clear of the
+  mount and of where the bowl comes down, to a place on the gate's side, and
+  watches from there, facing the rival; as the rival takes off it goes after
+  it, over what the wreck left lying and out over the middle of the rim, in
+  one go: it changes its speed and turns only so fast, and does not stop or
+  turn back on the way. The camera watches the rival with it, turns to the
+  rim as it goes, and is drawn over to the path's as the mech crosses, not
+  cut (built: `flownDish()` in `src/dish.js`; the camera in
+  `src/render.js`, and out of stage 4's far door as well). Settled:
+  it begins when the fight ends, not when the way opens, which left the
+  mech standing for ten seconds and then taken off the player.
 - **The burn:** heat as a number on the mech that the throttle fills and
   empties, its toll, its gauge in the HUD, and the scatter. The first thing
   to leave out if the stage is too much. (Built: `src/burn.js`.)

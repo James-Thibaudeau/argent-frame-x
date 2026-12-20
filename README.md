@@ -306,8 +306,10 @@ It plays with the phone either way up, but is laid out for it on its side.
   twice. Every shot or rush the dish stops shakes a panel loose onto a marked
   circle (1 hull); at half the feed arm comes down across a marked strip (2
   hull) and lies there as cover. Beaten, the rival is thrown into the mount,
-  the bowl comes down on its shadow (2 hull), the rival gets up and goes
-  straight up, and the planet's shield goes dark until the asteroid shows.
+  the bowl comes down on its shadow, the rival gets up and goes straight up,
+  and the planet's shield goes dark until the asteroid shows. From the moment
+  it is beaten the mech flies itself: back, clear of the bowl, to watch, and
+  then after the rival, over what the wreck left and out over the far rim.
 - **The hangar door,** stage 6's set piece before the ship (by itself, as
   practice that pays nothing: `?path=door`). Along the seam where the ship is
   built into the rock, with the rival flying beside the mech, to a wall of
@@ -478,7 +480,7 @@ hear the sound: look at those in the browser.
 | `src/plate.js` | A plate across the whole tube: an obstacle and an enemy at once, shot down or crashed through; no three.js |
 | `src/broadside.js` | The broadside's batteries: each on a clock of its own, its fire across the tube, and what it does to the mech; no three.js |
 | `src/loco.js` | Stage 5's boss, the engine: its main gun (its lines, its shells and their rings, its rake), its hood and the windows when it is open, its wings of drones, its vents, its second phase (the cars let go), and its end and the mech flying off; no three.js |
-| `src/dish.js` | Stage 6's mid-boss, the rival at the dish: what it comes back with (the cut, and its fins), what the fight does to the dish (the panels, the feed arm, the fall), its end and going, and what the HUD says of it; rival.js still steps its frame; no three.js |
+| `src/dish.js` | Stage 6's mid-boss, the rival at the dish: what it comes back with (the cut, and its fins), what the fight does to the dish (the panels, the feed arm, the fall), its end and going, the mech flown back to watch it and out over the rim after, and what the HUD says of it; rival.js still steps its frame; no three.js |
 | `src/door.js` | Stage 6's hangar door, a fight held on the path: its three parts (the projectors and the shutter), the barrier and the bar of light, the rival's rush on its projector and the window, the volleys, the bar and the fighters, the lens behind the shutter, the rival's ward and the shadow it throws, the fins failing, the rival lost, and what the HUD says of it; no three.js |
 | `src/fins.js` | The rival's fins, flown off its back: their flights, lines and wards, in the relay hall and at the dish; no three.js |
 | `src/crab.js` | Stage 6's last boss, the crab: its shell and sideways walk, its claws (their lines, the scissors and the snap) and a claw thrown clear to lie as cover, its mites, its face in its cables, the great laser and what can see the mech, a rod falling, its end down the well, and what the HUD says of it; no three.js |

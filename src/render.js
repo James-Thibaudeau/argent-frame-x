@@ -88,6 +88,7 @@ const SHOULDER = [3.6, 1.3];  // against a boss the mech's own size the arena's 
 // this far behind it and above it, looking this far past it, and leaning along
 // the car towards what it is locked on, up to HELD_LEAN.
 const HELD_BACK = 17, HELD_LIFT = 5, HELD_LOOK = 40, HELD_LEAN = 22;
+const CAM_OUT = 0.9;         // seconds the camera takes from where the arena's stood to the path's, when the mech goes on out of an arena
 const CAM_TURN = [5.5, 8];   // the most the arena's camera swings round, radians a second: boss close by, boss far off.
                              // Quick enough to find the rival again while it is still open after a rush has gone by.
 const VARIANT = {
@@ -281,6 +282,8 @@ export async function createView(canvas, stage, rail) {
   let heldAt = null, heldDust = 0;
   const cPos = new THREE.Vector3(), cLook = new THREE.Vector3(), sPos = new THREE.Vector3(), sLook = new THREE.Vector3();
   const aPos = new THREE.Vector3(), aLook = new THREE.Vector3(), cUp = new THREE.Vector3();
+  // Where the arena's camera last stood and looked, from the mech: for the way on out of one.
+  const outPos = new THREE.Vector3(), outLook = new THREE.Vector3();
   let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
   const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
   const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
@@ -343,6 +346,7 @@ export async function createView(canvas, stage, rail) {
     placeAt(p.s, p.x, p.y, mech.root.matrix);      // it has moved since the last picture, and its muzzles with it
     for (const e of events) {
       if (doorArt && !arena) doorArt.consume(e, fx, camera.position);
+      if (e.type === 'outside' && cam.arena > 0.5) cam.out = 1;      // on out of an arena: the camera goes over to the path's (render)
       if (e.type === 'fire') mech.kick();
       else if (e.type === 'chargefire') {
         // The charged shot leaves: the rifle kicks, and the gathered light bursts.
@@ -1023,6 +1027,11 @@ export async function createView(canvas, stage, rail) {
     const after = !boss && sim.leaving && sim.leaving.ace && arena ? sim.leaving.ace : null;
     // Once the crab has gone, the mech leaves by itself: the way out ahead of it.
     const out = !boss && arena && sim.leaving && sim.leaving.kind === 'crab' && sim.leaving.away;
+    // Once the dish's fight is over the mech is flown (dish.js): the rival is
+    // watched, thrown into the mount and getting up out of the wreck, and
+    // when it takes off the eye goes to the far rim, ahead of the mech.
+    const dishOut = !boss && arena && sim.leaving && sim.leaving.kind === 'rival' && sim.leaving.dish ? sim.leaving : null;
+    const dishWay = !!dishOut && dishOut.act === 'away';
     if (boss && boss.parts) {
       const to = part || boss, k = focus.on ? ease(5, dt) : 1, hull = boss.kind === 'walker';
       focus.s = lerp(focus.s, to.s, k); focus.x = lerp(focus.x, to.x, k); focus.y = lerp(focus.y, part && hull ? lerp(part.y, boss.y + CFG.WALKER_HULL[2], 0.35) : to.y, k);
@@ -1030,6 +1039,8 @@ export async function createView(canvas, stage, rail) {
     } else if (boss) { focus.s = boss.s; focus.x = boss.x; focus.y = boss.y; }
     else if (after) { const k = ease(3, dt); focus.s = lerp(focus.s, after.s, k); focus.x = lerp(focus.x, after.x, k); focus.y = lerp(focus.y, after.y, k); }
     else if (out) { const k = ease(2, dt); focus.s = lerp(focus.s, A.entryS - 300, k); focus.x = lerp(focus.x, A.cx, k); focus.y = lerp(focus.y, 0, k); }
+    else if (dishWay) { const k = ease(1.6, dt); focus.s = lerp(focus.s, A.exitS + 200, k); focus.x = lerp(focus.x, A.cx, k); focus.y = lerp(focus.y, A.floorY + CFG.DISH_OUT_Y, k); }
+    else if (dishOut) { const k = ease(3, dt); focus.s = lerp(focus.s, dishOut.s, k); focus.x = lerp(focus.x, dishOut.x, k); focus.y = lerp(focus.y, dishOut.y, k); }
     else focus.on = false;
     for (let i = later.length - 1; i >= 0; i--) { later[i].t -= dt; if (later[i].t <= 0) { later[i].run(); later.splice(i, 1); } }
     placeAt(p.s, 0, 0, M); pathUp.setFromMatrixColumn(M, 1);
@@ -1741,8 +1752,20 @@ export async function createView(canvas, stage, rail) {
     // Arena: behind the mech on the line from the boss through it, looking
     // between the two, so both stay in frame while you circle.
     let ground = 0;
-    if (!arena) { cam.arena = 0; cam.ds = -1; cam.dx = 0; }
-    else {
+    if (!arena) {
+      cam.arena = 0; cam.ds = -1; cam.dx = 0;
+      // On out of an arena, onto the path (over the dish's rim, through the
+      // hall's far door): the camera is drawn from where the arena's stood,
+      // behind the mech, to the path's. It is not cut.
+      if (cam.out > 0) {
+        cam.out = Math.max(0, cam.out - dt / CAM_OUT);
+        const k = smooth(cam.out);
+        spot(p.s, p.x, p.y, V1);
+        cPos.lerp(V2.copy(V1).add(outPos), k); cLook.lerp(V2.copy(V1).add(outLook), k);
+        fov = lerp(fov, cam.outFov, k);
+      }
+    } else {
+      cam.out = 0;
       ground = onFloor ? 1 : 0;
       cam.ground = lerp(cam.ground || 0, ground, ease(14, dt));
       cam.arena = lerp(cam.arena, 1, ease(2.4, dt));
@@ -1763,7 +1786,9 @@ export async function createView(canvas, stage, rail) {
       // A boss no bigger than the mech would be hidden behind it, so against
       // one the camera stands off to the right and a little higher: over the
       // mech's shoulder.
+      // (Flown out after it, the camera comes back in behind the mech.)
       if (boss) cam.shoulder = lerp(cam.shoulder || 0, boss.radius < 4 ? 1 : 0, ease(3, dt));
+      else if (dishWay) cam.shoulder = lerp(cam.shoulder || 0, 0, ease(1.6, dt));
       const off = cam.shoulder || 0;
       let cs = p.s + cam.ds * back + cam.dx * SHOULDER[0] * off, cx = p.x + cam.dx * back - cam.ds * SHOULDER[0] * off;
       const cr = Math.hypot(cs - A.cs, cx - A.cx), maxR = A.radius + 1;
@@ -1791,6 +1816,8 @@ export async function createView(canvas, stage, rail) {
       tilt = Math.max(tilt, Math.atan2(focus.y - cy, Math.hypot(focus.s - cs, focus.x - cx) || 1) - 0.7 * half);
       spot(cs, cx, cy, aPos);
       spot(ls, lx, cy + Math.tan(tilt) * reach, aLook);
+      spot(p.s, p.x, p.y, V1);
+      outPos.copy(aPos).sub(V1); outLook.copy(aLook).sub(V1); cam.outFov = aFov;
       cPos.lerp(aPos, cam.arena); cLook.lerp(aLook, cam.arena); cUp.lerp(upV, cam.arena);
       fov = lerp(fov, aFov, cam.arena);
     }

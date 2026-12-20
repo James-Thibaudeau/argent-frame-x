@@ -130,7 +130,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   the cut does not go through); `sim.stops` is what cover stopped of the
   enemy's shots last step. What comes down off the dish is marked in
   `sim.guns` (`panel`, `arm`, `bowl`). The dish falls only at the end, and
-  the same way every time, not by what hits it. The arena has `rim`: once
+  the same way every time, not by what hits it. From the moment the rival is
+  beaten the mech is flown (`flownDish()`, the `DISH_OUT_*` numbers): back
+  clear of the bowl to watch, and out over the rim after the rival, with no
+  stops; the check holds it to how fast it may change speed and turn. The arena has `rim`: once
   the rival has gone the way on opens (`sim.exit`) over its far rim
   (`exitS`), and the mech crossing it is handed to the path.
 - Stage 6's last boss is the crab (`src/crab.js`, `kind: 'crab'`), fought in
