@@ -7,11 +7,25 @@
 // A call laid on the path has no `on`: stage.js lays it with say(at, id). One
 // said at a moment in a fight has `on`, the type of an event in sim.events
 // (with `nth`, `where`, `after` and `delay` as comms.js reads them; `rare` for
-// a moment only the player's skill makes, which the test pilot need not). A scene's
-// beats carry its lines; `shot`, `pose`, `move` and `fx` are the directors'
-// to add, stage by stage, from the picture each scene's comment describes.
-// An `on` marked "event to be made" names an event the simulation does not
-// make yet.
+// a moment only the player's skill makes, which the test pilot need not;
+// `keep` for one that never goes stale).
+//
+// A scene has its moment the same way, perhaps a `caption` (an opening
+// scene's place and time), and `beats`. A beat is a line (`say`: who, and the
+// words), a wait of so many seconds (`hold`), or a moment with no words that
+// waits for the fire control (`beat`). With it, and staying until a later
+// beat changes them:
+//   shot  where the camera stands: `from` [side, up, ahead] of its `at`,
+//         looking at its `look` (+ `lookOff`), ahead being from the one
+//         towards the other (or towards `face`, or down the path with
+//         `frame: 'path'`); `to`, `lookTo`, `fovTo` and `time` move it;
+//         `free` lets it stand outside the arena; `{ play: true }` is the
+//         game's own camera. Anchors are scene.js's anchorOf().
+//   pose  { mech, rival }: a name from the rig's POSES, or null for none.
+//   move  { mech | rival: { from, to, time } }: drawn so far ([x, y, s]) from
+//         where the simulation has it. Drawing only.
+//   fx    whatever the place's art reads from the show (art/*.js).
+// By a scene's last beat poses are null and moves are back at nothing.
 
 // Who speaks. `heading` is what is printed over a line, `tone` the CSS class
 // that colours it, `machine` the voice that has a sound of its own.
@@ -635,9 +649,9 @@ export const SCENES = [
     // Its face in the light, turned half round: from between it and the lens.
     { say: ['rook', 'Five seconds. It is all the door needs. You owe me a name.'], pose: { rival: 'half' },
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [4.5, 1.3, 2.5], to: [3.8, 1.3, 2.2], lookOff: [0, 1, 0], fov: 34, fovTo: 32, time: 7 } },
-    // Over its shoulder at the mech.
+    // The mech's face in the same light, from the same side: the one answers the other.
     { say: ['argent', 'Mika. Mika Soren.'],
-      shot: { at: 'rival', look: 'mech', from: [-2.8, 1.5, -4.6], to: [-2.5, 1.5, -4], lookOff: [0, 0.4, 0], fov: 30, fovTo: 28, time: 6 } },
+      shot: { at: 'mech', look: 'mech', frame: 'path', from: [4.6, 1.5, 2.6], to: [3.9, 1.5, 2.3], lookOff: [0, 1.3, 0], fov: 34, fovTo: 32, time: 7 } },
     // The two of them from the side, small, on the lens's line, the door's wall beside them.
     { say: ['rook', 'Sena Dray. Stay in my shadow, Mika.'],
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [-32, 2.5, -7], to: [-28, 2.2, -6], lookOff: [0, -1.5, -7], fov: 44, fovTo: 42, time: 7 } },
