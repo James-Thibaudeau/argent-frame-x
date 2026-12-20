@@ -3252,6 +3252,10 @@ for (const throttle of [-1, 0, 1]) {
   ok('its gun starts under the hood, and can be locked but not hurt', b.gun.proof && b.hood === 0 && !harm(g, b.gun, 50) && b.gun.hp === b.gun.maxHp);
   let all = watch(g, CFG.LOCO_INTRO - 0.1);
   ok('it waits while the mech comes in', b.state === 'intro' && !of(all, 'gunaim').length && !of(all, 'klaxon').length);
+  // The engine's scene (story.js, engine-meet) is shown 0.7 of a second after the first klaxon.
+  all = all.concat(watch(g, 0.1 + 0.8));
+  ok('...then the first wing\'s klaxon, and two drones are off the racks before anything of the engine\'s has fired or aimed',
+    of(all, 'klaxon').length === 1 && of(all, 'klaxon')[0].first && of(all, 'droneout').length >= 2 && !['gunaim', 'rakeaim', 'efire', 'gunfire'].some((t) => of(all, t).length));
 
   // --- The sand is not ground; the train and the engine's back are
   g = bout(); put(g, { s: A.cs - 60, x: A.cx + 70, y: A.floorY + 1 });
