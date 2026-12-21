@@ -435,7 +435,7 @@ export const SCENES = [
       shot: { at: 'mech', look: 'rival', from: [4.2, 3.4, -10], to: [3.8, 3.2, -8], lookOff: [0, 3.5, 0], fov: 32, fovTo: 28, time: 7, free: true } },
     { say: ['rook', 'You brought more. So did I.'],
       shot: { at: 'gate', look: 'arena', frame: 'path', from: [0, 5, 3], lookOff: [70, 13, 0], lookTo: [-35, 12, -60.6], fov: 40, time: 5 } },
-    { say: ['rook', 'Helm had me rebuilt round what you did on the deck. It takes notes, Argent.'],
+    { say: ['rook', 'Helm had me rebuilt around what you did on the deck. It takes notes, Argent.'],
       shot: { at: 'rival', look: 'rival', frame: 'face', from: [2.6, 1.0, 8], to: [2.0, 0.9, 6.3], lookOff: [0, 1.8, 0], fov: 40, time: 6 },
       move: { fin: { from: [7, 16, 10], to: [0, 0, 0], time: 3.5 } }, pose: { rival: 'still' } },
     { say: ['argent', 'And you let it.'],

@@ -3507,7 +3507,7 @@ and a barrier lights round each as the camera finds them. One fin comes back
 to its shoulder.
 
 - ROOK: You brought more. So did I.
-- ROOK: Helm had me rebuilt round what you did on the deck. It takes notes, Argent.
+- ROOK: Helm had me rebuilt around what you did on the deck. It takes notes, Argent.
 - ARGENT: And you let it.
 - ROOK: I am its ace. That is the whole of it.
 - ROOK: The relays stand. Today you are only what is in the way.
