@@ -6,6 +6,7 @@
 // a number and load the page again.
 //
 //   hull    the smallest block round a list of corners, every edge chamfered
+//   plate   a flat plate standing free, from its outline
 //   panel   a plate laid on one face of a block
 //   vent    an opening in one face: a raised rim, a floor, slats across it
 //   groove  a thin dark line across a face, between two places on it
@@ -16,7 +17,7 @@
 // Blocks that overlap make a shape that is not convex; nothing is joined.
 //
 // A shape is { polys, faces }. polys: { pts (anticlockwise from outside), n,
-// edge (true: a chamfer), ns (a normal for each point, where it is rounded) }.
+// edge (true: a chamfer, off an edge as `sharp` as this, 0..1), ns (a normal for each point, where it is rounded) }.
 // Everything is in the makers' space: x to the model's right, y forward, z up;
 // models.js turns it to the game's (y up, facing -z). No three.js here, so
 // the check can build every shape in Node.
@@ -40,6 +41,14 @@ export function slab(outline, view, a, b, k = 1) {
   const put = view === 'side' ? (u, v, d) => [d, u, v] : view === 'front' ? (u, v, d) => [u, d, v] : (u, v, d) => [u, v, d];
   return [...outline.map(([u, v]) => put(u, v, a)), ...outline.map(([u, v]) => put(m[0] + (u - m[0]) * k, m[1] + (v - m[1]) * k, b))];
 }
+// A flat plate standing free: an outline whose first three corners say what
+// plane it lies in (anticlockwise from outside; the rest are laid flat on it),
+// `depth` thick behind that and drawn in by `k` at its back.
+export function plate(outline, depth, chamfer = 0.014, k = 0.9) {
+  const n = unit(cross(sub(outline[1], outline[0]), sub(outline[2], outline[0]))), d = dot(n, outline[0]);
+  const flat = outline.map((p) => add(p, n, d - dot(n, p))), c = mean(flat);
+  return Object.assign(hull([...flat, ...flat.map((p) => add(add(c, sub(p, c), k), n, -depth))], chamfer), { n });
+}
 // Four corners of a level rectangle at height z: x0..x1 by y0..y1.
 export const deck = (z, x0, x1, y0, y1) => [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]];
 // The same standing across, at y = y: x0..x1 by z0..z1. For what points forward.
@@ -58,7 +67,7 @@ function planesOf(pts) {
     let d = dot(n, pts[i]), hi = -Infinity, lo = Infinity;
     for (const p of pts) { const s = dot(n, p) - d; if (s > hi) hi = s; if (s < lo) lo = s; if (hi > eps && lo < -eps) break; }
     if (hi > eps && lo < -eps) continue;
-    if (hi <= eps && lo >= -eps) throw new Error('hull: the corners are all in one plane');
+    if (hi <= eps && lo >= -eps) throw new Error(`hull: the corners are all in one plane: ${JSON.stringify(pts.map((p) => p.map((v) => +v.toFixed(3))))}`);
     if (hi > eps) { n = n.map((v) => -v); d = -d - lo; } else d += hi;
     const same = planes.find((f) => dot(f.n, n) > 0.99985);
     if (!same) planes.push({ n, d, size }); else if (size > same.size) Object.assign(same, { n, d, size });
@@ -105,7 +114,7 @@ export function hull(corners, chamfer = 0.02) {
       // Taken off by an even width, whatever the angle.
       const n = unit(add(a.n, b.n)), sharp = Math.sqrt(Math.max(0, (1 - c) / 2));
       const long = Math.hypot(...sub(shared[0], shared[1])), w = Math.min(chamfer, long * 0.3);
-      polys = clip(polys, n, dot(n, shared[0]) - w * 0.5 * sharp / Math.sqrt(1 - sharp * sharp + 0.04), { edge: true });
+      polys = clip(polys, n, dot(n, shared[0]) - w * 0.5 * sharp / Math.sqrt(1 - sharp * sharp + 0.04), { edge: true, sharp: Math.min(1, Math.max(0, (sharp - 0.24) * 3)) });
     }
   }
   return { polys, faces };
@@ -156,7 +165,7 @@ export function vent(f, on, { h = 0.035, t = 0.03, slats = 3, along = 'u' } = {}
   for (let k = 1; k <= slats; k++) {
     const at = lo + (hi - lo) * k / (slats + 1), cutPts = [];
     for (let i = 0; i < n; i++) { const p = mid[i], q = mid[(i + 1) % n], a = dot(sub(p, c), e), b = dot(sub(q, c), e); if ((a - at) * (b - at) < 0) cutPts.push(add(p, sub(q, p), (at - a) / (b - a))); }
-    if (cutPts.length !== 2) continue;
+    if (cutPts.length !== 2 || Math.hypot(...sub(cutPts[0], cutPts[1])) < 0.02) continue;      // too near a corner for one
     const wide = (hi - lo) / (slats + 1) * 0.26;
     out.push(hull(cutPts.flatMap((p) => [add(add(p, e, -wide), f.n, 0), add(add(p, e, wide), f.n, 0), add(add(p, e, wide * 1.2), f.n, h * 0.45), add(add(p, e, -wide * 0.2), f.n, h * 0.8)]), 0));
   }
@@ -239,6 +248,14 @@ export function reflect(s) {
   for (const q of [...m.polys, ...m.faces]) { q.pts.reverse(); if (q.ns) q.ns.reverse(); }
   return m;
 }
+// The same shape somewhere else, by `d`.
+export function carried(s, d) {
+  return moved(s, (p) => add(p, d), (n) => n);
+}
+// Made wider about x = cx, and deeper, by so much.
+export function swell(s, cx, kx, ky = 1) {
+  return moved(s, (p) => [cx + (p[0] - cx) * kx, p[1] * ky, p[2]], (n) => unit([n[0] / kx, n[1] / ky, n[2]]));
+}
 // Turned about the y axis through `c` by `a` radians: outward (towards +x) from up.
 export function swing(s, a, c = [0, 0, 0]) {
   const cos = Math.cos(a), sin = Math.sin(a), d = ([x, y, z]) => [x * cos + z * sin, y, z * cos - x * sin];
@@ -247,6 +264,7 @@ export function swing(s, a, c = [0, 0, 0]) {
 
 // ---- gathering a model ---------------------------------------------------------------------
 //   const m = partList(), p = m.part('torso');
+//   (part(name, fit): `fit` is done to every shape as it goes in)
 //   p.put('grey', shape, ...)    shapes as they are (nested lists are flattened);
 //                                gives the first back, to lay more on
 //   p.two('grey', shape, ...)    each with its reflection on the other side
@@ -256,10 +274,10 @@ export function partList() {
   const parts = {};
   return {
     parts,
-    part(name) {
+    part(name, fit = (s) => s) {
       const list = parts[name] = [];
-      const put = (mat, ...shapes) => { for (const s of shapes.flat(9)) list.push([mat, s]); return shapes[0]; };
-      const two = (mat, ...shapes) => { for (const s of shapes.flat(9)) list.push([mat, s], [mat, reflect(s)]); return shapes[0]; };
+      const put = (mat, ...shapes) => { for (const s of shapes.flat(9)) list.push([mat, fit(s)]); return shapes[0]; };
+      const two = (mat, ...shapes) => { for (const s of shapes.flat(9)) list.push([mat, fit(s)], [mat, reflect(fit(s))]); return shapes[0]; };
       return { put, two, vent(rim, v, pair = false, floor = 'frame', slat = 'steel') { const lay = pair ? two : put; lay(rim, v.rim); lay(floor, v.dark); lay(slat, v.slats); } };
     },
   };

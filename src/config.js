@@ -874,15 +874,15 @@ export const CFG = {
   PART_COST: {
     frame: [0, 0, 120, 260, 480],
     primary: [0, 0, 180, 420],
-    back: [0, 0, 150, 340],
+    back: [0, 0, 150, 340, 620],
     armour: [0, 0, 200, 440],
     shoulders: [0, 0, 280],
     blade: [0, 0, 220, 460],
   },
   FRAME_HULL: [0, 0, 1, 2, 3],          // hull added to HULL
-  BACK_RECHARGE: [0, 1, 1.5, 1.5],      // multiplies BOOST_RECHARGE
-  BACK_DRAIN: [0, 1, 1, 0.72],          // multiplies BOOST_DRAIN
-  BACK_DASH_COOLDOWN: [0, 1, 1, 0.8],   // multiplies DASH_COOLDOWN
+  BACK_RECHARGE: [0, 1, 1.5, 1.5, 1.8], // multiplies BOOST_RECHARGE
+  BACK_DRAIN: [0, 1, 1, 0.72, 0.62],    // multiplies BOOST_DRAIN
+  BACK_DASH_COOLDOWN: [0, 1, 1, 0.8, 0.7], // multiplies DASH_COOLDOWN
   SHIELD_CHARGES: [0, 0, 1, 2],         // hits the energy shield takes for the hull
   SHIELD_RECHARGE: [0, 0, 14, 10],      // seconds without being hit before a charge comes back
   LASER_LOCKS: [0, 4, 8],               // the most locks held at once

@@ -65,7 +65,7 @@ const nameOf = (mat) => (PAINT[`armor_${mat}`] !== undefined ? `armor_${mat}` : 
 // rounded from the one face to the other: the points of a chamfer take the
 // normals of the faces they touch, the larger the more. Chamfers of painted
 // armour are a lighter shade, as if the paint were rubbed there, so an edge
-// reads from far off.
+// reads from far off; the sharper the edge, the more.
 const EDGE = new THREE.Color(0.8, 0.82, 0.95);
 function build(list, paint) {
   const bins = { armor: [], frame: [], glow: [] };
@@ -74,11 +74,11 @@ function build(list, paint) {
   const area = (pts) => { let x = 0, y = 0, z = 0; for (let i = 1; i + 1 < pts.length; i++) { const a = pts[0], b = pts[i], c = pts[i + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; x += u[1] * v[2] - u[2] * v[1]; y += u[2] * v[0] - u[0] * v[2]; z += u[0] * v[1] - u[1] * v[0]; } return Math.hypot(x, y, z) / 2; };
   const one = (items) => {
     if (!items.length) return null;
-    const pos = [], nor = [], col = [], c = new THREE.Color(), lit = new THREE.Color();
+    const pos = [], nor = [], col = [], c = new THREE.Color(), lit = new THREE.Color(), rub = new THREE.Color();
     for (const [name, shape] of items) {
       const glow = name.startsWith('glow');
       c.set((paint || PAINT)[name] ?? 0x888888);
-      lit.copy(c); if (name.startsWith('armor')) lit.lerp(EDGE, 0.16);
+      rub.copy(c); if (name.startsWith('armor')) rub.lerp(EDGE, 0.15);
       const around = new Map();
       if (!glow) for (const q of shape.polys) {
         if (q.edge || q.ns) continue;
@@ -86,7 +86,7 @@ function build(list, paint) {
         for (const p of q.pts) { const k = key(p), a = around.get(k) || [0, 0, 0]; a[0] += q.n[0] * w; a[1] += q.n[1] * w; a[2] += q.n[2] * w; around.set(k, a); }
       }
       for (const q of shape.polys) {
-        const ns = q.pts.map((p, i) => (q.ns ? q.ns[i] : (q.edge && around.get(key(p))) || q.n)), paintOf = q.edge ? lit : c;
+        const ns = q.pts.map((p, i) => (q.ns ? q.ns[i] : (q.edge && around.get(key(p))) || q.n)), paintOf = q.edge ? lit.copy(c).lerp(rub, q.sharp) : c;
         for (let i = 1; i + 1 < q.pts.length; i++) for (const j of [0, i, i + 1]) {
           const p = q.pts[j], n = ns[j], l = Math.hypot(n[0], n[1], n[2]) || 1;
           pos.push(p[0], p[2], -p[1]); nor.push(n[0] / l, n[2] / l, -n[1] / l); col.push(paintOf.r, paintOf.g, paintOf.b);

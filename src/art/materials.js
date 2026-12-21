@@ -38,9 +38,9 @@ export const PAL = {
 // keeps the colour it was modelled with.
 export const PAINT = {
   armor_char: 0x565a66, armor_red: 0xd0452a, armor_plum: 0x7a4aa0, armor_bone: 0xd9d3c6,
-  armor_grey: 0x6e7074,
-  armor_light: 0xa9aaa6,
-  armor_indigo: 0x35324a,
+  armor_grey: 0x75757b,
+  armor_light: 0xb0afae,
+  armor_indigo: 0x3d374c,
   armor_orange: 0xd96a1c,
   armor_gun: 0x2f3138,                              // the mechs' guns: dark, but painted, so their edges show
   armor_night: 0x2c2e37, armor_crimson: 0x9c2a20,  // the rival's frame
@@ -50,6 +50,7 @@ export const PAINT = {
   frame_steel: 0x6c7078,
   glow_visor: hdr(0.2, 1.2, 0.9),
   glow_cyan: hdr(0.16, 1.2, 1.85),
+  glow_amber: hdr(1.5, 0.48, 0.1), glow_glare: hdr(1.8, 0.95, 0.3),  // the rival's
 };
 
 export const MATS = {

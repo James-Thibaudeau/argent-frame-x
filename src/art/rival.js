@@ -1,8 +1,7 @@
 // rival.js — the rival ace's frame: a peer of the player's mech in charcoal and
 // red, with a beaked helm under one tall horn, hanging shoulder cowls, a blade
 // down each forearm, a tail, clawed feet and four long vanes on its back set
-// in an X. Its parts are modelled in Forma (assets/models/rival_*.glb, shaped
-// by tools/rival_model.mjs); this file joints them into a rig and poses it:
+// in an X. Its parts are shaped in rival_model.js; this file joints them into a rig and poses it:
 // standing (the gallery), and in the duel (animate): flying, running and
 // sidestepping, and its attacks: the lance kicking as it fires, coiled before
 // a rush, laid out along the rush with its forearm blades leading, spent

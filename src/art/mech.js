@@ -73,7 +73,7 @@ const PLATES = [['pauldron', -1], ['cuisse', 1], ['greave', -1], ['pauldron', 1]
 const PLATE_LIFE = 1.5;                        // seconds one is seen for once it is off
 // Where on a wing's arm its light leaves (WING in mech_model.js), and each
 // blade of it: how far it leans out from straight up, how long and how wide.
-const WING_SLOTS = [[0.36, 0.42, 1.95, 1.35, 0.4], [0.51, 0.84, 1.5, 1.8, 0.46], [0.66, 1.26, 1.05, 2.3, 0.5]];
+const WING_SLOTS = [[0.36, 0.42, 1.6, 1.4, 0.4], [0.51, 0.84, 1.2, 1.9, 0.46], [0.66, 1.26, 0.8, 2.4, 0.5]];
 const BLADE_LIGHT = [0, 3.3, 4.2, 5.1];       // how far its light reaches from the hinge, by the mark fitted
 
 // Its legs in a jump and in a slide: the thigh forward of straight down, the
@@ -100,7 +100,7 @@ export function buildMech(models) {
   segment(body, O, O, m('pelvis'), mats);
   const torso = segment(body, O, WAIST, m('torso'), mats);
   const head = segment(torso, WAIST, NECK, m('head'), mats);
-  head.scale.setScalar(1.12);
+  head.scale.setScalar(1.14);
   // What a better frame wears on its helm, each on top of the last.
   const crests = ['comb', 'crest', 'crown'].map((name) => segment(head, NECK, NECK, m(name), mats));
 
@@ -343,7 +343,7 @@ export function buildMech(models) {
       const k = 1 + 0.035 * (frame - 1);
       body.scale.setScalar(SCALE * k);
       lift = -SOLE * SCALE * k - 2.5;        // its soles stay where the game expects them
-      head.scale.setScalar(1.12 + 0.03 * (frame - 1));
+      head.scale.setScalar(1.14 + 0.03 * (frame - 1));
       crests.forEach((c, i) => { c.visible = frame >= i + 2; });
       lampGain = 1 + 0.18 * (frame - 1);
       mats.glow.color.setScalar(lampGain);
@@ -421,7 +421,7 @@ export function buildMech(models) {
       const swing = (0.75 + 0.2 * sprint) * run * Math.sin(a);
       const lead = leg.side > 0;                            // flying, one leg leads
       leg.hip.rotation.x = lerp(lead ? 0.42 : -0.1, swing * st.dirA + 0.12 * run, g);
-      leg.hip.rotation.z = lerp(leg.side * 0.1, leg.side * 0.07 * (1 - run) + swing * st.dirR, g);
+      leg.hip.rotation.z = lerp(leg.side * 0.1, leg.side * 0.15 * (1 - run) + swing * st.dirR, g);
       const kneeRun = -(0.06 + run * (0.25 + (0.85 + 0.75 * sprint) * Math.max(0, Math.cos(a))));
       leg.knee.rotation.x = lerp(lead ? -0.85 : -0.25, kneeRun, g);
       leg.ankle.rotation.x = lerp(-0.6, -kneeRun * 0.45 - swing * st.dirA * 0.35, g);
@@ -469,9 +469,9 @@ export function buildMech(models) {
       const out = 0.5 + 0.28 * state.flare + 0.1 * g + sway;
       b.main.rotation.set(0.5 + 0.35 * flying - 0.3 * state.flare - st.pitch * 0.5 * flying, 0, -b.side * out);
       b.low.rotation.set(1.15 + 0.2 * flying - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.55));
-      b.wing.rotation.set(0.75 + 0.25 * flying - 0.25 * state.flare - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.62));
+      b.wing.rotation.set(0.75 - 0.45 * flying - 0.2 * state.flare - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.62));
       // The light: short at rest, full length and spread in a boost.
-      for (const f of b.feathers) { const k = (0.55 + 0.12 * Math.min(1.5, state.thrust) + 0.55 * state.flare) * (0.97 + 0.03 * Math.sin(state.t * 23 + f.userData.long * 5)); f.scale.set(f.userData.long * k, f.userData.wide * (0.8 + 0.4 * state.flare), 1); f.visible = on > 0.05; }
+      for (const f of b.feathers) { const k = (0.55 + 0.2 * Math.min(1.5, state.thrust) + 0.45 * state.flare) * (0.97 + 0.03 * Math.sin(state.t * 23 + f.userData.long * 5)); f.scale.set(f.userData.long * k, f.userData.wide * (0.8 + 0.4 * state.flare), 1); f.visible = on > 0.05; }
     }
     // The blade turns out from under the arm, down and forward, and lights.
     blade.rotation.x = -Math.PI * (1 - cut.out);
@@ -537,7 +537,7 @@ export function buildMech(models) {
   const thigh = HIP[1] - KNEE[1], shin = KNEE[1] - ANKLE[1];
   const sunk = (hip, knee) => thigh * (1 - Math.cos(hip)) + shin * (1 - Math.cos(hip + knee));
   // Standing at rest, or, off the ground, hanging easy in the air.
-  const STAND_LEG = [0, 0.07, -0.06, 0.03], HOVER_LEG = { lead: [0.22, 0.1, -0.5, -0.5], trail: [0.02, 0.1, -0.3, -0.6] };
+  const STAND_LEG = [0, 0.15, -0.06, 0.03], HOVER_LEG = { lead: [0.22, 0.1, -0.5, -0.5], trail: [0.02, 0.1, -0.3, -0.6] };
   // Its arms with the guns carried low, as animate() carries them.
   const carried = (arm) => {
     rot(arm.upper, 0.02, 0, arm.side * 0.2);

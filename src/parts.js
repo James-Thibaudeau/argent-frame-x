@@ -25,6 +25,7 @@ export const SLOTS = [
     { name: 'Vanes', does: 'One pair of wing binders' },
     { name: 'Twin vanes', does: 'A second pair: the boost gauge refills faster' },
     { name: 'Fin units', does: 'Floating fins: a longer boost, and a dash is ready sooner' },
+    { name: 'Energy wings', does: 'Wings of light: the longest boost, the quickest to refill, and the quickest dash' },
   ] },
   { id: 'armour', name: 'Armour', marks: [
     { name: 'Plate', does: 'Armour plate alone' },
