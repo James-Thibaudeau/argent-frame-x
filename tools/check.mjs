@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { CFG, MUSIC } from '../src/config.js';
+import { CFG, MUSIC, SOUND } from '../src/config.js';
 import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings, FOE_LOOKS } from '../src/stage.js';
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
@@ -371,21 +371,33 @@ for (const dir of ['src', 'src/art', 'tools']) {
   const { createSfx, SAMPLES, sampleName } = await import('../src/sfx.js');
   const NOW = 10, RATE = 48000;
   let said = [], sources = [];
+  const playing = [];     // every source started and not yet ended
   const param = (name) => {
     const p = { value: 0, last: -Infinity };
     const note = (kind, late) => (v, t, c = 1) => { said.push({ name, kind, v, t, c, back: !late && t < p.last - 1e-9 }); if (!late) p.last = Math.max(p.last, t); };
     return Object.assign(p, { setValueAtTime: note('set'), exponentialRampToValueAtTime: note('exp'), linearRampToValueAtTime: note('lin'), setTargetAtTime: note('target', true), cancelScheduledValues: (t) => { p.last = -Infinity; said.push({ name, kind: 'cancel', v: 1, t, c: 1 }); } });
   };
+  // What is wired to what is written down too: `ins` is what plays into a node.
   const made = () => {
-    const n = { connect: (to) => to, type: '', loop: false, buffer: null, curve: null, from: null, to: null };
+    const n = { ins: new Set(), outs: new Set(), type: '', loop: false, buffer: null, curve: null, from: null, to: null, onended: null };
+    n.connect = (to) => { n.outs.add(to); to.ins?.add(n); return to; };
+    n.disconnect = () => { for (const to of n.outs) to.ins?.delete(n); n.outs.clear(); };
     for (const k of ['gain', 'frequency', 'detune', 'Q', 'pan']) n[k] = param(k);
-    n.start = (t = NOW, off = 0) => { n.from = t; n.off = off; sources.push(n); };
+    n.start = (t = NOW, off = 0) => { n.from = t; n.off = off; sources.push(n); playing.push(n); };
     n.stop = (t) => { n.to = t; };
     return n;
   };
   const ctx = { currentTime: NOW, sampleRate: RATE, destination: made(), createBuffer: (ch, len) => { const d = Array.from({ length: ch }, () => new Float32Array(len)); return { duration: len / RATE, getChannelData: (c) => d[c] }; } };
+  const rooms = [];
   for (const k of ['Gain', 'Oscillator', 'BufferSource', 'BiquadFilter', 'WaveShaper', 'Convolver', 'StereoPanner']) ctx[`create${k}`] = made;
+  ctx.createConvolver = () => { const n = made(); rooms.push(n); return n; };
   const band = made(), sfx = createSfx(ctx, ctx.destination, { music: band });
+  // The bus is what plays into the destination, and with nothing sounding
+  // only the two rooms' returns play into it. A sound ends when its sources
+  // do: over() is the browser saying so.
+  const [bus] = ctx.destination.ins, idle = bus.ins.size;
+  const onBus = () => bus.ins.size - idle + rooms.reduce((n, r) => n + r.ins.size, 0);
+  const over = () => { for (const n of playing.splice(0)) if (n.onended) n.onended(); };
 
   const all = Object.values(SAMPLES).flat(), sampled = new Set(all.map((e) => e.type));
   ok('every sound has a sample to be heard by, and every sample a sound', sfx.names.every((n) => sampled.has(n)) && all.every((e) => sfx.names.includes(e.type))
@@ -395,12 +407,18 @@ for (const dir of ['src', 'src/art', 'tools']) {
   // Every number handed to the audio is one it can use: finite, at or after
   // now, a ramp never to nothing nor back in time, a pitch one that can be
   // heard, a source stopped after it starts.
-  const bad = [], heavy = [], nodes = {};
+  const bad = [], heavy = [], nodes = {}, left = [], off = [];
+  let most = 0;
   for (const e of all) {
     said = []; sources = [];
     const before = sfx.made, name = sampleName(e);
     if (!sfx.play(e)) { bad.push(`${name} did not play`); continue; }
     nodes[name] = sfx.made - before;
+    // While it sounds it is on the bus, and counted; ended, nothing of it is.
+    if (sources.length && !(onBus() > 0 && sfx.live > 0)) off.push(name);
+    most = Math.max(most, sfx.live);
+    over();
+    if (onBus() !== 0 || sfx.live !== 0) left.push(name);
     const wrong = said.find((x) => ![x.v, x.t, x.c].every(Number.isFinite) || x.t < NOW - 1e-9 || x.back || x.c <= 0 || (x.kind === 'exp' && x.v <= 0)
       || (x.name === 'frequency' && (x.v <= 0 || x.v > RATE / 2)) || (x.name === 'gain' && x.kind !== 'target' && x.v < 0) || (x.name === 'pan' && Math.abs(x.v) > 1));
     const src = sources.find((n) => !Number.isFinite(n.from) || n.from < NOW || !(n.to > n.from) || !Number.isFinite(n.off) || n.off < 0);
@@ -411,6 +429,16 @@ for (const dir of ['src', 'src/art', 'tools']) {
   }
   ok('every number handed to the audio is usable, for every sound', bad.length === 0, bad.slice(0, 4).join('; '));
   ok('no sound is more than the browser should be asked for at once', heavy.length === 0, heavy.join());
+  // What has ended and is still wired in is not heard, and is still worked
+  // out, every moment, until the browser clears it away: on a page hard at
+  // work, minutes. By the thousand they stop the audio keeping up.
+  ok('every sound is on the bus while it sounds', bus && idle === 2 && rooms.length === 2 && off.length === 0, off.slice(0, 4).join());
+  ok('...and off it the moment its last source has ended', left.length === 0, left.slice(0, 4).join());
+  sources = [];
+  sfx.fire(1); sfx.wind(1);
+  const lasting = onBus();
+  sfx.fire(0); sfx.wind(0); over();
+  ok('...as the fire\'s roar and the wind are, let go', lasting === 3 && onBus() === 0, `${lasting} wired in, then ${onBus()}`);
   ok('...and the commonest are light: a rifle shot, a hit, a step, an enemy\'s shot', ['fire 1', 'hit', 'step', 'efire'].every((n) => nodes[n] > 0 && nodes[n] <= 40), ['fire 1', 'hit', 'step', 'efire'].map((n) => `${n} ${nodes[n]}`).join(', '));
 
   // Of ten of one kind in a step, only a few are played.
@@ -420,6 +448,18 @@ for (const dir of ['src', 'src/art', 'tools']) {
   sources = [];
   sfx.consume([{ type: 'kill' }]);
   ok('of many of one kind in a step only a few are played', three === sources.length * 3, `${three} sources for ten, ${sources.length} for one`);
+  // Nor are more on the bus at once than the audio thread can be sure of
+  // carrying: half way there one of a kind is enough, and there nothing new
+  // begins until something ends.
+  const one = sources.length, tenKills = () => { sources = []; sfx.consume(Array.from({ length: 10 }, () => ({ type: 'kill' }))); return sources.length; };
+  over();
+  const steps = (until) => { for (let n = 0; n < 5000 && sfx.live < until; n++) sfx.consume([all[n % all.length]]); return sfx.live; };
+  const half = steps(SOUND.VOICES / 2), few = tenKills();
+  const full = steps(SOUND.VOICES), none = tenKills(), top = steps(Infinity);
+  over();
+  ok('no more sounds are on the bus at once than the audio can carry', half >= SOUND.VOICES / 2 && few === one && full >= SOUND.VOICES && none === 0 && top === full && top < SOUND.VOICES + most && tenKills() === one * 3,
+    `${few / one} of ten kills half way, ${none / one} at the top; ${top} on the bus at most, of ${SOUND.VOICES} and a sound's ${most}`);
+  over();
 
   // What is cut short is: the charge by letting go, a gathering by what it warned of.
   const shuts = (first, then) => { sfx.play(first); said = []; sfx.play(then); return said.some((x) => x.kind === 'target' && x.name === 'gain' && x.v === 0); };

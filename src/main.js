@@ -533,6 +533,7 @@ window.argent = {
     if (show.done) endShow();
   },
   get music() { return audio.music; },   // once Tone has loaded: its state (score.js)
+  get sfx() { return audio.sfx; },       // once the sound has started: how many sounds are on the bus (live)
   set autopilot(v) { autopilot = !!v; if (autopilot) practice = true; },
   set sideOn(v) { sideOn = !!v; },
   advance,                   // step it by hand, where the page is given no frames of its own

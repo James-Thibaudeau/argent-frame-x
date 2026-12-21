@@ -78,14 +78,37 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
   let made = 0;     // nodes made, for the check
   const node = (n) => { made++; return n; };
   const gainNode = (v = 1) => { const g = node(ctx.createGain()); g.gain.value = v; return g; };
+  // A sound is taken off the bus when the last of it has ended, and not left
+  // for the browser to clear away. What has ended but is still wired in costs
+  // the audio thread a little every moment, and a page hard at work clears
+  // nothing away for minutes: thousands of them, and the thread cannot keep
+  // up, and everything breaks up. `making` is the sound being made: what of
+  // it is wired to the bus, and which of its sources ends last. `live` is how
+  // many strips are on the bus now.
+  let live = 0, making = null;
   function strip({ g = 1, pan = 0, room: r = 0.15, hall: h = 0 } = {}) {
     const inp = gainNode(g);
     let last = inp;
     if (pan && ctx.createStereoPanner) { const p = node(ctx.createStereoPanner()); p.pan.value = Math.max(-1, Math.min(1, pan)); inp.connect(p); last = p; }
+    const wired = [last];
     last.connect(dry);
-    if (r) last.connect(gainNode(r)).connect(room.conv);
-    if (h) last.connect(gainNode(h)).connect(hall.conv);
+    for (const [k, to] of [[r, room.conv], [h, hall.conv]]) if (k) { const send = gainNode(k); last.connect(send).connect(to); wired.push(send); }
+    if (making) { making.wired.push(...wired); making.strips++; live++; }
     return inp;
+  }
+  // A source's end, which is its sound's end if it is the last of them.
+  function ends(src, at) {
+    src.stop(at);
+    if (making && at > making.end) { making.end = at; making.last = src; }
+  }
+  function whole(fn) {
+    const m = making = { wired: [], strips: 0, last: null, end: 0 };
+    const off = () => { for (const n of m.wired) n.disconnect(); live -= m.strips; };
+    try { fn(); }
+    finally {
+      making = null;
+      if (m.last) m.last.onended = off; else off();
+    }
   }
 
   function points(param, t, pts, k = 1, floor = 1e-4) {
@@ -109,7 +132,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     glide(o.frequency, t, f, dur);
     points(v.gain, t, e, g);
     o.connect(v).connect(to);
-    o.start(t); o.stop(t + span(e) + TAIL);
+    o.start(t); ends(o, t + span(e) + TAIL);
   }
   // One oscillator bending another's pitch: the sound of anything that is
   // energy and not air or metal. index is how far, in times its own pitch.
@@ -123,7 +146,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     points(v.gain, t, e, g);
     car.connect(v).connect(to);
     const end = t + span(e) + TAIL;
-    car.start(t); mod.start(t); car.stop(end); mod.stop(end);
+    car.start(t); mod.start(t); ends(mod, end); ends(car, end);
   }
   function filter(to, t, type, f, q = 0.7, dur = 0) {
     const flt = node(ctx.createBiquadFilter());
@@ -138,7 +161,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     points(v.gain, t, e, g);
     src.connect(filter(v, t, type, f, q, dur));
     v.connect(to);
-    src.start(t, Math.random() * 1.9); src.stop(t + span(e) + TAIL);
+    src.start(t, Math.random() * 1.9); ends(src, t + span(e) + TAIL);
   }
   // Overdrive: what goes in near full scale comes out dense, as a blast is.
   const curves = new Map();
@@ -351,7 +374,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     lfo.type = 'square';
     points(lfo.frequency, t, [[0, 2], [dur, 16]]);
     lfo.connect(filter(depth, t, 'lowpass', 45)); depth.connect(beat.gain);      // rounded off, so that the beat does not click
-    lfo.start(t); lfo.stop(t + dur + 0.35);
+    lfo.start(t); ends(lfo, t + dur + 0.35);
     beat.connect(level).connect(o);
     const e = [[0, 1], [dur + 0.3, 1]], f = (v) => [v * pitch, v * pitch * 4], lp = filter(drive(beat, 2.5), t, 'lowpass', [420 * pitch, 4400 * pitch], 4, dur);
     osc(lp, t, { type: 'sawtooth', f: f(55), dur, e, g: 0.5 });
@@ -671,16 +694,20 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
   function play(e, t = ctx.currentTime + 0.004) {
     const fn = SOUNDS[e.type];
     if (!fn) return false;
-    try { fn(e, t); }
+    try { whole(() => fn(e, t)); }
     catch (err) { if (!failed.has(e.type)) { failed.add(e.type); console.warn(`No sound for ${e.type}:`, err); } return false; }
     return true;
   }
+  // Nor more on the bus at once than the audio thread can be sure of
+  // carrying: half way to that, one of a kind is enough, and at it nothing
+  // new begins until something has ended.
+  const voices = lite ? SOUND.VOICES / 2 : SOUND.VOICES;
   function consume(events) {
     const count = {};
     for (const e of events) {
       if (!SOUNDS[e.type]) continue;
       count[e.type] = (count[e.type] || 0) + 1;
-      if (count[e.type] <= SOUND.AT_ONCE) play(e);
+      if (count[e.type] <= (live >= voices ? 0 : live >= voices / 2 ? 1 : SOUND.AT_ONCE)) play(e);
     }
   }
 
@@ -710,7 +737,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     roar.low.frequency.setTargetAtTime(220 + 1400 * k, t, 0.2);
     roar.mid.frequency.setTargetAtTime(500 + 1600 * k, t, 0.2);
     roar.spit.gain.setTargetAtTime(1.5 * k, t, 0.2);
-    if (k <= 0.01) { for (const s of roar.srcs) s.stop(t + 0.6); roar = null; }
+    if (k <= 0.01) { const { g, srcs } = roar; srcs[0].onended = () => g.disconnect(); for (const s of srcs) s.stop(t + 0.6); roar = null; }
   }
 
   // The storm's wind: air with a slow swell in it, a thin whistle that comes
@@ -736,13 +763,14 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
       gale = { g, srcs };
     }
     gale.g.gain.setTargetAtTime(0.42 * k, t, 0.4);
-    if (k <= 0.01) { for (const s of gale.srcs) s.stop(t + 1.5); gale = null; }
+    if (k <= 0.01) { const { g, srcs } = gale; srcs[0].onended = () => g.disconnect(); for (const s of srcs) s.stop(t + 1.5); gale = null; }
   }
 
   return {
     play, consume, fire, wind,
     hush() { cut('gather'); },                    // paused, or over: nothing is gathering any more
     get made() { return made; },
+    get live() { return live; },                  // strips on the bus now
     names: Object.keys(SOUNDS),
     attacks: Object.keys(WINDUPS),
   };
