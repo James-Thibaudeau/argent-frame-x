@@ -35,7 +35,7 @@ keeps all of it:
 - On the path the tempo never follows the throttle; speed is heard as layers
   coming in. A boost adds the ride and doubles the lead an octave up.
 - Into an arena: two bars of build-up, then the drop (one bar into a
-  mid-boss). A boss track has no rising notes and no square waves: those are
+  mid-boss). A boss track has no rising notes and no pips: those are
   the boss's warnings.
 - A boss's second phase is busier. Once a boss is down there is only the
   drone (`MUSIC.REST`).
@@ -86,7 +86,7 @@ drone ────────────────────────�
 pad ── low-pass (LFO) ── chorus ─────── pump ──────────┐   │
 bass: FM ── distortion ── LP ─────┬── pump ──┐          │   │
       sub ── saturation ──────────┘          │          │   │
-kick, snare, hats, ride, crash ──────────────┼─ band ───┼── warmth ── glue ── limiter ── duck ── fader ──> audio.js master ── limiter
+kick, snare, hats, ride, crash ──────────────┼─ band ───┼── warmth ── glue ── limiter ── duck ── fader ──> audio.js: a gain sfx.js dips ── master ── limiter
 arp lead ── low-pass ── delay ───────────────┤
 stabs, motif ────────────────────────────────┘
 sends: one reverb, one delay in time with the tempo
@@ -153,9 +153,13 @@ sends: one reverb, one delay in time with the tempo
   unchanged, the rest dry: `MUSIC.WARMTH`), a gentle `Tone.Compressor` (3:1,
   an attack slow enough to let the kick through), a `Tone.Limiter` at -3 dB,
   the duck (as now), and the fader (pauses and result cards), into
-  `audio.js`'s master, so mute works as it does. After the master, where the
-  sound effects join, one more limiter at -1 dB (`SOUND` in config), which does
-  nothing until the two together would clip; the jukebox has the same.
+  `audio.js`'s master, so mute works as it does. On the way there it goes
+  through one gain of `audio.js`'s, which `sfx.js` turns down for a moment
+  under the biggest sound effects (a boss going up, the mech hit) and lets
+  come back: by at most `SOUND.DUCK`, and 0 there turns it off. After the
+  master, where the sound effects join, one more limiter at -1 dB (`SOUND` in
+  config), which does nothing until the two together would clip; the jukebox
+  has the same.
 - **On phones** (`lite`, when the pointer is coarse): the pad's count 3, no
   chorus, the reverb at most 2 s. The supersaw is most of the cost.
 

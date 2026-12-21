@@ -364,6 +364,81 @@ for (const dir of ['src', 'src/art', 'tools']) {
   ok('the radio\'s click is far under a rifle shot', RADIO.click[1] < 0.05 && RADIO.chirp[4] < 0.05 / 2 && RADIO.chirp[3] < 0.1);
 }
 
+// --- The sounds -------------------------------------------------------------
+// sfx.js, played on a stand-in for the browser's audio that writes down every
+// number it is handed. How they sound has to be judged by ear: jukebox.html.
+{
+  const { createSfx, SAMPLES, sampleName } = await import('../src/sfx.js');
+  const NOW = 10, RATE = 48000;
+  let said = [], sources = [];
+  const param = (name) => {
+    const p = { value: 0, last: -Infinity };
+    const note = (kind, late) => (v, t, c = 1) => { said.push({ name, kind, v, t, c, back: !late && t < p.last - 1e-9 }); if (!late) p.last = Math.max(p.last, t); };
+    return Object.assign(p, { setValueAtTime: note('set'), exponentialRampToValueAtTime: note('exp'), linearRampToValueAtTime: note('lin'), setTargetAtTime: note('target', true), cancelScheduledValues: (t) => { p.last = -Infinity; said.push({ name, kind: 'cancel', v: 1, t, c: 1 }); } });
+  };
+  const made = () => {
+    const n = { connect: (to) => to, type: '', loop: false, buffer: null, curve: null, from: null, to: null };
+    for (const k of ['gain', 'frequency', 'detune', 'Q', 'pan']) n[k] = param(k);
+    n.start = (t = NOW, off = 0) => { n.from = t; n.off = off; sources.push(n); };
+    n.stop = (t) => { n.to = t; };
+    return n;
+  };
+  const ctx = { currentTime: NOW, sampleRate: RATE, destination: made(), createBuffer: (ch, len) => { const d = Array.from({ length: ch }, () => new Float32Array(len)); return { duration: len / RATE, getChannelData: (c) => d[c] }; } };
+  for (const k of ['Gain', 'Oscillator', 'BufferSource', 'BiquadFilter', 'WaveShaper', 'Convolver', 'StereoPanner']) ctx[`create${k}`] = made;
+  const band = made(), sfx = createSfx(ctx, ctx.destination, { music: band });
+
+  const all = Object.values(SAMPLES).flat(), sampled = new Set(all.map((e) => e.type));
+  ok('every sound has a sample to be heard by, and every sample a sound', sfx.names.every((n) => sampled.has(n)) && all.every((e) => sfx.names.includes(e.type))
+    && sfx.attacks.every((a) => all.some((e) => e.type === 'windup' && e.attack === a)), sfx.names.filter((n) => !sampled.has(n)).join());
+  ok('...each under a name of its own', new Set(all.map(sampleName)).size === all.length);
+
+  // Every number handed to the audio is one it can use: finite, at or after
+  // now, a ramp never to nothing nor back in time, a pitch one that can be
+  // heard, a source stopped after it starts.
+  const bad = [], heavy = [], nodes = {};
+  for (const e of all) {
+    said = []; sources = [];
+    const before = sfx.made, name = sampleName(e);
+    if (!sfx.play(e)) { bad.push(`${name} did not play`); continue; }
+    nodes[name] = sfx.made - before;
+    const wrong = said.find((x) => ![x.v, x.t, x.c].every(Number.isFinite) || x.t < NOW - 1e-9 || x.back || x.c <= 0 || (x.kind === 'exp' && x.v <= 0)
+      || (x.name === 'frequency' && (x.v <= 0 || x.v > RATE / 2)) || (x.name === 'gain' && x.kind !== 'target' && x.v < 0) || (x.name === 'pan' && Math.abs(x.v) > 1));
+    const src = sources.find((n) => !Number.isFinite(n.from) || n.from < NOW || !(n.to > n.from) || !Number.isFinite(n.off) || n.off < 0);
+    if (wrong) bad.push(`${name}: ${wrong.name} ${wrong.kind} ${wrong.v} at ${wrong.t}`);
+    else if (src) bad.push(`${name}: a source from ${src.from} to ${src.to}`);
+    else if (!sources.length && !['chargedrop'].includes(e.type)) bad.push(`${name} is silent`);
+    if (nodes[name] > 400) heavy.push(`${name} ${nodes[name]}`);
+  }
+  ok('every number handed to the audio is usable, for every sound', bad.length === 0, bad.slice(0, 4).join('; '));
+  ok('no sound is more than the browser should be asked for at once', heavy.length === 0, heavy.join());
+  ok('...and the commonest are light: a rifle shot, a hit, a step, an enemy\'s shot', ['fire 1', 'hit', 'step', 'efire'].every((n) => nodes[n] > 0 && nodes[n] <= 40), ['fire 1', 'hit', 'step', 'efire'].map((n) => `${n} ${nodes[n]}`).join(', '));
+
+  // Of ten of one kind in a step, only a few are played.
+  said = []; sources = [];
+  sfx.consume(Array.from({ length: 10 }, () => ({ type: 'kill' })));
+  const three = sources.length;
+  sources = [];
+  sfx.consume([{ type: 'kill' }]);
+  ok('of many of one kind in a step only a few are played', three === sources.length * 3, `${three} sources for ten, ${sources.length} for one`);
+
+  // What is cut short is: the charge by letting go, a gathering by what it warned of.
+  const shuts = (first, then) => { sfx.play(first); said = []; sfx.play(then); return said.some((x) => x.kind === 'target' && x.name === 'gain' && x.v === 0); };
+  ok('the rifle\'s charge is cut short by letting go, and a gathering by what it warned of',
+    shuts({ type: 'charging' }, { type: 'chargedrop' }) && shuts({ type: 'windup', attack: 'pulse', time: 2 }, { type: 'pulse' }) && shuts({ type: 'windup', attack: 'sweep', time: 2 }, { type: 'stagger' })
+    && !shuts({ type: 'chargedrop' }, { type: 'chargedrop' }));
+
+  // The biggest sounds turn the music down, and let it come back; a rifle shot does not.
+  const ducks = (e) => { said = []; band.gain.last = -Infinity; sfx.play(e); const g = said.filter((x) => x.name === 'gain' && x.kind === 'target' && x.v > 0); return g.some((x) => x.v < 1) && g[g.length - 1].v === 1; };
+  ok('the music stands back for the biggest sounds and comes up again, and not for a shot', ducks({ type: 'bossdown', kind: 'warden' }) && ducks({ type: 'hurt' }) && !ducks({ type: 'fire', weapon: 1 }));
+
+  // Everything is on the audio's own clock (a timer would go on while the
+  // page is hidden and the audio stopped), and nothing is a bare square wave
+  // but the beat of a gathering, which is not heard itself.
+  const src = readFileSync(path.join(root, 'src/sfx.js'), 'utf8');
+  ok('no sound waits on a timer', !/setTimeout|setInterval/.test(src) && !/setTimeout|after\(/.test(readFileSync(path.join(root, 'src/audio.js'), 'utf8')));
+  ok('no sound is a bare square wave', (src.match(/'square'/g) || []).length === 1 && src.includes("lfo.type = 'square'"));
+}
+
 // --- The path ---------------------------------------------------------------
 const stage = makeStage();
 const rail = makeRail(stage.railPoints, 2, stage.arena.entryS);
@@ -4755,7 +4830,7 @@ for (const throttle of [-1, 0, 1]) {
     ok('...and begins down the drop ship\'s chute, which the tube fits inside, with nothing laid in it, the clamps letting go as it starts',
       files[0].includes('buildDropship') && num('CW') > release.hw + 2 && num('CH') > release.hh + 2 && num('BACK') < -(8.5 + 6 + 3.5) && mouth > 60 && mouth < release.from + 200
       && !st.obstacles.some((o) => inChute(o.s0)) && !st.spawns.some((q) => inChute(q.at ?? q.s)) && straight
-      && st.cues.filter((c) => c.type === 'launch').map((c) => c.at).join() === '0' && readFileSync(path.join(root, 'src/audio.js'), 'utf8').includes("'launch'"),
+      && st.cues.filter((c) => c.type === 'launch').map((c) => c.at).join() === '0' && readFileSync(path.join(root, 'src/sfx.js'), 'utf8').includes('launch(e, t)'),
       `chute ${num('CW')} x ${num('CH')} to ${mouth}`);
   }
   ok('...a run can be taken up again at the lift-off and at the core\'s gate', JSON.stringify(st.places) === JSON.stringify([

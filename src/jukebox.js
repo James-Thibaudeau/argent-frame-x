@@ -4,14 +4,16 @@
 // with it), the locks are intensity (the filters open and the arp lead comes
 // in); the buttons are what the game sends (a boss's second phase, the power
 // out, the boss down, the way out, a cutscene up). Helm and Radio play the
-// sounds of the story's lines. The address can set it all:
-// ?suite=dawn&track=boss&throttle=1.2&locks=0.5&scene
-// window.jukebox has the music and a meter, for the console.
+// sounds of the story's lines. Under the music, every sound of the game has a
+// button (sfx.js's SAMPLES), and the two that last a slider each. The address
+// can set it all: ?suite=dawn&track=boss&throttle=1.2&locks=0.5&scene
+// window.jukebox has the music, the sounds and a meter, for the console.
 
 import { CFG } from './config.js';
 import { SUITES, trackOf } from './score.js';
 import { createMusic } from './music.js';
 import { createMaster, helmVoice, radioClick } from './audio.js';
+import { createSfx, SAMPLES, sampleName } from './sfx.js';
 
 const query = new URLSearchParams(window.location.search);
 const STAGES = { meridian: '1 Station Meridian', ilmara: '2 Ilmara Coast', veyra: '3 Veyra by night', dawn: '4 Dawn Line', sorrel: '5 Sorrel Flats', starfall: '6 Starfall' };
@@ -23,7 +25,7 @@ const set = {
   locks: Number(query.get('locks')) || 0,
   running: false, dark: false, chase: false, show: query.has('scene'),
 };
-let ctx = null, music = null, analyser = null, buf = null, master = null;
+let ctx = null, music = null, analyser = null, buf = null, master = null, sfx = null, band = null;
 
 const $ = (id) => document.getElementById(id);
 function button(text, on, cls = '') {
@@ -59,11 +61,15 @@ async function start() {
   buf = new Float32Array(analyser.fftSize);
   analyser.connect(ctx.destination);
   master = createMaster(ctx, analyser);          // as audio.js's, limiter and all
+  band = ctx.createGain();                       // the music's way in, which the biggest sounds turn down
+  band.connect(master);
+  sfx = createSfx(ctx, master, { music: band, lite: query.has('lite') });
+  window.jukebox.sfx = sfx;
   window.TONE_SILENCE_LOGGING = true;
   $('status').textContent = 'Loading Tone.js…';
   const Tone = await import('tone');
   Tone.setContext(ctx);
-  music = await createMusic(Tone, master, { lite: query.has('lite') });
+  music = await createMusic(Tone, band, { lite: query.has('lite') });
   window.jukebox.music = music;
   $('status').textContent = '';
 }
@@ -107,7 +113,19 @@ $('scene').addEventListener('click', () => { set.show = !set.show; draw(); });
 // (start() has made the context and master before it waits for Tone.)
 $('helm').addEventListener('click', () => { start(); helmVoice(ctx, master); });
 $('radio').addEventListener('click', () => { start(); radioClick(ctx, master); });
+// Every sound of the game, which need no music either.
+$('sounds').replaceChildren(...Object.entries(SAMPLES).map(([group, list]) => {
+  const row = document.createElement('div'), label = document.createElement('span'), buttons = document.createElement('span');
+  row.className = 'group';
+  label.className = 'label';
+  label.textContent = group;
+  buttons.className = 'row';
+  buttons.append(...list.map((e) => button(sampleName(e), () => { start(); sfx.play(e); })));
+  row.append(label, buttons);
+  return row;
+}));
+for (const id of ['fire', 'wind']) $(id).addEventListener('input', () => { start(); sfx[id](Number($(id).value)); });
 show();
 draw();
 
-window.jukebox = { set, meter, music: null, get ctx() { return ctx; }, start, tick };
+window.jukebox = { set, meter, music: null, sfx: null, get ctx() { return ctx; }, start, tick };

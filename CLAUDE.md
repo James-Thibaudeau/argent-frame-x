@@ -18,6 +18,7 @@ so a push to `main` publishes the game: keep every path in the pages relative.
   places it. `gallery.html` shows the models on their own.
 - The music: `docs/MUSIC.md`. Its notes are `src/score.js`, its sound
   `src/music.js` (Tone.js); `jukebox.html` plays every track on its own.
+- The sound effects: `src/sfx.js`. `jukebox.html` has a button for each.
 - The story: `docs/PLAN.md`, "Story and cutscenes". Its words are
   `src/story.js`; `node tools/story.mjs` prints them in the game's order. A
   scene is tried with `?scene=<id>`.
@@ -52,6 +53,14 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   every suite has the tracks its stages call for, every note is in its
   track's key, and the check holds them to it. Each stage has a key and tempo
   of its own (settled).
+- Every sound that is not the music or a line of the story is `src/sfx.js`,
+  on plain Web Audio. What an event sounds like is its entry in `SOUNDS`
+  there, made of the kit's instruments (`boom()`, `thud()`, `clang()`,
+  `zap()`, `whoosh()`, `whine()`, `pip()` and the rest), never a bare
+  oscillator or a hiss, and timed on the audio's clock (`t + seconds`), never
+  with a timer. A new sound gets one of itself in `SAMPLES`: the jukebox's
+  button for it, and what the check plays. Levels are `SOUND` in
+  `src/config.js`; a sound's own loudness is its `g`.
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
   arena's definition in `src/stage.js`. One that is beaten but not destroyed is marked `leaves`
