@@ -9,6 +9,10 @@
 //            g: how rough (0.5 = as set on the material)
 //            b: how much paint is worn through to bare metal
 //
+// There are two patterns. `plates` cuts the whole surface into panels, for
+// hulls that are plain in themselves. `fine` is for the mechs' frames, whose
+// panels are modelled: broken seams, slots, studs and stencils, far apart.
+//
 // dress(material, options) adds the pattern to one of three.js's standard
 // materials.
 
@@ -48,9 +52,9 @@ function blur(src, passes) {
   return a;
 }
 
-let made = null;
-function textures() {
-  if (made) return made;
+const made = {};
+function textures(kind) {
+  if (made[kind]) return made[kind];
   const rnd = seeded(20391), noise = tilingNoise(77123);
   const canvas = (fill) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = fill; g.fillRect(0, 0, SIZE, SIZE); return g; };
   const height = canvas('#808080');    // lighter is higher
@@ -65,6 +69,7 @@ function textures() {
   });
   const stud = (x, y, r = 3.2) => wrapped(height, (g) => { g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1.5; g.stroke(); });
 
+  if (kind === 'fine') fineMarks(); else {
   // Cut the tile into plates, a few levels deep.
   const plates = [];
   (function cut(x, y, w, h, depth) {
@@ -107,6 +112,26 @@ function textures() {
       const n = Math.max(2, Math.floor(w / 46));
       for (let i = 0; i < n; i++) stud(x + 16 + i * (w - 32) / Math.max(1, n - 1), y + 14);
     }
+  }
+  }
+  // The frames' marks: seams that run a way, turn and stop; slots; bolts; a
+  // few hatches with their corners cut; rows of small stencilled print.
+  function fineMarks() {
+    const pick = (a, b) => a + (b - a) * rnd(), around = (n, draw) => { for (let i = 0; i < n; i++) draw(rnd() * SIZE, rnd() * SIZE); };
+    around(7, (x, y) => { const w = pick(200, 420), h = pick(160, 380), shade = Math.round(pick(116, 140)); wrapped(tint, (g) => { g.fillStyle = `rgb(${shade},${shade},${shade})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w * 0.8, y + h); g.lineTo(x - w * 0.15, y + h); g.fill(); }); });
+    around(9, (x, y) => {
+      const a = pick(90, 220), b = pick(30, 70), c = pick(70, 190), up = rnd() < 0.5 ? -1 : 1, tall = rnd() < 0.5;
+      groove((g) => { g.moveTo(x, y); if (tall) { g.lineTo(x, y + a); g.lineTo(x + up * b, y + a + b); g.lineTo(x + up * b, y + a + b + c); } else { g.lineTo(x + a, y); g.lineTo(x + a + b, y + up * b); g.lineTo(x + a + b + c, y + up * b); } }, 2.4);
+      if (rnd() < 0.6) stud(x + (tall ? 12 : 0), y + (tall ? 0 : 12), 2.6);
+    });
+    around(12, (x, y) => { const tall = rnd() < 0.5, l = pick(20, 34); groove((g) => { g.moveTo(x, y); g.lineTo(x + (tall ? 0 : l), y + (tall ? l : 0)); }, 6.5); });
+    around(5, (x, y) => { const w = pick(70, 110), h = pick(44, 70), k = 12; groove((g) => { g.moveTo(x + k, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h - k); g.lineTo(x + w - k, y + h); g.lineTo(x, y + h); g.lineTo(x, y + k); g.closePath(); }, 2.2); stud(x + w - 9, y + 9, 2.2); stud(x + 9, y + h - 9, 2.2); });
+    around(20, (x, y) => stud(x, y, 2.6));
+    around(7, (x, y) => wrapped(tint, (g) => {
+      const r2 = seeded(Math.round(x * 131 + y));
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      for (let row = 0; row < 2; row++) for (let at = 0; at < (row ? 46 : 78);) { const w = 2 + r2() * 6; g.fillRect(x + at, y + row * 13, w, row ? 5 : 9); at += w + 2 + r2() * 3; }
+    }));
   }
   // Scuffs: thin scratches, mostly running one way.
   wrapped(scuff, (g) => {
@@ -155,16 +180,17 @@ function textures() {
     t.colorSpace = THREE.NoColorSpace;
     return t;
   };
-  made = { relief: texture(relief), detail: texture(detail) };
-  return made;
+  made[kind] = { relief: texture(relief), detail: texture(detail) };
+  return made[kind];
 }
 
 // Adds the pattern to a standard or physical material.
+//   kind   which pattern: 'plates' or 'fine'
 //   scale  tiles per unit of the model      bump   how deep the seams look
 //   tint   how much the paint varies        rough  how much the roughness varies
 //   wear   how much bare metal shows        bare   the colour of that metal
-export function dress(material, { scale = 0.7, bump = 1, tint = 1, rough = 0.5, wear = 0.8, bare = 0x9a9ea6 } = {}) {
-  const t = textures();
+export function dress(material, { kind = 'plates', scale = 0.7, bump = 1, tint = 1, rough = 0.5, wear = 0.8, bare = 0x9a9ea6 } = {}) {
+  const t = textures(kind);
   const uniforms = {
     uRelief: { value: t.relief }, uDetail: { value: t.detail }, uSurfScale: { value: scale },
     uSurf: { value: new THREE.Vector4(bump, tint, rough, wear) }, uBare: { value: new THREE.Color(bare) },

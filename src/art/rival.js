@@ -28,8 +28,6 @@ import { MATS } from './materials.js';
 import { mirrored } from './models.js';
 import { RIVAL_JOINTS as J } from './rival_joints.js';
 
-export const RIVAL_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'edge', 'great', 'weapon', 'thigh', 'shin', 'foot', 'back'].map((n) => `rival_${n}`);
-
 const SCALE = 0.8, LIFT = -J.SOLE * SCALE - 2.5;
 const O = [0, 0, 0];
 const lerp = (a, b, k) => a + (b - a) * k;

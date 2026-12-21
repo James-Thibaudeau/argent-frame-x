@@ -18,10 +18,10 @@ import { bladePose, wouldCut } from './blade.js';
 import { hullOf, inFootprint, tooFar } from './body.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
-import { loadModels, MECH_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
+import { loadModels, MECH_MODELS, RIVAL_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
 import { PAINT, PAL } from './art/materials.js';
 import { buildMech } from './art/mech.js';
-import { buildRival, RIVAL_MODELS } from './art/rival.js';
+import { buildRival } from './art/rival.js';
 import { buildWalker, WALKER_MODELS } from './art/walker.js';
 import { buildLoco, LOCO_MODELS } from './art/loco.js';
 import { buildCrab, CRAB_MODELS } from './art/crab.js';
@@ -1105,7 +1105,7 @@ export async function createView(canvas, stage, rail) {
       cycle: (p.stride / CFG.ARENA_STRIDE) * Math.PI,
       thrust: push + (p.dashT > 0 ? 1.2 : 0) + (p.boosting ? 1.3 : 0),
       boost: p.boosting ? 1 : 0, safe: p.dashT > 0 && p.power ? 1 : 0, dark: !p.power,
-      guard: p.shieldMax ? p.shield / p.shieldMax : 0,
+      guard: p.shieldMax ? p.shield / p.shieldMax : 0, hull: p.hull / p.maxHull,
       locked: p.laserMax ? p.locks.length / p.laserMax : 0,
       blade: bladePose(p, bladeNow),
       // With nothing in them the guns are carried low, out of the way of a run.
