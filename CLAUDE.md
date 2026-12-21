@@ -10,7 +10,8 @@ so a push to `main` publishes the game: keep every path in the pages relative.
 
 ## Start here
 
-- The design and milestones: `docs/PLAN.md`. Update it when the design changes.
+- What is left to do, and then the design: `docs/PLAN.md`. Update it when the
+  design changes, and take out of "What is left" what gets done.
 - Which file does what, and the controls: `README.md`. Every source file opens
   with a comment saying what it owns.
 - Tunable numbers live in `src/config.js`; stage layout in `src/stage.js`.
