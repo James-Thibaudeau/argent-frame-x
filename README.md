@@ -34,7 +34,9 @@ stage's tracks (its path, its mid-boss where it has one, its boss), with the
 throttle and the mech's locks as sliders and buttons for what the game does to
 it (a boss's second phase, the power out, the boss down, stage 4's way out).
 `?suite=dawn&track=boss&throttle=1.2&locks=0.5` sets it. The music is judged
-by ear there: see `docs/MUSIC.md`.
+by ear there: see `docs/MUSIC.md`. Under the music it has a button for every
+sound effect of the game, by where it is heard, and a slider for each of the
+two that last (the fire, the storm's wind): they are judged by ear there too.
 
 `http://localhost:8173/gallery.html` shows the models on their own, under the
 game's lighting: the mech in each pose, weapon level, back unit, frame mark,
@@ -588,12 +590,13 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
 | `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / briefing / pause / result / hangar cards, the radio's strip, and a cutscene's bars and box |
-| `src/audio.js` | Synthesised sound: the one-shot sounds, and the master everything plays into, with a limiter after it |
+| `src/audio.js` | Synthesised sound: the audio's context, the master everything plays into, with a limiter after it, and the story's lines (Helm's voice, the radio's click) |
+| `src/sfx.js` | Every sound effect, synthesised: a kit of layers (pitched, FM, noise in four kinds, overdrive, two rooms made in code) and of instruments built from them (`boom()`, `thud()`, `clang()`, `shot()`, `zap()`, `whoosh()`, `whine()`...), what each event plays (`SOUNDS`), the two sounds that last, and one of each to be heard by (`SAMPLES`). Levels are `SOUND` in `config.js` |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
 | `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
 | `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, the story's telling (the radio stepped, a scene's mode beside pause), and at the end of the game the last picture before the result |
 | `src/gallery.js`, `gallery.html` | The model viewer |
-| `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own |
+| `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own, and a button for every sound effect |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
 | `assets/ui/title_mobile.jpg` | The tall picture a phone or tablet held upright gets instead (`style.css` picks it). `assets/ui/src/title_mobile_original.jpg` is it as generated, with the same three things still in it |
 | `assets/models/*.glb` | The models the game loads |

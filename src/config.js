@@ -917,6 +917,15 @@ export const SOUND = {
   MASTER: 0.5,              // the master's gain; mute sets it to 0
   LIMIT: -1,                // dB under full scale where the limiter takes hold
   LIMIT_RELEASE: 0.15,      // seconds it takes to let go
+  // The one-shot sounds (sfx.js): their level into the master, how much comes
+  // back from the near room and the far one, how far the music stands back
+  // for the biggest of them (0: not at all), and how many of one kind are
+  // played in one step.
+  SFX: 1,
+  ROOM: 0.5,
+  HALL: 0.4,
+  DUCK: 0.45,
+  AT_ONCE: 3,
 };
 
 // The music. The notes, keys and tempos are score.js's, a suite for each

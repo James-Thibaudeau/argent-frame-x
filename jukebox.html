@@ -9,7 +9,7 @@
     main { max-width: 900px; padding: 18px 20px; }
     h1 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: normal; margin: 0 0 14px; opacity: 0.8; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; align-items: center; }
-    .label { width: 90px; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
+    .label { width: 90px; flex: none; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.08em; font-size: 11px; }
     button { background: transparent; color: inherit; font: inherit; border: 1px solid #2a4a5a; padding: 4px 10px; cursor: pointer; }
     button:hover { border-color: #9fdcf0; }
     button.on { background: #9fdcf0; color: #04070d; border-color: #9fdcf0; }
@@ -18,6 +18,10 @@
     #readout { white-space: pre; opacity: 0.8; margin-top: 16px; }
     #status { opacity: 0.6; }
     p { opacity: 0.6; max-width: 640px; }
+    #sounds .group { display: flex; align-items: flex-start; margin: 0 0 12px; }
+    #sounds .row { margin: 0; }
+    #sounds .label { padding-top: 4px; }
+    #sounds button { padding: 2px 8px; }
   </style>
   <script type="importmap">
   {
@@ -41,7 +45,10 @@
     <div class="row"><span class="label">Lines</span><button id="helm">Helm</button><button id="radio">Radio</button></div>
     <div class="row"><span class="label"></span><button id="play">Play</button><span id="status"></span></div>
     <div id="readout"></div>
-    <p>Throttle is drive: drums and bass come in with speed. Locks are intensity: the filters open and the arpeggio lead comes in; a fight puts a floor under it. A fight's track starts with its lead-in and drop. The power out cuts a path's track dead and builds it back over two bars. Scene is a cutscene up: the track down to its drone and pad, and when it is let go what is chosen comes in afresh, a fight's with its lead-in. Helm is the voice of the machine's lines, the same in every stage; Radio the click of a line on the radio.</p>
+    <h1 style="margin-top:28px">Sounds</h1>
+    <div id="sounds"></div>
+    <div class="row"><span class="label">Lasting</span>Fire <input id="fire" type="range" min="0" max="1" step="0.05" value="0"> Wind <input id="wind" type="range" min="0" max="1" step="0.05" value="0"></div>
+    <p>Throttle is drive: drums and bass come in with speed. Locks are intensity: the filters open and the arpeggio lead comes in; a fight puts a floor under it. A fight's track starts with its lead-in and drop. The power out cuts a path's track dead and builds it back over two bars. Scene is a cutscene up: the track down to its drone and pad, and when it is let go what is chosen comes in afresh, a fight's with its lead-in. Helm is the voice of the machine's lines, the same in every stage; Radio the click of a line on the radio. Sounds are every one-shot sound of the game, by where it is heard, played into the same master with the music standing back for the biggest; Fire and Wind are the two that last, by how near the fire is and how hard the storm blows.</p>
   </main>
   <script type="module" src="src/jukebox.js"></script>
 </body>

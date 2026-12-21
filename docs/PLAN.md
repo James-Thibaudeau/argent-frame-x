@@ -4088,11 +4088,45 @@ has to hear shots, hits and alarms first. The whole design is
   It holds a bar after a launch. A fight puts a floor under it.
 - **Fights:** two bars of build-up as the mech flies into an arena (one into
   a mid-boss), the tempo ramping from the path's, then the drop. No rising
-  notes or square waves, which belong to the boss's warnings. Busier in the
+  notes or pips, which belong to the boss's warnings. Busier in the
   second phase; only the drone once the boss is down.
 - Pausing fades it out, and it carries on from the top of that bar. Without
   a network the first time (Tone.js comes from the CDN) the game plays with
   its sound effects and no music.
+
+## Sound effects
+
+Synthesised too, on plain Web Audio (`src/sfx.js`), and over the music. They
+are meant to sound like things, not like a sound chip (built, to be judged by
+ear: `jukebox.html` has a button for every one).
+
+- **Made of layers, not of a note or a hiss.** An explosion is a thump whose
+  pitch drops, a body of noise closing down, a crack, and what flies off
+  afterwards; a shot of the rifle a snap, a report, the bolt leaving and a
+  kick; metal struck is its strike and the six pitches a plate rings at; a
+  thruster or a blade is air, swelling and passing. Anything that is energy
+  (a laser, a shield, a beam) is one oscillator bending another's pitch, never
+  a bare saw or square. Machines (a wind-up, a servo, a horn) are two saws a
+  little apart behind a filter that follows them.
+- **Dense where it should be.** Blasts, heavy landings and beams go through
+  an overdrive, so they are thick and not merely loud; the biggest are around
+  half as loud again as the single notes they replaced, the small ones about
+  as loud as before.
+- **In a place.** Two rooms made in code, a near one and a far one: every
+  sound sends a little to the near one, and the bigger it is the more goes to
+  the far one, so a boss going up rings on. Small sounds (hits, the enemy's
+  shots, a second barrel) are a little to one side or the other.
+- **Never the same twice:** pitch and place vary a little each time, and the
+  noise never starts at the same point.
+- **The music stands back** for the biggest of them (a boss going up, the
+  mech hit, a parry), by a little and for under a second.
+- What the cockpit says (locks, warnings before an attack, alarms) is still
+  tones, since it is an instrument speaking: but rounded ones, and the alarms
+  are horns. The scale the locks climb, the count of pips before each attack
+  and every length that follows the rules (a fuse, a wind-up) are as they
+  were.
+- Of many of one kind in one step, three are played.
+- Helm's voice and the radio's click are the story's, and were left alone.
 
 ## Architecture
 
