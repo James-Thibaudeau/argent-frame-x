@@ -46,9 +46,18 @@ export function sceneById(id) { return SCENES.find((q) => q.id === id) || null; 
 
 // --- A scene being played ---------------------------------------------------------
 // seen: the save has seen it before, and one press of the dash control skips it.
-export function createShow(scene, { seen = false } = {}) {
+// first: lines the radio was in the middle of when the scene came up
+// ([[who, text], ...]: handOver() in comms.js). They are said first, over the
+// scene's first picture, which goes on under its own first beat after them.
+export function createShow(scene, { seen = false, first = [] } = {}) {
+  if (first.length) {
+    const b0 = scene.beats[0];
+    const lead = first.map((say, i) => (i ? { say } : { say, shot: b0.shot, pose: b0.pose, move: b0.move, fx: b0.fx }));
+    scene = { ...scene, beats: [...lead, { ...b0, shot: undefined, move: undefined }, ...scene.beats.slice(1)] };
+  }
   const show = {
     id: scene.id, scene, seen,
+    lead: first.length,          // how many of its beats are the radio's lines, said first
     i: -1, t: 0, bt: 0,          // the beat that is up; seconds since the scene began, and since the beat did
     line: null,                  // its line: { who, heading, tone, text, machine, shown (letters up), full }
     caption: scene.caption || '',

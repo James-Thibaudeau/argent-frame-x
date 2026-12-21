@@ -495,7 +495,8 @@ every line within its length and every scene and stage within its count, every
 line laid on a path once, far enough from the next to be read at the fastest
 the level goes, and not where the power is out; that no line names a control;
 the radio's rules (one line at a time, the stale dropped, nothing with the
-power out, a fight's line waiting while the warning box is red); the scene
+power out, a fight's line waiting while the warning box is red, an urgent call
+said in time, a call a scene comes up over said in the scene); the scene
 player's (next, skip, a control held as a scene begins); that the test
 pilot's clear of each stage makes every scene's and fight line's moment and
 that every line is really said in it; that every camera stands inside the

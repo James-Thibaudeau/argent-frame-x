@@ -3236,6 +3236,16 @@ taken or changed.
 - **One line at a time.** A line stays for 2.2 seconds and 0.045 more for
   each letter. Others wait their turn; one that has waited six seconds is
   stale and is dropped, so the radio never runs behind what is happening.
+- **A line can make way,** but not before it has been up long enough to
+  read: 1.2 seconds and 0.03 more for each letter. It makes way for a call
+  that cannot wait (`urgent`: it is about what is in front of the mech now),
+  which is said ahead of any that are waiting, and for a cutscene.
+- **A cutscene takes the radio's call with it.** The radio is not heard
+  under a scene. What is left of the call being said when one comes up is
+  said by the scene first, over its first picture: the line that was up,
+  unless it had been up long enough to read, and those that follow it. Then
+  the scene's own lines. Calls still waiting their turn wait, and are said
+  after it.
 - **On the path a line is said at a place**, laid in the stage's layout as a
   cue is (`say()`, beside `cue()`), a little past a section's start so that
   it follows the section's name. Lines are laid far enough apart to be read
@@ -3847,7 +3857,8 @@ from what is written above, or adds to it.
 - A call may be `rare`: its moment is one only a player makes (`turned-it`,
   on a parry), so the test pilot's clear need not make it, though the
   simulation must be able to. A call may be `keep` (it never goes stale: the
-  ending's three). A scene may have a `delay`, as a call may.
+  ending's three), or `urgent` (`shoot-it`). A scene may have a `delay`, as
+  a call may.
 - `SEQUENCE` in `src/story.js` is the order the game says things in, which
   `tools/story.mjs` prints.
 - A shot may also be `free` (it may stand outside the arena: at a gate, or
@@ -3861,9 +3872,10 @@ from what is written above, or adds to it.
   and the save keeps it.
 - The HUD's bars name the rival's frame Rook Frame (Rook, in the hall), and
   the crab Helm once its face is open.
-- A call that is being said when a scene comes up waits under it and goes on
-  after: `counted-lost`'s answer can come after `the-ward` when the door is
-  broken in two windows. Open: whether a scene should cut the radio instead.
+- A call that is being said when a scene comes up goes into the scene
+  (`handOver()` in `src/comms.js`, `first` in `createShow()`): at the hangar
+  door, broken in two windows, `counted-lost`'s answer is said over
+  `the-ward`'s first picture, before its conversation and not after it.
 - A run picked up at a place skips the calls and cues laid behind it
   (`pickUp()` in `src/escape.js`); before, it would have said them all at
   once at the door.
@@ -3915,9 +3927,12 @@ from what is written above, or adds to it.
   lances come one every 30 from its first, and it draws level with the mech
   faster, so the two are side by side as the flagship goes. This is a change
   to the level, not only to the story.
-- Still short: flat out, `shoot-it` is said about half a second after the
-  bulkhead breaks. The rival's three calls on the way out take 12.5 seconds
-  together, and above about 1.2x they cannot all come before it.
+- The rival's three calls on the way out take 12.5 seconds together, and
+  above about 1.2x they cannot all be said in full before the shut bulkhead.
+  `shoot-it` is `urgent`: flat out the call before it is up 2.7 seconds of
+  its 4.45 and makes way, and `shoot-it` is said a tenth of a second after
+  the bulkhead comes into reach. The check flies the way out flat out and
+  holds it to a quarter of a second, and to before the bulkhead breaks.
 - New in the scenery: the hall's well and columns go white after the last
   relay and grit falls from the roof; `fx.find` lights each relay's ward as
   the camera finds it and `fx.shake` shakes the hall; the stern bursts and
