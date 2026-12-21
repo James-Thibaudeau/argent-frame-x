@@ -60,7 +60,12 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   oscillator or a hiss, and timed on the audio's clock (`t + seconds`), never
   with a timer. A new sound gets one of itself in `SAMPLES`: the jukebox's
   button for it, and what the check plays. Levels are `SOUND` in
-  `src/config.js`; a sound's own loudness is its `g`.
+  `src/config.js`; a sound's own loudness is its `g`. In the kit a source is
+  stopped with `ends()`, never `stop()`, and a sound's way to the bus is `strip()`:
+  that is how it is taken off the bus the moment it ends, and counted while
+  it sounds (`SOUND.VOICES` is the most at once). Left wired in, ended sounds
+  pile up on a busy page until the audio cannot keep up; the check holds
+  every sound to it.
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the
   arena's definition in `src/stage.js`. One that is beaten but not destroyed is marked `leaves`

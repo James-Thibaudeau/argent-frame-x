@@ -153,5 +153,5 @@ export function createAudio() {
     return muted;
   }
 
-  return { start, consume, update, toggleMute, get music() { return music; } };
+  return { start, consume, update, toggleMute, get music() { return music; }, get sfx() { return sfx; } };
 }

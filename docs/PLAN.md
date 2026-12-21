@@ -4126,6 +4126,12 @@ ear: `jukebox.html` has a button for every one).
   and every length that follows the rules (a fuse, a wind-up) are as they
   were.
 - Of many of one kind in one step, three are played.
+- **Off the bus when it ends** (built). A sound is unwired the moment its
+  last source stops, and no more than ninety-six are wired in at once (the
+  game plays a dozen or so). Left for the browser to clear away, ended sounds
+  piled up whenever the page was hard at work, by the thousand, until the
+  audio could not keep up and broke up: that was the sound going at stage
+  2's beach.
 - Helm's voice and the radio's click are the story's, and were left alone.
 
 ## Architecture
