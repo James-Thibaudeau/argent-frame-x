@@ -25,7 +25,7 @@ import { cutPower, restorePower } from './power.js';
 import { fireBehind } from './escape.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
 import { loadSave, storeSave, record, stageOpen, furthest, stageMenu, sawScene, STORY } from './save.js';
-import { createComms, hear, stepComms, idle } from './comms.js';
+import { createComms, hear, stepComms, idle, handOver } from './comms.js';
 import { createDirector, direct, next, createShow, stepShow, sceneById } from './scene.js';
 import { pilot } from './pilot.js';
 import { createView } from './render.js';
@@ -118,10 +118,11 @@ function cue(events, dt = 0) {
   return q ? play(q) : false;
 }
 function play(q) {
-  show = createShow(q, { seen: save.seen.includes(q.id) });
-  shown.add(q.id);
   // Flown to unseen, the radio has nothing left over from the way there.
   if (seeking) { comms.now = null; comms.queue.length = comms.due.length = 0; seeking = false; }
+  // What the radio was in the middle of saying, the scene says first.
+  show = createShow(q, { seen: save.seen.includes(q.id), first: handOver(comms) });
+  shown.add(q.id);
   mode = 'scene';
   hud.card(null);
   return true;

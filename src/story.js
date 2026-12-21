@@ -8,7 +8,8 @@
 // said at a moment in a fight has `on`, the type of an event in sim.events
 // (with `nth`, `where`, `after` and `delay` as comms.js reads them; `rare` for
 // a moment only the player's skill makes, which the test pilot need not;
-// `keep` for one that never goes stale).
+// `keep` for one that never goes stale; `urgent` for one that cannot wait,
+// which the line that is up makes way for).
 //
 // A scene has its moment the same way, perhaps a `caption` (an opening
 // scene's place and time), and `beats`. A beat is a line (`say`: who, and the
@@ -118,7 +119,8 @@ export const CALLS = [
   { id: 'once-more', stage: 4, on: 'turn', lines: [['rook', 'Once more. While there is a ship left to do it in!']] },
   // and the second bulkhead in sight, shut. It stands at a place, so the call
   // is laid there: where it comes into reach, and the rival's lance begins on it.
-  { id: 'shoot-it', stage: 4, lines: [['rook', 'Shut. Shoot it, Argent! Both of us!']] },
+  // It cannot wait behind the two before it: flat out they are still being said.
+  { id: 'shoot-it', stage: 4, urgent: true, lines: [['rook', 'Shut. Shoot it, Argent! Both of us!']] },
 
   // --- Stage 5: Sorrel Flats ---
   { id: 'last-car', stage: 5, lines: [['lantern', 'Twelve kilometres of train. Start at the back.']] },
@@ -433,7 +435,7 @@ export const SCENES = [
       shot: { at: 'mech', look: 'rival', from: [4.2, 3.4, -10], to: [3.8, 3.2, -8], lookOff: [0, 3.5, 0], fov: 32, fovTo: 28, time: 7, free: true } },
     { say: ['rook', 'You brought more. So did I.'],
       shot: { at: 'gate', look: 'arena', frame: 'path', from: [0, 5, 3], lookOff: [70, 13, 0], lookTo: [-35, 12, -60.6], fov: 40, time: 5 } },
-    { say: ['rook', 'Helm had me rebuilt round what you did on the deck. It takes notes, Argent.'],
+    { say: ['rook', 'Helm had me rebuilt around what you did on the deck. It takes notes, Argent.'],
       shot: { at: 'rival', look: 'rival', frame: 'face', from: [2.6, 1.0, 8], to: [2.0, 0.9, 6.3], lookOff: [0, 1.8, 0], fov: 40, time: 6 },
       move: { fin: { from: [7, 16, 10], to: [0, 0, 0], time: 3.5 } }, pose: { rival: 'still' } },
     { say: ['argent', 'And you let it.'],

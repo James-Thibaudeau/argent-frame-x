@@ -6,12 +6,19 @@
 // waited too long is stale and is dropped, so the radio never runs behind
 // what is happening. The radio needs power: with the mech's out, what would
 // have been said is lost. It reads the simulation and never changes it.
+// Two things can end a line before its time, and neither before it has been
+// up long enough to read (giveTime): a call that is `urgent` (it is about
+// what is in front of the mech now), and a cutscene coming up (handOver()).
 // No three.js and no DOM, so the check can run it.
 
 import { CALLS, CAST, lineTime } from './story.js';
 
 export const STALE = 6;       // seconds a call may wait before it is dropped
 export const LOG = 6;         // lines kept for the pause card
+// The least a line is up for, when it has to make way: so many seconds, and
+// so many more for each letter. Shorter than its full time (story.js).
+export const GIVE = [1.2, 0.03];
+export const giveTime = (text) => GIVE[0] + GIVE[1] * [...text].length;
 
 // Counting the simulation's events, for what is said or shown "at the second
 // relay" or "the first time after the phase turns": comms and scenes both.
@@ -48,7 +55,13 @@ function take(comms, call, sim) {
   // With the power out the radio is dark, and what would have been said is lost.
   if (sim && sim.player && !sim.player.power) return;
   const entry = { call, waited: 0, t: call.delay || 0, fight: !!sim && sim.mode !== 'path' };
-  (entry.t > 0 ? comms.due : comms.queue).push(entry);
+  if (entry.t > 0) comms.due.push(entry); else wait(comms, entry);
+}
+// Into the queue: at its end, but an urgent call ahead of all that are not.
+function wait(comms, entry) {
+  let i = comms.queue.length;
+  if (entry.call.urgent) { i = 0; while (i < comms.queue.length && comms.queue[i].call.urgent) i++; }
+  comms.queue.splice(i, 0, entry);
 }
 
 // The events of one step of the simulation (or one made up by the page: the
@@ -76,15 +89,19 @@ export function stepComms(comms, dt, { power = true, red = false } = {}) {
   for (let i = comms.due.length - 1; i >= 0; i--) {
     const d = comms.due[i];
     d.t -= dt;
-    if (d.t <= 0) { comms.due.splice(i, 1); comms.queue.push(d); }
+    if (d.t <= 0) { comms.due.splice(i, 1); wait(comms, d); }
   }
   if (!power) { comms.now = null; comms.queue.length = 0; return null; }
   const now = comms.now;
   if (now) {
     now.t += dt;
-    if (now.t < now.dur) { age(comms, dt, red); return null; }
+    // An urgent call is waiting: the line gives way to it as soon as it has
+    // been up long enough to read, and the rest of its exchange is lost.
+    const head = comms.queue[0];
+    const gives = !!head && !!head.call.urgent && !(head.fight && red) && now.t >= giveTime(now.text);
+    if (now.t < now.dur && !gives) { age(comms, dt, red); return null; }
     // The rest of an exchange follows at once.
-    if (now.i + 1 < now.call.lines.length) return begin(comms, now.call, now.i + 1);
+    if (!gives && now.i + 1 < now.call.lines.length) return begin(comms, now.call, now.i + 1);
     comms.now = null;
   }
   age(comms, dt, red);
@@ -101,6 +118,19 @@ function age(comms, dt, red) {
     if (!(q.fight && red)) q.waited += dt;
     if (q.waited > STALE && !q.call.keep) comms.queue.splice(i, 1);
   }
+}
+
+// A cutscene is coming up over the radio (main.js), and the radio is not
+// heard under one. What is left of the call being said goes with it: the
+// lines the scene is to say first, over its first picture (createShow() in
+// scene.js). The line that is up is one of them unless it has been up long
+// enough to read. Those still waiting their turn wait, and are no staler
+// for the scene.
+export function handOver(comms) {
+  const now = comms.now;
+  if (!now) return [];
+  comms.now = null;
+  return now.call.lines.slice(now.t >= giveTime(now.text) ? now.i + 1 : now.i);
 }
 
 // Nothing being said, and nothing to come.

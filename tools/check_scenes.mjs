@@ -18,7 +18,7 @@ import { makeStage, STAGE_LAST } from '../src/stage.js';
 import { createSim, step } from '../src/sim.js';
 import { pilot } from '../src/pilot.js';
 import { CALLS, SCENES, CAST, lineTime } from '../src/story.js';
-import { createComms, hear, stepComms, idle, STALE, LOG, createTally, isMoment, note } from '../src/comms.js';
+import { createComms, hear, stepComms, idle, handOver, giveTime, GIVE, STALE, LOG, createTally, isMoment, note } from '../src/comms.js';
 import { createDirector, direct, next, createShow, stepShow, cameraOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR } from '../src/scene.js';
 import { SAVE_VERSION, STORY, MIGRATIONS, migrate, freshSave, sawScene } from '../src/save.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
@@ -61,15 +61,19 @@ function fly(n, ok) {
   const stage = makeStage(n), sim = createSim(stage);
   const comms = createComms(n), director = createDirector(n);
   const begun = new Set(), played = [], blocked = [], changed = [], unsettled = [];
-  const said = (line) => { if (line) begun.add(line.call.id); };
+  const taken = new Map(), resumed = [];   // the calls a scene came up over, and any the radio went on with after it
+  const said = (line) => { if (!line) return; begun.add(line.call.id); if (taken.has(line.call.id)) resumed.push(`${line.call.id} after ${taken.get(line.call.id)}`); };
   const cam = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
   const watch = (scene) => {
-    const before = digest(sim), show = createShow(scene);
-    let frames = 0, press = false;
+    // What the radio was in the middle of saying, the scene says first.
+    const open = comms.now && comms.now.call.id, first = handOver(comms);
+    if (open) taken.set(open, scene.id);
+    const before = digest(sim), show = createShow(scene, { first });
+    let frames = 0, press = false, lines = 0;
     while (!show.done && frames++ < 60 * 240) {
       // Press and let go by turns, as a thumb does.
       press = !press && !!show.line && show.line.full;
-      stepShow(show, { fire: press, dash: false }, 1 / 60);
+      lines += stepShow(show, { fire: press, dash: false }, 1 / 60).filter((e) => e.type === 'line').length;
       if (show.done) break;
       cameraOf(show, sim, cam);
       const shot = show.shot;
@@ -84,6 +88,8 @@ function fly(n, ok) {
     const moved = Object.keys(show.move).filter((who) => moveOf({ move: { [who]: { ...show.move[who], t: 1e9 } } }, who).some((v) => Math.abs(v) > 1e-9));
     if (posed.length || moved.length) unsettled.push(`${scene.id} (${[...posed, ...moved.map((w) => `${w} moved`)].join(', ')})`);
     if (!show.done) unsettled.push(`${scene.id} (never ends)`);
+    const own = scene.beats.filter((b) => b.say).length;
+    if (lines !== own + first.length) unsettled.push(`${scene.id} (${lines} lines said, not its ${own} and the radio's ${first.length})`);
     if (digest(sim) !== before) changed.push(scene.id);
     played.push(scene.id);
   };
@@ -116,6 +122,7 @@ function fly(n, ok) {
   ok(`${name}: ...and a rare one's is an event the simulation makes`, never.length === 0, never.join(', '));
   const lost = calls.filter((c) => comms.said.has(c.id) && !begun.has(c.id)).map((c) => c.id);
   ok(`${name}: ...and each is said, not left to go stale behind another`, lost.length === 0, lost.join(', '));
+  ok(`${name}: a call a scene came up over is gone on with in the scene, not after it`, resumed.length === 0 && comms.now === null, resumed.join(', '));
   ok(`${name}: every scene's camera stands inside the arena and outside cover`, blocked.length === 0, blocked.map((b) => `${b.id} beat ${b.i}: ${b.why} at ${b.at}`).join('; '));
   ok(`${name}: every scene ends on what the simulation has`, unsettled.length === 0, unsettled.join(', '));
   ok(`${name}: a scene played leaves the run as it was`, changed.length === 0, changed.join(', '));
@@ -238,6 +245,51 @@ export function checkScenes(ok, only = 0) {
       for (let i = 0; i < 30 / DT; i++) stepComms(c, DT);
       ok('a moment\'s call is said once however often the moment comes again', idle(c) && c.log.filter((q) => q.text === moment.lines[0][1]).length === 1);
     }
+
+    // A call that cannot wait, and a scene coming up over the radio. Tried
+    // with calls made up here, so that the words can change.
+    {
+      const long = 'A line of fifty letters, which is as long as most.', give = giveTime(long);
+      const made = () => {
+        const c = createComms(1);
+        for (const q of [
+          { id: 'a', lines: [['lantern', long], ['argent', 'And its answer.']] },
+          { id: 'b', lines: [['lantern', 'One that can wait its turn.']] },
+          { id: 'u', urgent: true, lines: [['rook', 'Now!']] },
+          { id: 'v', urgent: true, lines: [['rook', 'And now!']] },
+        ]) c.byId.set(q.id, { stage: 1, ...q });
+        return c;
+      };
+      const say = (c, id, sim = path_) => hear(c, [{ type: 'say', id }], sim);
+      const until = (c, secs, opts) => { for (let i = 0; i < Math.round(secs / DT); i++) { const l = stepComms(c, DT, opts); if (l) return [l, (i + 1) * DT]; } return [null, secs]; };
+      ok('a line has to be up 1.2 seconds and 0.03 more a letter before it makes way, which is less than its time', GIVE[0] === 1.2 && GIVE[1] === 0.03 && Math.abs(give - 2.7) < 1e-9 && CALLS.every((q) => q.lines.every((l) => giveTime(l[1]) < lineTime(l[1]))));
+      let c = made();
+      say(c, 'a'); stepComms(c, DT); say(c, 'b'); until(c, 0.5); say(c, 'u');
+      let [l, t] = until(c, 20);
+      ok('an urgent call is said as soon as the line that is up has been up long enough to read', !!l && l.text === 'Now!' && Math.abs(0.5 + DT + t - give) < 3 * DT, `${l && l.text} after ${(0.5 + t).toFixed(2)} s, not ${give.toFixed(2)}`);
+      [l] = until(c, 20);
+      ok('...ahead of what was waiting, which follows it, and the rest of the exchange it cut is lost', !!l && l.text === 'One that can wait its turn.' && until(c, 20)[0] === null && idle(c));
+      c = made();
+      say(c, 'a'); stepComms(c, DT); until(c, give + 0.3); say(c, 'u');
+      [l, t] = until(c, 20);
+      ok('...and at once if it has been already', !!l && l.text === 'Now!' && t <= 2 * DT);
+      c = made();
+      say(c, 'b'); stepComms(c, DT); say(c, 'a'); say(c, 'u'); say(c, 'v');
+      const order = []; for (let i = 0; i < 4; i++) { const [q] = until(c, 20); if (q) order.push(q.call.id + q.i); }
+      ok('urgent calls keep their own order, and a call that is not urgent cuts nothing short', order.join() === 'u0,v0,a0,a1' && c.log.length === 5, order.join());
+      c = made();
+      say(c, 'a', fight); stepComms(c, DT); say(c, 'u', fight);
+      ok('an urgent call made in a fight still waits while the warning box is red', until(c, lineTime(long) - 2 * DT, { red: true })[0] === null && c.now.text === long);
+
+      const left = (secs, more = 0) => { const q = made(); say(q, 'a'); stepComms(q, DT); until(q, secs); if (more) until(q, more); const lines = handOver(q); return [lines.map((x) => x[1]).join('|'), q]; };
+      ok('a scene coming up over the radio is handed what is left of the call: the line that is up, if it has not been up long enough to read', left(give - 0.3)[0] === `${long}|And its answer.` && left(give - 0.3)[1].now === null);
+      ok('...only what follows it, if it has', left(give + 0.3)[0] === 'And its answer.');
+      ok('...and nothing when the last line has been read, or nothing was being said', left(lineTime(long), giveTime('And its answer.') + 0.2)[0] === '' && handOver(made()).length === 0);
+      c = made();
+      say(c, 'a'); stepComms(c, DT); say(c, 'b'); until(c, 0.5);
+      const kept = c.queue.length === 1 && handOver(c).length === 2 && c.queue.length === 1 && c.queue[0].waited < 1;
+      ok('...and what was waiting its turn still is, and is said after the scene', kept && until(c, 1)[0].text === 'One that can wait its turn.');
+    }
   }
 
   // --- A scene being played ---------------------------------------------------------
@@ -286,6 +338,18 @@ export function checkScenes(ok, only = 0) {
     show = createShow(scene);
     run(show, 1, { fire: true, dash: true });
     ok('a control held as a scene begins is neither a press nor a hold', show.i === 0 && !show.done && show.skip === 0);
+
+    // What the radio was saying when the scene came up is said first.
+    const radio = [['helm', 'STAND CLEAR.'], ['rook', 'No.']];
+    show = createShow(scene, { first: radio });
+    ok('lines handed over by the radio are the scene\'s first, over its first picture, with what its first beat asks', show.lead === 2 && show.i === 0 && show.line.text === 'STAND CLEAR.' && show.line.machine && show.shot === scene.beats[0].shot && show.pose.rival === 'back' && show.fx.lamps === 1 && moveOf(show, 'mech').join() === '0,4,-20' && show.caption === 'SOMEWHERE' && show.id === 'try');
+    run(show, 1); run(show, 1 / 60, { fire: true }); run(show, 1);
+    ok('...one after another on the fire control', show.i === 1 && show.line.text === 'No.' && show.line.heading === 'ROOK');
+    const shotT = show.shotT;
+    run(show, 1 / 60); run(show, 1 / 60, { fire: true });
+    ok('...and then the scene\'s own first beat, its picture going on and nothing begun again', show.i === 2 && show.line === null && show.shot === scene.beats[0].shot && show.shotT > shotT && moveOf(show, 'mech').every((v) => Math.abs(v) < 1e-9));
+    run(show, 2.1);
+    ok('...and the rest of it as it is written', show.i === 3 && show.line.heading === 'LANTERN' && createShow(scene, { first: [] }).scene === scene && scene.beats.length === 4);
   }
 
   // --- Which scene, when -------------------------------------------------------------
@@ -346,6 +410,39 @@ export function checkScenes(ok, only = 0) {
       const at = [(box.s0 + box.s1) / 2, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
       ok('...and on the path, out of what stands in the tube', cameraBlocked(g, at) === 'cover' && cameraBlocked(g, clearCamera(g, [...at])) === null);
     }
+  }
+
+  // --- Stage 4's way out: what the rival says there, at every speed ---------------------
+  // Three calls in 656 of path. Flat out the first two are still being said
+  // where the shut bulkhead comes into reach, and the third is about that.
+  {
+    const dawn = makeStage(4), E = dawn.escort;
+    const door = { hull: 6, shield: 0, weapon: 1, score: 0, salvage: 0, kills: 0 };
+    const late = [], short = [], after = [], unsaid = [];
+    for (const throttle of [0, 1]) {         // as it was left, and held open
+      const sim = createSim(dawn, { from: door, seed: 4 }), comms = createComms(4), began = {};
+      let t = 0, due = null, broke = null, last = null, lastT = 0;
+      while (sim.state === 'play' && sim.player.s < E.bay && t < 60) {
+        step(sim, { ...pilot(sim), throttle }, DT); t += DT;
+        for (const e of sim.events) {
+          if (e.type === 'say' && e.id === 'shoot-it') due = t;
+          if (e.type === 'plate' && e.look === 'bulkhead') broke = t;
+        }
+        hear(comms, sim.events, sim); sim.events.length = 0;
+        const line = stepComms(comms, DT, { power: sim.player.power, red: false });
+        if (line) began[line.call.id] = t;
+        if (last && comms.now !== last && lastT < giveTime(last.text) - 2 * DT) short.push(`${last.call.id} up ${lastT.toFixed(2)} s at ${throttle}`);
+        last = comms.now; lastT = last ? last.t : 0;
+      }
+      const at = began['shoot-it'];
+      for (const id of ['cut-for-me', 'once-more', 'shoot-it']) if (began[id] === undefined) unsaid.push(`${id} at ${throttle}`);
+      if (due === null || at === undefined || at - due > 0.25) late.push(`${at === undefined || due === null ? 'never' : (at - due).toFixed(2) + ' s late'} at ${throttle}`);
+      if (broke !== null && at !== undefined && at >= broke) after.push(`${(at - broke).toFixed(2)} s after it broke at ${throttle}`);
+    }
+    ok('stage 4, the way out: the rival\'s three calls are all said, with the throttle as it was left and flat out', unsaid.length === 0, unsaid.join(', '));
+    ok('...and "Shoot it" within a quarter of a second of the shut bulkhead coming into reach, however fast', late.length === 0 && CALLS.find((q) => q.id === 'shoot-it').urgent === true, late.join(', '));
+    ok('...before the bulkhead breaks, not after', after.length === 0, after.join(', '));
+    ok('...and no line there is up for less than it takes to read', short.length === 0, short.join(', '));
   }
 
   // --- Each stage flown, with the story listening -------------------------------------

@@ -304,6 +304,11 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   and it must be one the test pilot's clear of the stage makes (`rare` marks
   a line for a moment only a player makes, a parry). The radio needs the
   mech's power, and no line is laid where it is out or inside an arena.
+  A call that cannot wait behind others is `urgent`: the line that is up
+  makes way for it once it has been up long enough to read (`giveTime()`).
+  A cutscene coming up takes what is left of the call being said and says it
+  first (`handOver()`, and `first` in `createShow()`): nothing begun on the
+  radio is gone on with after a scene.
 - A cutscene (`SCENES`, `src/scene.js`) plays with the simulation stopped, as
   the pause card stops it, and nothing in a scene may change the simulation:
   a run with its scenes played and one without are the same run, and the
