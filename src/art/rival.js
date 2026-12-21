@@ -1,8 +1,7 @@
 // rival.js — the rival ace's frame: a peer of the player's mech in charcoal and
 // red, with a beaked helm under one tall horn, hanging shoulder cowls, a blade
 // down each forearm, a tail, clawed feet and four long vanes on its back set
-// in an X. Its parts are modelled in Forma (assets/models/rival_*.glb, shaped
-// by tools/rival_model.mjs); this file joints them into a rig and poses it:
+// in an X. Its parts are shaped in rival_model.js; this file joints them into a rig and poses it:
 // standing (the gallery), and in the duel (animate): flying, running and
 // sidestepping, and its attacks: the lance kicking as it fires, coiled before
 // a rush, laid out along the rush with its forearm blades leading, spent
@@ -27,8 +26,6 @@ import * as THREE from 'three';
 import { MATS } from './materials.js';
 import { mirrored } from './models.js';
 import { RIVAL_JOINTS as J } from './rival_joints.js';
-
-export const RIVAL_MODELS = ['torso', 'pelvis', 'head', 'upper', 'fore', 'edge', 'great', 'weapon', 'thigh', 'shin', 'foot', 'back'].map((n) => `rival_${n}`);
 
 const SCALE = 0.8, LIFT = -J.SOLE * SCALE - 2.5;
 const O = [0, 0, 0];

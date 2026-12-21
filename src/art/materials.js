@@ -27,7 +27,7 @@ export const PAL = {
   violet: hdr(1.9, 0.45, 2.4),
   plum: 0x3a2440,
   red: hdr(2.8, 0.3, 0.22),
-  blade: hdr(0.4, 2.3, 1.45),     // the energy blade: the visor's green, hot
+  blade: hdr(0.3, 1.55, 2.9),     // the energy blade: blue, as in the start screen's picture
   // Pickups
   power: hdr(0.5, 2.4, 1.2),
   repair: hdr(0.4, 1.4, 2.6),
@@ -38,23 +38,27 @@ export const PAL = {
 // keeps the colour it was modelled with.
 export const PAINT = {
   armor_char: 0x565a66, armor_red: 0xd0452a, armor_plum: 0x7a4aa0, armor_bone: 0xd9d3c6,
-  armor_grey: 0x6e7074,
-  armor_light: 0xa9aaa6,
-  armor_indigo: 0x35324a,
+  armor_grey: 0x75757b,
+  armor_light: 0xb0afae,
+  armor_indigo: 0x3d374c,
   armor_orange: 0xd96a1c,
+  armor_gun: 0x2f3138,                              // the mechs' guns: dark, but painted, so their edges show
+  armor_night: 0x2c2e37, armor_crimson: 0x9c2a20,  // the rival's frame
   armor_ash: 0x4a3832, armor_shell: 0x9a9388,      // the small machines': a burnt shield, and their pale parts
   armor_rust: 0xb4582a, armor_umber: 0x57301f,     // the crab's: rust, and the darker plates on it
   frame: 0x191a1e,
   frame_steel: 0x6c7078,
   glow_visor: hdr(0.2, 1.2, 0.9),
   glow_cyan: hdr(0.16, 1.2, 1.85),
+  glow_amber: hdr(1.5, 0.48, 0.1), glow_glare: hdr(1.8, 0.95, 0.3),  // the rival's
 };
 
 export const MATS = {
-  // The mech's plating: painted metal under a thin, worn lacquer, with panel
-  // seams and wear laid over it (surface.js). Its frame is bare metal with a
+  // The mechs' plating: painted metal under a thin, worn lacquer. Its plates
+  // are modelled, so what is laid over it (surface.js) is only the small
+  // things: a part seam here and there, slots, studs, stencils and wear. Its frame is bare metal with a
   // finer, fainter version of the same pattern.
-  armor: dress(new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.44, clearcoat: 0.35, clearcoatRoughness: 0.3 }), { scale: 0.62, bump: 0.9, tint: 0.85, rough: 0.5, wear: 0.8 }),
+  armor: dress(new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.5, roughness: 0.44, clearcoat: 0.35, clearcoatRoughness: 0.3 }), { kind: 'fine', scale: 0.62, bump: 0.8, tint: 0.9, rough: 0.5, wear: 0.55 }),
   frame: dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.42 }), { scale: 2.1, bump: 0.7, tint: 0.7, rough: 0.5, wear: 0.25, bare: 0x4a4d55 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
 };

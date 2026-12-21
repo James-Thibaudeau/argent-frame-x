@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { CFG, MUSIC, SOUND } from '../src/config.js';
+import { MECH_PARTS } from '../src/art/mech_model.js';
+import { RIVAL_PARTS } from '../src/art/rival_model.js';
 import { makeRail, makeFrame } from '../src/rail.js';
 import { makeStage, makeArena, ARENAS, PATHS, STAGE_COUNT, STAGE_LAST, STAGE_NAMES, FLOOR_MARGIN, carThings, FOE_LOOKS } from '../src/stage.js';
 import { TRACK_KINDS, CLEARANCE, partsOf, sweepOf, fitTrack, trackClash, crashes, trackWarning, trainSpeed } from '../src/track.js';
@@ -6026,6 +6028,26 @@ for (const where of ['path', 'arena']) {
   const sum = (n, max) => lockDashes(n, max).split(' ').map(Number).reduce((a, b) => a + b, 0);
   ok('its ring has a piece for each lock', lockDashes(3, 4).split(' ').length === 8 && lockDashes(4, 8).split(' ').length === 10);
   ok('...and always goes once round', [[0, 4], [2, 4], [4, 4], [5, 8], [8, 8]].every(([n, max]) => Math.abs(sum(n, max) - 100) < 0.01), [[0, 4], [2, 4], [8, 8]].map(([n, m]) => lockDashes(n, m)).join(' | '));
+}
+
+// --- The two frames' models: built in the page from lists of corners ----------
+{
+  const rigs = { mech: MECH_PARTS, rival: RIVAL_PARTS }, art = (f) => readFileSync(new URL(`../src/art/${f}.js`, import.meta.url), 'utf8');
+  const paints = art('materials'), bad = [], unpainted = new Set();
+  for (const [who, parts] of Object.entries(rigs)) for (const [name, list] of Object.entries(parts)) list.forEach(([paint, shape], i) => {
+    // A closed surface's faces, each as an arrow as long as the face is large, add up to nothing.
+    const sum = [0, 0, 0];
+    for (const { pts } of shape.polys) for (let k = 1; k + 1 < pts.length; k++) {
+      const [a, b, c] = [pts[0], pts[k], pts[k + 1]], u = b.map((v, j) => v - a[j]), w = c.map((v, j) => v - a[j]);
+      sum[0] += u[1] * w[2] - u[2] * w[1]; sum[1] += u[2] * w[0] - u[0] * w[2]; sum[2] += u[0] * w[1] - u[1] * w[0];
+    }
+    if (!shape.polys.length || !(Math.hypot(...sum) < 5e-4)) bad.push(`${who}_${name} ${paint} ${i}`);
+    if (!['armor_', 'glow_', 'frame_'].some((k) => paints.includes(`${k}${paint}:`)) && paint !== 'frame') unpainted.add(paint);
+  });
+  ok("every shape of the mech and the rival's frame is closed", !bad.length, bad.slice(0, 6).join(', '));
+  ok('...and is in a paint there is', !unpainted.size, [...unpainted].join(', '));
+  const rig = art('mech'), used = (n) => rig.includes(`'${n}'`) || rig.includes(`P.${n}`);
+  ok("every part of the mech's model is hung on its rig", Object.keys(MECH_PARTS).every(used), Object.keys(MECH_PARTS).filter((n) => !used(n)).join());
 }
 
 // --- Parts: the catalogue, buying, and what each does -------------------------

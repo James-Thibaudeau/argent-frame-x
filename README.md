@@ -412,7 +412,7 @@ The scene's own bar names the controls of the device in hand.
   |---|---|---|
   | Frame | Mk I to Mk IV | A point of hull for each mark |
   | Primary | Pulse rifle, twin rifles, lance array | The weapon the mech launches with |
-  | Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash |
+  | Back unit | Vanes, twin vanes, fin units, energy wings | A faster boost refill; then a longer boost and a readier dash; then more of all three |
   | Armour | Plate, energy shield, twin shield | A shield that takes one hit for the hull, then two, and recharges |
   | Shoulders | Laser emitters, swarm racks | Four laser locks at once, then eight |
   | Blade | Folding blade, long blade, great blade | A longer reach and a deeper cut with each |
@@ -601,13 +601,15 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `assets/ui/title_mobile.jpg` | The tall picture a phone or tablet held upright gets instead (`style.css` picks it). `assets/ui/src/title_mobile_original.jpg` is it as generated, with the same three things still in it |
 | `assets/models/*.glb` | The models the game loads |
 | `assets/models/src/*.forma` | Their sources, for the Forma modelling tool |
-| `tools/mech_model.mjs` | The player's mech as numbers; writes `mech.forma` and exports its GLBs |
-| `tools/rival_model.mjs` | The rival's frame as numbers; writes `rival.forma` and `src/art/rival_joints.js`, and exports its GLBs |
+| `src/art/hard.js` | The kit the two frames are built with, in the page: faceted blocks from lists of corners, with chamfers, panels, vents and bolts |
+| `src/art/mech_model.js` | The shape of the player's mech and its guns, as numbers |
+| `src/art/rival_model.js` | The shape of the rival's frame and its weapons, as numbers |
+| `tools/mech_model.mjs`, `tools/rival_model.mjs` | The two frames as they were made in Forma before (`mech_*.glb`, `rival_*.glb`). No longer used by the game |
 | `tools/walker_model.mjs` | The walker as numbers; writes `walker.forma` and exports its GLBs |
 | `tools/loco_model.mjs` | The engine as numbers; writes `loco.forma` and exports its GLBs |
 | `tools/crab_model.mjs` | The crab as numbers; writes `crab.forma` and exports its GLBs |
 | `tools/lancer_model.mjs` | The lancer and its shield as numbers; writes `lancer.forma` and exports its GLBs |
-| `tools/model_kit.mjs` | The shell, plate and blade helpers `rival_model.mjs` is written with |
+| `tools/model_kit.mjs` | The shell, plate and blade helpers the Forma scripts are written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), the poses a cutscene gives it (`POSES`, `pose()`), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
@@ -617,49 +619,39 @@ cannot see the picture or hear the sound: look at those in the browser.
 
 ## Models
 
-The mech, the enemies and the boss are modelled in Forma and exported as GLB
+The enemies and the bosses are modelled in Forma and exported as GLB
 (the scripts are in `assets/models/src`). A model's material names decide how
 the game treats each face: names starting `glow` are lamps, `frame` is the
 dark inner structure, and anything else is armour. The colours come from
 `PAINT` in `src/art/materials.js`, by material name, so repainting needs no
 re-export. Forma is Z-up with the front at +y; the exported GLB is Y-up,
-facing −Z. The mech is exported as separate parts (torso, thigh, shin and so
+facing −Z. The mech is separate parts (torso, thigh, shin and so
 on); `src/art/mech.js` holds the joint positions that assemble them. Its guns
-(`mech_rifle`, `mech_lance`) are modelled about their own grips and hang from
+(`rifle`, `lance`) are modelled about their own grips and hang from
 the grip in each hand, so they follow the arm; `MUZZLE` there says where each
 one's shots leave from, and must be kept in step with the model.
 
-The player's mech is curved, so its Forma source is written by a script
-rather than by hand. `tools/mech_model.mjs` describes each shell as a few key
-cross-sections, each armour plate as an outline cut from a shell's skin, and
-each blade as an outline with bevelled edges. To change the mech, edit that
-file and run:
+The player's mech and the rival's frame have no files. The page builds them as
+it loads, from `src/art/mech_model.js` and `src/art/rival_model.js`: lists of
+corners, each made into a faceted block with a chamfer along every edge, with
+panels, vents and bolts laid on its faces (`src/art/hard.js`). To change one,
+edit its file and load `gallery.html` again; there is nothing to export. The
+numbers are in the same axes as Forma's: x to the right, y forward, z up. The
+joints are in `src/art/mech.js` and `src/art/rival_joints.js`, and must be kept
+in step. The check builds every shape and makes sure it is closed.
 
-```bash
-node tools/mech_model.mjs --export
-```
-
-It rewrites `assets/models/src/mech.forma` and exports every `mech_*.glb`.
-The export needs Forma's `forma-3d-mcp` on PATH, or its full path in the
-`FORMA_MCP` environment variable. Then look at the result in `gallery.html`.
-
-The enemy's flyers, gunships, turrets and mines are made the same way, all
-by one script: `node tools/foes_model.mjs --export` rewrites
+The enemy's flyers, gunships, turrets and mines are written by one script: `node tools/foes_model.mjs --export` rewrites
 `assets/models/src/foe.forma` and exports a `foe_<look>.glb` for each look
-(and `foe_post.glb`, the foot every turret stands on). To add a look: write
+(and `foe_post.glb`, the foot every turret stands on). Exporting needs Forma's
+`forma-3d-mcp` on PATH, or its full path in the `FORMA_MCP` environment variable. To add a look: write
 its part there, name it in `FOE_LOOKS` in `src/stage.js` and give it a size
 in `LOOKS` in `src/art/foes.js`, then put it in a stage's `foes`.
 
-The rival's frame is made the same way: `node tools/rival_model.mjs --export`
-rewrites `assets/models/src/rival.forma` and exports every `rival_*.glb`. Its
-joint positions are set in that script, which lists them at the top of
-`rival.forma` and writes them, in the game's axes, to
-`src/art/rival_joints.js` for the rig in `src/art/rival.js`. The blade down
-each forearm is a part of its own (`rival_edge`), so that at the dish it can
-be put away for the great blade (`rival_great`, the two locked into one, held
-in the left fist).
+The blade down each of the rival's forearms is a part of its own (`edge`), so
+that at the dish it can be put away for the great blade (`great`, the two
+locked into one, held in the left fist).
 
-So is the walker: `node tools/walker_model.mjs --export` rewrites
+The walker is made in Forma too: `node tools/walker_model.mjs --export` rewrites
 `assets/models/src/walker.forma` and exports `walker_*.glb`, at a sixth of the
 size it has in the game. Its hull is cut from the same block as the rules use
 (`WALKER_HULL` and `WALKER_CUTS` in `src/config.js`), so what is seen is what

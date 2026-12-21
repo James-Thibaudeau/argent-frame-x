@@ -354,24 +354,30 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 
 ## Models
 
-- The mech, enemies and boss are modelled in Forma: sources in
+- The player's mech and the rival's frame are built in the page from lists of
+  corners: `src/art/mech_model.js` and `src/art/rival_model.js`, with the kit in
+  `src/art/hard.js` (none of the three imports three.js, so the check can build
+  them). Change a number and load `gallery.html` again; there is no export. The
+  mech's guns and blade, the upgrades' parts and the rival's weapons are there
+  too. `models.js` turns them into geometry and lightens their chamfers.
+- What breaks off the mech as its hull goes is `PLATES` in `src/art/mech.js`:
+  drawing only. The energy wings' light leaves from `WING_SLOTS` there.
+- The enemies and the bosses are modelled in Forma: sources in
   `assets/models/src/*.forma`, exports in `assets/models/*.glb`. Change the
   source and re-export; do not edit a GLB by hand.
 - Forma is Z-up with the front at +y. The GLB comes out Y-up facing -Z.
 - Material names matter: `glow*` is a lamp, `frame*` the dark inner structure,
   anything else armour. Colours come from `PAINT` in `src/art/materials.js`.
-- The mech is separate parts; the joint positions are in `src/art/mech.js` and
-  must be kept in step with the model.
-- The player's mech is the exception to editing a `.forma` by hand:
-  `assets/models/src/mech.forma` is written by `tools/mech_model.mjs`. Change
-  the shapes there and run `node tools/mech_model.mjs --export` (needs Forma's
-  `forma-3d-mcp` on PATH or in `FORMA_MCP`). It exports each shape on its own
-  and merges them per part, because Forma's joins fail on overlapping curved
-  shells; do not add joins back.
-- The rival's frame is written the same way, by `tools/rival_model.mjs`
-  (`--export` as above). It also writes `src/art/rival_joints.js`: change the
-  joints in the script, not there.
-- The walker's is too, by `tools/walker_model.mjs` (`--export` as above), at a
+- Both frames are separate parts; the joint positions are in `src/art/mech.js`
+  and `src/art/rival_joints.js` and must be kept in step with the models.
+- `tools/mech_model.mjs`, `tools/rival_model.mjs`, their `.forma` files and
+  `mech_*.glb` and `rival_*.glb` are the frames as they were in Forma, and are
+  not used by the game.
+- The walker's `.forma` is written by a script, `tools/walker_model.mjs`: change
+  the shapes there and run it with `--export` (needs Forma's `forma-3d-mcp` on
+  PATH or in `FORMA_MCP`). It exports each shape on its own and merges them per
+  part, because Forma's joins fail on overlapping shells; do not add joins
+  back. It is made at a
   sixth of its size. Its hull has the shape in `WALKER_HULL` and `WALKER_CUTS`
   in `src/config.js`: after changing those, export again. The turret under its
   chin is a part of its own, made about the point it turns on (`WALKER_CHIN`).
@@ -391,8 +397,9 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `tools/foes_model.mjs` (`--export` as above): one part for each look, and
   `post`, the foot a turret stands on, which is one unit tall. Their sizes are
   `LOOKS` in `src/art/foes.js`.
-- The mech's panel seams and wear are drawn in code (`src/art/surface.js`),
-  not stored in the models.
+- Panel seams and wear are drawn in code (`src/art/surface.js`), not stored in
+  the models: `kind: 'fine'` for the two frames, whose plates are modelled, and
+  `'plates'` for everything else.
 
 ## Design rules that are settled
 
@@ -418,11 +425,11 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   `controlText()` in `src/controls.js`, never written into a card or the HUD.
   On touch the mech fires on its own.
 - Art direction: early-2000s high-speed mech action, with original designs.
-  Not cel-shaded. The player's mech is sleek, not boxy: long legs, a narrow
-  waist, curved grey and indigo armour with sharp ridges, swept shoulder
-  shields and blades, panel-lined surfaces. Its colours and wing binders come
-  from the owner's reference image. Mechs have real feet (heel and toe), not
-  legs tapering to a point.
+  Not cel-shaded. The player's mech is the one in the start screen's picture
+  (`assets/ui/title.jpg`), and so are its guns: sleek, with long legs and a
+  narrow waist, its grey and indigo armour in flat facets with a chamfer along
+  every edge, horned shoulders, blocky wing binders. Mechs have real feet
+  (heel and toe), not legs tapering to a point.
 
 ## To run it
 

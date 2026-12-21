@@ -1,16 +1,23 @@
-// mech.js — the player's mech: a sleek, long-limbed frame under curved grey
-// and indigo armour with sharp ridges, swept shoulder shields, a crested helm,
-// wing binders on the back and real feet. Its parts are modelled in Forma
-// (assets/models/mech_*.glb, shaped by tools/mech_model.mjs); this file joints
+// mech.js — the player's mech: a sleek, long-limbed frame under grey and
+// indigo armour in sharp facets, horned shoulders, a small helm between two
+// blades, wing binders on the back and real feet, after the start screen's
+// picture. Its parts are shaped in mech_model.js; this file joints
 // them into a rig and poses it: flying, standing, running, jumping, sliding
 // along the ground, firing. What is
 // fitted shows (setLoadout): the weapon level is a rifle in the right hand,
 // then one in each, then a long beam lance in each; the back unit is one pair
-// of binders, then two, then floating fins as well; the shoulders are one laser
+// of binders, then two, then floating fins as well, then wings of light thrown
+// from arms of their own in place of the lower binders, long in a boost; the
+// shoulders are one laser
 // pod a side, then two, whose lids lift as locks gather and fly open when the
 // swarm leaves; a higher mark of frame stands a little taller with brighter
-// lamps; the energy shield is a thin outline while it has a charge, and flares
+// lamps, and wears a comb on its helm, then a V before it, then a tall pair
+// behind; the energy shield is a thin outline while it has a charge, and flares
 // when it takes a hit.
+//
+// As the hull goes, so does its armour: the plates on its shoulders, thighs and
+// knees (PLATES) break away one after another, with the bare frame under them,
+// and are back when it is repaired.
 //
 // For a cutscene (pose) it can be put in a pose of its own, laid over the rest:
 // still (upright and at rest, the rifle low at its side), ready (the rifle up,
@@ -61,6 +68,12 @@ const BINDER = [0.46, 0.98, 0.62], BINDER_LOW = [0.42, 0.56, 0.6];
 const WRIST = [1.0, 0, -1.03], GRIP = [1.0, -0.01, -1.2];        // GRIP is the middle of the fist
 const MUZZLE = { rifle: [0, 0.25, -2.32], lance: [0, 0.25, -2.92] };   // from the grip
 const BLADE = [1.0, -0.235, -0.8];             // the blade's hinge, under the forearm (the left arm carries it)
+// The plates that break away, in the order they go: which, and on which side.
+const PLATES = [['pauldron', -1], ['cuisse', 1], ['greave', -1], ['pauldron', 1], ['greave', 1], ['cuisse', -1]];
+const PLATE_LIFE = 1.5;                        // seconds one is seen for once it is off
+// Where on a wing's arm its light leaves (WING in mech_model.js), and each
+// blade of it: how far it leans out from straight up, how long and how wide.
+const WING_SLOTS = [[0.36, 0.42, 1.6, 1.4, 0.4], [0.51, 0.84, 1.2, 1.9, 0.46], [0.66, 1.26, 0.8, 2.4, 0.5]];
 const BLADE_LIGHT = [0, 3.3, 4.2, 5.1];       // how far its light reaches from the hinge, by the mark fitted
 
 // Its legs in a jump and in a slide: the thigh forward of straight down, the
@@ -87,7 +100,9 @@ export function buildMech(models) {
   segment(body, O, O, m('pelvis'), mats);
   const torso = segment(body, O, WAIST, m('torso'), mats);
   const head = segment(torso, WAIST, NECK, m('head'), mats);
-  head.scale.setScalar(1.12);
+  head.scale.setScalar(1.14);
+  // What a better frame wears on its helm, each on top of the last.
+  const crests = ['comb', 'crest', 'crown'].map((name) => segment(head, NECK, NECK, m(name), mats));
 
   // The binders' lights brighten when it boosts.
   const binderMats = { armor: MATS.armor, frame: MATS.frame, glow: MATS.glow.clone() };
@@ -109,9 +124,28 @@ export function buildMech(models) {
   };
 
   const R = {}, L = {};
-  for (const name of ['upper', 'fore', 'hand', 'rifle', 'lance', 'thigh', 'shin', 'foot', 'binder', 'bit', 'emitter', 'lid']) { R[name] = m(name); L[name] = mirrored(m(name)); }
+  for (const name of ['upper', 'pauldron', 'fore', 'hand', 'rifle', 'lance', 'thigh', 'cuisse', 'shin', 'greave', 'foot', 'binder', 'wing', 'bit', 'emitter', 'lid']) { R[name] = m(name); L[name] = mirrored(m(name)); }
 
-  const arms = [], legs = [], binders = [], bits = [], pods = [];
+  const arms = [], legs = [], binders = [], bits = [], pods = [], worn = {};
+  // A blade of an energy wing: bright along its leading edge, thinning to a
+  // point, swept back a little towards it. One long, for each to be stretched.
+  const featherGeo = new THREE.PlaneGeometry(1, 1, 12, 1).translate(0.5, 0.5, 0);
+  {
+    const at = featherGeo.attributes.position;
+    for (let i = 0; i < at.count; i++) { const u = at.getX(i), v = at.getY(i); at.setXYZ(i, u, (0.5 - v) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.25 + u * 0.55))) * (1 - u * u * u) - 0.35 * u * u, 0.12 * u * u); }
+  }
+  const featherMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: PAL.cyan.clone() }, uLevel: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 uColor; uniform float uLevel, uTime; varying vec2 vUv;
+      void main() {
+        float d = 1.0 - vUv.y, edge = pow(max(1.0 - d * 5.0, 0.0), 1.5), body = pow(max(1.0 - d, 0.0), 1.4);
+        float ribs = 0.7 + 0.3 * sin(vUv.x * 26.0 + d * 9.0 - uTime * 11.0), tip = 1.0 - smoothstep(0.55, 1.0, vUv.x);
+        float along = smoothstep(0.0, 0.04, vUv.x) * (0.25 + 0.75 * tip);
+        gl_FragColor = vec4((uColor * (0.34 * body * ribs + 0.9 * edge) + vec3(0.7) * edge * edge * tip) * along * uLevel, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
   for (const side of [1, -1]) {
     const P = side > 0 ? R : L;
     const at = (p) => (side > 0 ? p : flip(p));
@@ -119,6 +153,7 @@ export function buildMech(models) {
     const upper = segment(torso, WAIST, at(SHOULDER), P.upper, mats);
     const fore = segment(upper, at(SHOULDER), at(ELBOW), P.fore, mats);
     upper.rotation.order = 'YXZ';          // so that an arm can swing across level
+    worn[`pauldron${side}`] = segment(upper, at(SHOULDER), at(SHOULDER), P.pauldron, mats);
     const hand = segment(fore, at(ELBOW), at(WRIST), P.hand, mats);
     // The guns are modelled about their own grip.
     const grip = new THREE.Group();
@@ -134,6 +169,8 @@ export function buildMech(models) {
     const knee = segment(hip, at(HIP), at(KNEE), P.shin, mats);
     const ankle = segment(knee, at(KNEE), at(ANKLE), P.foot, mats);
     legs.push({ side, hip, knee, ankle });
+    worn[`cuisse${side}`] = segment(hip, at(HIP), at(HIP), P.cuisse, mats);
+    worn[`greave${side}`] = segment(knee, at(KNEE), at(KNEE), P.greave, mats);
     flame(knee, at(KNEE), at([0.4, -2.28, 0.5]), [0, -0.34, 0.94], 0.09, 0.6);
     flame(torso, WAIST, [side * 0.2, 0.39, 0.89], [0, -0.24, 0.97], 0.1);
 
@@ -143,7 +180,18 @@ export function buildMech(models) {
     for (const g of [main, low]) for (const mesh of g.children) mesh.geometry.translate(...g.userData.pivot);   // the binder is modelled about its own root
     low.scale.setScalar(0.64);
     flame(main, O, [side * 0.1, 0.07, 0.17], [0, -1, 0.15], 0.085, 0.8);
-    binders.push({ side, main, low });
+    // The energy wing's arm, hung where the lower binder is, and its light.
+    const wing = segment(torso, WAIST, O, P.wing, binderMats);
+    wing.position.set(at(BINDER_LOW)[0] - WAIST[0], BINDER_LOW[1] - WAIST[1], BINDER_LOW[2] - WAIST[2]);
+    const feathers = WING_SLOTS.map(([x, y, turn, long, wide]) => {
+      const f = new THREE.Mesh(featherGeo, featherMat);
+      f.position.set(side * x, y, 0);
+      f.rotation.set(0, side > 0 ? 0 : Math.PI, Math.PI / 2 - turn);
+      f.userData.long = long; f.userData.wide = wide;
+      wing.add(f);
+      return f;
+    });
+    binders.push({ side, main, low, wing, feathers });
 
     // Laser pods, between the collar and the shoulder shield: one, and a second
     // above it from the second mark. Modelled about the hinge, so hung as they are.
@@ -157,6 +205,50 @@ export function buildMech(models) {
     // Fins that float off the shoulders, from the third back unit.
     const bit = segment(torso, WAIST, O, P.bit, binderMats);
     bits.push({ side, g: bit });
+  }
+
+  // The plates that break away. Each has a second of itself that tumbles off,
+  // in the space the mech is placed in, thrown out from it and left behind.
+  const plates = PLATES.map(([name, side]) => {
+    const on = worn[`${name}${side}`], off = new THREE.Group();
+    const box = new THREE.Box3().setFromBufferAttribute(on.children[0].geometry.attributes.position), mid = box.getCenter(new THREE.Vector3());
+    for (const mesh of on.children) { const q = new THREE.Mesh(mesh.geometry, mesh.material); q.position.copy(mid).negate(); off.add(q); }
+    off.visible = false;
+    root.add(off);
+    return { on, off, mid, side, t: 0, v: new THREE.Vector3(), turn: new THREE.Vector3() };
+  });
+  let left = PLATES.length;
+  const M1 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3();
+  // How many of them it wears, for how much of its hull is left (0..1).
+  function wear(hull) {
+    const n = Math.min(PLATES.length, Math.max(0, Math.ceil(PLATES.length * hull - 1e-6)));
+    if (n === left) return;
+    root.updateMatrixWorld(true);
+    plates.forEach((p, i) => {
+      const lost = i < PLATES.length - n;
+      if (lost && p.on.visible) {
+        M1.copy(root.matrixWorld).invert().multiply(p.on.matrixWorld);
+        p.off.position.copy(p.mid).applyMatrix4(M1);
+        M1.decompose(S1, Q1, p.off.scale);
+        p.off.quaternion.copy(Q1);
+        p.v.set(p.side * (4.5 + i % 3), 3 + (i * 7) % 4, 9).applyQuaternion(lean.quaternion);
+        p.turn.set(5 + (i * 5) % 4, 3, p.side * (6 - i % 3));
+        p.t = PLATE_LIFE;
+      }
+      p.on.visible = !lost;
+    });
+    left = n;
+  }
+  function tumble(dt) {
+    for (const p of plates) {
+      p.t = Math.max(0, p.t - dt);
+      p.off.visible = p.t > 0;
+      if (!p.off.visible) continue;
+      p.v.y -= 7 * dt;
+      p.off.position.addScaledVector(p.v, dt);
+      p.off.rotateX(p.turn.x * dt); p.off.rotateY(p.turn.y * dt); p.off.rotateZ(p.turn.z * dt);
+      if (p.t < 0.25) p.off.scale.multiplyScalar(Math.max(0.01, 1 - dt * 9));
+    }
   }
 
   // The blade, modelled unfolded about its hinge: turned right over, it lies
@@ -218,7 +310,7 @@ export function buildMech(models) {
     laid = false;
   }
 
-  // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..3,
+  // What is fitted: { weapon: 1..3 (the level it is at now), back: 1..4,
   // shoulders: 1..2, frame: 1..4, blade: 1..3 }. The marks are the parts' (parts.js).
   const fitted = { weapon: 0, back: 0, shoulders: 0, frame: 0, blade: 0 };
   let lampGain = 1;
@@ -239,7 +331,7 @@ export function buildMech(models) {
     }
     if (back !== fitted.back) {
       fitted.back = back;
-      for (const b of binders) b.low.visible = back >= 2;
+      for (const b of binders) { b.low.visible = back === 2 || back === 3; b.wing.visible = back >= 4; }
       for (const b of bits) b.g.visible = back >= 3;
     }
     if (shoulders !== fitted.shoulders) {
@@ -251,7 +343,8 @@ export function buildMech(models) {
       const k = 1 + 0.035 * (frame - 1);
       body.scale.setScalar(SCALE * k);
       lift = -SOLE * SCALE * k - 2.5;        // its soles stay where the game expects them
-      head.scale.setScalar(1.12 + 0.03 * (frame - 1));
+      head.scale.setScalar(1.14 + 0.03 * (frame - 1));
+      crests.forEach((c, i) => { c.visible = frame >= i + 2; });
       lampGain = 1 + 0.18 * (frame - 1);
       mats.glow.color.setScalar(lampGain);
     }
@@ -276,6 +369,7 @@ export function buildMech(models) {
   //       thrust (0..), boost (0..1), safe (0..1: dash shield),
   //       guard (0..1: how much charge the energy shield holds),
   //       locked (0..1: how many of the laser locks are taken),
+  //       hull (0..1: how much of its hull is left; none given is all of it),
   //       dark (true: its power is out, and all its lights with it, but the blade's),
   //       carry (0..1: the guns lowered, as in the start screen's picture),
   //       slide (0..1: down on one leg, the other out in front of it),
@@ -288,6 +382,7 @@ export function buildMech(models) {
     unpose();
     const dt = st.dt;
     state.t += dt;
+    wear(st.hull ?? 1); tumble(dt);
     // Its lamps go out at once with its power, and stutter as they come back.
     state.power = Math.min(1, Math.max(0, state.power + (st.dark ? -dt / 0.12 : dt / 0.7)));
     const on = state.power >= 1 ? 1 : state.power * (Math.sin(state.t * 70) > -0.3 ? 1 : 0.25), gain = lampGain * (0.02 + 0.98 * on);
@@ -326,7 +421,7 @@ export function buildMech(models) {
       const swing = (0.75 + 0.2 * sprint) * run * Math.sin(a);
       const lead = leg.side > 0;                            // flying, one leg leads
       leg.hip.rotation.x = lerp(lead ? 0.42 : -0.1, swing * st.dirA + 0.12 * run, g);
-      leg.hip.rotation.z = lerp(leg.side * 0.1, leg.side * 0.07 * (1 - run) + swing * st.dirR, g);
+      leg.hip.rotation.z = lerp(leg.side * 0.1, leg.side * 0.15 * (1 - run) + swing * st.dirR, g);
       const kneeRun = -(0.06 + run * (0.25 + (0.85 + 0.75 * sprint) * Math.max(0, Math.cos(a))));
       leg.knee.rotation.x = lerp(lead ? -0.85 : -0.25, kneeRun, g);
       leg.ankle.rotation.x = lerp(-0.6, -kneeRun * 0.45 - swing * st.dirA * 0.35, g);
@@ -374,6 +469,9 @@ export function buildMech(models) {
       const out = 0.5 + 0.28 * state.flare + 0.1 * g + sway;
       b.main.rotation.set(0.5 + 0.35 * flying - 0.3 * state.flare - st.pitch * 0.5 * flying, 0, -b.side * out);
       b.low.rotation.set(1.15 + 0.2 * flying - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.55));
+      b.wing.rotation.set(0.75 - 0.45 * flying - 0.2 * state.flare - st.pitch * 0.4 * flying, 0, -b.side * (out + 0.62));
+      // The light: short at rest, full length and spread in a boost.
+      for (const f of b.feathers) { const k = (0.55 + 0.2 * Math.min(1.5, state.thrust) + 0.45 * state.flare) * (0.97 + 0.03 * Math.sin(state.t * 23 + f.userData.long * 5)); f.scale.set(f.userData.long * k, f.userData.wide * (0.8 + 0.4 * state.flare), 1); f.visible = on > 0.05; }
     }
     // The blade turns out from under the arm, down and forward, and lights.
     blade.rotation.x = -Math.PI * (1 - cut.out);
@@ -399,6 +497,8 @@ export function buildMech(models) {
       b.g.rotation.set(-Math.PI / 2 - st.pitch * 0.8, 0, -b.side * 0.12 * bob);
     });
     binderMats.glow.color.setScalar((0.8 + 1.6 * state.flare + 0.1 * Math.sin(state.t * 7)) * gain);
+    featherMat.uniforms.uTime.value = state.t;
+    featherMat.uniforms.uLevel.value = on * (0.55 + 0.25 * Math.min(1, state.thrust) + 0.6 * state.flare);
     flameMat.uniforms.uTime.value = state.t;
     for (const f of flames) {
       const len = (0.1 + state.thrust * 1.0) * f.userData.reach * (0.92 + 0.08 * Math.sin(state.t * 53 + f.userData.radius * 90));
@@ -424,7 +524,7 @@ export function buildMech(models) {
   channel(tip, 'rotation'); channel(body, 'rotation'); channel(body, 'position'); channel(torso, 'rotation'); channel(head, 'rotation');
   for (const arm of arms) for (const j of [arm.upper, arm.fore, arm.hand]) channel(j, 'rotation');
   for (const leg of legs) for (const j of [leg.hip, leg.knee, leg.ankle]) channel(j, 'rotation');
-  for (const b of binders) { channel(b.main, 'rotation'); channel(b.low, 'rotation'); }
+  for (const b of binders) { channel(b.main, 'rotation'); channel(b.low, 'rotation'); channel(b.wing, 'rotation'); }
   for (const b of pods) channel(b.pod, 'rotation');
   for (const b of bits) channel(b.g, 'rotation');
   const want = new Float64Array(chans.length), mix = new Float64Array(chans.length);
@@ -437,14 +537,14 @@ export function buildMech(models) {
   const thigh = HIP[1] - KNEE[1], shin = KNEE[1] - ANKLE[1];
   const sunk = (hip, knee) => thigh * (1 - Math.cos(hip)) + shin * (1 - Math.cos(hip + knee));
   // Standing at rest, or, off the ground, hanging easy in the air.
-  const STAND_LEG = [0, 0.07, -0.06, 0.03], HOVER_LEG = { lead: [0.22, 0.1, -0.5, -0.5], trail: [0.02, 0.1, -0.3, -0.6] };
+  const STAND_LEG = [0, 0.15, -0.06, 0.03], HOVER_LEG = { lead: [0.22, 0.1, -0.5, -0.5], trail: [0.02, 0.1, -0.3, -0.6] };
   // Its arms with the guns carried low, as animate() carries them.
   const carried = (arm) => {
     rot(arm.upper, 0.02, 0, arm.side * 0.2);
     rot(arm.fore, (arm.armed ? -0.72 : -1.12) - 0.02, -arm.side * 0.3, -arm.side * 0.2);
     rot(arm.hand, 0, 0, 0);
   };
-  const binderAt = (main, mainOut, low, lowOut) => { for (const b of binders) { rot(b.main, main, 0, -b.side * mainOut); rot(b.low, low, 0, -b.side * lowOut); } };
+  const binderAt = (main, mainOut, low, lowOut) => { for (const b of binders) { rot(b.main, main, 0, -b.side * mainOut); rot(b.low, low, 0, -b.side * lowOut); rot(b.wing, low - 0.35, 0, -b.side * (lowOut + 0.08)); } };
   // Upright: the lean's nod and bank taken back (its turn kept), the body level.
   const upright = (nose = 0) => rot(tip, -lean.rotation.x + nose, 0, -lean.rotation.z);
 

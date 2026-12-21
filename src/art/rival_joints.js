@@ -1,7 +1,7 @@
 // rival_joints.js — where the rival frame's parts turn, in body space: y up,
 // facing -z, the soles at y = SOLE. Parts for the left side are the right's
-// with x flipped. WRITTEN BY tools/rival_model.mjs, which shapes the parts
-// about these same points: change them there and run it again.
+// with x flipped. rival_model.js shapes the parts about these same
+// points, in the makers' axes: keep the two in step.
 
 export const RIVAL_JOINTS = {
   WAIST: [0, -0.1, 0],

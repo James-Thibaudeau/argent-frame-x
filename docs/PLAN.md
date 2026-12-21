@@ -13,9 +13,6 @@ here is finished, take it out and put what was settled in its own section.
 
 ### To build
 
-- **Upgrades that need models:** a new head crest for the frame, energy wings
-  for the back unit, and armour plates that break off once the shield is gone
-  (see Upgrades you can see).
 - **An options menu.** The story option (full, radio, off) is only in the
   address until there is one. Lines in a scene that move on by themselves are
   an option for it.
@@ -176,8 +173,12 @@ Nearly every number was set by the test pilot, not by a person.
 
 - three.js as plain ES modules from a CDN import map. No build step, no
   package.json. Deploys as static files.
-- Mechs, enemies and bosses are modelled in Forma and exported as GLB into
+- Enemies and bosses are modelled in Forma and exported as GLB into
   `assets/models`, with the Forma sources beside them in `assets/models/src`.
+  The player's mech and the rival's frame are not files: the page builds them
+  itself from lists of corners (`src/art/hard.js`, `mech_model.js`,
+  `rival_model.js`), because Forma rounded their corners off and failed on
+  joins between their plates.
   The mech is separate parts joined at pivots in code, so an upgrade is a part
   swapped or added. The game repaints models by material name.
 - Scenery, textures, effects and sound are made in code.
@@ -465,15 +466,18 @@ The marks there are, with the models there are:
 
 | Slot | Marks | Gives | Shows as |
 |---|---|---|---|
-| Frame | Mk I to Mk IV | A point of hull for each mark | Stands a little taller, a bigger head, brighter lamps |
+| Frame | Mk I to Mk IV | A point of hull for each mark | Stands a little taller, a bigger head, brighter lamps; a comb on the helm, then a V before it, then a tall lit pair behind |
 | Primary | Pulse rifle, twin rifles, lance array | The weapon level it launches with | A long rifle in the right hand, one in each hand, then a long beam lance in each; carried low in the hangar, level in flight |
-| Back unit | Vanes, twin vanes, fin units | A faster boost refill; then a longer boost and a readier dash | A second pair of binders; then floating fins |
+| Back unit | Vanes, twin vanes, fin units, energy wings | A faster boost refill; then a longer boost and a readier dash; then more of all three | A second pair of binders; then floating fins; then arms in place of the lower binders that throw wings of light, long in a boost |
 | Armour | Plate, energy shield, twin shield | One hit taken for the hull, then two, recharging sooner | A thin outline round the mech while charged, a flare when hit |
 | Shoulders | Laser emitters, swarm racks | Four locks at once, then eight | A pod on each shoulder, then two; the lids open while anything is locked |
 | Blade | Folding blade, long blade, great blade | A longer reach and a deeper cut with each | Folded back under the left forearm; it turns out and lights to strike, and a better one is longer |
 
-A new head crest, energy wings and plates that break off wait for models (see
-What is left).
+The plates break off with the hull, whatever armour is fitted: six of them, on
+the shoulders, thighs and knees, go one after another as the hull goes down
+(which it only does with the shield out), tumble away behind, and leave the
+bare frame showing. A repair brings them back. It is drawing only: the rules
+know nothing of them.
 
 ## Enemies that scale
 
@@ -3659,11 +3663,15 @@ is where the building differs from what is written above, or adds to it.
 
 Original designs in the spirit of early-2000s high-speed mech action games.
 
-- Silhouette: sleek and long-limbed, not boxy. Curved armour with sharp
-  ridges: a chest that comes forward to a prow, shoulder shields that sweep up
-  and out to a point, a slim segmented waist, long pointed side skirts, legs
-  with a blade down the shin and a calf that swells for its thruster, a
-  crested helm, wing binders on the back. Hovers in flight. A long rifle held
+- Silhouette: sleek and long-limbed, after the mech in the start screen's
+  picture (`assets/ui/title.jpg`), which is the reference for the player's
+  mech and its guns. Armour in flat facets with a bright chamfer along every
+  edge, plate over plate with the dark frame showing between: a chest that
+  comes forward to a prow between louvred intakes, broad shoulders with a horn
+  out and up, a slim segmented waist, light plates over the hips and long side
+  skirts, tall knee guards with louvred pods beside them, a small helm between
+  two blades, blocky wing binders on the back. The rival's frame is made the
+  same way, near-black and crimson, with pale horn and spikes. Hovers in flight. A long rifle held
   in the right hand; the forearms are clean armour, with no guns built on.
 - The player's colours: mid grey armour, dusty indigo panels, light grey
   inserts, small orange accents, a green-cyan visor. Enemies are charcoal and
@@ -3681,8 +3689,9 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   tapering to a point. They can stand and land on them, and the feet trail
   behind in the flying pose.
 - Surfaces: painted metal with clean highlights and little grime. The
-  player's mech is covered in fine panel seams, studs and hatches, with paint
-  chipped to bare metal along some seams.
+  two frames' plates are modelled, so what is drawn over them is only small
+  and far apart: part seams, slots, studs, stencils, scuffs. The enemy's
+  machines are covered in panel seams.
 - Lamps: small and few on the mechs (visor, shoulder lights, thrusters);
   cyan/teal for the player, a contrasting colour for enemies.
 - Effects: heavy bloom, lens flares, long thruster ribbons, curving laser
