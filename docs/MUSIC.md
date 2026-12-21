@@ -312,8 +312,6 @@ fight.
 - Boss, the crab: F Locrian (G♭ and C♭), 156. The last fight has a track of
   its own, which answers the plan's open question.
 
-Stage 6 is not built yet; its suite is, and plays in the jukebox.
-
 ## Scenes: which track plays
 
 `scene(sim, stage)` in `score.js` says what is wanted; the sequencer gets
@@ -545,9 +543,6 @@ The check's music section runs `score.js`. It holds:
 - Phones: `lite`, judged on a real one.
 - Helm's voice and the radio's click, judged by ear against the music, in
   `jukebox.html` (Scene, Helm, Radio) and in the stages.
-- Stage 6's sections name their tracks (`cue`: `'climb'`, `'drone'`) when
-  the stage is built. The hangar door's hold already names `'door'`, at
-  `?path=door`.
 
 ## Original work
 
