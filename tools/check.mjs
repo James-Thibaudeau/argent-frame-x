@@ -1275,6 +1275,10 @@ for (const [at, st] of LATER) {
   });
   ok('the test pilot gets past every thing by the track without touching one', passes.every((q) => q.hit === 0 && q.met === T5.length), passes.map((q) => `${q.met} met, ${q.hit} hit`).join('; '));
 
+  // --- The skies: their stars are one function (src/art/stars.js), a point on any lens.
+  const ownStars = readdirSync(path.join(root, 'src/art')).filter((f) => f.endsWith('.js') && f !== 'stars.js' && /float\s+stars\w*\s*\(/.test(readFileSync(path.join(root, 'src/art', f), 'utf8')));
+  ok('no sky has a star function of its own: they are square or a patch on a long lens', ownStars.length === 0, ownStars.join());
+
   // --- The heat haze (src/art/post.js): as strong as the desert's light says
   // where the mech is, and nothing is drawn so that the haze cannot tell it is near.
   const hazes = Object.fromEntries([...drawn.matchAll(/const (MORNING|DAY|NOON|DIM|STORM) = \{[^\n]*\bhaze: ([\d.]+) \};/g)].map((m) => [m[1], Number(m[2])]));

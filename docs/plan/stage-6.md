@@ -193,7 +193,7 @@ gives. A shadow marks where the bowl will come down, as under the walker,
 and what is under it loses two hull. The dish falls, the column of light
 goes out, the dome goes out with it, and across the whole sky the shield
 goes dark cell by cell, outward from overhead. Through the hole is the
-asteroid: a second moon with a tail, and growing.
+asteroid: as big as ten moons, burning, with a tail, and growing.
 
 The rival gets up out of the wreck. It looks up, for as long as the player
 is left to, and then it goes: straight up, with its lance slung. It does not
@@ -279,6 +279,29 @@ the same every run. This time it fights.
     what is ahead.
   - In the seam it is ahead, cutting the frames that cross the way, and it
     is first to the door.
+
+## The asteroid
+
+One rock, drawn by one file (`src/art/asteroid.js`) wherever it is in the sky:
+over the dish once the shield is out, in the scene there (`sky-opens`), and all
+the way up the climb. It lights itself, so it is the same in both places.
+
+- The body is a mesh, so that its outline is broken: cut to flats, worn, and
+  hit. The side towards the way it is going has burnt through, and the low sun
+  catches one edge. Its cracks, its grain, and the ship's plates and windows
+  are worked out for each pixel, so that they are sharp on a long lens; none is
+  finer than a pixel.
+- The ship is one thing, not a scatter: a keel, ribs across it, blocks and
+  masts, red lamps, and four jets at one end, which it is steered by.
+- The fire streams round the front and back, white where it is pressed, going
+  to tongues and brown smoke, with pieces of the rock in it.
+- Over the dish there is high thin cloud between it and the eye, lit by it:
+  that, and Rook standing under it as it asks when Helm will come, are what
+  give its size. The cloud keeps off the rock, or it would be banded like a
+  planet.
+- Its light is the place's key light once the shield is out, from overhead,
+  with shadows; what is left of the sun is the rim. The two are not turned from
+  one to the other: the sun's goes down, and then the asteroid's comes up.
 
 ## The hangar door
 
@@ -656,25 +679,25 @@ the planet, worked out per point as it comes up: its cloud piled into a storm,
 its seas, its cities on the night side, the air thickening and the sun going
 down ahead. Over it are the shield's cells, lit in a ring where the mech goes
 through, with the dish's column of light rising out of the storm to them. The
-burn is a sheath of fire and embers, the flak frames closing on their line,
-the storm its own walls with lightning inside. The dish's place draws the
+burn is a sheath of fire and embers, the flak frames closing on their line, the
+storm its own walls with lightning inside. The dish's place draws the
 pull-out's ridges, the murk thinning out of the cloud's floor, and on the
-lift-off the asteroid growing in the sky with its tail. Past that the asteroid
-is a body of its own in front of the sky, the same size (`rockAngle` in
-`src/art/dish.js`), coming on all the way, its underside burning and the ship
-built into it showing. The stones burn underneath and trail fire. Under it the
-asteroid is all there is: from 1340 short of the seam the body swells faster
-than the sky's (`bodyAngle`), until its edge is past the picture's and rock,
-plating and red lamps go from side to side, darkening to the cliff's own
+lift-off the asteroid growing in the sky with its tail (The asteroid, above).
+Past that the climb draws the same rock at the same size (`rockAngle` in
+`src/art/asteroid.js`), coming on all the way, its underside burning and the
+ship built into it showing. The stones burn underneath and trail fire. Under it
+the asteroid is all there is: from 1340 short of the seam the body swells
+faster than the sky's (`bodyAngle`), until its edge is past the picture's and
+rock, plating and red lamps go from side to side, darkening to the cliff's own
 tones. Then the smoke off the rock closes in, the body is lost in it, and only
 then is the cliff the seam is cut into shown (`src/art/rock.js`, built by
-starfall.js and kept out of sight until then), 660 short of the seam. It is
-340 off by then, half-way into the fog, so it is shown in smoke of its own on
-top of the fog (`veiled`), too thick to see it through, that thins over the
-next 170: the cliff comes out of the smoke near side first, and is never
-switched on in view. The sky goes the smoke's colour as it closes in, the
-fog's, so that what is still far off in it is lost in the smoke, not a flat
-shape of fog standing against the stars.
+starfall.js and kept out of sight until then), 660 short of the seam. It is 340
+off by then, half-way into the fog, so it is shown in smoke of its own on top
+of the fog (`veiled`), too thick to see it through, that thins over the next
+170: the cliff comes out of the smoke near side first, and is never switched on
+in view. The sky goes the smoke's colour as it closes in, the fog's, so that
+what is still far off in it is lost in the smoke, not a flat shape of fog
+standing against the stars.
 
 **The rival beside the mech** fights (`src/companion.js`, `stage.acts`). Its
 lance fires every 0.9 seconds, a flyer's worth a shot: on the lift-off at

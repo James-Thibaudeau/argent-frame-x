@@ -13,6 +13,7 @@
 // station, where the dish is, src/art/dish.js.
 
 import * as THREE from 'three';
+import { STARS_GL } from './stars.js';
 import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
 import { gapHalfWidth } from '../sim.js';
 import { makeFrame } from '../rail.js';
@@ -212,11 +213,7 @@ function buildSky() {
                    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
       }
       float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.02; a *= 0.5; } return s; }
-      float stars(vec3 d, float scale, float rare) {
-        vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5;
-        float h = hash(id);
-        return smoothstep(rare, 1.0, h) * smoothstep(0.32, 0.0, length(f)) * (0.6 + 2.4 * hash(id + 7.0));
-      }
+      ${STARS_GL}
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = mix(vec3(0.003, 0.006, 0.014), vec3(0.006, 0.018, 0.034), smoothstep(-0.3, 0.6, d.y));
@@ -226,8 +223,8 @@ function buildSky() {
         col += vec3(0.015, 0.15, 0.19) * pow(n1, 3.0) * 2.6 * band * (0.6 + 0.8 * n3);
         col += vec3(0.2, 0.035, 0.19) * pow(n2, 4.0) * 2.4 * band;
         col *= 1.0 - 0.75 * smoothstep(0.52, 0.7, fbm(d * 5.0 + 11.0)) * band;        // dark lanes of dust
-        col += vec3(0.8, 0.9, 1.0) * stars(d, 230.0, 0.986);
-        col += vec3(1.0, 0.85, 0.7) * stars(d, 90.0, 0.992) * 1.6;
+        col += vec3(0.8, 0.9, 1.0) * stars(d, 230.0, 0.9965);
+        col += vec3(1.0, 0.85, 0.7) * stars(d, 90.0, 0.9975) * 1.2;
         float sd = max(dot(d, uSun), 0.0);
         col += vec3(1.0, 0.82, 0.6) * (pow(sd, 1400.0) * 40.0 + pow(sd, 60.0) * 0.3 + pow(sd, 7.0) * 0.05);
         gl_FragColor = vec4(col, 1.0);
@@ -863,7 +860,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // whether it is under a roof: called once a picture, after frame().
   function where(sim) {
     const look = hidden ? apart : sim.mode === 'arena' && sim.stage.arena.look;
-    if (look) return { place: look, closed: false };
+    if (look) return { place: (plaza && look === apart && plaza.place) || look, closed: false };
     return { place: stage.look, closed: sim.mode !== 'arena' && stage.sections[stage.sectionIndex(sim.player.s)].kind === 'tunnel' };
   }
   // The scene's children that are the place itself, not anything in it.

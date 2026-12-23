@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/{companion,rockfall,burn,door}.js"
-  - "src/art/{starfall,rock,dropship,door}.js"
+  - "src/art/{starfall,asteroid,rock,dropship,door}.js"
   - "docs/plan/stage-6.md"
 ---
 
@@ -11,7 +11,8 @@ paths:
   dish in the middle of the path, the hangar door held on it and the core at
   the end. The pull-out and the lift-off are drawn by the dish's place
   (sections with `look: 'dish'`), the rest of the drop and the climb by
-  `src/art/starfall.js`, the seam by `src/art/rock.js` from its first
+  `src/art/starfall.js`, the asteroid in the sky of both by
+  `src/art/asteroid.js`, the seam by `src/art/rock.js` from its first
   section with `look: 'seam'`. The drop begins in the drop ship's launch
   chute (`src/art/dropship.js`, built by starfall.js), laid along the path
   from where the mech is let go: it must stay bigger than the tube there,

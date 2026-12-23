@@ -9,7 +9,8 @@
 //   The sky at dusk, the sun just down to one side, and across the whole of it
 //     the planet's shield, a lattice of pale cells. At half, cells overhead
 //     begin to go dark; when the dish is down they all go, outward from
-//     overhead, and the asteroid is there: a second moon with a tail, growing.
+//     overhead, and the asteroid is there (asteroid.js), growing. From then
+//     on it is the key light, and what is left of the sun the rim.
 //   The plateau: plating round the dish and rock beyond, its edge dropping to a
 //     sea of cloud, and the peaks standing out of that.
 //   The dome: the station's shield, faint cells, out once the dish is down.
@@ -23,7 +24,7 @@
 //   On stage 6's path: the high country the drop pulls out over, with the
 //     ridges laid across the way (look 'ridge'), and the cloud's floor the
 //     mech comes out of. Up the lift-off the asteroid grows as the climb's
-//     does (rockAngle), and past it art/starfall.js draws it, in this sky.
+//     does (rockAngle), and past it art/starfall.js has it, in this sky.
 //
 // Built in the arena's own space, as the plaza is: x to the right as you come
 // in, y up as on the path, z towards the gate, its middle at x = z = 0. A
@@ -34,6 +35,8 @@ import { CFG } from '../config.js';
 import { bowlAt } from '../stage.js';
 import { dress } from './surface.js';
 import { buildEnding } from './ending.js';
+import { buildAsteroid, rockAngle, ROCK_DIR, ROCK_SEEN } from './asteroid.js';
+import { STARS_GL } from './stars.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -80,26 +83,16 @@ function platePicture(rnd) {
   return g.canvas;
 }
 
-// The asteroid in the sky: where it is, and how big it looks (its radius, in
-// radians) with the mech at s on the path, `rim` its far rim: as the station
-// first sees it, and growing all the way up the climb to fill the sky at the
-// seam. Stage 6's climb (art/starfall.js) draws it the same.
-export const ROCK_DIR = new THREE.Vector3(-0.12, 0.8, -0.58).normalize();
-export const ROCK_SEEN = 0.045, ROCK_GROW = 0.00081;
-export const rockAngle = (s, rim) => ROCK_SEEN * Math.exp(ROCK_GROW * Math.max(0, s - rim));
-
-// The sky: dusk, the planet's shield across it, and what it was keeping off.
-// uDisc: whether the asteroid is drawn (the climb, art/starfall.js, draws it a little
-// smaller, behind a body of its own, so that only its glow and its tail show).
+// The sky: dusk, and the planet's shield across it. (What that was keeping off
+// is drawn by art/asteroid.js; uSeen is how far it has come into sight, uRock where it is.)
 // uNight: the last picture's (art/ending.js): night, the stars down to the
 // foot of the sky, the galaxy across it, and where the asteroid was, the glow
 // of what is left of it.
 export const SKY_VERT = 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 export const SKY_FRAG = `
-  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uGrow, uDim, uDisc, uNight;
+  uniform vec3 uSun, uRock; uniform float uTime, uGone, uDark, uSeen, uDim, uNight;
   varying vec3 vDir;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float hexDist(vec2 p) { p = abs(p); return max(dot(p, normalize(vec2(1.0, 1.7320508))), p.x); }
   float hash3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float noise3(vec3 p) {
@@ -107,17 +100,7 @@ export const SKY_FRAG = `
     return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
                mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
   }
-  // Points of light, n cells to a radian, one in (1 - keep) of them lit: each
-  // a round point somewhere in its cell, most of them faint.
-  float starsAt(vec3 d, float n, float keep) {
-    vec3 p = d * n, i = floor(p), q = fract(p) - 0.5;
-    float h = hash3(i);
-    if (h < keep) return 0.0;
-    q -= (vec3(hash3(i + 11.0), hash3(i + 23.0), hash3(i + 37.0)) - 0.5) * 0.5;
-    q -= d * dot(q, d);
-    float b = (h - keep) / (1.0 - keep);
-    return exp(-dot(q, q) * 40.0) * b * b * b;
-  }
+  ${STARS_GL}
   void main() {
     vec3 d = normalize(vDir);
     float h = d.y, toSun = max(dot(d, uSun), 0.0);
@@ -129,8 +112,8 @@ export const SKY_FRAG = `
     col += vec3(1.6, 0.8, 0.35) * pow(toSun, 90.0) * (1.0 - smoothstep(-0.03, 0.08, h));
     col = mix(col, vec3(0.2, 0.11, 0.16), smoothstep(0.0, -0.12, h));
     // Stars, high up, where the shield is out or thin.
-    float st = hash(floor(d.xz / max(h, 0.05) * 160.0)), twinkle = 0.6 + 0.4 * sin(uTime * 3.0 + st * 40.0);
-    col += vec3(0.8, 0.85, 1.0) * step(0.9975, st) * smoothstep(0.35, 0.8, h) * twinkle * (0.25 + 0.75 * uSeen);
+    float twinkle = 0.8 + 0.2 * sin(uTime * 3.0 + dot(d, vec3(310.0, 170.0, 230.0)));
+    col += (vec3(0.8, 0.87, 1.0) * stars(d, 130.0, 0.986) + vec3(1.0, 0.85, 0.7) * stars(d, 47.0, 0.99)) * smoothstep(0.3, 0.75, h) * twinkle * (0.25 + 0.75 * uSeen);
     // By night: deep blue, the air's own faint glow low down, the galaxy in
     // its dust, the stars, and at the asteroid's place a glow and the last of
     // its pieces catching the light.
@@ -142,11 +125,11 @@ export const SKY_FRAG = `
       float dust = noise3(d * 6.0) * 0.6 + noise3(d * 15.0) * 0.4;
       sky += vec3(0.035, 0.04, 0.055) * band * smoothstep(0.25, 0.8, dust) * smoothstep(-0.02, 0.25, h);
       float tw = 0.75 + 0.25 * sin(uTime * 5.0 + dot(d, vec3(310.0, 170.0, 230.0)));
-      float lit = starsAt(d, 140.0, 0.9) * 1.2 + starsAt(d, 60.0, 0.985) * 2.2 + band * starsAt(d, 260.0, 0.85) * 0.8;
+      float lit = stars(d, 140.0, 0.975) + stars(d, 60.0, 0.986) * 1.3 + band * stars(d, 230.0, 0.965) * 0.7;
       sky += vec3(0.85, 0.9, 1.0) * lit * tw * smoothstep(-0.01, 0.12, h);
       float off = acos(clamp(dot(d, uRock), -1.0, 1.0));
       sky += vec3(0.55, 0.32, 0.22) * 0.05 * exp(-off / 0.07) + vec3(0.4, 0.3, 0.3) * 0.02 * exp(-off / 0.25);
-      sky += vec3(1.6, 0.9, 0.5) * starsAt(d, 320.0, 0.9) * exp(-off / 0.05) * (0.6 + 0.4 * sin(uTime * 3.0 + off * 400.0)) * 3.0;
+      sky += vec3(1.6, 0.9, 0.5) * stars(d, 320.0, 0.94) * exp(-off / 0.05) * (0.6 + 0.4 * sin(uTime * 3.0 + off * 400.0)) * 3.0;
       col = mix(col, sky, uNight);
     }
     col *= uDim;
@@ -165,28 +148,6 @@ export const SKY_FRAG = `
       float fade = smoothstep(0.03, 0.3, h) * (1.0 - lost);
       float shimmer = 0.85 + 0.15 * sin(uTime * 1.3 + cell * 30.0);
       col += vec3(0.42, 0.62, 0.95) * (line * 0.09 + 0.012 + 0.012 * cell) * fade * shimmer;
-    }
-    // The asteroid, once the shield is out: rock with a burning rim and a tail
-    // thrown up behind it.
-    if (uSeen * uDisc > 0.001) {
-      vec3 t1 = normalize(cross(uRock, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uRock);
-      float rr = 0.045 * uGrow;
-      vec2 lc = vec2(dot(d, t1), dot(d, t2)) / rr;
-      float ahead = dot(d, uRock), l = length(lc);
-      if (ahead > 0.0) {
-        float disc = 1.0 - smoothstep(0.92, 1.04, l);
-        vec2 sl = normalize(vec2(dot(uSun, t1), dot(uSun, t2)) + 1e-4);
-        float lit = clamp(0.35 + 0.65 * dot(lc, sl) + 0.4 * sqrt(max(0.0, 1.0 - l * l)), 0.08, 1.0);
-        float n = noise(lc * 2.4 + 7.0) * 0.6 + noise(lc * 6.0) * 0.4;
-        vec3 rock = vec3(0.32, 0.27, 0.25) * (0.5 + 0.7 * n) * lit;
-        rock += vec3(1.6, 0.6, 0.15) * smoothstep(0.7, 1.0, l) * max(0.0, -lc.y) * 1.2;
-        // (The tail fades in across the disc's middle, so that no edge shows on a long lens.)
-        float along = lc.y, wide = lc.x / (0.9 + max(along, 0.0) * 0.22), tail = exp(-max(along, 0.0) / 9.0) * exp(-wide * wide) * smoothstep(-0.6, 0.9, along);
-        tail *= 1.0 - disc;
-        col = mix(col, rock, disc * uSeen);
-        col += vec3(1.0, 0.55, 0.3) * tail * 0.4 * uSeen;
-        col += vec3(1.2, 0.5, 0.2) * exp(-max(0.0, l - 1.0) * 1.6) * (1.0 - disc) * 0.22 * uSeen;
-      }
     }
     gl_FragColor = vec4(col, 1.0);
   }`;
@@ -281,18 +242,24 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
 
   // --- The sky ---------------------------------------------------------------------
   const sun = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
-  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: ROCK_DIR }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uGrow: { value: 1 }, uDim: { value: 1 }, uDisc: { value: 1 }, uNight: night.uNight };
+  const skyU = { ...shared, uSun: { value: sun }, uRock: { value: ROCK_DIR }, uGone: { value: 0 }, uDark: { value: 0 }, uSeen: { value: 0 }, uDim: { value: 1 }, uNight: night.uNight };
   const sky = add(new THREE.Mesh(new THREE.SphereGeometry(5000, 64, 32), new THREE.ShaderMaterial({
     uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
   })), -10);
 
+  // What it kept off, once the shield is out.
+  const asteroid = buildAsteroid(), EYE = new THREE.Vector3(), AIR = new THREE.Color(0.05, 0.045, 0.1);
+  root.add(asteroid.root);
+
   // --- The plateau, the cloud below it and the peaks --------------------------------
   const PLATE = 104, EDGE = 560, DROP = 320;
   const plating = new THREE.MeshStandardMaterial({ map: texture(platePicture(rnd), 1), color: 0xb8bcc6, metalness: 0.5, roughness: 0.62 });
+  plating.userData.finish = { kind: 'metal', scale: 0.14, bump: 0.16 };      // worn flat; the light is low, and comes along it
   const plateGeo = new THREE.CircleGeometry(PLATE, 96).rotateX(-Math.PI / 2);
   { const uv = plateGeo.attributes.uv, pos = plateGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 14, pos.getZ(i) / 14); }
   add(new THREE.Mesh(plateGeo.translate(0, Y, 0), plating));
   const rock = new THREE.MeshStandardMaterial({ map: texture(rockPicture(rnd), 1), color: 0x9a8e88, metalness: 0.05, roughness: 0.95 });
+  rock.userData.finish = { kind: 'rock', scale: 0.045, bump: 0.2 };      // the light is low, and comes along it
   const ringGeo = new THREE.RingGeometry(PLATE, EDGE, 128, 8).rotateX(-Math.PI / 2);
   { const uv = ringGeo.attributes.uv, pos = ringGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 40, pos.getZ(i) / 40); }
   add(new THREE.Mesh(ringGeo.translate(0, Y, 0), rock));
@@ -702,7 +669,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     key: lights.key.color.clone(), keyI: lights.key.intensity, keyAt: lights.key.position.clone(), rim: lights.rim.color.clone(), rimI: lights.rim.intensity, rimAt: lights.rim.position.clone(), fillI: lights.fill.intensity,
   };
   const dir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(root.matrix);
-  const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7);
+  const keyAt = dir(sun.x, 0.22, sun.z), rimAt = dir(-0.6, 0.3, 0.7), rockAt = dir(ROCK_DIR.x, ROCK_DIR.y, ROCK_DIR.z);
   let inside = false, clock = 0, flick = 0, armT = -1, gone = 0, lead = 0;
   // Where the way in comes out of cloud: the first stretch drawn as this place.
   const outOf = (stage.sections.find((q) => q.look === 'dish' && q.from < A.entryS) || {}).from;
@@ -760,11 +727,16 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
       if (scene.background) scene.background.copy(scene.fog.color);
       scene.environmentIntensity = lerp(0.5, 0.35, gone);
       renderer.toneMappingExposure = 1.15;
-      lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.key.intensity = lerp(1.35, 1.1, gone); lights.rim.intensity = 0.7; lights.fill.intensity = 0.25;
+      lights.hemi.intensity = lerp(0.95, 0.75, gone); lights.fill.intensity = 0.25;
       // Set each picture: on the path the place before it sets them too.
       lights.hemi.color.setRGB(0.42, 0.4, 0.68); lights.hemi.groundColor.setRGB(0.2, 0.11, 0.1);
-      lights.key.color.setRGB(1, 0.56, 0.32); lights.key.position.copy(keyAt);
-      lights.rim.color.setRGB(0.55, 0.62, 1); lights.rim.position.copy(rimAt);
+      // The key is the sun's, low at one side, until the shield is out; then
+      // the asteroid's burning, from overhead, and the last of the sun is the rim.
+      const burning = gone > 0.5, k = Math.abs(gone * 2 - 1);
+      lights.key.color.setRGB(1, burning ? 0.5 : 0.56, burning ? 0.27 : 0.32); lights.key.position.copy(burning ? rockAt : keyAt);
+      lights.key.intensity = (burning ? 1.25 : 1.35) * k;
+      if (burning) lights.rim.color.setRGB(1, 0.52, 0.42); else lights.rim.color.setRGB(0.55, 0.62, 1);
+      lights.rim.position.copy(burning ? keyAt : rimAt); lights.rim.intensity = 0.7 * k;
     }
 
     // The sky: cells go overhead once the arm is down, and all of them once the
@@ -776,8 +748,11 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     // In the last picture the asteroid is gone: it is what is falling.
     skyU.uSeen.value = since < 0 || end ? 0 : smooth(clamp((since - 0.8) / 2.4, 0, 1));
     // The rock: it grows as it comes, and on the climb past the far rim, as the mech goes up to it.
-    skyU.uGrow.value = Math.max(Math.min(1.1, 1 + Math.max(0, since) * 0.006),
-      past ? rockAngle(s, A.exitS) / ROCK_SEEN : 0);
+    asteroid.frame({
+      eye: EYE.copy(camera.position).applyMatrix4(inverse), dt, fade: skyU.uSeen.value, air: AIR, haze: 0.12,
+      veil: past ? 1 - smooth(clamp((s - A.exitS - 80) / 560, 0, 1)) : 1,      // the mech is up through the cloud before the climb has the rock
+      angle: Math.max(ROCK_SEEN * Math.min(1.1, 1 + Math.max(0, since) * 0.006), past ? rockAngle(s, A.exitS) : 0),
+    });
     skyU.uDim.value = end ? 1 : 1 - 0.25 * gone;
     night.uNight.value = end ? 1 : 0;
 
@@ -895,5 +870,6 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   const DOWN = { arm: 'down', fall: 'down', downT: -1 }, NIGHT = new THREE.Color(0.02, 0.03, 0.058);
 
   // ending: what render.js asks of the last picture (where to stand the camera), where there is one.
-  return { frame, consume, sky, ending };
+  // place: what it is as light goes (mood.js): another matter with the shield out.
+  return { frame, consume, sky, ending, get place() { return gone > 0.5 ? 'dish-bare' : 'dish'; } };
 }

@@ -660,14 +660,15 @@ export const SCENES = [
   // goes. Where both stand is the run's. The sky goes on going out while the
   // scene is up (fx.sky, art/dish.js), and stays as far gone after it. The
   // stone is up and on past the mount (ROCK_DIR): the first shot tilts from
-  // the last cells going out low down up to it. Cover may be anywhere about
+  // the last cells going out low down up to it, and the second is Rook's back
+  // from low down, small under it. Cover may be anywhere about
   // the mech, so it is seen from above or below.
   { id: 'sky-opens', stage: 6, on: 'aceup', where: { away: true }, delay: 1.2, beats: [
     { say: ['helm', 'SHIELD STATION. DISH DOWN. ROOK FRAME: TASK COMPLETE.'],
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [-12, -1.5, -4], lookOff: [-6, 14, 80], lookTo: [-10, 66, 48], fov: 66, time: 7 },
       pose: { rival: 'lookup', mech: 'still' }, fx: { sky: 0.6 } },
     { say: ['rook', 'Helm. The dish is down. When do you come for them?'],
-      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-9, -1, -7], to: [-8, -1.2, -6], lookOff: [0, -0.4, 0], fov: 34, time: 6 } },
+      shot: { at: 'rival', look: 'rival', frame: 'path', from: [-1.9, -1.5, -5.2], to: [-1.5, -1.6, -4.6], lookOff: [-1.3, 5.2, 2.4], fov: 56, fovTo: 52, time: 6 } },
     { say: ['helm', 'NO RECOVERY IS PLANNED. ELEVEN THOUSAND. ONE FRAME. COST ACCEPTED.'],
       shot: { at: 'rival', look: 'rival', frame: 'path', from: [-2, 3, -3], lookOff: [-14, 83, 55], fov: 18, fovTo: 13, time: 7 } },
     { say: ['lantern', 'Argent, we have a track. A stone the size of the Ilmara sea, and it is steered.'],

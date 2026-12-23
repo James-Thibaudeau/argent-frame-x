@@ -26,7 +26,7 @@
 // as the mech does, each in a sheath of fire with a streak behind it.
 //
 // The climb's sky is the dish's own (art/dish.js), its shield gone, with the
-// asteroid in it: in front of that, a body of its own the same size (rockAngle),
+// same asteroid in it (art/asteroid.js), the same size (rockAngle),
 // coming nearer all the way, its underside burning and the ship built into it
 // showing as it comes. The stones in the way (look 'stone') burn on their
 // undersides and trail fire up behind them.
@@ -46,7 +46,9 @@ import { CFG } from '../config.js';
 import { gapHalfWidth } from '../sim.js';
 import { buildRock } from './rock.js';
 import { buildDropship } from './dropship.js';
-import { ROCK_DIR, rockAngle, SKY_VERT, SKY_FRAG } from './dish.js';
+import { SKY_VERT, SKY_FRAG } from './dish.js';
+import { STARS_GL } from './stars.js';
+import { buildAsteroid, rockAngle, ROCK_DIR } from './asteroid.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -117,6 +119,7 @@ function veiled(material, uniforms) {
 // eye is over it, uS how high the shield is, uCell its cells' size, all in the
 // planet's own units (world units times k). The storm's top is the planet's face.
 const DROP_FRAG = `
+  ${STARS_GL}
   uniform float uTime, uH, uS, uAir, uIn, uDip, uRip, uSkin, uCell;
   uniform vec3 uSun, uFog; uniform vec2 uOff, uCross;
   varying vec3 vDir;
@@ -174,8 +177,7 @@ const DROP_FRAG = `
       col = mix(col, limb * (0.35 + 0.6 * uAir), pow(1.0 - face, mix(7.0, 2.5, uAir)));
     } else {
       col = vec3(0.003, 0.004, 0.012);
-      vec3 cellS = floor(d * 230.0);
-      col += vec3(0.85, 0.88, 1.0) * step(0.9965, hash(cellS)) * (0.4 + 0.6 * hash(cellS + 3.0)) * (1.0 - uAir) * smoothstep(0.0, 0.25, above);
+      col += vec3(0.85, 0.88, 1.0) * (stars(d, 150.0, 0.98) + stars(d, 50.0, 0.988)) * (1.0 - uAir) * smoothstep(0.0, 0.25, above);
       col += limb * exp(-max(above, 0.0) * mix(22.0, 4.0, uAir)) * (0.55 + 0.5 * uAir);
       col += vec3(0.04, 0.07, 0.17) * uAir * (1.0 - smoothstep(0.0, 1.4, above));
     }
@@ -320,7 +322,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   const DUSK = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
   const climbU = {
     ...shared, uSun: { value: DUSK }, uRock: { value: ROCK_DIR }, uGone: { value: 0.45 }, uDark: { value: 1e6 }, uSeen: { value: 1 },
-    uGrow: { value: 1 }, uDim: { value: 0.75 }, uDisc: { value: 1 }, uAlpha: { value: 1 }, uSmoke: { value: 0 }, uSmokeCol: { value: new THREE.Color() },
+    uDim: { value: 0.75 }, uAlpha: { value: 1 }, uSmoke: { value: 0 }, uSmokeCol: { value: new THREE.Color() },
   };
   const climbSky = new THREE.Mesh(new THREE.SphereGeometry(4300, 64, 32), new THREE.ShaderMaterial({
     uniforms: climbU, vertexShader: SKY_VERT, fragmentShader: CLIMB_FRAG, side: THREE.BackSide, depthWrite: false, fog: false, transparent: true,
@@ -697,58 +699,9 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     }
   }
 
-  // --- The asteroid, a body in the climb's sky, the size it is seen at (rockAngle) -------
-  const BODY_D = 2600;
-  const body = new THREE.Group();
-  body.renderOrder = -8;
-  const bodyMats = [];
-  {
-    const g = new THREE.IcosahedronGeometry(1, 48), a = g.attributes.position, heat = [], V = new THREE.Vector3();
-    for (let i = 0; i < a.count; i++) {
-      V.fromBufferAttribute(a, i);
-      const j = 1 + 0.16 * fbm3(V.x * 1.6 + 3, V.y * 1.6, V.z * 1.6, 5) + 0.05 * fbm3(V.x * 9, V.y * 9 + 5, V.z * 9, 3);
-      const down = -V.y;
-      V.multiplyScalar(j).multiply(new THREE.Vector3(1.18, 0.86, 1));
-      a.setXYZ(i, V.x, V.y, V.z);
-      const crack = smooth((vnoise(V.x * 7, V.y * 7, V.z * 7) - 0.5) / 0.25);
-      heat.push(smooth((down - 0.45) / 0.5) * (0.25 + 0.75 * crack) + 0.35 * crack * smooth((down - 0.1) / 0.4));
-    }
-    g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
-    g.computeVertexNormals();
-    const mat = heated(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.25, 0.23), roughness: 0.95, metalness: 0.05, flatShading: true, fog: false, transparent: true }), [1.3, 0.3, 0.05], burnU);
-    bodyMats.push(mat);
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -8;
-    body.add(m);
-    // The ship built into it, on the side the climb comes up under: plating in
-    // blocks, long decks, and red lamps.
-    const plate = new Mass(83), lampsM = new Mass(89), c0 = ROCK_DIR.clone().negate();
-    const t1 = new THREE.Vector3().crossVectors(c0, new THREE.Vector3(0, 1, 0)).normalize(), t2 = new THREE.Vector3().crossVectors(t1, c0);
-    let seed = 29; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    const surface = (d) => (1 + 0.16 * fbm3(d.x * 1.6 + 3, d.y * 1.6, d.z * 1.6, 5)) * 0.98;
-    const P3 = (o, u, v, w, a, b, c) => { const p = o.clone().addScaledVector(u, a).addScaledVector(v, b).addScaledVector(w, c); p.multiply(new THREE.Vector3(1.18, 0.86, 1)); return [p.x, p.y, p.z]; };
-    for (let i = 0; i < 70; i++) {
-      const ang = Math.sqrt(rnd()) * 0.45, rot = rnd() * TAU;
-      const d = c0.clone().addScaledVector(t1, Math.cos(rot) * ang).addScaledVector(t2, Math.sin(rot) * ang).normalize();
-      const u = new THREE.Vector3().crossVectors(d, t2).normalize(), v = new THREE.Vector3().crossVectors(u, d);
-      const o = d.clone().multiplyScalar(surface(d)), long = rnd() < 0.25;
-      const hu = long ? 0.12 + rnd() * 0.1 : 0.015 + rnd() * 0.035, hv = long ? 0.012 + rnd() * 0.01 : 0.015 + rnd() * 0.03, hh = 0.02 + rnd() * 0.035;
-      const box = [];
-      for (const c of [0, 1]) for (const b of [0, 1]) for (const a of [0, 1]) box.push(P3(o, u, v, d, a ? hu : -hu, b ? hv : -hv, c ? hh : -0.04));
-      plate.box(box, rnd() < 0.5 ? [0.42, 0.42, 0.46] : [0.3, 0.3, 0.33]);
-      if (rnd() < 0.6) {
-        const lamp = [];
-        for (const c of [0, 1]) for (const b of [0, 1]) for (const a of [0, 1]) lamp.push(P3(o, u, v, d, (a ? 1 : -1) * 0.004 + hu * 0.7, (b ? 1 : -1) * 0.004, hh + (c ? 0.006 : 0)));
-        lampsM.box(lamp, [2.6, 0.3, 0.12]);
-      }
-    }
-    const pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3, fog: false, transparent: true, emissive: new THREE.Color(0.09, 0.03, 0.02) });
-    const lm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true });
-    bodyMats.push(pm, lm);
-    for (const m of [mat, pm]) m.userData.tone = m.color.clone();
-    for (const mm of [plate.mesh(pm), lampsM.mesh(lm)]) { mm.renderOrder = -8; body.add(mm); }
-  }
-  body.visible = false;
-  own.add(body);
+  // --- The asteroid, in the climb's sky, the size it is seen at (rockAngle) ----------------
+  const asteroid = buildAsteroid(), AIR = new THREE.Color(0.05, 0.045, 0.1);
+  own.add(asteroid.root);
 
   // --- Each picture -------------------------------------------------------------------
   const foe = { tint: 1, lamp: 1 };
@@ -796,7 +749,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     if (both.visible) { splitFrame(sim); fieldFrame(sim); }
     if (inCore) {
       // The core lights itself: only the seam's sky, behind it.
-      dropSky.visible = climbSky.visible = body.visible = false; rock.sky.visible = true;
+      dropSky.visible = climbSky.visible = asteroid.root.visible = false; rock.sky.visible = true;
       column.visible = sheath.visible = false;
       rock.frame(sim, dt);
       return;
@@ -959,20 +912,16 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     climbSky.visible = climb && into < 1;
     rock.sky.visible = near && into > 0;
     climbU.uAlpha.value = 1 - into;
-    const grow = bodyAngle(s);
-    climbU.uGrow.value = Math.sin(grow) / 0.045 * 0.82;          // inside the body's edge: only its glow and its tail show
     climbU.uSeen.value = 1 - smoke; climbU.uDim.value = 0.75 * (1 - 0.55 * smoke);
     climbU.uSmoke.value = smoke; climbU.uSmokeCol.value.copy(scene.fog.color);
-    const fade = (1 - 0.5 * smoke) * (1 - between(s, LOST));       // dimmed by its smoke, then lost in it
-    body.visible = climb && s > ROCKFALL - 30 && fade > 0;
-    if (body.visible) {
-      body.position.copy(camera.position).addScaledVector(ROCK_DIR, BODY_D);
-      body.scale.setScalar(BODY_D * Math.sin(grow));
-      // Close to, it is as dark as the cliff that comes out of its smoke.
-      const dark = 1 - 0.5 * smooth((s - CLOSE) / (FILLS - CLOSE));
-      for (const m of bodyMats) { m.opacity = fade; if (m.userData.tone) m.color.copy(m.userData.tone).multiplyScalar(dark); }
-      burnU.uBurn.value = 0.8 + 0.2 * Math.sin(clock * 1.7);
-    }
+    // Dimmed by its smoke, then lost in it; and close to, as dark as the cliff that comes out of that.
+    const close = smooth((s - CLOSE) / (FILLS - CLOSE));
+    burnU.uBurn.value = 0.8 + 0.2 * Math.sin(clock * 1.7);
+    asteroid.frame({
+      eye: camera.position, dt, angle: bodyAngle(s), air: C.copy(AIR).lerp(scene.fog.color, Math.min(1, smoke * 3)),
+      haze: Math.max(0.12 * (1 - close), 0.92 * smoke), dark: 1 - 0.45 * close, burn: (1 - smoke) ** 2,
+      fade: climb && s > ROCKFALL - 30 ? 1 - between(s, LOST) : 0,
+    });
     tailU.uOn.value = 1;
   }
 

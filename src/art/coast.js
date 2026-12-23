@@ -17,6 +17,7 @@
 // metal and lamps for the things here that are made of metal.
 
 import * as THREE from 'three';
+import { STARS_GL } from './stars.js';
 import { CFG } from '../config.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gapHalfHeight, gapMidY } from '../sim.js';
@@ -300,11 +301,7 @@ function buildSky() {
     fragmentShader: `
       uniform vec3 uTop, uHor, uFog, uSun, uSunCol, uCloud; uniform float uClouds, uStars, uTime; varying vec3 vDir;
       ${NOISE_GLSL}
-      float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float stars(vec3 d, float scale, float rare) {
-        vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5;
-        return smoothstep(rare, 1.0, hash3(id)) * smoothstep(0.3, 0.0, length(f)) * (0.5 + 2.0 * hash3(id + 7.0));
-      }
+      ${STARS_GL}
       void main() {
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0);
@@ -319,7 +316,7 @@ function buildSky() {
         float c = smoothstep(0.5, 0.78, fbm(q * vec2(0.9, 1.5) + vec2(uTime * 0.004, 3.0))) * smoothstep(0.015, 0.2, d.y) * uClouds;
         col = mix(col, uCloud * (0.55 + 0.45 * up) + uSunCol * (pow(sd, 3.0) * 0.45 + low * pow(along, 3.0) * 0.25), c * 0.85);
         col += uSunCol * pow(sd, 1500.0) * 6.0 * (1.0 - c);
-        col += (vec3(0.8, 0.9, 1.0) * stars(d, 210.0, 0.985) + vec3(1.0, 0.85, 0.7) * stars(d, 85.0, 0.992) * 1.5) * uStars * smoothstep(0.0, 0.2, d.y) * (1.0 - c);
+        col += (vec3(0.8, 0.9, 1.0) * stars(d, 210.0, 0.996) + vec3(1.0, 0.85, 0.7) * stars(d, 85.0, 0.997) * 1.5) * uStars * smoothstep(0.0, 0.2, d.y) * (1.0 - c);
         // Below the horizon it is the haze, where the sea runs out.
         col = mix(col, uFog, smoothstep(0.0, -0.04, d.y));
         gl_FragColor = vec4(col, 1.0);

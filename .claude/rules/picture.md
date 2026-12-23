@@ -25,6 +25,8 @@ paths:
   - `material.userData.finish` is the wear a standard material is given
     (`FINISH` in `src/art/surface.js`; false for none), and `flat` keeps it from
     casting a shadow.
+  - Stars in a sky are `STARS_GL` in `src/art/stars.js`, for every place (the
+    check says so).
   - Noise in a shader that is to look smooth changes each frame (`gTick`);
     dots fixed to the screen's pixels stay dots.
 - How much of each effect a place has is `MOODS` in `src/art/mood.js`, one for

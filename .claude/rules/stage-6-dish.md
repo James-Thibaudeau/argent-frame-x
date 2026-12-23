@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/{dish,fins,rival}.js"
-  - "src/art/{dish,cut}.js"
+  - "src/art/{dish,asteroid,cut}.js"
   - "docs/plan/stage-6.md"
 ---
 
