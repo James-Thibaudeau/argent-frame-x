@@ -23,6 +23,118 @@ here is finished, take it out and put what was settled in its own section.
 - **Performance** on real phones: the picture has a tier for them (`?gfx=low`)
   and draws smaller when frames come late, but it has only been timed on a Mac.
 
+### The picture
+
+How the picture is made is done (Art direction, Light; `src/art/post.js`):
+light from the place itself, shadows, reflections, air, anti-aliasing, motion
+blur. What it shows is now what holds it back. This is the order to better it
+in, from every stage looked at and timed on 23 December 2026: what is on the
+screen most and looks weakest first, but for the asteroid's scene, which goes
+before them all. Each number is a pull request of its own.
+
+**Rules for all of it**
+
+- Shots, marks and the reticle read first. Nothing here may hide one, and what
+  is new is looked at in a fight, at 1.6x.
+- The simulation is not touched: a place's boxes stay where they are, and what
+  is drawn fills them, so that cover looks like cover.
+- It pays its way: the high tier under 10 ms a frame at 1440x810, and the low
+  tier under 9 ms on a high-density screen, on the Mac timed so far. Over that
+  already: stage 2's canopy (10.4) and stage 4's flank (10.1, and 18 for the
+  slowest frames in twenty). Each new effect says what the low tier does
+  instead.
+- Big, then middling, then small: a place wants a few large shapes, some
+  between, and fine detail only here and there. Most places have the first and
+  the last.
+
+**The order**
+
+1. **The tools to see it by.** A script in `tools/` that photographs the same
+   moments of every stage, puts them beside the last set, and times them. It
+   exists only as a working script; everything below is judged with it.
+2. **The asteroid's scene** (`sky-opens`, stage 6: the dish is down and the
+   sky opens on what it kept off). The worst picture in the game, at the moment
+   the story turns on. The asteroid is not a thing but a soft-edged disc
+   painted in the sky's shader (`src/art/dish.js`), with a blurred grey pattern
+   on it, under a plain orange haze; then the shot closes in on it with a long
+   lens, 18 degrees to 13, and there is nothing there to see. The stars round it
+   are squares as wide as the asteroid's rim.
+   - The asteroid as a real body, as the climb after it already has
+     (`src/art/starfall.js`: broken rock, cracks that glow, the ship built into
+     it with its plating and red lamps), in the scene and in the sky of the
+     fight's end, the same rock in both.
+   - Its fire: white at the front, breaking up as it goes back, pieces coming
+     off it and trailing their own; round stars, small, that it puts out.
+   - The shot: something to give its size (the shield's last cells going out in
+     front of it, cloud under it lit by it), and its light on the ground, the
+     dish and the two mechs, who look up at it.
+   - The ground in the same scene: the relief that came with the new picture
+     repeats on it like an egg box where the light is low. Finer and fainter,
+     and every other floor looked at for the same.
+   - Done when the closest shot holds up as a still at full size.
+3. **The mech in flight,** on the screen all the time.
+   - *Thrusters:* the trail is one round puff a frame from each nozzle, so at
+     speed it is a string of beads. Make it the long ribbon the art direction
+     asks for (`fx.ribbon()`, which the lasers have), with a hot core at the
+     nozzle, longer in a boost, a burst on a dash, and the air wavering behind
+     it (the heat haze's pass).
+   - *Its outline:* against sand, sky and the white core it is a dark shape
+     with its form lost. A light from behind it, in the sky's colour, as strong
+     as the place asks (`rim` in `MOODS`), so that its edges stand out by day
+     and by night.
+   - *Speed lines:* the same thin blue lines everywhere, which read as
+     scratches by day. Each place's own instead, soft and as long as the speed:
+     dust, spray, leaves, rain, snow, embers.
+4. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
+   second, and by day hardly that: all of `fx.js` is light added to the
+   picture, so nothing in it can be dark.
+   - A second kind of particle, lit by the place, that covers what is behind it
+     and is soft where it meets things: fire that turns to smoke, and hangs.
+   - Pieces: a few plates of the thing itself, tumbling, with shadows.
+   - Light: a blast, a muzzle and a passing shot light what is near them, eight
+     at most, worked out from the solid pass, so that no material is touched.
+   - Three sizes: a flyer, a gunship, a boss. Marks burnt where it hits a wall
+     or the ground.
+5. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
+   cubes, near ones in pale patchwork and far ones plain black, and its floor
+   is small plates all of one size. Give it shapes that say what it is (docks,
+   tanks, masts, cranes, a spine), large plain plates between the busy ones,
+   and lamps and the planet's light on the far towers.
+6. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles, nearly
+   three times any other place, and is the slowest, for smooth green lumps on bare dark
+   ground. Leaves on the near crowns and simpler far ones, so that it costs
+   less than now; undergrowth in the gaps; wind; shafts of light in the deep
+   wood. On the beach the sand ends in a ruled line and smears into brown: a
+   wet strip, ripples, stones, and waves that break and run up it. The
+   beachhead's smoke stands over it as flat tan strips.
+7. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
+   soft at the edge, lit through by the key light and the lightning, and still
+   plainly solid. The stones' rock shows its tile, and their fire is a plain
+   cone: rock of two sizes, glowing at the front, shedding pieces, with a
+   ragged tail. The dish's plateau is bare and its mountains soft: snow blown
+   across it, drifts against the buildings, sharper ridges.
+8. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
+   coasts and roads, thick to thin. The fleet is boxes with two white squares:
+   prows, decks, and plumes behind the engines. The flank is one flat wall:
+   deep trenches, gun decks and overhangs, and cheaper than now.
+9. **Stage 5's train and storm.** The dunes are the best ground in the game.
+   The freight cars' tops are dark and blank, the storm ahead shows its tile,
+   and the train's plume of dust over the mesa is a flat disc. Loads, ladders
+   and worn paint on the cars; sand streaming off their edges and the dunes'
+   crests; a storm wall that rolls, with lightning in it.
+10. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
+    the signs' colours on the wet road, ripples and splashes in the puddles,
+    steam from the grates, cloth and cables that move.
+11. **The bosses close up.** The crab is one flat rust and the walker one flat
+    red: worn edges, bare metal at the joints, heat round the vents, and damage
+    that shows as each part goes.
+12. **The scenes and the hangar.** What is not looked at out of focus, in scenes
+    and the hangar only; a softer key light on whoever speaks. The hangar as a
+    place (Open questions).
+
+**Small, with whichever comes first:** one star function for all (five places
+each have their own); the core's roof light, which is plain white from below.
+
 ### To try by hand
 
 Nearly every number was set by the test pilot, not by a person.
@@ -61,6 +173,17 @@ Nearly every number was set by the test pilot, not by a person.
   threat.
 - Whether the ground in an arena should give more, such as a faster boost
   recharge, so that landing is a choice with a reason.
+
+**The picture**
+
+- Whether everything stays made in code. Photographed rock, bark and sand, free
+  to use, would better stages 2 and 6 soonest, but they are files to load and
+  another look beside the drawn ones. Proposed: stay in code, and look again if
+  the forest falls short.
+- Whether the hangar should be a bay of its own; now the mech hangs over
+  stage 1's hull. Proposed: yes, but last.
+- Whether enemy shots should keep their plain pink ball, which reads well.
+  Proposed: keep the colour and size, and give only the big ones a shape.
 
 **Stage 2**
 
