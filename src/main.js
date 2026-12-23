@@ -485,7 +485,8 @@ function after(dt, quiet = false) {
 let last = performance.now(), acc = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // Never backwards: the first frame can be stamped earlier than `last` was read.
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   advance(dt);
 }

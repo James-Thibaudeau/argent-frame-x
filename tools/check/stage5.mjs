@@ -223,6 +223,8 @@ import { ok, run, seatOf, clamp, DT, NONE, root } from './kit.mjs';
     .concat(Object.values(ARENAS).map((a) => a.look), Object.values(PATHS).map((q) => q.look)).filter(Boolean));
   ok('every place says how its light behaves (MOODS in src/art/mood.js)', [...placeLooks].every((l) => MOODS[l]), [...placeLooks].filter((l) => !MOODS[l]).join());
   ok('...and how strongly the mech\'s edges are lit from behind there', Object.values(MOODS).every((m) => m.rim >= 1 && m.rim <= 6), Object.entries(MOODS).filter(([, m]) => !(m.rim >= 1 && m.rim <= 6)).map(([k]) => k).join());
+  // The first frame can be stamped before the page read its clock (main.js draws, so it is read as text too).
+  ok('a frame\'s time never runs backwards (frame() in src/main.js)', /const dt = Math\.max\(0, Math\.min\(0\.1, \(now - last\) \/ 1000\)\);/.test(readFileSync(path.join(root, 'src/main.js'), 'utf8')));
   // What streams past with speed: read as text, since drift.js draws and so needs three.js.
   const drift = readFileSync(path.join(root, 'src/art/drift.js'), 'utf8'), table = (name) => (drift.match(new RegExp(`const ${name} = \\{([\\s\\S]*?)\\n\\};`)) || ['', ''])[1];
   const airKinds = new Set([...table('KINDS').matchAll(/^ {2}(\w+):/gm)].map((m) => m[1])), drifts = Object.fromEntries([...table('DRIFTS').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
