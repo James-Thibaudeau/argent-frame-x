@@ -98,7 +98,8 @@ const VARIANT = {
   elite: { tint: new THREE.Color(2.6, 1.7, 0.6), lamp: 1.9, size: 1.14 },
 };
 
-export async function createView(canvas, stage, rail) {
+// graphics: the tier of the picture, or 'auto' (src/art/quality.js).
+export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMappingExposure = 1.15;
 
@@ -132,7 +133,7 @@ export async function createView(canvas, stage, rail) {
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
   // The picture is made there: light, shadow, reflections, and all that is done to it after (src/art/post.js).
-  const post = createPost(renderer, scene, camera, { lights, scenery: world.scenery }), picture = { at: new THREE.Vector3(), place: '', closed: false };
+  const post = createPost(renderer, scene, camera, { lights, scenery: world.scenery, wanted: graphics }), picture = { at: new THREE.Vector3(), place: '', closed: false };
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
