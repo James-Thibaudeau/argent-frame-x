@@ -44,7 +44,7 @@ import { SCISSOR_CLEAR, bears as crabBears, crabWarning, lensOf, onShell } from 
 import { DISH_ATTACKS, cutHits, dishWarning, inFan, inMark, shake, underBowl } from '../src/dish.js';
 import { PAD, PAD_FAMILIES, padFamily, controlText, createTriggers, stickVector, rockerLabel, dashGauge, lockGauge, lockDashes, fullscreenLabel } from '../src/controls.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
-import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
+import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu, GRAPHICS, STORY, OPTIONS, nextChoice } from '../src/save.js';
 import { SUITES, RIG, trackOf, notesAt, toneOf, createScore, intensity, scene } from '../src/score.js';
 import { MOODS } from '../src/art/mood.js';
 import { TIERS } from '../src/art/quality.js';
@@ -5918,7 +5918,7 @@ for (const throttle of [-1, 0, 1]) {
   };
   for (const d of devices) {
     const t = controlText(d), who = d.kind === 'gamepad' ? d.pad : d.kind;
-    const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.hangar, t.hangarKeys, t.stages, t.stagesKeys, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
+    const said = [t.title, t.start, t.launch, t.resume, t.retry, t.again, t.hangar, t.hangarKeys, t.stages, t.stagesKeys, t.options, t.optionsKeys, t.sideOn, t.autopilot, t.arena(false), t.arena(true),
       ...t.rows.flatMap((r) => [r.text, r.label || '', ...(r.keys || [])])];
     ok(`${who}: nothing it says about the controls is missing`, said.every((v) => typeof v === 'string' && !/undefined|null/.test(v)));
     ok(`${who}: every row has keys or a heading, and says what they do`, t.rows.length >= 5 && t.rows.every((r) => (r.label || r.keys.length) && r.text));
@@ -5934,6 +5934,7 @@ for (const throttle of [-1, 0, 1]) {
       && (d.kind === 'touch' ? /Dash/.test(t.downNote) : t.downNote.includes(d.kind === 'gamepad' ? NAMES_OF(d.pad).dash : 'Shift')), t.downNote);
     ok(`${who}: it says how to reach the hangar and how to use it`, !!t.hangarKeys && (d.kind === 'touch' ? !t.hangar : !!t.hangar));
     ok(`${who}: ...and the stage menu`, !!t.stagesKeys && (d.kind === 'touch' ? !t.stages : !!t.stages) && t.stages !== t.hangar || d.kind === 'touch');
+    ok(`${who}: ...and the options, and the way back from them`, !!t.optionsKeys && (d.kind === 'touch' ? !t.options : !!t.options && !t.optionsKeys.includes('undefined') && new Set([t.options, t.stages, t.hangar]).size === 3));
   }
   // The same button, by the name printed on it.
   const fire = (pad) => controlText({ kind: 'gamepad', pad }).rows[2].keys[0];
@@ -5941,8 +5942,10 @@ for (const throttle of [-1, 0, 1]) {
   ok('the bottom face button fires, whatever it is called', fire('xbox') === 'A' && fire('switch') === 'B' && fire('dualsense') === '✕');
   ok('pause is named as on the pad in hand', /Menu/.test(pauseLine('xbox')) && /\+/.test(pauseLine('switch')) && /Options/.test(pauseLine('dualshock')));
   // The top face button launches the lasers in play and works the cards.
-  const { RESTART, ...inPlay } = PAD;
-  ok('no gamepad button has two jobs at once', new Set(Object.values(inPlay)).size === Object.keys(inPlay).length && RESTART === PAD.LASERS);
+  // So do the left and right ones: they open the options and leave them.
+  const { RESTART, OPTIONS: OPENS, BACK, ...inPlay } = PAD;
+  ok('no gamepad button has two jobs at once', new Set(Object.values(inPlay)).size === Object.keys(inPlay).length && RESTART === PAD.LASERS && OPENS === PAD.BLADE && BACK === PAD.DASH);
+  ok('...nor on a card', new Set([PAD.FIRE, RESTART, OPENS, BACK, PAD.CAMERA, PAD.PAUSE]).size === 6);
   for (const d of devices) ok(`${d.kind === 'gamepad' ? d.pad : d.kind}: it says how to launch the lasers`, controlText(d).rows.some((r) => /lasers/i.test(r.text) && r.keys));
   // The blade: its own key and button; on a touch screen it swings by itself, with the firing.
   for (const d of devices) ok(`${d.kind === 'gamepad' ? d.pad : d.kind}: it says how the blade is swung`, controlText(d).rows.some((r) => /blade/i.test(r.text) && r.keys));
@@ -6213,6 +6216,25 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   ok('there is a migration from every version to the next', Array.from({ length: SAVE_VERSION - 1 }, (_, i) => i + 1).every((v) => typeof MIGRATIONS[v] === 'function'));
   ok('a save too old to read gives a fresh one', migrate({ v: 0, salvage: 500 }, steps, 3).salvage === 0);
   ok('storage that refuses is survived', storeSave({ setItem() { throw new Error('full'); } }, mine) === false && storeSave(null, mine) === false && loadSave({ getItem() { throw new Error('no'); } }).salvage === 0 && loadSave(null).salvage === 0);
+}
+
+// --- The options ----------------------------------------------------------------
+{
+  const fresh = freshSave(), [graphics, story] = ['graphics', 'story'].map((id) => OPTIONS.find((o) => o.id === id));
+  ok('every option is a thing the save holds, with a word on each choice', OPTIONS.length === 2 && OPTIONS.every((o) => o.name && o.choices.includes(fresh[o.id]) && o.choices.every((c) => o.does[c]) && Object.keys(o.does).length === o.choices.length));
+  ok('the picture\'s quality is what suits the device, or any tier there is', GRAPHICS.join() === ['auto', ...Object.keys(TIERS)].join() && graphics.choices === GRAPHICS && fresh.graphics === 'auto' && story.choices === STORY);
+  ok('a choice is kept, and one that is not known goes back to what it was at first', GRAPHICS.every((g) => migrate({ v: SAVE_VERSION, graphics: g }).graphics === g) && ['best', 3, null, 'constructor'].every((g) => migrate({ v: SAVE_VERSION, graphics: g }).graphics === 'auto'));
+  const v5 = migrate({ v: 5, salvage: 70, parts: { frame: 2 }, runs: 3, clears: 1, stages: [{ clears: 1, best: 900 }], seen: ['deck-meet'], story: 'radio' });
+  ok('a save from before the options keeps everything, and gains them', v5.v === SAVE_VERSION && v5.salvage === 70 && v5.parts.frame === 2 && v5.stages[0].best === 900 && v5.seen.join() === 'deck-meet' && v5.story === 'radio' && v5.graphics === 'auto');
+  const at = (g) => ({ ...fresh, graphics: g });
+  ok('left and right go along the choices and stop at the ends', nextChoice(at('auto'), graphics, 1) === 'low' && nextChoice(at('high'), graphics, -1) === 'medium' && nextChoice(at('auto'), graphics, -1) === 'auto' && nextChoice(at('ultra'), graphics, 1) === 'ultra');
+  ok('...and the fire button goes round them', nextChoice(at('ultra'), graphics, 1, true) === 'auto' && nextChoice(at('low'), graphics, 1, true) === 'medium');
+  // A tier is changed while the game runs: what is made to a tier's measure is
+  // made in build() and let go of there, and nowhere else.
+  const post = readFileSync(path.join(root, 'src/art/post.js'), 'utf8'), from = post.indexOf('  function build(next) {'), to = post.indexOf('\n  }\n', from);
+  const sized = /(?:CORNERS|MIRROR|AIR|JOIN|BLUR)\(q\)|create(?:Probe|Shadows|Pace)\(/g;
+  ok('all that hangs on the tier is made anew when another is chosen', from > 0 && (post.slice(from, to).match(sized) || []).length === 8 && !sized.test(post.slice(0, from) + post.slice(to))
+    && ['probe', 'shadows', 'pace'].every((k) => post.slice(from, to).includes(`${k}.dispose()`)));
 }
 
 // --- Which stages are open ------------------------------------------------------

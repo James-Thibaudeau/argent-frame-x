@@ -4,8 +4,9 @@
 // itself, and `autoBlade` its blade swinging by itself. One-off keys (camera, restart,
 // pause...) go to the handlers passed in, as do the things a list on a card
 // needs: menu(-1 or 1) to move up or down it, side(-1 or 1) to move left or
-// right, and confirm() to take what is chosen; and hangar() and stages(), to
-// open the hangar and the stage menu, which answer true if they did (the press
+// right, and confirm() to take what is chosen; and hangar(), stages() and
+// options(), to open the hangar, the stage menu and the options (which options()
+// leaves as well, and back()), which answer true if they did (the press
 // then does nothing else); and tap(), for a press of the screen or the mouse
 // anywhere, which a cutscene takes for the fire control. It also keeps track of which device
 // was used last, so the game can name the right buttons: `device` is
@@ -49,6 +50,7 @@ export function createInput(handlers = {}) {
     use('keyboard');
     if (e.code === 'KeyH' && handlers.hangar?.()) return;
     if (e.code === 'KeyT' && handlers.stages?.()) return;
+    if (e.code === 'KeyO' && handlers.options?.()) return;
     handlers.any?.();
     if (e.code === 'KeyW' || e.code === 'ArrowUp') handlers.menu?.(-1);
     else if (e.code === 'KeyS' || e.code === 'ArrowDown') handlers.menu?.(1);
@@ -129,11 +131,13 @@ export function createInput(handlers = {}) {
       padBusy = nowBusy;
       const now = pad.buttons.map((q) => q.pressed);
       if (now[PAD.PAUSE] && !padButtons[PAD.PAUSE]) handlers.start?.();
-      // The camera button may open the stage menu, and the top face button the
-      // hangar; if one does, that is all it does.
+      // The camera button may open the stage menu, the top face button the
+      // hangar and the left one the options, which the right one leaves; if one
+      // does, that is all it does.
       const menuUp = now[PAD.CAMERA] && !padButtons[PAD.CAMERA] && handlers.stages?.();
       if (!menuUp && now[PAD.CAMERA] && !padButtons[PAD.CAMERA]) handlers.camera?.();
-      const took = menuUp || now[PAD.RESTART] && !padButtons[PAD.RESTART] && handlers.menuRestart?.();
+      const took = menuUp || now[PAD.RESTART] && !padButtons[PAD.RESTART] && handlers.menuRestart?.()
+        || now[PAD.OPTIONS] && !padButtons[PAD.OPTIONS] && handlers.options?.() || now[PAD.BACK] && !padButtons[PAD.BACK] && handlers.back?.();
       if (!took && now.some(Boolean) && !padButtons.some(Boolean)) handlers.any?.();
       if (now[PAD.FIRE] && !padButtons[PAD.FIRE]) handlers.confirm?.();
       // Up and down a list: the d-pad, or the stick pushed well over.

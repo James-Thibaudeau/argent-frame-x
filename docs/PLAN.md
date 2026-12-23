@@ -13,9 +13,7 @@ here is finished, take it out and put what was settled in its own section.
 
 ### To build
 
-- **An options menu.** The story option (full, radio, off) is only in the
-  address until there is one. Lines in a scene that move on by themselves are
-  an option for it.
+- **More for the options menu:** lines in a scene that move on by themselves.
 - **Credits,** and whatever else follows the last picture.
 - **Smaller things:** stage 2's barrage scaled with threat; the sound of stage
   5's wheels on the rail joints (proposed: in time with the path's tune); a
@@ -417,6 +415,15 @@ parts.
   T on the keyboard, the camera button on a gamepad, a button on the card on
   touch. A stage is chosen with the four directions and the fire button, or by
   tapping or clicking it.
+- **The options** open from any card and go back to that card: O on the
+  keyboard, the left face button on a gamepad (the right one goes back), a
+  button on the card on touch. Up and down choose a row, left and right change
+  it, and any choice can be tapped or clicked. There are two: the picture's
+  quality (what suits the device, or one of the four tiers) and the story. A
+  choice works at once and is kept in the save. The card stands to the right,
+  so that the picture it changes is in view; a paused run stays where it is.
+  A tier chosen by hand still draws smaller when frames come late, within its
+  own limits: only `?gfx=` holds it at full size.
 
 ## Making 3D readable
 
@@ -3107,7 +3114,7 @@ is read at the player's pace.
   the script.
 - **The words** come up in the box between the bars, quickly, a letter at a
   time. The fire control finishes the line, and then takes the next. Nothing
-  moves on by itself (an option for that can come with the options).
+  moves on by itself (an option for that can come).
 - **Skipping:** the dash control, held for half a second, with a ring that
   fills. A scene the save has seen before is skipped by one press. On a
   touch screen a tap anywhere is the fire control and there is a Skip button
@@ -3133,8 +3140,8 @@ is read at the player's pace.
   same one each time, so that the voice is known before it is named.
   (`docs/MUSIC.md`, Cutscenes and the radio.)
 - **The option:** story in full, radio only, or off. Orders are always
-  shown. The save keeps it, and until there are options it is set from the
-  address: `?story=full`, `?story=radio`, `?story=off`.
+  shown. The save keeps it. It is set in the options, or from the address:
+  `?story=full`, `?story=radio`, `?story=off`.
 
 ### The script
 
@@ -3675,8 +3682,8 @@ is where the building differs from what is written above, or adds to it.
   it fell).
 - In a scene, shots in the air and their halos, the reticle, the mech's
   drop-line and the ring under it are not drawn.
-- The story option has no menu yet: `?story=full`, `radio` or `off` sets it
-  and the save keeps it.
+- The story option is in the options menu; `?story=full`, `radio` or `off`
+  sets it as well, and the save keeps it.
 - The HUD's bars name the rival's frame Rook Frame (Rook, in the hall), and
   the crab Helm once its face is open.
 - A call that is being said when a scene comes up goes into the scene

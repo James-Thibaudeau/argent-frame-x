@@ -20,7 +20,8 @@
 //              a hit, and fades to white and black
 //
 // How much of each is right for a place is in mood.js, and what a device can
-// afford in quality.js.
+// afford in quality.js. The tier can be changed while the game runs (choose()):
+// what depends on it is made in build(), and all else is kept.
 //
 // The heat haze, where a place asks for it (`haze`, 0 to 1: stage 5's desert):
 // what is far off and low by the horizon wavers, rising, and in a thin band
@@ -36,7 +37,7 @@ import { makePass, makeTarget } from './screen.js';
 import { createProbe } from './probe.js';
 import { createShadows } from './shadows.js';
 import { createMood } from './mood.js';
-import { createPace, pickQuality } from './quality.js';
+import { createPace, fixedQuality, pickQuality } from './quality.js';
 
 const SHUTTER = 1 / 120;               // seconds the shutter is open: half of a frame at 60 a second
 const LONGEST = 0.022;                 // the longest a blur gets, of the picture's height
@@ -541,30 +542,25 @@ const AHEAD = new THREE.Vector3(), SIDE = new THREE.Vector3(), P = new THREE.Vec
 const M4 = new THREE.Matrix4(), ORIGIN = new THREE.Vector3();
 
 // lights: what addLights (lighting.js) gave. scenery: the scene's children
-// that are the place itself (nothing else is reflected from the probe).
-export function createPost(renderer, scene, camera, { lights, scenery = NONE, quality = pickQuality(renderer) }) {
-  const gl = renderer.getContext(), q = quality;
+// that are the place itself (nothing else is reflected from the probe). wanted:
+// the tier, as pickQuality takes it; the address goes before it.
+export function createPost(renderer, scene, camera, { lights, scenery = NONE, wanted = 'auto' }) {
+  const gl = renderer.getContext(), studio = scene.environment;
   scene.matrixWorldAutoUpdate = false;           // once a frame, below, not once for each time it is drawn
-  const gbuffer = createGBuffer(renderer, scene), probe = createProbe(renderer, scene, scene.environment, { size: q.probe }), shadows = createShadows(renderer, scene, { size: q.shadow });
-  const mood = createMood(), pace = createPace(renderer, q);
-  const [near, wide] = shadows.maps;
+  const gbuffer = createGBuffer(renderer, scene), mood = createMood();
+  // What the tier decides: see build().
+  let q = null, probe = null, shadows = null, pace = null, near = null, wide = null;
 
   const eye = new THREE.Vector4(), wasEye = FRAME.gWasEye.value, turn = new THREE.Matrix3(), world = new THREE.Matrix3(), key = new THREE.Vector3();
   const inSize = new THREE.Vector4(), outSize = new THREE.Vector4(), clip = new THREE.Vector2(), jitter = new THREE.Vector2(), toNear = new THREE.Matrix4(), toWide = new THREE.Matrix4(), tick = { value: 0 };
-  const E = { value: eye }, IN = { value: inSize }, OUT = { value: outSize }, CLIP = { value: clip }, K = { value: key }, NEAR = { value: near.target.depthTexture }, WIDE = { value: wide.target.depthTexture }, TO_NEAR = { value: toNear }, TO_WIDE = { value: toWide };
+  const E = { value: eye }, IN = { value: inSize }, OUT = { value: outSize }, CLIP = { value: clip }, K = { value: key }, NEAR = { value: null }, WIDE = { value: null }, TO_NEAR = { value: toNear }, TO_WIDE = { value: toWide };
   const tex = () => ({ value: null }), T = { colour: tex(), surface: tex(), motion: tex(), depth: tex(), far: tex(), swift: tex(), half: tex(), corners: tex(), mirror: tex(), air: tex(), seen: tex(), lit: tex(), light: tex() };
   const passes = {
     far: makePass({ tDepth: T.depth, tMotion: T.motion, tSurface: T.surface, uClip: CLIP, uEye: E, uWasEye: { value: wasEye }, uTurn: { value: turn } }, FAR),
     half: makePass({ tFar: T.far }, HALF),
-    corners: makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tMotion: T.motion, uSize: IN, uKey: K, uClip: CLIP, uEye: E, uTick: tick }, CORNERS(q)),
     even: makePass({ tFrom: null }, EVEN),
-    mirror: q.ssr ? makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tSwift: T.swift, tSeen: T.seen, uSize: IN, uEye: E, uTick: tick, uSharp: 1 }, MIRROR(q)) : null,
-    air: q.air ? makePass({ tFar: T.far, tWide: WIDE, uSize: IN, uToWide: TO_WIDE, uKey: K, uMist: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector3() }, uThick: { value: new THREE.Vector2() }, uUp: { value: new THREE.Vector4() }, uEye: E, uTick: tick }, AIR(q)) : null,
-    join: makePass({ tColour: T.colour, tSurface: T.surface, tMotion: T.motion, tFar: T.far, tCorners: T.corners, tMirror: T.mirror, tAir: T.air, tNear: NEAR, tWide: WIDE, tEnv: probe.env.texture, uToNear: TO_NEAR, uToWide: TO_WIDE,
-      uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uEnvTop: probe.env.texture.mipmaps.length - 1, uEye: E, uTick: tick }, JOIN(q)),
     settle: makePass({ tLit: T.lit, tLight: T.light, tFar: T.far, tSwift: T.swift, tWas: null, tWasLight: null, tWasHeld: null, uIn: IN, uOut: OUT, uJitter: { value: jitter }, uFresh: 1, uZoom: 1 }, SETTLE),
     tiles: makePass({ tSwift: T.swift, uIn: IN }, TILES), round: makePass({ tFrom: null, uIn: IN }, ROUND),
-    blur: makePass({ tPic: null, tLight: null, tRound: null, tSwift: T.swift, tFar: T.far, uIn: IN, uOut: OUT, uOpen: 0, uMost: 20, uTick: tick }, BLUR(q)),
     copy: makePass({ tFrom: null }, COPY),
     down: makePass({ tFrom: null, uStep: { value: new THREE.Vector2() }, uFirst: 0 }, DOWN), up: makePass({ tFrom: null, uStep: { value: new THREE.Vector2() }, uGain: 1 }, UP, { blend: true }),
     eye: makePass({ tFrom: null, tWas: null, uRate: { value: new THREE.Vector2(1, 1) } }, EYE),
@@ -583,6 +579,32 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, qu
   };
   const u = passes.finish.u;
   const api = { show: null };
+
+  // --- What the tier decides ------------------------------------------------------
+  // The first time, and again when another is chosen: then what the last one
+  // drew into is let go of first, and the next picture starts from nothing. A
+  // tier's passes are kept once made, so that going back to it is quick.
+  const made = {}, ENV = tex(), ENV_TOP = { value: 1 };
+  function build(next) {
+    if (q) {
+      probe.dispose(); shadows.dispose(); pace.dispose();
+      scene.environment = studio;                // until the new probe has been round once
+    }
+    q = next;
+    probe = createProbe(renderer, scene, studio, { size: q.probe }); shadows = createShadows(renderer, scene, { size: q.shadow }); pace = createPace(renderer, q);
+    [near, wide] = shadows.maps;
+    NEAR.value = near.target.depthTexture; WIDE.value = wide.target.depthTexture;
+    ENV.value = probe.env.texture; ENV_TOP.value = probe.env.texture.mipmaps.length - 1;
+    Object.assign(passes, made[q.name] ||= {
+      corners: makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tMotion: T.motion, uSize: IN, uKey: K, uClip: CLIP, uEye: E, uTick: tick }, CORNERS(q)),
+      mirror: q.ssr ? makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tSwift: T.swift, tSeen: T.seen, uSize: IN, uEye: E, uTick: tick, uSharp: 1 }, MIRROR(q)) : null,
+      air: q.air ? makePass({ tFar: T.far, tWide: WIDE, uSize: IN, uToWide: TO_WIDE, uKey: K, uMist: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector3() }, uThick: { value: new THREE.Vector2() }, uUp: { value: new THREE.Vector4() }, uEye: E, uTick: tick }, AIR(q)) : null,
+      join: makePass({ tColour: T.colour, tSurface: T.surface, tMotion: T.motion, tFar: T.far, tCorners: T.corners, tMirror: T.mirror, tAir: T.air, tNear: NEAR, tWide: WIDE, tEnv: ENV, uToNear: TO_NEAR, uToWide: TO_WIDE,
+        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick }, JOIN(q)),
+      blur: makePass({ tPic: null, tLight: null, tRound: null, tSwift: T.swift, tFar: T.far, uIn: IN, uOut: OUT, uOpen: 0, uMost: 20, uTick: tick }, BLUR(q)),
+    });
+  }
+  build(fixedQuality() || pickQuality(renderer, wanted));
   // Its texture and how to show it: name -> [texture, kind].
   const SHOWN = { far: () => [T.far.value, 1], swift: () => [T.swift.value, 2], shares: () => [T.motion.value, 3], surface: () => [T.surface.value, 0], corners: () => [T.corners.value, 0], mirror: () => [T.mirror.value, 0], air: () => [T.air.value, 0],
     colour: () => [T.colour.value, 0], lit: () => [T.lit.value, 0], light: () => [T.light.value, 0], settled: () => [O.was[turnOf].textures[0], 0], held: () => [O.was[turnOf].textures[2], 0], whole: () => [O.whole.texture, 0], tiles: () => [S.round.texture, 2], near: () => [NEAR.value, 0], wide: () => [WIDE.value, 0], env: () => [null, 4] };
@@ -756,7 +778,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, qu
     if (haze > 0) { horizon(); u.uNear.value = camera.near; u.uFar.value = camera.far; }
     passes.finish.draw(renderer, null);
     if (SHOWN[api.show]) {
-      const p = passes.show || (passes.show = makePass({ tFrom: null, tCube: probe.env.texture, uKind: 0 }, SHOW));
+      const p = passes.show || (passes.show = makePass({ tFrom: null, tCube: ENV, uKind: 0 }, SHOW));
       [p.u.tFrom.value, p.u.uKind.value] = SHOWN[api.show]();
       p.draw(renderer, null);
     }
@@ -766,17 +788,29 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, qu
     if (pace.end()) scaled();
   }
 
-  return Object.assign(api, {
-    grade: u, quality: q, pace, mood, probe, passes, render,
+  let pageW = 0, pageH = 0;
+  // In the page's pixels. The canvas is as fine as the screen, up to what the
+  // tier allows. again: make what is drawn into anew, whatever size it is.
+  function setSize(w, h, again = false) {
+    pageW = w; pageH = h;
+    renderer.setPixelRatio(Math.max(0.5, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(q.out / Math.max(1, w * h)))));
+    renderer.setSize(w, h, false);
+    renderer.getDrawingBufferSize(DRAWN);
+    if (again || DRAWN.x !== outSize.x || DRAWN.y !== outSize.y) { finished(Math.max(16, DRAWN.x), Math.max(16, DRAWN.y)); scaled(); fresh = true; }
+    u.uAspect.value = w / Math.max(1, h);
+  }
+
+  return Object.defineProperties(Object.assign(api, {
+    grade: u, mood, passes, render, setSize,
     // The next picture is not to be mixed with the last.
     cut() { fresh = true; },
-    // In the page's pixels. The canvas is as fine as the screen, up to what the tier allows.
-    setSize(w, h) {
-      renderer.setPixelRatio(Math.max(0.5, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(q.out / Math.max(1, w * h)))));
-      renderer.setSize(w, h, false);
-      renderer.getDrawingBufferSize(DRAWN);
-      if (DRAWN.x !== outSize.x || DRAWN.y !== outSize.y) { finished(Math.max(16, DRAWN.x), Math.max(16, DRAWN.y)); scaled(); fresh = true; }
-      u.uAspect.value = w / Math.max(1, h);
+    // Which tier that would be: 'auto', or one by name (quality.js).
+    tier(wanted) { return pickQuality(renderer, wanted).name; },
+    // And to it, here and now.
+    choose(wanted) {
+      const next = pickQuality(renderer, wanted);
+      if (q.free && next.name === q.name) return;          // 'auto' may be the one that is up
+      build(next); setSize(pageW, pageH, true);
     },
-  });
+  }), { quality: { get: () => q }, pace: { get: () => pace }, probe: { get: () => probe } });
 }

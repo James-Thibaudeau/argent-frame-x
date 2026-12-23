@@ -65,7 +65,7 @@ For the story: `?scene=<id>` flies a stage on the autopilot, unseen, to one
 scene's moment and plays it there (`?scene=deck-meet`; the ids are in
 `src/story.js`). `?story=radio` tells the story on the radio only, with no
 cutscenes, `?story=off` tells none of it but the orders, and `?story=full`
-puts it back; the choice is kept in the save. `node tools/story.mjs` prints
+puts it back; the choice is kept in the save, and is in the options too. `node tools/story.mjs` prints
 the whole script in the order the game says it (`node tools/story.mjs 4` for
 one stage).
 
@@ -88,8 +88,10 @@ pause and result cards and in the HUD's notes.
 | R | Restart, from the pause card or a result card; launch, from the hangar |
 | H | Open the hangar, from the stage menu, the briefing or a result card |
 | T | Open the stage menu, from any card |
+| O | Open the options, from any card, and go back |
 | W / S, Space | In the hangar: choose a part, fit it |
 | W A S D, Space | In the stage menu: choose a stage, take it |
+| W / S, A / D | In the options: choose a row, change it |
 | 1 – 8 | Jump to a section (the boss arena is the last: 6 on stage 1, 7 on stages 2 and 3). On stage 4 the relay hall comes after 6, and 7 or 8 is a practice run of the way out, picked up at the hall's far door. On stage 6 a section past the dish's rim is a practice run picked up at the lift-off |
 | Tab or U | Against the walker: move the lock on to its next leg, or its core. At the battle car and the hangar door: on to its next part |
 | 7 | On stage 1: load the duel with the rival on the carrier's deck by itself, or leave it (`?arena=deck`). Practice: it pays nothing |
@@ -123,6 +125,7 @@ an Xbox pad) and uses the names printed on its buttons.
 | Pause, go again from a result, launch from the hangar | Menu | Options | + |
 | Restart, while paused; the hangar, from the stage menu, the briefing or a result | Y | △ | X |
 | The stage menu, from any card | View | Create (Share) | − |
+| The options, from any card; back from them | X; B | □; ○ | Y; A |
 | In the stage menu: choose a stage, take it | Left stick or d-pad, A | Left stick or d-pad, ✕ | Left stick or d-pad, B |
 | In the hangar: choose a part, fit it | Left stick or d-pad, A | Left stick or d-pad, ✕ | Left stick or d-pad, B |
 
@@ -146,8 +149,8 @@ play, and come up on any device the moment its screen is touched:
   it on its side where the browser allows. Only where the browser can: not on
   an iPhone.
 - **Cam** and **II** (pause) are at the top right. The pause and result cards
-  have buttons to press, the cards have one for the hangar and one for the
-  stage menu, in the hangar a tap on a part fits it, and in the stage menu a
+  have buttons to press, the cards have one for the hangar, one for the stage
+  menu and one for the options, in the hangar a tap on a part fits it, and in the stage menu a
   tap on a stage takes it.
 
 It plays with the phone either way up, but is laid out for it on its side.
@@ -177,6 +180,12 @@ The scene's own bar names the controls of the device in hand.
   card, the camera is directed, the mech and the rival take poses, and the
   conversation is text read at the player's pace. A scene is shown once a
   visit, and never in practice.
+- **An options menu** (O, from any card): how good the picture is (Auto, Low,
+  Medium, High, Ultra; Auto is what suits the device) and how much of the story
+  is told. A choice works at once, over whatever is behind the menu, and is kept.
+  Within a quality the game still draws a little smaller by itself if frames
+  come late. `?gfx=low` (or `medium`, `high`, `ultra`) fixes one, at its full
+  size, for trying it out.
 - **A stage menu** with a place for each of the six stages, all of them in
   the game. Clearing one opens the next. Those not open yet are greyed-out
   question marks. Practice runs open nothing. For development, `?stage=2` in
@@ -589,13 +598,13 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `src/art/probe.js` | The surroundings caught in high dynamic range, live, as the light and reflections on everything |
 | `src/art/shadows.js` | The key light's two shadow maps, close by and wide |
 | `src/art/mood.js` | How much of each effect belongs in each place |
-| `src/art/quality.js` | The four tiers of quality, which one a device gets, and drawing smaller by itself when frames come late |
+| `src/art/quality.js` | The four tiers of quality, which one a device gets if none is chosen, and drawing smaller by itself when frames come late |
 | `src/art/screen.js` | Helpers for a pass over the whole screen |
 | `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
-| `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / briefing / pause / result / hangar cards, the radio's strip, and a cutscene's bars and box |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / options / briefing / pause / result / hangar cards, the radio's strip, and a cutscene's bars and box |
 | `src/audio.js` | Synthesised sound: the audio's context, the master everything plays into, with a limiter after it, and the story's lines (Helm's voice, the radio's click) |
 | `src/sfx.js` | Every sound effect, synthesised: a kit of layers (pitched, FM, noise in four kinds, overdrive, two rooms made in code) and of instruments built from them (`boom()`, `thud()`, `clang()`, `shot()`, `zap()`, `whoosh()`, `whine()`...), what each event plays (`SOUNDS`), the two sounds that last, and one of each to be heard by (`SAMPLES`). Levels are `SOUND` in `config.js` |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |

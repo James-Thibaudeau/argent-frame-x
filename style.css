@@ -131,7 +131,7 @@ body {
 /* A key cap, or a gamepad or on-screen button. */
 kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; border: 1px solid var(--dim); border-bottom-color: var(--line); border-radius: 3px; background: rgba(87, 230, 255, 0.08); }
 #deviceName { margin: 0 0 10px; }
-#prompt[hidden], #actions[hidden], #actions button[hidden], #hint[hidden], #parts[hidden], #stages[hidden] { display: none; }
+#prompt[hidden], #actions[hidden], #actions button[hidden], #hint[hidden], #parts[hidden], #stages[hidden], #options[hidden] { display: none; }
 #prompt.still { animation: none; font-size: 11px; letter-spacing: 0.18em; opacity: 0.85; }
 #hint { margin: -6px 0 14px; }
 #actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; }
@@ -197,6 +197,21 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 .stage.open:active { background: rgba(87, 230, 255, 0.45); }
 .stage.no-go { animation: no-go 0.28s linear; }
 @keyframes no-go { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+/* The options: to the right, as the hangar, so that the picture they change is
+   in view. A row for each, with all it can be side by side. */
+#overlay.options { justify-items: end; padding-right: calc(5vw + var(--sr)); background: linear-gradient(90deg, rgba(4, 7, 13, 0) 0%, rgba(4, 7, 13, 0.1) 45%, rgba(4, 7, 13, 0.7) 100%); }
+#overlay.options #card { width: min(92vw, 470px); }
+#overlay.options #subtitle { display: none; }
+#options { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 10px; }
+.option { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--dim); border-left: 3px solid var(--dim); background: rgba(87, 230, 255, 0.04); }
+.option.sel { border-color: var(--line); border-left-color: var(--ink); background: rgba(87, 230, 255, 0.1); }
+.option .slot { font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--line); }
+.option .does { font-size: 12px; line-height: 1.35; min-height: 2.7em; opacity: 0.75; }
+.choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+.choice { min-width: 0; padding: 11px 0; font: inherit; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); border: 1px solid var(--dim); background: none; cursor: pointer; }
+.choice[aria-pressed="true"] { color: #04101a; font-weight: 700; border-color: var(--line); background: var(--line); }
+.choice:active { background: rgba(87, 230, 255, 0.4); }
 
 #overlay.title { place-items: stretch; background: linear-gradient(90deg, rgba(4, 7, 13, 0.82) 0%, rgba(4, 7, 13, 0.25) 42%, rgba(4, 7, 13, 0) 62%, rgba(4, 7, 13, 0.55) 100%); }
 #overlay.title #card { width: auto; display: grid; grid-template-columns: 1fr minmax(300px, 440px); align-items: end; gap: 30px; padding: 6vh 5vw; border: 0; background: none; }
@@ -301,7 +316,7 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
   #title { font-size: 30px; }
   #keys { font-size: 11px; gap: 5px 12px; }
   #overlay.title #card { grid-template-columns: 1fr; align-content: end; gap: 16px; padding: 3vh 5vw; }
-  #overlay.hangar { justify-items: center; padding-right: 0; }
+  #overlay.hangar, #overlay.options { justify-items: center; padding-right: 0; }
   #overlay.title #title { font-size: clamp(34px, 9vw, 60px); }
   #bannerIndex { font-size: 44px; } #bannerName { font-size: 20px; }
   .warnText { font-size: 34px; }
@@ -398,6 +413,12 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #overlay.hangar { justify-items: end; padding-right: calc(12px + var(--sr)); }
   #overlay.hangar #card { width: min(70vw, 620px); }
   .part .does { font-size: 10px; }
+  #overlay.options { justify-items: end; padding-right: calc(12px + var(--sr)); }
+  #overlay.options #card { width: min(70vw, 470px); }
+  #options { margin: 8px 0; gap: 6px; }
+  .option { padding: 6px 10px; gap: 4px; }
+  .option .does { font-size: 11px; min-height: 0; }
+  .choice { padding: 8px 0; }
   #parts { grid-template-columns: 1fr 1fr; gap: 5px 8px; margin-bottom: 8px; }
   #parts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #parts li:last-child .part { height: 100%; align-content: center; }
@@ -415,6 +436,7 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
    moves over to make room, and the briefing suggests turning it. */
 @media (max-width: 520px) {
   #weaponName, #scoreBox .label { display: none; }
+  .choice { font-size: 11px; letter-spacing: 0; }
   #score { min-width: 0; font-size: 18px; }
   #rocker { right: calc(134px + var(--sr)); bottom: calc(108px + var(--sb)); }
   #touch #lockBtn { right: calc(40px + var(--sr)); bottom: calc(204px + var(--sb)); }

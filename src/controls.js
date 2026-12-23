@@ -9,11 +9,13 @@ import { CFG } from './config.js';
 // Gamepad buttons by their place in the browser's standard layout. The left
 // face button swings the blade. The top face button launches the homing lasers
 // in play; on the cards it restarts from the pause card, and opens the hangar
-// from the others. The camera button opens the stage menu from a card. In the
+// from the others. The camera button opens the stage menu from a card, and the
+// left face button the options; the right face button leaves them. In the
 // hangar the fire button fits a part, and in the stage menu it takes a stage.
 // Pressing the right stick in moves the lock on, on a boss made of parts.
 export const PAD = {
   FIRE: 0, DASH: 1, BLADE: 2, LASERS: 3, RESTART: 3,    // face buttons: bottom, right, left, top
+  OPTIONS: 2, BACK: 1,                              // ...and what the left and right ones do on a card
   DASH_B: 4, FIRE_B: 5, SLOWER: 6, FASTER: 7,       // left bumper, right bumper, left trigger, right trigger
   CAMERA: 8, PAUSE: 9, LOCK: 11,                    // the last is the right stick, pressed in
   UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,            // the d-pad, for the hangar's list and the stage menu
@@ -141,6 +143,8 @@ export function controlText(device) {
       hangarKeys: `Left stick chooses · ${b(PAD.FIRE)} fits it · ${b(PAD.PAUSE)} launches`,
       stages: `${b(PAD.CAMERA)} opens the stages`,
       stagesKeys: `Left stick chooses · ${b(PAD.FIRE)} takes it`,
+      options: `${b(PAD.OPTIONS)} opens options`,
+      optionsKeys: `Left stick chooses and changes · ${b(PAD.BACK)} goes back`,
       sideOn: `Side-on camera (${b(PAD.CAMERA)})`,
       autopilot: 'Autopilot (B key)',
       lock: `${b(PAD.LOCK)} moves it`,
@@ -181,6 +185,8 @@ export function controlText(device) {
       hangarKeys: 'Tap a part to fit it',
       stages: '',
       stagesKeys: 'Tap a stage',
+      options: '',
+      optionsKeys: 'Tap a setting',
       sideOn: 'Side-on camera',
       autopilot: 'Autopilot',
       lock: 'The Lock button moves it',
@@ -227,6 +233,8 @@ export function controlText(device) {
     hangarKeys: 'W S choose · Space fits it · R launches',
     stages: 'T opens the stages',
     stagesKeys: 'W A S D choose · Space takes it',
+    options: 'O opens options',
+    optionsKeys: 'W S choose · A D change · O goes back',
     sideOn: 'Side-on camera (C)',
     autopilot: 'Autopilot (B)',
     lock: 'Tab moves it',
