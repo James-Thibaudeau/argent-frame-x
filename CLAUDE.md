@@ -324,7 +324,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
     dots fixed to the screen's pixels stay dots.
 - How much of each effect a place has is `MOODS` in `src/art/mood.js`, one for
   every `look` (the check holds them to it). What a device can afford is `TIERS`
-  in `src/art/quality.js`: `?gfx=low|medium|high|ultra` fixes one. To see one
+  in `src/art/quality.js`: the options menu chooses one, or leaves it to the
+  device, and `?gfx=low|medium|high|ultra` fixes one until something is chosen.
+  It changes while the game runs (`post.choose()`): anything made to a tier's
+  measure is made in `build()` in `post.js`, and the check says so. To see one
   of the buffers, `argent.view.post.show = 'swift'` (or `far`, `surface`,
   `corners`, `mirror`, `air`, `lit`, `light`, `settled`, `near`, `env`).
 - The image light is caught live from the place about the mech
@@ -373,8 +376,10 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   (`crab.js`). Whatever one changes is either what the game shows afterwards
   or put back as the scene ends.
 - The save holds the scenes seen and how much of the story is told
-  (`story`: `full`, `radio` or `off`; set with `?story=` until there are
-  options).
+  (`story`: `full`, `radio` or `off`; set in the options, or with `?story=`).
+- The options menu's rows are `OPTIONS` in `src/save.js`: a new option is a
+  thing the save holds, a row there, and what it does in `setOption()` in
+  `src/main.js`.
 
 ## Models
 

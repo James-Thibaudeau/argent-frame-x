@@ -3,8 +3,10 @@
 // drawn at goes up and down by itself (createPace) to keep the game smooth, and
 // the temporal anti-aliasing (post.js) builds the full size back up from that.
 //
-// `?gfx=low`, `medium`, `high` or `ultra` picks a tier, and draws at its own
-// fixed size. Without it the tier is picked by the device, and the size is free.
+// The tier is the one chosen in the options menu, or on `auto` the one that
+// suits the device; either way the size is free. `?gfx=low`, `medium`, `high` or
+// `ultra` starts the page on a tier drawn at its own fixed size, whatever is
+// chosen, until something else is chosen in the menu.
 
 // out: the most pixels the finished picture has.    scale: how big the scene is drawn, of that: the most, and the least it may go down to.
 // shadow: the maps' size.   soft: samples of a shadow, and whether its edge widens with distance from what casts it.
@@ -18,9 +20,15 @@ export const TIERS = {
 };
 const STEPS = [1, 0.88, 0.77, 0.67, 0.58, 0.5];
 
-export function pickQuality(renderer) {
+// The tier the address fixes, if it does.
+export function fixedQuality() {
   const asked = new URLSearchParams(location.search).get('gfx');
-  if (TIERS[asked]) return { name: asked, free: false, ...TIERS[asked] };
+  return Object.hasOwn(TIERS, asked || '') ? { name: asked, free: false, ...TIERS[asked] } : null;
+}
+
+// wanted: a tier's name, or 'auto' for the one that suits the device.
+export function pickQuality(renderer, wanted = 'auto') {
+  if (Object.hasOwn(TIERS, wanted)) return { name: wanted, free: true, ...TIERS[wanted] };
   const small = matchMedia('(pointer: coarse)').matches;
   // What cannot draw to numbers beyond 0..1 at full precision is an old or small chip.
   const strong = renderer.capabilities.maxTextureSize >= 8192 && !!renderer.getContext().getExtension('OES_texture_float_linear');
@@ -70,5 +78,6 @@ export function createPace(renderer, quality) {
       if (easy > patience && at > 0) { at--; late = easy = 0; wait = 45; return true; }
       return false;
     },
+    dispose() { for (const q of asked) gl.deleteQuery(q); asked.length = 0; },
   };
 }

@@ -10,7 +10,8 @@
 // it on parts, and the parts fitted decide the mech's loadout and the threat
 // rating of the next run. The hangar is reached from the briefing, the stage
 // menu and a result card, and left by launching. Clearing a stage opens the
-// next one in the stage menu, which can be reached from any card.
+// next one in the stage menu, which can be reached from any card. So can the
+// options (OPTIONS in save.js), which the save keeps and which work at once.
 //
 // And it tells the story (story.js has the words): the radio's lines as the
 // mech is flown (comms.js), and the cutscenes (scene.js), for which it has a
@@ -24,7 +25,7 @@ import { createSim, step } from './sim.js';
 import { cutPower, restorePower } from './power.js';
 import { fireBehind } from './escape.js';
 import { SLOTS, buy, loadout, threat, payout } from './parts.js';
-import { loadSave, storeSave, record, stageOpen, furthest, stageMenu, sawScene, STORY } from './save.js';
+import { loadSave, storeSave, record, stageOpen, furthest, stageMenu, sawScene, nextChoice, STORY, OPTIONS } from './save.js';
 import { createComms, hear, stepComms, idle, handOver } from './comms.js';
 import { createDirector, direct, next, createShow, stepShow, sceneById } from './scene.js';
 import { pilot } from './pilot.js';
@@ -70,7 +71,7 @@ hud.card('loading');
 const audio = createAudio();
 let view;
 try {
-  view = await createView(document.getElementById('game'), stage, rail);
+  view = await createView(document.getElementById('game'), stage, rail, { graphics: save.graphics });
 } catch (err) {
   hud.card('failed');
   throw err;
@@ -80,7 +81,7 @@ try {
 const kit = () => ({ loadout: loadout(save.parts), threat: threat(STAGE_NUMBER, save.parts) });
 
 let sim = createSim(stage, kit());
-let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'scene' | 'pause' | 'ending' | 'over' | 'hangar'
+let mode = 'splash';         // 'splash' | 'stages' | 'title' | 'play' | 'scene' | 'pause' | 'ending' | 'over' | 'hangar' | 'options'
 let quietUntil = 0;          // until then a card takes no press: the one that brought it up was for something else
 // The end of the game (a stage with an `ending`): the last picture is up by
 // itself until cardAt, or a press after skipAt, and then the result comes up
@@ -92,6 +93,9 @@ let arenaSwap = false;       // arena controls: false = W/S forward and back, th
 let practice = false;        // a run begun part-way, or flown by the autopilot, pays no salvage
 let stageAt = STAGE_NUMBER;  // the stage chosen in the stage menu
 let cursor = 0;              // the row chosen in the hangar; the one after the last slot is Launch
+let under = 'stages';        // the mode the options were opened from, and go back to
+let optionAt = 0;            // the row chosen in the options; the one after the last is Back
+let swapAt = 0;              // when the picture is to go over to the quality chosen; 0: it has
 // A mech lost past one of the stage's places (stage 4's far door, stage 6's
 // lift-off and the core's gate) may take it again from there (escape.js).
 // What it had at the place, what the lost run banked, how many have been
@@ -167,9 +171,11 @@ function restart() {
   if ((mode === 'over' && again) || (mode === 'pause' && sim.picked && again)) takeAgain();
   else if (mode === 'pause' || mode === 'over' || mode === 'hangar') begin();
 }
+function showPause() { hud.card('pause', null, { log: comms.log }); }
 // From play or from a scene, and back to whichever it was.
 function pause() {
-  if (mode === 'play' || mode === 'scene') { resume = mode; mode = 'pause'; hud.card('pause', null, { log: comms.log }); }
+  if (mode === 'options') closeOptions();
+  else if (mode === 'play' || mode === 'scene') { resume = mode; mode = 'pause'; showPause(); }
   else if (mode === 'pause') { mode = resume; hud.card(null); }
 }
 
@@ -226,6 +232,12 @@ function openHangar() {
   return true;
 }
 function menu(step) {
+  if (mode === 'options') {
+    optionAt = (optionAt + step + OPTIONS.length + 1) % (OPTIONS.length + 1);
+    audio.consume([{ type: 'tick' }]);
+    showOptions();
+    return;
+  }
   if (mode === 'stages') { moveStage(step * hud.stageColumns()); return; }
   if (mode !== 'hangar') return;
   cursor = (cursor + step + SLOTS.length + 1) % (SLOTS.length + 1);
@@ -249,15 +261,16 @@ function pick(i) {
 
 // --- The stage menu -------------------------------------------------------------
 function showStages() { hud.card('stages', null, { menu: stageMenu(save, STAGE_NAMES), cursor: stageAt }); }
+function showBriefing() { hud.card('title', null, { threat: sim.threat }); }
 function briefing() {
   mode = 'title';
-  hud.card('title', null, { threat: sim.threat });
+  showBriefing();
   quietUntil = performance.now() + 450;
 }
 // It comes up after the start screen, and opens from any card. Opened from the
 // pause card it leaves the run. True if it did.
 function openStages() {
-  if (mode === 'splash' || mode === 'play' || mode === 'scene' || mode === 'ending' || mode === 'stages' || performance.now() < quietUntil) return false;
+  if (mode === 'splash' || mode === 'play' || mode === 'scene' || mode === 'ending' || mode === 'stages' || mode === 'options' || performance.now() < quietUntil) return false;
   audio.start();
   // The trial of a fight is not a stage: leave it.
   if (stage.trial) { window.location.replace(window.location.pathname); return true; }
@@ -288,6 +301,49 @@ function choose(n) {
   else loadStage(n);
 }
 
+// --- The options ------------------------------------------------------------------
+// They open from any card, over what is behind it, and go back to that card.
+// A choice works at once and is kept: the picture behind changes with it.
+const CARDS = { stages: showStages, title: showBriefing, pause: showPause, over: () => hud.card(...result), hangar: showHangar };
+function showOptions() { hud.card('options', null, { options: OPTIONS, save, cursor: optionAt, drawn: swapAt ? view.post.tier(save.graphics) : view.post.quality.name }); }
+// Opens them, or leaves them. True if it did either.
+function openOptions() {
+  if (mode === 'options') return closeOptions();
+  if (!Object.hasOwn(CARDS, mode) || performance.now() < quietUntil) return false;
+  audio.start();
+  under = mode;
+  mode = 'options';
+  optionAt = 0;
+  showOptions();
+  return true;
+}
+function closeOptions() {
+  if (mode !== 'options') return false;
+  mode = under;
+  CARDS[mode]();
+  return true;
+}
+function setOption(i, choice) {
+  if (mode !== 'options') return;
+  const { id } = OPTIONS[i], changed = save[id] !== choice;
+  optionAt = i;
+  if (changed) {
+    save[id] = choice;
+    storeSave(storage, save);
+    // Not told any more: nor is what the radio still had to say.
+    if (id === 'story' && choice === 'off') { comms.now = null; comms.queue.length = comms.due.length = 0; }
+  }
+  // Chosen again it still counts: the address may have had another tier up.
+  // Going over takes a moment, so it waits until the choice has come to rest.
+  if (id === 'graphics') swapAt = performance.now() + 200;
+  audio.consume([{ type: 'tick' }]);
+  showOptions();
+}
+function side(step) {
+  if (mode !== 'options') moveStage(step);
+  else if (OPTIONS[optionAt]) setOption(optionAt, nextChoice(save, OPTIONS[optionAt], step));
+}
+
 let text;                    // what the controls are called on the device in use
 const input = createInput({
   any() {
@@ -303,11 +359,14 @@ const input = createInput({
   tap() { if (mode === 'scene') tapped = true; },
   hangar: openHangar,
   stages: openStages,
+  options: openOptions,
+  back: closeOptions,
   menu,
-  side: moveStage,
+  side,
   // On the card of a mech lost past a place, the whole stage again.
   confirm() {
-    if (mode === 'stages') choose(stageAt);
+    if (mode === 'options') { if (OPTIONS[optionAt]) setOption(optionAt, nextChoice(save, OPTIONS[optionAt], 1, true)); else closeOptions(); }
+    else if (mode === 'stages') choose(stageAt);
     else if (mode === 'over' && again) { if (performance.now() >= quietUntil) begin(); }
     else pick(cursor);
   },
@@ -343,7 +402,7 @@ const input = createInput({
       let n = STAGE_NUMBER;
       do n = n % STAGE_COUNT + 1; while (!stageOpen(save, n));
       if (n !== STAGE_NUMBER) loadStage(n);
-    } else if (mode === 'stages' || mode === 'hangar' || mode === 'ending') return;      // a list or the last picture is up: nothing to jump about in
+    } else if (mode === 'stages' || mode === 'hangar' || mode === 'options' || mode === 'ending') return;      // a list or the last picture is up: nothing to jump about in
     else if ((stage.trial || STAGE_NUMBER === 1) && !stage.sections[i] && Object.keys(ARENAS)[i - 6]) {
       const to = Object.keys(ARENAS)[i - 6];
       window.location.search = to === trialArena ? '' : `?arena=${to}`;
@@ -361,7 +420,7 @@ const input = createInput({
 
 text = controlText(input.device);
 hud.controls(input.device, text);
-hud.actions({ resume: pause, restart, whole: () => { if (mode === 'over') begin(); }, hangar: openHangar, stages: openStages, pick, choose, skip: skipShow });
+hud.actions({ resume: pause, restart, whole: () => { if (mode === 'over') begin(); }, hangar: openHangar, stages: openStages, options: openOptions, pick, choose, setOption, back: closeOptions, skip: skipShow });
 // Chosen in the stage menu, it goes straight to its briefing; and the address
 // is put back, so that loading the page again starts as usual.
 if (query.has('brief')) { window.history.replaceState(null, '', window.location.pathname); briefing(); }
@@ -432,6 +491,7 @@ function frame(now) {
 }
 // The game and its picture, dt seconds on.
 function advance(dt) {
+  if (swapAt && performance.now() >= swapAt) { swapAt = 0; view.post.choose(save.graphics); }
   if (seeking) {
     // Flying to a scene's moment: many steps to a frame, and no picture.
     for (let n = 0; n < 1500 && seeking; n++) { step(sim, pilot(sim), CFG.STEP); after(CFG.STEP, true); }
@@ -506,9 +566,10 @@ function advance(dt) {
   });
   // Behind the start screen and the launch briefing the level drifts by.
   // In the hangar the mech hangs still, and the camera comes in close.
-  const front = mode === 'splash' || mode === 'title' || mode === 'stages';
+  // Behind the options it is as it was behind the card they were opened from.
+  const at = mode === 'options' ? under : mode, front = at === 'splash' || at === 'title' || at === 'stages';
   if (front) { sim.player.s = (sim.player.s + 25 * dt) % 1100; }
-  view.render(sim, mode === 'pause' ? 0 : dt, sideOn, mode === 'hangar' ? 'hangar' : front ? 'title' : false, mode === 'hangar' ? hud.clear() : 0, show);
+  view.render(sim, at === 'pause' ? 0 : dt, sideOn, at === 'hangar' ? 'hangar' : front ? 'title' : false, at === 'hangar' ? hud.clear() : 0, show);
 }
 requestAnimationFrame(frame);
 
@@ -516,7 +577,7 @@ requestAnimationFrame(frame);
 window.argent = {
   get sim() { return sim; },
   stage, rail, view, CFG, input, save,
-  begin, openHangar, openStages, pick, choose, restart,
+  begin, openHangar, openStages, openOptions, setOption, pick, choose, restart,
   get again() { return again; },
   cutPower(seconds) { cutPower(sim, seconds); }, restorePower() { restorePower(sim); },
   get mode() { return mode; },

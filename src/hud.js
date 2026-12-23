@@ -2,7 +2,7 @@
 // progress or the boss's bar, speed), the things that pop up over it (section
 // names, the boss warning, pickup messages), the start screen (the title
 // picture, which also covers the loading) and the cards: launch briefing,
-// pause, result, the stage menu, and the hangar with its list of parts.
+// pause, result, the stage menu, the options, and the hangar with its list of parts.
 // The cards name the controls of whichever device is in use (controls()).
 // The story's part of it: the orders on the launch briefing, the radio's line
 // in its strip (comms()) and its log on the pause card, and a cutscene's bars,
@@ -203,7 +203,7 @@ export function createHud(stage) {
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
     keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
-    toHangar: $('actHangar'), parts: $('parts'), stages: $('stages'), toStages: $('actStages'), hint: $('hint'), shield: $('shield'),
+    toHangar: $('actHangar'), parts: $('parts'), stages: $('stages'), toStages: $('actStages'), options: $('options'), toOptions: $('actOptions'), hint: $('hint'), shield: $('shield'),
     splash: $('splash'), splashPrompt: $('splashPrompt'), splashNote: $('splashNote'),
     hud: $('hud'), status: $('statusBox'), weapon: $('weapon'), weaponName: $('weaponName'), locks: $('locks'),
     banner: $('banner'), bannerIndex: $('bannerIndex'), bannerName: $('bannerName'), warning: $('warning'), toasts: $('toasts'),
@@ -570,10 +570,10 @@ export function createHud(stage) {
     }
     card(shown, shownSim, shownMore);
   }
-  // The cards' own buttons: { resume, restart, hangar, stages } for a touch
-  // screen; and pick(i) for a row of the hangar's list and choose(n) for a
-  // stage, which a mouse can press too.
-  let pick = () => {}, choose = () => {};
+  // The cards' own buttons: { resume, restart, hangar, stages, options } for a
+  // touch screen; and pick(i) for a row of the hangar's list, choose(n) for a
+  // stage, and setOption(i, choice) and back() for the options, which a mouse can press too.
+  let pick = () => {}, choose = () => {}, setOption = () => {}, back = () => {};
   function actions(handlers) {
     el.resume.addEventListener('click', () => handlers.resume());
     el.restart.addEventListener('click', () => handlers.restart());
@@ -581,11 +581,12 @@ export function createHud(stage) {
     el.whole.addEventListener('click', () => handlers.whole());
     el.toStages.addEventListener('click', () => handlers.stages());
     // On the briefing a touch anywhere launches; one on these buttons must not.
-    for (const b of [el.toHangar, el.toStages]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.toOptions.addEventListener('click', () => handlers.options());
+    for (const b of [el.toHangar, el.toStages, el.toOptions]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     // A cutscene's Skip button, on a touch screen: a touch on it is not a tap for the next line.
     el.showSkipBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.showSkipBtn.addEventListener('click', () => handlers.skip());
-    pick = handlers.pick; choose = handlers.choose;
+    pick = handlers.pick; choose = handlers.choose; setOption = handlers.setOption; back = handlers.back;
   }
 
   // The hangar's list: a row for each slot, then the way out. A row shows the
@@ -649,7 +650,32 @@ export function createHud(stage) {
     tile.classList.remove('no-go'); void tile.offsetWidth; tile.classList.add('no-go');
   }
 
-  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | 'ending' | null (hidden)
+  // The options: a row for each (OPTIONS in save.js) with all it can be side by
+  // side, and the way back. more: { options, save, cursor (the row chosen), drawn
+  // (the tier the picture has now, by name) }.
+  function optionsList(more) {
+    el.options.textContent = '';
+    const add = (parent, tag, cls, text = '') => { const node = parent.appendChild(document.createElement(tag)); node.className = cls; node.textContent = text; return node; };
+    more.options.forEach((o, i) => {
+      const li = add(el.options, 'li', `option${i === more.cursor ? ' sel' : ''}`), at = more.save[o.id];
+      add(li, 'span', 'slot', o.name);
+      const set = add(li, 'div', 'choices');
+      set.setAttribute('role', 'group'); set.setAttribute('aria-label', o.name);
+      for (const c of o.choices) {
+        const b = add(set, 'button', 'choice', c);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(c === at));
+        b.addEventListener('click', () => setOption(i, c));
+      }
+      add(li, 'span', 'does', o.does[at] + (o.id === 'graphics' && more.drawn !== at ? ` Now: ${more.drawn}.` : ''));
+    });
+    const out = add(add(el.options, 'li', ''), 'button', `part go${more.cursor === more.options.length ? ' sel' : ''}`);
+    out.type = 'button';
+    add(out, 'span', 'slot', 'Back');
+    out.addEventListener('click', () => back());
+  }
+
+  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | 'options' | 'ending' | null (hidden)
   // The first three are the start screen: the title picture with a line under
   // it. 'title' is the launch briefing, with the controls, over the level.
   // 'ending' is the last picture by itself, with no card and no HUD; the
@@ -658,14 +684,14 @@ export function createHud(stage) {
   // said: comms.js); for a result, { payout, salvage } (what the
   // run paid and what is banked) and opened (the name of the stage that clearing
   // this one has opened, if it has); for 'hangar', { salvage, threat, parts,
-  // cursor }; for 'stages', { menu, cursor }.
+  // cursor }; for 'stages', { menu, cursor }; for 'options', see optionsList().
   function card(kind, sim, more) {
     shown = kind; shownSim = sim; shownMore = more;
     const splash = kind === 'loading' || kind === 'failed' || kind === 'splash';
     el.splash.classList.toggle('off', !splash);
     const end = kind === 'ending' || (kind === 'clear' && stage.ending);
     el.overlay.hidden = !kind || splash || kind === 'ending';
-    el.hud.classList.toggle('off', splash || end || kind === 'title' || kind === 'hangar' || kind === 'stages');
+    el.hud.classList.toggle('off', splash || end || kind === 'title' || kind === 'hangar' || kind === 'stages' || kind === 'options');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
       // The models can fail before the controls have been named.
@@ -676,11 +702,12 @@ export function createHud(stage) {
     }
     if (!kind || kind === 'ending') return;
     foe = foeOf(sim);
-    const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar', stages = kind === 'stages';
+    const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar', stages = kind === 'stages', options = kind === 'options';
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
     const text = {
       hangar: ['Hangar', more ? `Salvage ${more.salvage}${threat || ' · Threat 0'}` : '', names.hangarKeys],
       stages: ['Stages', '', names.stagesKeys],
+      options: ['Options', '', names.optionsKeys],
       title: stage.trial === 'stage' ? [stage.name, `${stage.brief} It is still being put together: it pays nothing.`, names.launch]
         : stage.trial ? [...TRIALS[stage.trial === 'path' ? (stage.holds.length ? stage.holds[0].boss : 'path') : stage.arena.boss](names), names.launch]
         : [stage.name, stage.brief, names.launch],
@@ -692,12 +719,15 @@ export function createHud(stage) {
     el.overlay.classList.toggle('trial', !!stage.trial);
     el.overlay.classList.toggle('hangar', hangar);
     el.overlay.classList.toggle('stages', stages);
+    el.overlay.classList.toggle('options', options);
     el.overlay.classList.toggle('ending', end);
     el.kicker.textContent = `Stage ${stageNo}${threat}`;
     el.parts.hidden = !hangar;
     if (hangar && more) partsList(more);
     el.stages.hidden = !stages;
     if (stages && more) stageTiles(more);
+    el.options.hidden = !options;
+    if (options && more) optionsList(more);
     // The stage's orders (story.js), on its launch briefing: not on a trial's.
     const orders = front && !stage.trial ? ORDERS[stage.number] : '';
     el.orders.hidden = !orders;
@@ -705,17 +735,18 @@ export function createHud(stage) {
     const log = kind === 'pause' && more && more.log && more.log.length ? more.log : null;
     el.log.hidden = !log;
     if (log) logList(log);
-    // The hangar and the stage menu are one press away from any other card
-    // (but for the hangar from the pause card, where its button restarts).
-    el.hint.textContent = [kind !== 'pause' && !hangar && names.hangar, !stages && names.stages].filter(Boolean).join(' · ');
+    // The hangar, the stage menu and the options are one press away from any
+    // other card (but for the hangar from the pause card, where its button
+    // restarts), and the options go back to the card they were opened from.
+    el.hint.textContent = options ? '' : [kind !== 'pause' && !hangar && names.hangar, !stages && names.stages, names.options].filter(Boolean).join(' · ');
     el.hint.hidden = !el.hint.textContent;
-    el.prompt.classList.toggle('still', hangar || stages);
+    el.prompt.classList.toggle('still', hangar || stages || options);
     el.title.textContent = text[0];
     el.subtitle.textContent = text[1];
     el.prompt.textContent = text[2];
     // On a touch screen the cards have buttons to press.
     el.prompt.hidden = !text[2];
-    el.actions.hidden = !touch;
+    el.actions.hidden = !touch || options;
     el.resume.hidden = kind !== 'pause';
     el.restart.hidden = front || stages || hangar;
     el.toStages.hidden = stages;
@@ -726,7 +757,7 @@ export function createHud(stage) {
     const named = place && place.replace(/^the /, '');
     el.restart.textContent = kind === 'pause' ? 'Restart' : place ? `${named[0].toUpperCase()}${named.slice(1)} again` : kind === 'dead' ? 'Try again' : 'Fly it again';
     el.kicker.hidden = !front;
-    el.help.hidden = over || hangar || stages;
+    el.help.hidden = over || hangar || stages || options;
     el.results.hidden = !over;
     if (over && sim) {
       el.rank.textContent = kind === 'clear' ? rank(sim) : '–';
