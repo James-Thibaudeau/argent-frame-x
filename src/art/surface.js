@@ -15,6 +15,14 @@
 //
 // dress(material, options) adds the pattern to one of three.js's standard
 // materials.
+//
+// What a place is made of has patterns of its own, made of noise and not of
+// lines (`natural`): stone (cast concrete: pits, hairlines, stains), rock
+// (broken faces and cracks), metal (rolled, streaked and dented), sand (grain)
+// and leaf. finish(material) lays the right one on any standard material that
+// has no fine surface yet, measured in metres whatever the size of the model:
+// gbuffer.js asks it of every one as it is first drawn, so nothing is left bare.
+// A material says otherwise in userData.finish: options for dress(), or false.
 
 import * as THREE from 'three';
 
@@ -29,10 +37,10 @@ function seeded(seed) {
 // Smooth noise that repeats every `period` cells.
 function tilingNoise(seed) {
   const hash = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ seed; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  return (x, y, period) => {
+  return (x, y, period, down = period) => {
     const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
     const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const w = (i, j) => hash(((x0 + i) % period + period) % period, ((y0 + j) % period + period) % period);
+    const w = (i, j) => hash(((x0 + i) % period + period) % period, ((y0 + j) % down + down) % down);
     return (w(0, 0) * (1 - sx) + w(1, 0) * sx) * (1 - sy) + (w(0, 1) * (1 - sx) + w(1, 1) * sx) * sy;
   };
 }
@@ -52,9 +60,70 @@ function blur(src, passes) {
   return a;
 }
 
-const made = {};
+// The patterns made of noise. Each point says how high it is, how light, how
+// rough and how worn, from tiling noise at some number of cells to the tile.
+const NATURAL = {
+  stone: { deep: 3.2, at(n, u, v) {
+    const broad = n(u, v, 6) * 0.6 + n(u, v, 14) * 0.4, fine = n(u, v, 90), grit = n(u, v, 220);
+    const pit = Math.max(0, 0.27 - n(u, v, 58)) * 3.2 * (n(u, v, 9) > 0.46 ? 1 : 0.15);
+    const line = Math.max(0, 1 - Math.abs(n(u, v, 5) - 0.5) * 62) * (n(u, v, 11) > 0.52 ? 1 : 0);
+    return [0.5 + (fine - 0.5) * 0.1 + (grit - 0.5) * 0.1 - pit * 0.55 - line * 0.22, 0.5 + (broad - 0.5) * 0.44 + (fine - 0.5) * 0.1 - pit * 0.4 - line * 0.22, 0.52 + (0.5 - broad) * 0.7 + pit * 0.3, 0];
+  } },
+  rock: { deep: 7, at(n, u, v) {
+    const ridge = (p) => 1 - Math.abs(n(u, v, p) * 2 - 1), a = ridge(4), b = ridge(9), c = ridge(21), d = n(u, v, 60), e = n(u, v, 170);
+    const crack = Math.max(0, a - 0.9) * 7 + Math.max(0, b - 0.92) * 6;
+    const h = 0.5 + (n(u, v, 7) - 0.5) * 0.7 + (c - 0.5) * 0.18 + (d - 0.5) * 0.16 + (e - 0.5) * 0.09 - Math.min(1, crack) * 0.4;
+    return [h, 0.5 + (h - 0.5) * 0.7 + (e - 0.5) * 0.12, 0.55 + (0.5 - h) * 0.3, 0];
+  } },
+  // Rock laid down in beds: ledges along it, bent a little, and worn.
+  strata: { deep: 5, at(n, u, v) {
+    const bend = (n(u, v, 3) - 0.5) * 0.09 + (n(u, v, 8) - 0.5) * 0.022, w = v + bend + 1;
+    const bed = n(u, w, 1, 9) * 0.5 + n(u, w, 2, 26) * 0.32 + n(u, w, 4, 70) * 0.18, grit = n(u, v, 150), fall = n(u, v, 40, 6), wash = n(u, v, 6);
+    const h = 0.5 + (bed - 0.5) * 1.0 + (grit - 0.5) * 0.08 + (fall - 0.5) * 0.14 + (wash - 0.5) * 0.2;
+    return [h, 0.5 + (bed - 0.5) * 0.9 + (grit - 0.5) * 0.12 + (wash - 0.5) * 0.2, 0.55 + (0.5 - h) * 0.3, 0];
+  } },
+  metal: { deep: 2.2, at(n, u, v) {
+    const roll = n(u, v, 24, 200) * 0.6 + n(u, v, 4, 80) * 0.4, dent = n(u, v, 7), spot = n(u, v, 34), grit = n(u, v, 190);
+    const rub = Math.max(0, n(u, v, 12) * 0.6 + spot * 0.5 - 0.74) * 2.4;
+    return [0.5 + (dent - 0.5) * 0.5 + (roll - 0.5) * 0.05 + (grit - 0.5) * 0.04, 0.5 + (dent - 0.5) * 0.2 + (roll - 0.5) * 0.14 - Math.max(0, spot - 0.7) * 0.5, 0.5 + (roll - 0.5) * 0.4 + (n(u, v, 5) - 0.5) * 0.8 - rub * 0.3, Math.min(1, rub)];
+  } },
+  sand: { deep: 1.8, at(n, u, v) {
+    const g = n(u, v, 128), e = n(u, v, 250), soft = n(u, v, 9);
+    return [0.5 + (g - 0.5) * 0.24 + (e - 0.5) * 0.3 + (soft - 0.5) * 0.5, 0.5 + (e - 0.5) * 0.24 + (soft - 0.5) * 0.12, 0.5, 0];
+  } },
+  leaf: { deep: 5, at(n, u, v) {
+    const a = n(u, v, 24), b = n(u, v, 56), c = n(u, v, 130), h = a * 0.5 + b * 0.35 + c * 0.15;
+    return [h, 0.5 + (h - 0.5) * 0.7, 0.5 + (0.5 - h) * 0.6, 0];
+  } },
+};
+function natural(kind) {
+  const N = 512, { deep, at } = NATURAL[kind], smooth = tilingNoise(4099 + kind.length * 577);
+  const n = (u, v, p, q = p) => smooth(u * p, v * q, p, q);      // p cells across the tile, q down it
+  const height = new Float32Array(N * N), relief = new Uint8ClampedArray(N * N * 4), detail = new Uint8ClampedArray(N * N * 4);
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    const [h, light, rough, wear] = at(n, x / N, y / N);
+    height[i] = h; detail[i * 4] = light * 255; detail[i * 4 + 1] = rough * 255; detail[i * 4 + 2] = wear * 255; detail[i * 4 + 3] = 255;
+  }
+  for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
+    const nx = (height[y * N + (x + N - 1) % N] - height[y * N + (x + 1) % N]) * deep, ny = (height[((y + 1) % N) * N + x] - height[((y + N - 1) % N) * N + x]) * deep, l = Math.hypot(nx, ny, 1);
+    relief[i * 4] = (nx / l * 0.5 + 0.5) * 255; relief[i * 4 + 1] = (ny / l * 0.5 + 0.5) * 255; relief[i * 4 + 2] = (1 / l * 0.5 + 0.5) * 255; relief[i * 4 + 3] = 255;
+  }
+  return { relief: pixelsToTexture(relief, N), detail: pixelsToTexture(detail, N) };
+}
+function pixelsToTexture(pixels, size) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  c.getContext('2d').putImageData(new ImageData(pixels, size, size), 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+const made = {}, DRESSED = new WeakSet();
 function textures(kind) {
   if (made[kind]) return made[kind];
+  if (NATURAL[kind]) return (made[kind] = natural(kind));
   const rnd = seeded(20391), noise = tilingNoise(77123);
   const canvas = (fill) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = fill; g.fillRect(0, 0, SIZE, SIZE); return g; };
   const height = canvas('#808080');    // lighter is higher
@@ -171,60 +240,89 @@ function textures(kind) {
       detail[i * 4] = light * 255; detail[i * 4 + 1] = rough * 255; detail[i * 4 + 2] = wear * 255; detail[i * 4 + 3] = 255;
     }
   }
-  const texture = (pixels) => {
-    const c = document.createElement('canvas'); c.width = c.height = SIZE;
-    c.getContext('2d').putImageData(new ImageData(pixels, SIZE, SIZE), 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
-    t.colorSpace = THREE.NoColorSpace;
-    return t;
-  };
-  made[kind] = { relief: texture(relief), detail: texture(detail) };
+  made[kind] = { relief: pixelsToTexture(relief, SIZE), detail: pixelsToTexture(detail, SIZE) };
   return made[kind];
 }
 
 // Adds the pattern to a standard or physical material.
-//   kind   which pattern: 'plates' or 'fine'
+//   kind   which pattern: 'plates' or 'fine', or one of NATURAL
 //   scale  tiles per unit of the model      bump   how deep the seams look
 //   tint   how much the paint varies        rough  how much the roughness varies
 //   wear   how much bare metal shows        bare   the colour of that metal
-export function dress(material, { kind = 'plates', scale = 0.7, bump = 1, tint = 1, rough = 0.5, wear = 0.8, bare = 0x9a9ea6 } = {}) {
+//   metres the scale is per metre of the world, however the model is stretched
+//   map    laid on as the material's own map is, and sliding with it, for flat
+//          ground that goes by: scale is then tiles to one repeat of the map
+export function dress(material, { kind = 'plates', scale = 0.7, bump = 1, tint = 1, rough = 0.5, wear = 0.8, bare = 0x9a9ea6, metres = false, map = false } = {}) {
   const t = textures(kind);
   const uniforms = {
     uRelief: { value: t.relief }, uDetail: { value: t.detail }, uSurfScale: { value: scale },
     uSurf: { value: new THREE.Vector4(bump, tint, rough, wear) }, uBare: { value: new THREE.Color(bare) },
   };
-  material.onBeforeCompile = (shader) => {
+  // What the material's shader already has done to it stays.
+  const was = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
+  const key = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null;
+  const byMap = map && !!material.map;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (was) was.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSurfPos;\nvarying vec3 vSurfNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;');
+      .replace('#include <begin_vertex>', metres ? `#include <begin_vertex>
+        {
+          mat4 surfM = modelMatrix;
+          #ifdef USE_INSTANCING
+            surfM = surfM * instanceMatrix;
+          #endif
+          vec3 surfK = vec3(length(surfM[0].xyz), length(surfM[1].xyz), length(surfM[2].xyz));
+          vSurfPos = position * surfK; vSurfNormal = normal / max(surfK, vec3(1e-4));
+        }` : '#include <begin_vertex>\nvSurfPos = position;\nvSurfNormal = normal;');
+    const paint = `
+        diffuseColor.rgb *= 1.0 + (surfDetail.r * 2.0 - 1.0) * uSurf.y;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uBare, surfDetail.b * uSurf.w);`;
+    const mapped = shader.fragmentShader.includes('#include <map_fragment>');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
+        #define SURF_FINE -0.4
         uniform sampler2D uRelief, uDetail; uniform float uSurfScale; uniform vec4 uSurf; uniform vec3 uBare;
         uniform mat3 normalMatrix;
         varying vec3 vSurfPos; varying vec3 vSurfNormal;
         vec3 surfWeight; vec2 surfX, surfY, surfZ; vec4 surfDetail;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        surfWeight = pow(abs(normalize(vSurfNormal)), vec3(6.0));
+      .replace(/void\s+main\s*\(\s*\)\s*\{/, (m) => `${m}
+        ${byMap ? `surfWeight = vec3(0.0, 1.0, 0.0); surfX = surfY = surfZ = vMapUv * uSurfScale;
+        surfDetail = texture2D(uDetail, surfY, SURF_FINE);` : `surfWeight = pow(abs(normalize(vSurfNormal)), vec3(6.0));
         surfWeight /= surfWeight.x + surfWeight.y + surfWeight.z;
         surfX = vSurfPos.zy * uSurfScale; surfY = vSurfPos.xz * uSurfScale + 0.37; surfZ = vSurfPos.xy * uSurfScale + 0.71;
-        surfDetail = texture2D(uDetail, surfX) * surfWeight.x + texture2D(uDetail, surfY) * surfWeight.y + texture2D(uDetail, surfZ) * surfWeight.z;
-        diffuseColor.rgb *= 1.0 + (surfDetail.r * 2.0 - 1.0) * uSurf.y;
-        diffuseColor.rgb = mix(diffuseColor.rgb, uBare, surfDetail.b * uSurf.w);`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        surfDetail = texture2D(uDetail, surfX, SURF_FINE) * surfWeight.x + texture2D(uDetail, surfY, SURF_FINE) * surfWeight.y + texture2D(uDetail, surfZ, SURF_FINE) * surfWeight.z;`}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>${paint}`)
+      .replace('#include <roughnessmap_fragment>', `${mapped ? '' : paint}
+        #include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (surfDetail.g - 0.5) * uSurf.z, 0.05, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 1.0, surfDetail.b * uSurf.w);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
-          vec2 tx = texture2D(uRelief, surfX).xy * 2.0 - 1.0, ty = texture2D(uRelief, surfY).xy * 2.0 - 1.0, tz = texture2D(uRelief, surfZ).xy * 2.0 - 1.0;
+          vec2 tx = texture2D(uRelief, surfX, SURF_FINE).xy * 2.0 - 1.0, ty = texture2D(uRelief, surfY, SURF_FINE).xy * 2.0 - 1.0, tz = texture2D(uRelief, surfZ, SURF_FINE).xy * 2.0 - 1.0;
           vec3 push = vec3(0.0, tx.y, tx.x) * surfWeight.x + vec3(ty.x, 0.0, ty.y) * surfWeight.y + vec3(tz.x, tz.y, 0.0) * surfWeight.z;
           normal = normalize(normal + normalMatrix * push * uSurf.x);
         }`);
   };
-  material.customProgramCacheKey = () => `dressed`;
-  material.userData.surface = uniforms;
+  material.customProgramCacheKey = () => `dressed${metres ? ' m' : ''}${byMap ? ' u' : ''}|${key ? key.call(material) : was ? was.toString() : ''}`;
+  DRESSED.add(material);
   return material;
+}
+
+// What a material of a place is taken to be, from how it was made.
+export const FINISH = {
+  stone: { kind: 'stone', scale: 0.16, bump: 0.75, tint: 0.55, rough: 0.35, wear: 0, metres: true },
+  rock: { kind: 'rock', scale: 0.09, bump: 1.0, tint: 0.6, rough: 0.2, wear: 0, metres: true },
+  strata: { kind: 'strata', scale: 0.035, bump: 1.1, tint: 0.55, rough: 0.2, wear: 0, metres: true },
+  metal: { kind: 'metal', scale: 0.3, bump: 0.6, tint: 0.5, rough: 0.45, wear: 0.35, bare: 0x7c8088, metres: true },
+  sand: { kind: 'sand', scale: 0.4, bump: 0.5, tint: 0.4, rough: 0.1, wear: 0, metres: true },
+  leaf: { kind: 'leaf', scale: 0.35, bump: 0.9, tint: 0.5, rough: 0.3, wear: 0, metres: true },
+};
+export function finish(material) {
+  const say = material.userData.finish;
+  if (say === false || DRESSED.has(material) || material.normalMap || material.bumpMap) return material;
+  const kind = say && say.kind && FINISH[say.kind] ? say.kind : material.metalness >= 0.45 ? 'metal' : material.flatShading ? 'rock' : 'stone';
+  return dress(material, { ...FINISH[kind], ...(say || {}) });
 }

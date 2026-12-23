@@ -46,6 +46,8 @@ import { PAD, PAD_FAMILIES, padFamily, controlText, createTriggers, stickVector,
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../src/parts.js';
 import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu } from '../src/save.js';
 import { SUITES, RIG, trackOf, notesAt, toneOf, createScore, intensity, scene } from '../src/score.js';
+import { MOODS } from '../src/art/mood.js';
+import { TIERS } from '../src/art/quality.js';
 import { checkStory } from './check_story.mjs';
 import { checkScenes } from './check_scenes.mjs';
 
@@ -1286,6 +1288,17 @@ for (const [at, st] of LATER) {
   // frame (stage 6's dome did, on the way in to the dish). Clamp it first.
   const unbounded = readdirSync(path.join(root, 'src/art')).filter((f) => f.endsWith('.js') && /exp\(\s*-\s*v[A-Z]\w*\.[xyzw]\b/.test(readFileSync(path.join(root, 'src/art', f), 'utf8')));
   ok('no shader\'s light grows without end off the edge of what it is drawn on, to black the picture out', unbounded.length === 0, unbounded.join());
+
+  // --- How the picture is made (src/art/post.js and what it uses)
+  const placeLooks = new Set([...Array(STAGE_COUNT).keys()].flatMap((i) => { const st = makeStage(i + 1); return [st.look, st.arena && st.arena.look]; })
+    .concat(Object.values(ARENAS).map((a) => a.look), Object.values(PATHS).map((q) => q.look)).filter(Boolean));
+  ok('every place says how its light behaves (MOODS in src/art/mood.js)', [...placeLooks].every((l) => MOODS[l]), [...placeLooks].filter((l) => !MOODS[l]).join());
+  const TIER = Object.values(TIERS);
+  ok('each tier of the picture (src/art/quality.js) costs more than the last, and may draw smaller to keep up', TIER.length === 4
+    && TIER.every((q, i) => q.scale[1] < q.scale[0] && (i === 0 || ['out', 'shadow', 'soft', 'ssr', 'air', 'blur', 'probe', 'bloom'].every((k) => q[k] >= TIER[i - 1][k]))));
+  // The passes do these themselves: done by the renderer as well, they are done twice.
+  const byItself = ['src/render.js', 'src/gallery.js'].filter((f) => /antialias: true|\.toneMapping =|shadowMap\.enabled = true|setPixelRatio\(/.test(readFileSync(path.join(root, f), 'utf8')));
+  ok('the renderer leaves anti-aliasing, tone mapping, shadows and size to the passes', byItself.length === 0, byItself.join());
 
   // --- Through the gate the train runs on, and the mech comes in as it was:
   // over the cars, it keeps its place; just over a car's roof, too low to clear

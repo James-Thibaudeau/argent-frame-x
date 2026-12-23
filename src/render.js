@@ -99,9 +99,7 @@ const VARIANT = {
 };
 
 export async function createView(canvas, stage, rail) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.toneMappingExposure = 1.15;
 
   const scene = new THREE.Scene();
@@ -112,7 +110,6 @@ export async function createView(canvas, stage, rail) {
   const lights = addLights(scene);
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.4, 6000);
-  const post = createPost(renderer, scene, camera);
 
   // The rival's frame and the walker are loaded only where they are fought.
   // The relay hall's fight is the rival's too, and its fins are its vanes. So
@@ -134,6 +131,8 @@ export async function createView(canvas, stage, rail) {
   const models = await loadModels([...MECH_MODELS, ...BOSS_MODELS, ...foeModels(stage.foes), ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
+  // The picture is made there: light, shadow, reflections, and all that is done to it after (src/art/post.js).
+  const post = createPost(renderer, scene, camera, { lights, scenery: world.scenery }), picture = { at: new THREE.Vector3(), place: '', closed: false };
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
@@ -151,6 +150,7 @@ export async function createView(canvas, stage, rail) {
   // --- The mech ---------------------------------------------------------------
   const mech = buildMech(models);
   mech.root.matrixAutoUpdate = false;
+  mech.root.userData.sharp = true;           // what is steered is never smeared
   scene.add(mech.root);
 
   // --- The rival's frame, where it is the boss ---------------------------------
@@ -222,6 +222,9 @@ export async function createView(canvas, stage, rail) {
   const pShots = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.15, 0.15, SPLINTER), glowMat(), 160);
   const eShots = instanced(new THREE.IcosahedronGeometry(0.5, 1), glowMat(), 512);
   const missiles = instanced(new THREE.OctahedronGeometry(1, 0).scale(0.3, 0.3, 1.5), new THREE.MeshBasicMaterial({ color: 0xd9d2c8, fog: false }), 64);
+  // Drawn with the light, not with what is solid: neither smeared by the motion
+  // blur nor dragged by the anti-aliasing, so they can be read at speed.
+  for (const m of [pShots, eShots, missiles]) m.material.userData.late = true;
   const rings = instanced(new THREE.RingGeometry(0.93, 1, 40), glowMat({ transparent: true, ...ON_TOP, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), 96);
   rings.renderOrder = 5;
   // Laser locks: round each target a run of small wedges pointing in, one for each lock.
@@ -312,7 +315,6 @@ export async function createView(canvas, stage, rail) {
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(w, h, false);
     post.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1927,7 +1929,8 @@ export async function createView(canvas, stage, rail) {
     // rest of the stage's places and all that is in them are put out for it.
     if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }
     if (show) for (const o of NOT_IN_SCENES) if (o.visible) { o.visible = false; unseen.push(o); }
-    post.render(dt, title ? 0 : world.haze);
+    Object.assign(picture, world.where(sim)); picture.at.setFromMatrixPosition(mech.root.matrix);
+    post.render(dt, title ? 0 : world.haze, picture);
     for (const o of unseen) o.visible = true;
     unseen.length = 0;
   }

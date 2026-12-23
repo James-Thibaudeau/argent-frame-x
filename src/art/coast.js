@@ -442,6 +442,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
         vec3 lw = pow(abs(normalize(vLeafN)), vec3(4.0)); lw /= lw.x + lw.y + lw.z;
         diffuseColor *= texture2D(map, vLeafP.zy * 1.5) * lw.x + texture2D(map, vLeafP.xz * 1.5 + 0.37) * lw.y + texture2D(map, vLeafP.xy * 1.5 + 0.71) * lw.z;`);
   };
+  landMat.userData.finish = { kind: 'sand' }; leafMat.userData.finish = { kind: 'leaf' };
   const barkMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, map: barkMap, bumpMap: barkMap, bumpScale: 2.6, color: new THREE.Color(2.7, 2.7, 2.7) });
   const frondMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, vertexColors: true, map: frondMap, alphaTest: 0.35, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) });
   const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, map: grainMap, bumpMap: grainMap, bumpScale: 1.6 });
@@ -1030,6 +1031,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const { sky, uniforms: skyU } = buildSky();
   const stern = P(A.cs - 212, A.cx, 0);
   const { sea, uniforms: seaU } = buildSea(SEA, shore, { x: stern[0], z: stern[2] });
+  sea.userData.slide = new THREE.Vector3();          // it goes with the eye, and its waves stay (gbuffer.js)
   scene.add(sea);
 
   // --- The barrage: a band on the water where a line of shells will land, two

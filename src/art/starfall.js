@@ -451,6 +451,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   }
   // The banks: cloud as thick as stone, puff on puff, filling each box.
   const puffMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.27, 0.3), roughness: 1, metalness: 0, emissive: new THREE.Color(0, 0, 0) });
+  puffMat.userData.finish = false;                   // cloud: nothing to feel
   {
     const banks = stage.obstacles.filter((o) => o.look === 'cloudbank'), list = [];
     let seed = 17; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };

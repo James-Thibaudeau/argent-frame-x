@@ -45,17 +45,15 @@ function scenePose(names, t) {
 }
 
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMappingExposure = 1.1;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04070d);
 scene.environment = makeEnvironment(renderer);
 scene.environmentIntensity = 0.8;
-addLights(scene);
+const lights = addLights(scene);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 500);
-const post = createPost(renderer, scene, camera);
+const post = createPost(renderer, scene, camera, { lights });
 
 // A floor to stand on, faint.
 const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0a0f16, roughness: 0.7, metalness: 0.2 }));
@@ -350,7 +348,6 @@ async function show(name) {
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
   post.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
