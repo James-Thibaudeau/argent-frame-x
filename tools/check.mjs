@@ -50,6 +50,8 @@ import { MOODS } from '../src/art/mood.js';
 import { TIERS } from '../src/art/quality.js';
 import { checkStory } from './check_story.mjs';
 import { checkScenes } from './check_scenes.mjs';
+import { MOMENTS } from './pictures.mjs';
+import { SCENES } from '../src/story.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0, passed = 0;
@@ -6345,6 +6347,22 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   run(idle, 400, NONE);
   console.log(`doing nothing: ${idle.state} at ${idle.player.s.toFixed(0)} of ${stage.length}`);
   ok('doing nothing does not clear the stage', idle.state === 'dead');
+}
+
+// --- What tools/pictures.mjs photographs: places and scenes the game has, and none left out ---
+{
+  const name = (list) => list.map((m) => m.name).join(', '), flown = MOMENTS.filter((m) => m.at !== undefined), acted = MOMENTS.filter((m) => m.scene);
+  const at = Array.from({ length: STAGE_LAST }, (_, i) => makeStage(i + 1));
+  ok('every moment photographed has a name of its own, fit for a file', new Set(MOMENTS.map((m) => m.name)).size === MOMENTS.length && MOMENTS.every((m) => /^[a-z0-9-]+$/.test(m.name)));
+  const off = flown.filter((m) => !at[m.stage - 1] || m.at < 0 || m.at >= Math.max(at[m.stage - 1].arenas.at(-1).entryS, at[m.stage - 1].out ? at[m.stage - 1].out.to : 0));
+  ok('...those flown to begin on their stage\'s path', off.length === 0, name(off));
+  const unseen = acted.filter((m) => { const s = SCENES.find((q) => q.id === m.scene); return !s || s.stage !== m.stage || !s.beats[m.beat] || !s.beats[m.beat].shot || m.secs > s.beats[m.beat].shot.time; });
+  ok('...those in a scene are of a shot it has, while it lasts', unseen.length === 0, name(unseen));
+  const missed = at.flatMap((s, i) => {
+    const near = (from) => flown.some((m) => m.stage === i + 1 && m.at < from && m.at > from - 120);
+    return [...s.arenas.filter((a) => !near(a.entryS)).map((a) => `stage ${i + 1}'s ${a.look}`), ...(s.holds || []).filter((h) => !near(h.s)).map((h) => `stage ${i + 1}'s ${h.boss}`), ...(acted.some((m) => m.stage === i + 1) ? [] : [`a scene of stage ${i + 1}`])];
+  });
+  ok('...and every boss is among them, and a scene of every stage', missed.length === 0, missed.join(', '));
 }
 
 // --- The story: its words (check_story.mjs), and how it is told (check_scenes.mjs) ---

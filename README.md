@@ -515,6 +515,18 @@ arena and out of its cover; that every scene ends on the pose the simulation
 has; and that a run with its scenes played is the same run as one without. It
 cannot see the picture or hear the sound: look at those in the browser.
 
+```bash
+node tools/pictures.mjs
+```
+
+This one is for the picture. It needs Chrome, and flies the game in it, unseen,
+to the same forty or so moments of every stage: as the game was where the
+branch left `main`, and as it is now. `pictures/index.html` then has the two of
+each side by side, with how much of the picture has changed and what a frame
+of it takes on the high and the low tier. Words after it choose moments by
+their names (`s6 s1-hull`), and `--against <commit>` sets them beside another
+version. The comment at the top of the file has the rest.
+
 ## Files
 
 | File | Owns |
@@ -631,6 +643,7 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | The headless checks |
 | `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's checks, run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
+| `tools/pictures.mjs` | Photographs the same moments of every stage before a change and after it, side by side, and times them |
 | `tools/story.mjs` | Prints the script in the order the game says it |
 | `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |
 
