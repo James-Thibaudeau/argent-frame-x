@@ -33,11 +33,17 @@ node tools/check.mjs
 ```
 
 Run it after every change. It needs no browser. If you change a rule on
-purpose, change its check in the same edit. The story's checks are files of
-their own that it runs (`tools/check_story.mjs`, the words;
-`tools/check_scenes.mjs`, the radio, the scene player and each stage flown
+purpose, change its check in the same edit. The checks are in areas, a file
+each in `tools/check/` (`crab.mjs`, `stage5.mjs`, `sound.mjs`: the list is
+`AREAS` in `tools/check.mjs`, which runs them side by side), so read only the
+one you need. While working, `node tools/check.mjs crab stage5` runs those
+alone, and `walker` all three of the walker's; run everything before you are
+done. A new area is a file there, added to `AREAS`; what areas share is
+`tools/check/kit.mjs`. The story's two areas are beside the runner:
+`story` (`tools/check_story.mjs`, the words) and `scenes`
+(`tools/check_scenes.mjs`, the radio, the scene player and each stage flown
 with the story listening: `node tools/check_scenes.mjs 4` flies one stage
-alone). It cannot see the picture: after
+alone). The check cannot see the picture: after
 changing anything drawn, look at it in the browser too. A browser pane that is
 hidden draws few frames or none: from its console `argent.advance(1 / 60)`
 steps the game by one and `gallery.draw(1 / 60)` the gallery.
@@ -46,8 +52,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 
 These are in `.claude/rules/`. Each loads by itself when a file it is about is
 read or edited, but the shared files (`src/stage.js`, `src/sim.js`,
-`src/config.js`, `src/arena.js`, `src/main.js`, `src/hud.js`, `src/pilot.js`,
-`tools/check.mjs`) load none, so before changing one of those for a thing
+`src/config.js`, `src/arena.js`, `src/main.js`, `src/hud.js`, `src/pilot.js`)
+load none, so before changing one of those for a thing
 listed here, read its file:
 
 - `sound.md`: the music and the sound effects.

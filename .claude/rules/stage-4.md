@@ -2,6 +2,7 @@
 paths:
   - "src/{hall,escape,fins}.js"
   - "src/art/{hall,space,wreck}.js"
+  - "tools/check/stage4.mjs"
   - "docs/plan/stage-4.md"
 ---
 

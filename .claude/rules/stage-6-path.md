@@ -2,6 +2,7 @@
 paths:
   - "src/{companion,rockfall,burn,door}.js"
   - "src/art/{starfall,asteroid,rock,dropship,door}.js"
+  - "tools/check/{stage6,door}.mjs"
   - "docs/plan/stage-6.md"
 ---
 
