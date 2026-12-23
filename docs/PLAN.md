@@ -38,21 +38,22 @@ screen most and looks weakest first. Each number is a pull request of its own.
   is new is looked at in a fight, at 1.6x.
 - The simulation is not touched: a place's boxes stay where they are, and what
   is drawn fills them, so that cover looks like cover.
+- It is judged by `node tools/pictures.mjs`: the same moments of every stage
+  before and after, side by side, and timed. What a step is about and is not
+  among its moments is added to them first.
 - It pays its way: the high tier under 10 ms a frame at 1440x810, and the low
-  tier under 9 ms on a high-density screen, on the Mac timed so far. Over that
-  already: stage 2's canopy (10.4) and stage 4's flank (10.1, and 18 for the
-  slowest frames in twenty). Each new effect says what the low tier does
-  instead.
+  tier under 9 ms on a high-density screen, on the Mac timed so far. Nothing is
+  over that now: the slowest are stage 2's canopy on high (5.9) and stage 5's
+  freight cars on low (4.9). The same frames have also measured twice that
+  on the same Mac, so a time is only ever set beside one from the same run.
+  Each new effect says what the low tier does instead.
 - Big, then middling, then small: a place wants a few large shapes, some
   between, and fine detail only here and there. Most places have the first and
   the last.
 
 **The order**
 
-1. **The tools to see it by.** A script in `tools/` that photographs the same
-   moments of every stage, puts them beside the last set, and times them. It
-   exists only as a working script; everything below is judged with it.
-2. **The mech in flight,** on the screen all the time.
+1. **The mech in flight,** on the screen all the time.
    - *Thrusters:* the trail is one round puff a frame from each nozzle, so at
      speed it is a string of beads. Make it the long ribbon the art direction
      asks for (`fx.ribbon()`, which the lasers have), with a hot core at the
@@ -65,7 +66,7 @@ screen most and looks weakest first. Each number is a pull request of its own.
    - *Speed lines:* the same thin blue lines everywhere, which read as
      scratches by day. Each place's own instead, soft and as long as the speed:
      dust, spray, leaves, rain, snow, embers.
-3. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
+2. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
    second, and by day hardly that: all of `fx.js` is light added to the
    picture, so nothing in it can be dark.
    - A second kind of particle, lit by the place, that covers what is behind it
@@ -75,41 +76,41 @@ screen most and looks weakest first. Each number is a pull request of its own.
      at most, worked out from the solid pass, so that no material is touched.
    - Three sizes: a flyer, a gunship, a boss. Marks burnt where it hits a wall
      or the ground.
-4. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
+3. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
    cubes, near ones in pale patchwork and far ones plain black, and its floor
    is small plates all of one size. Give it shapes that say what it is (docks,
    tanks, masts, cranes, a spine), large plain plates between the busy ones,
    and lamps and the planet's light on the far towers.
-5. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
+4. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
    nearly three times any other place, and is the slowest, for smooth green
    lumps on bare dark ground. Leaves on the near crowns and simpler far ones,
    so that it costs less than now; undergrowth in the gaps; wind; shafts of
    light in the deep wood. On the beach the sand ends in a ruled line and
    smears into brown: a wet strip, ripples, stones, and waves that break and
    run up it. The beachhead's smoke stands over it as flat tan strips.
-6. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
+5. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
    soft at the edge, lit through by the key light and the lightning, and still
    plainly solid. The stones' fire is a plain cone and their heat a smear: rock
    of two sizes, glowing at the front, shedding pieces, with a ragged tail, as
    the asteroid has now (`src/art/asteroid.js`). The dish's plateau is bare and
    its mountains soft: snow blown across it, drifts against the buildings,
    sharper ridges.
-7. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
+6. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
    coasts and roads, thick to thin. The fleet is boxes with two white squares:
    prows, decks, and plumes behind the engines. The flank is one flat wall:
    deep trenches, gun decks and overhangs, and cheaper than now.
-8. **Stage 5's train and storm.** The dunes are the best ground in the game.
+7. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders
    and worn paint on the cars; sand streaming off their edges and the dunes'
    crests; a storm wall that rolls, with lightning in it.
-9. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
+8. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
    the signs' colours on the wet road, ripples and splashes in the puddles,
    steam from the grates, cloth and cables that move.
-10. **The bosses close up.** The crab is one flat rust and the walker one flat
-    red: worn edges, bare metal at the joints, heat round the vents, and damage
-    that shows as each part goes.
-11. **The scenes and the hangar.** What is not looked at out of focus, in scenes
+9. **The bosses close up.** The crab is one flat rust and the walker one flat
+   red: worn edges, bare metal at the joints, heat round the vents, and damage
+   that shows as each part goes.
+10. **The scenes and the hangar.** What is not looked at out of focus, in scenes
     and the hangar only; a softer key light on whoever speaks. The hangar as a
     place (Open questions).
 

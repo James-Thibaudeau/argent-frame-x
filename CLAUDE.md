@@ -44,7 +44,21 @@ done. A new area is a file there, added to `AREAS`; what areas share is
 (`tools/check_scenes.mjs`, the radio, the scene player and each stage flown
 with the story listening: `node tools/check_scenes.mjs 4` flies one stage
 alone). The check cannot see the picture: after
-changing anything drawn, look at it in the browser too. A browser pane that is
+changing anything drawn, photograph it:
+
+```bash
+node tools/pictures.mjs s6 s1-hull
+```
+
+It takes the same moments of every stage (`--list`; here, those with `s6` or
+`s1-hull` in the name) as they were where the branch left `main` and as they
+are now, says how much of each has changed, and times both on the high and low
+tiers. Look at `pictures/sheet.jpg`, and at the pictures themselves in
+`pictures/before/` and `after/`. `--no-times` is much quicker, for while you
+work; all of it takes some minutes. Nothing else heavy should run while it
+times. A new place or boss gets a moment in it (the check says so). What it
+does not show (movement, the HUD, a moment it has not got) is
+still to be looked at in the browser. A browser pane that is
 hidden draws few frames or none: from its console `argent.advance(1 / 60)`
 steps the game by one and `gallery.draw(1 / 60)` the gallery.
 
