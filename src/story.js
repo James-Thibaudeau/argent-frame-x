@@ -1,7 +1,7 @@
 // story.js — the words of the story: who speaks, each stage's orders for the
 // launch briefing, every call on the radio and every scene, in the order the
 // game says them. Plain data, and it imports nothing, so the check reads it in
-// Node. The design is docs/PLAN.md, "Story and cutscenes"; the script there is
+// Node. The design is docs/plan/story.md; the script there is
 // settled, and these are its words, mark for mark.
 //
 // A call laid on the path has no `on`: stage.js lays it with say(at, id). One
