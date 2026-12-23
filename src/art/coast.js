@@ -456,7 +456,9 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   // that is lower (the surf, the open sea). Where the land stands above the
   // floor, the side of the tube is a wall: the trench through the forest.
   {
-    const OUT = [2600, 1700, 1100, 700, 430, 300, 210, 140, 95, 62];
+    // Close together as far as the crowns are seen one by one, so that the
+    // land is where topAt() says and none of them hangs over it.
+    const OUT = [2600, 1700, 1100, 700, 430, 300, 210, 180, 158, 140, 124, 109, 95, 84, 73, 62];
     const pos = [], col = [], uv = [], index = [];
     const cols = OUT.length * 2 + 13;
     let rows = 0;
@@ -574,14 +576,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4; ROUND.push([Math.cos(a) * 0.56, 0.02 + 0.16 * Math.sin(i * 2.3), Math.sin(a) * 0.56, 0.46 + 0.08 * Math.sin(i * 1.7 + 1), 1]); }
   for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 1.3; ROUND.push([Math.cos(a) * 0.3, 0.52 + 0.06 * i, Math.sin(a) * 0.3, 0.36, 1]); }
   const crownBigGeo = crownGeo(ROUND.map(([x, y, z, r]) => [x, y, z, r, 2]));
-  const crownHiGeo = crownGeo(ROUND), crownLoGeo = crownGeo([[0, 0, 0, 1, 1]]);
-  // For the ones far off: the same without its under side, which is not seen.
-  const crownFarGeo = crownLoGeo.clone();
-  {
-    const p = crownFarGeo.attributes.position, old = crownFarGeo.index.array, keep = [];
-    for (let i = 0; i < old.length; i += 3) if (Math.max(p.getY(old[i]), p.getY(old[i + 1]), p.getY(old[i + 2])) > -0.2) keep.push(old[i], old[i + 1], old[i + 2]);
-    crownFarGeo.setIndex(keep);
-  }
+  const crownHiGeo = crownGeo(ROUND);
+  // The plain one, for those far off. It is whole, under side and all: from the
+  // beach the ones up the bank are seen from below.
+  const crownLoGeo = crownGeo([[0, 0, 0, 1, 1]]);
   // A rock: the same ball, knocked about harder.
   const rockGeo = crownGeo([[0, 0, 0, 1, 1]]);
   {
@@ -657,7 +655,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     palmGeo.computeVertexNormals();
   }
 
-  const crowns = scatter(scene, crownHiGeo, leafMat, 130, crownFarGeo), crownsFar = scatter(scene, crownFarGeo, leafMat), crownsBig = scatter(scene, crownBigGeo, leafMat);
+  const crowns = scatter(scene, crownHiGeo, leafMat, 130, crownLoGeo), crownsFar = scatter(scene, crownLoGeo, leafMat), crownsBig = scatter(scene, crownBigGeo, leafMat);
   const trunks = scatter(scene, postGeo, barkMat, 140, postFarGeo), logs = scatter(scene, logGeo, barkMat), stems = scatter(scene, stemGeo, barkMat);
   const palms = scatter(scene, palmGeo, frondMat), rocks = scatter(scene, rockGeo, rockMat);
   const plants = scatter(scene, crownLoGeo, plantMat);
@@ -759,8 +757,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     topAt(q[0], q[2], 0, T);
     if (T.kind === WATER || T.kind === SANDY) continue;
     const inl = -T.off - TREELINE, r = 3.4 + rnd() * 3 + inl * 0.08, up = 3 + inl * 0.75 + rnd() * 4, ground = SEA + 0.85 + 4.15 * smooth(inl / 40);
-    if (inl < 24) trunk(s, q[0], q[2], ground - 1, ground + up, 0.35 + rnd() * 0.5, tint(BARK, 0.9 + 0.4 * rnd()), 0.3);
-    crown(s, q[0], ground + up + r * 0.2, q[2], r, r * (0.55 + 0.2 * rnd()), tint(pick(LEAVES), 1.2 + 0.6 * rnd()), inl < 14);
+    // Low down the bank a crown is held up by its trunk; further up it sits on the forest.
+    const top = inl < 14 ? ground + up : Math.min(ground + up, T.h);
+    if (inl < 24) trunk(s, q[0], q[2], ground - 1, top, 0.35 + rnd() * 0.5, tint(BARK, 0.9 + 0.4 * rnd()), 0.3);
+    crown(s, q[0], top + r * 0.2, q[2], r, r * (0.55 + 0.2 * rnd()), tint(pick(LEAVES), 1.2 + 0.6 * rnd()), inl < 14);
     // Brush under them, down the bank to the sand, so the bank is not bare.
     for (let k = 0; k < 3; k++) {
       const b = P(s + (rnd() - 0.5) * 6, -(SHORE + TREELINE - 3 + rnd() * 27), 0), br = 1.8 + rnd() * 2.4;
