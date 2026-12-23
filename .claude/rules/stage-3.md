@@ -2,6 +2,7 @@
 paths:
   - "src/{run,lancer,walker,fallen}.js"
   - "src/art/{city,towers,plaza,walker,lancer,shock}.js"
+  - "tools/check/{stage3,run,walker,walker_down,walker_bouts,plaza_kit}.mjs"
   - "docs/plan/stage-3.md"
 ---
 

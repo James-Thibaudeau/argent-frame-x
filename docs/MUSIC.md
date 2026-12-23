@@ -63,7 +63,7 @@ stage's own; the instruments were rebuilt on Tone.js; intensity is new.
 | `src/stage.js` | Every stage, practice arena and practice path names its suite (`music`). A fight or section says which track it takes where the default is wrong (`cue`). |
 | `src/main.js` | Each frame, asks `score.js` for the scene and the intensity, and hands them on. |
 | `jukebox.html`, `src/jukebox.js` | What `gallery.html` is for the models: every suite and track on its own, with sliders for the throttle and the locks, and buttons for what the game does (a second phase, a new fight, the boss down, a clear, the power out, stage 4's way out, a cutscene up), and two that play the story's sounds (Helm, Radio). A meter shows the level. `?suite=&track=&throttle=&locks=` sets it, `&scene` starts it under a cutscene, and `&lite` plays it as a phone does. It is where the music is judged by ear. |
-| `tools/check.mjs` | The music's checks, rewritten against `score.js`: see Checks. |
+| `tools/check/sound.mjs` | The music's checks (`node tools/check.mjs sound`), rewritten against `score.js`: see Checks. |
 
 ### Why the notes are apart from the sound
 

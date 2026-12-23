@@ -3,17 +3,15 @@
 // part of it, and each stage flown by the test pilot with the story listening:
 // every scene and every line on the radio has to have its moment in that run,
 // every camera has to stand clear, and a scene has to leave the run as it
-// found it. tools/check.mjs calls checkScenes(ok); the rules for the words
-// themselves are tools/check_story.mjs.
+// found it. One of the areas of tools/check.mjs, which runs it; the rules for
+// the words themselves are tools/check_story.mjs.
 //
 // On its own: node tools/check_scenes.mjs        (all of it)
 //             node tools/check_scenes.mjs 4      (the flown run of stage 4 only)
 
 import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { CFG } from '../src/config.js';
 import { makeStage, STAGE_LAST } from '../src/stage.js';
 import { createSim, step } from '../src/sim.js';
 import { pilot } from '../src/pilot.js';
@@ -22,9 +20,7 @@ import { createComms, hear, stepComms, idle, handOver, giveTime, GIVE, STALE, LO
 import { createDirector, direct, next, createShow, stepShow, cameraOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR } from '../src/scene.js';
 import { SAVE_VERSION, STORY, MIGRATIONS, migrate, freshSave, sawScene } from '../src/save.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DT = CFG.STEP;
+import { ok, root, DT } from './check/kit.mjs';
 
 // Everything in the simulation that can be counted, as one number: a scene
 // must leave it as it was. The stage is left out (it does not change), and
@@ -57,7 +53,7 @@ function made(type) {
 // the director listening, as the page has them. Each scene that comes up is
 // played through there and then, pressing the fire control whenever a line is
 // up, with its camera looked at on every frame.
-function fly(n, ok) {
+function fly(n) {
   const stage = makeStage(n), sim = createSim(stage);
   const comms = createComms(n), director = createDirector(n);
   const begun = new Set(), played = [], blocked = [], changed = [], unsettled = [];
@@ -129,8 +125,8 @@ function fly(n, ok) {
   return sim;
 }
 
-export function checkScenes(ok, only = 0) {
-  if (only) { fly(only, ok); return; }
+function checkScenes(only) {
+  if (only) { fly(only); return; }
 
   // --- The three plain files -----------------------------------------------------
   for (const f of ['story.js', 'comms.js', 'scene.js']) {
@@ -446,7 +442,7 @@ export function checkScenes(ok, only = 0) {
   }
 
   // --- Each stage flown, with the story listening -------------------------------------
-  for (let n = 1; n <= STAGE_LAST; n++) fly(n, ok);
+  for (let n = 1; n <= STAGE_LAST; n++) fly(n);
 }
 
 function cameraOfTry(show, t) {
@@ -458,11 +454,4 @@ function cameraOfTry(show, t) {
   return c;
 }
 
-// Run by itself.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let failed = 0, passed = 0;
-  const ok = (name, cond, detail = '') => { if (cond) { passed++; return; } failed++; console.log(`FAIL  ${name}${detail ? '  — ' + detail : ''}`); };
-  checkScenes(ok, Number(process.argv[2]) || 0);
-  console.log(failed ? `\n${failed} failed, ${passed} passed` : `all ${passed} checks passed`);
-  process.exit(failed ? 1 : 0);
-}
+checkScenes(Number(process.argv[2]) || 0);

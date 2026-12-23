@@ -2,6 +2,7 @@
 paths:
   - "src/crab.js"
   - "src/art/{crab,core,ending}.js"
+  - "tools/check/crab.mjs"
   - "docs/plan/stage-6.md"
 ---
 

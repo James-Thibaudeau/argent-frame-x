@@ -440,7 +440,10 @@ The scene's own bar names the controls of the device in hand.
 node tools/check.mjs
 ```
 
-No browser needed. It checks syntax, the path's geometry, the stage's data,
+No browser needed. The checks are in areas, each a file in `tools/check/` run
+in a process of its own, up to six at once. To run some alone, name them:
+`node tools/check.mjs crab stage5` (`walker` is all three of the walker's; a
+name it does not know prints the list). It checks syntax, the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, the trigger's bursts and charged shot, the
 homing lasers' locks and flight, the blade's reach and timing, weapon levels, pickups, mines and gunships,
@@ -629,8 +632,9 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `tools/model_kit.mjs` | The shell, plate and blade helpers the Forma scripts are written with |
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), the poses a cutscene gives it (`POSES`, `pose()`), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
-| `tools/check.mjs` | The headless checks |
-| `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's checks, run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
+| `tools/check.mjs` | Runs the headless checks: the list of areas, all of them or those named, several at a time |
+| `tools/check/` | The checks themselves, a file for each area; `kit.mjs` is what they share, `plaza_kit.mjs` what the walker's three share |
+| `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's two areas (`story`, `scenes`), run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
 | `tools/story.mjs` | Prints the script in the order the game says it |
 | `tools/serve.py` | A local server that never lets the browser cache, and takes all the page's requests at once |
 
