@@ -222,7 +222,15 @@ import { ok, run, seatOf, clamp, DT, NONE, root } from './kit.mjs';
   const placeLooks = new Set([...Array(STAGE_COUNT).keys()].flatMap((i) => { const st = makeStage(i + 1); return [st.look, st.arena && st.arena.look]; })
     .concat(Object.values(ARENAS).map((a) => a.look), Object.values(PATHS).map((q) => q.look)).filter(Boolean));
   ok('every place says how its light behaves (MOODS in src/art/mood.js)', [...placeLooks].every((l) => MOODS[l]), [...placeLooks].filter((l) => !MOODS[l]).join());
+  ok('...and how strongly the mech\'s edges are lit from behind there', Object.values(MOODS).every((m) => m.rim >= 1 && m.rim <= 6), Object.entries(MOODS).filter(([, m]) => !(m.rim >= 1 && m.rim <= 6)).map(([k]) => k).join());
+  // What streams past with speed: read as text, since drift.js draws and so needs three.js.
+  const drift = readFileSync(path.join(root, 'src/art/drift.js'), 'utf8'), table = (name) => (drift.match(new RegExp(`const ${name} = \\{([\\s\\S]*?)\\n\\};`)) || ['', ''])[1];
+  const airKinds = new Set([...table('KINDS').matchAll(/^ {2}(\w+):/gm)].map((m) => m[1])), drifts = Object.fromEntries([...table('DRIFTS').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
+  const airs = new Set([...placeLooks, ...[...Array(STAGE_COUNT).keys()].flatMap((i) => makeStage(i + 1).arenas.map((a) => a.look))]);
+  ok('every place says what is in its air and streams past with speed (DRIFTS in src/art/drift.js)', airKinds.size > 0 && [...airs].every((l) => drifts[l]), [...airs].filter((l) => !drifts[l]).join());
+  ok('...each a kind there is, and no kind that no place has', Object.values(drifts).every((k) => airKinds.has(k)) && [...airKinds].every((k) => Object.values(drifts).includes(k)), JSON.stringify(drifts));
   const TIER = Object.values(TIERS);
+  ok('the air wavers behind the mech\'s thrusters on every tier but the low one', !TIERS.low.waver && TIER.slice(1).every((q) => q.waver === true));
   ok('each tier of the picture (src/art/quality.js) costs more than the last, and may draw smaller to keep up', TIER.length === 4
     && TIER.every((q, i) => q.scale[1] < q.scale[0] && (i === 0 || ['out', 'shadow', 'soft', 'ssr', 'air', 'blur', 'probe', 'bloom'].every((k) => q[k] >= TIER[i - 1][k]))));
   // The passes do these themselves: done by the renderer as well, they are done twice.

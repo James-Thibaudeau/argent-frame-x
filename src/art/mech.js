@@ -114,11 +114,12 @@ export function buildMech(models) {
   const flameGeo = new THREE.ConeGeometry(1, 1, 10, 1, true).translate(0, 0.5, 0);
   const flames = [];
   const UP = new THREE.Vector3(0, 1, 0);
-  const flame = (parent, pivot, at, dir, radius, reach = 1) => {
+  // trail: how wide a ribbon of light it leaves behind it (trail.js), 0 for none.
+  const flame = (parent, pivot, at, dir, radius, reach, trail) => {
     const f = new THREE.Mesh(flameGeo, flameMat);
     f.position.set(at[0] - pivot[0], at[1] - pivot[1], at[2] - pivot[2]);
     f.quaternion.setFromUnitVectors(UP, new THREE.Vector3(...dir).normalize());
-    f.userData.radius = radius; f.userData.reach = reach;
+    f.userData.radius = radius; f.userData.reach = reach; f.userData.trail = trail;
     parent.add(f);
     flames.push(f);
   };
@@ -171,15 +172,15 @@ export function buildMech(models) {
     legs.push({ side, hip, knee, ankle });
     worn[`cuisse${side}`] = segment(hip, at(HIP), at(HIP), P.cuisse, mats);
     worn[`greave${side}`] = segment(knee, at(KNEE), at(KNEE), P.greave, mats);
-    flame(knee, at(KNEE), at([0.4, -2.28, 0.5]), [0, -0.34, 0.94], 0.09, 0.6);
-    flame(torso, WAIST, [side * 0.2, 0.39, 0.89], [0, -0.24, 0.97], 0.1);
+    flame(knee, at(KNEE), at([0.4, -2.28, 0.5]), [0, -0.34, 0.94], 0.09, 0.6, 0.13);
+    flame(torso, WAIST, [side * 0.2, 0.39, 0.89], [0, -0.24, 0.97], 0.1, 1, 0.2);
 
     // Binders: the main pair always; a smaller second pair from the second back unit.
     const main = segment(torso, WAIST, at(BINDER), P.binder, binderMats);
     const low = segment(torso, WAIST, at(BINDER_LOW), P.binder, binderMats);
     for (const g of [main, low]) for (const mesh of g.children) mesh.geometry.translate(...g.userData.pivot);   // the binder is modelled about its own root
     low.scale.setScalar(0.64);
-    flame(main, O, [side * 0.1, 0.07, 0.17], [0, -1, 0.15], 0.085, 0.8);
+    flame(main, O, [side * 0.1, 0.07, 0.17], [0, -1, 0.15], 0.085, 0.8, 0);
     // The energy wing's arm, hung where the lower binder is, and its light.
     const wing = segment(torso, WAIST, O, P.wing, binderMats);
     wing.position.set(at(BINDER_LOW)[0] - WAIST[0], BINDER_LOW[1] - WAIST[1], BINDER_LOW[2] - WAIST[2]);
@@ -357,6 +358,9 @@ export function buildMech(models) {
   // Where the muzzle of the gun in one hand (side 1 right, -1 left) is in the
   // world, as it is posed now. With no gun in that hand, the other's.
   function muzzle(side, out) { return (arms.find((arm) => arm.armed && arm.side === side) || arms[0]).flash.getWorldPosition(out); }
+  // Its thrusters' nozzles: where each is in the world, as it is posed now, and
+  // which way it blows.
+  const nozzles = flames.map((f) => ({ trail: f.userData.trail, at(out, way) { f.getWorldPosition(out); way.copy(UP).applyQuaternion(f.quaternion).transformDirection(f.parent.matrixWorld); return out; } }));
   // The laser pods have just launched.
   function volley() { state.volley = 1; }
   // The energy shield has just taken a hit.
@@ -630,5 +634,5 @@ export function buildMech(models) {
     laid = true;
   }
 
-  return { root, lean, body, setLoadout, kick, muzzle, volley, shieldHit, animate, pose, POSES };
+  return { root, lean, body, setLoadout, kick, muzzle, nozzles, volley, shieldHit, animate, pose, POSES };
 }

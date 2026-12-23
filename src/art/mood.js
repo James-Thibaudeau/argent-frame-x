@@ -11,34 +11,37 @@
 //   beam    how much of that is the key light itself: shafts, and a glow towards it
 //   mirror  how much of what is on the screen is reflected in what is smooth, 0..1
 //   bloom   how much light spills round what is bright
+//   rim     how much of the sky's light catches the mech's edges from behind, so
+//           that it stands out from the place: 1 as it is, 2 to 3 in most
+//           places, 5 where it is dark against what is bright behind it
 //   bright  how much the picture is brought up: shadow and corners take light
 //           from a dark place that it was set without
 //   cool, warm   the colour of the shadows, and of the lights: a little of each
 //
 // A name with '-in' is the same place where it is closed, if that is another matter.
 
-const PLAIN = { open: true, shade: 0.9, corner: 0.85, air: 0.02, beam: 0.6, mirror: 1, bloom: 1, bright: 1, cool: [0.97, 1, 1.05], warm: [1.02, 1, 0.98] };
+const PLAIN = { open: true, shade: 0.9, corner: 0.85, air: 0.02, beam: 0.6, mirror: 1, bloom: 1, bright: 1, rim: 1, cool: [0.97, 1, 1.05], warm: [1.02, 1, 0.98] };
 export const MOODS = {
-  station: { ...PLAIN, air: 0.015, beam: 0.5, bright: 1.08 },
-  'station-in': { ...PLAIN, air: 0.03, beam: 0.3, bright: 1.3 },
-  drum: { ...PLAIN },
-  deck: { ...PLAIN, shade: 0.85, air: 0.03, beam: 0.3 },
-  coast: { ...PLAIN, air: 0.035, beam: 0.8, warm: [1.04, 1, 0.95] },
-  'coast-in': { ...PLAIN, air: 0.05, beam: 0.2, corner: 0.7, bright: 1.9 },
-  city: { ...PLAIN, bright: 1.15, shade: 0.7, air: 0.06, beam: 0.3, cool: [0.95, 0.99, 1.06] },
-  plaza: { ...PLAIN, shade: 0.75, air: 0.06, beam: 0.3, cool: [0.95, 0.99, 1.06] },
-  space: { ...PLAIN, bright: 1.08, air: 0, beam: 0, shade: 0.95 },
-  hall: { ...PLAIN, bright: 1.35, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
-  desert: { ...PLAIN, air: 0.018, beam: 0.8, cool: [0.98, 0.99, 1.05], warm: [1.03, 1, 0.96] },
-  storm: { ...PLAIN, shade: 0.8, air: 0.05, beam: 0.6, warm: [1.04, 1, 0.95] },
-  starfall: { ...PLAIN, air: 0, beam: 0, bloom: 1.25 },
-  dish: { ...PLAIN, air: 0.03, beam: 0.6 },
-  'dish-bare': { ...PLAIN, air: 0.025, beam: 0.08, bloom: 1.1 },      // its shield out, under the asteroid
-  rock: { ...PLAIN, bright: 1.25, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
-  core: { ...PLAIN, open: false, shade: 0.8, air: 0.03, beam: 0.3 },
+  station: { ...PLAIN, rim: 2.5, air: 0.015, beam: 0.5, bright: 1.08 },
+  'station-in': { ...PLAIN, rim: 2, air: 0.03, beam: 0.3, bright: 1.3 },
+  drum: { ...PLAIN, rim: 2 },
+  deck: { ...PLAIN, rim: 2, shade: 0.85, air: 0.03, beam: 0.3 },
+  coast: { ...PLAIN, rim: 4.5, air: 0.035, beam: 0.8, warm: [1.04, 1, 0.95] },
+  'coast-in': { ...PLAIN, rim: 3, air: 0.05, beam: 0.2, corner: 0.7, bright: 1.9 },
+  city: { ...PLAIN, rim: 2.5, bright: 1.15, shade: 0.7, air: 0.06, beam: 0.3, cool: [0.95, 0.99, 1.06] },
+  plaza: { ...PLAIN, rim: 2.5, shade: 0.75, air: 0.06, beam: 0.3, cool: [0.95, 0.99, 1.06] },
+  space: { ...PLAIN, rim: 3, bright: 1.08, air: 0, beam: 0, shade: 0.95 },
+  hall: { ...PLAIN, rim: 2, bright: 1.35, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
+  desert: { ...PLAIN, rim: 5, air: 0.018, beam: 0.8, cool: [0.98, 0.99, 1.05], warm: [1.03, 1, 0.96] },
+  storm: { ...PLAIN, rim: 5, shade: 0.8, air: 0.05, beam: 0.6, warm: [1.04, 1, 0.95] },
+  starfall: { ...PLAIN, rim: 3, air: 0, beam: 0, bloom: 1.25 },
+  dish: { ...PLAIN, rim: 2.5, air: 0.03, beam: 0.6 },
+  'dish-bare': { ...PLAIN, rim: 2.5, air: 0.025, beam: 0.08, bloom: 1.1 },      // its shield out, under the asteroid
+  rock: { ...PLAIN, rim: 2.5, bright: 1.25, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
+  core: { ...PLAIN, rim: 1.2, open: false, shade: 0.8, air: 0.03, beam: 0.3 },
   studio: { ...PLAIN, air: 0, beam: 0 },
 };
-const EASED = ['shade', 'corner', 'air', 'beam', 'mirror', 'bloom', 'bright'], TINTS = ['cool', 'warm'];
+const EASED = ['shade', 'corner', 'air', 'beam', 'mirror', 'bloom', 'bright', 'rim'], TINTS = ['cool', 'warm'];
 
 // The mood as it is now: it goes over from one place's to the next's in about
 // a second, and the shadows go out and in again where what casts them changes.

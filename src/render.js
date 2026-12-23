@@ -32,6 +32,8 @@ import { DECK } from './art/rock.js';
 import { createFoes, LOOKS } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
+import { createTrail } from './art/trail.js';
+import { createDrift, driftAt, DRIFTS } from './art/drift.js';
 import { createGuns } from './art/guns.js';
 import { createCut } from './art/cut.js';
 import { bladeAngle } from './dish.js';
@@ -73,7 +75,6 @@ const COL = {
   sandSmoke: new THREE.Color(0.32, 0.2, 0.13),
   wet: new THREE.Color(0.16, 0.2, 0.24),
   rock: new THREE.Color(0.2, 0.15, 0.12),     // a stone of stage 6's rockfall, in pieces
-  trail: new THREE.Color(0.1, 0.55, 0.85),
 };
 const KILL_COLOR = { flyer: PAL.ember, gunship: PAL.emberHot, mine: PAL.ember, turret: PAL.violet, boss: PAL.violet, leg: PAL.ember };
 const KILL_SIZE = { flyer: 2.4, gunship: 4.6, mine: 2.2, turret: 2.6, leg: 4 };
@@ -143,13 +144,13 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
 
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), SC = new THREE.Vector3(), W = [0, 0, 0];
   const QF = new THREE.Quaternion(), QS = new THREE.Quaternion();
-  const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), VEL = new THREE.Vector3();
+  const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), VEL = new THREE.Vector3(), PUSH = new THREE.Vector3();
   const upV = new THREE.Vector3();          // up in the arena
   const pathUp = new THREE.Vector3();       // up where the mech is on the path
   placeAt(A.cs, A.cx, 0, M); upV.setFromMatrixColumn(M, 1);
 
   // --- The mech ---------------------------------------------------------------
-  const mech = buildMech(models);
+  const mech = buildMech(models), trail = createTrail(fx, mech, spot);
   mech.root.matrixAutoUpdate = false;
   mech.root.userData.sharp = true;           // what is steered is never smeared
   scene.add(mech.root);
@@ -280,27 +281,17 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   const NO_SHOTS = [];
   const MOVE = [0, 0, 0], SHOT = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
 
-  // --- Dust streaks: stretch with speed --------------------------------------
-  const DUST = 260;
-  const dust = [];
-  for (let i = 0; i < DUST; i++) dust.push({ s: -1e9, x: 0, y: 0 });
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 6), 3));
-  const dustLines = new THREE.LineSegments(dustGeo, new THREE.LineBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.4 }));
-  dustLines.frustumCulled = false;
-  scene.add(dustLines);
-  let dustSeed = 5;
-  const dustRand = () => { dustSeed = (dustSeed * 1664525 + 1013904223) >>> 0; return dustSeed / 4294967296; };
+  const drift = createDrift(scene, spot);
 
   // --- State kept between frames ---------------------------------------------
   const cam = { x: 0, y: 0, k: 0.4, side: 0, shake: 0, roll: 0, arena: 0, ds: -1, dx: 0, boost: 0, title: 0, held: 0, hs: 0 };
-  // The fight on the path last held at, for the camera and the dust as they go back.
-  let heldAt = null, heldDust = 0;
+  // The fight on the path last held at, for the camera and what drifts as they go back.
+  let heldAt = null, heldAir = 0;
   const cPos = new THREE.Vector3(), cLook = new THREE.Vector3(), sPos = new THREE.Vector3(), sLook = new THREE.Vector3();
   const aPos = new THREE.Vector3(), aLook = new THREE.Vector3(), cUp = new THREE.Vector3();
   // Where the arena's camera last stood and looked, from the mech: for the way on out of one.
   const outPos = new THREE.Vector3(), outLook = new THREE.Vector3();
-  let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0, trailT = 0;
+  let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0;
   const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
   const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
   // Each laser's trail, the mech's and the rival's: where it has been lately, in path coordinates, newest
@@ -621,6 +612,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       } else if (e.type === 'dash' || e.type === 'boost') {
         spot(p.s, p.x, p.y, V1);
         fx.ring(V1, arena ? null : along(p.s, p.x, p.y, p.speed * 0.6), e.type === 'dash' ? 3.2 : 4.5, PAL.cyan, 0.28, 1.2);
+        if (e.type === 'dash') trail.dash();
       } else if (e.type === 'land') {
         spot(e.s, e.x, e.y + 0.3, V1);
         // On the path it is the street it comes down on: wet, and in the dark.
@@ -1118,16 +1110,6 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     if (mech.pose) mech.pose(show ? show.pose.mech || null : null, dt);
     const shown = sim.state !== 'dead' && !(p.inv > 0 && Math.floor(clock * 22) % 2 === 0);
     mech.root.visible = shown;
-
-    // What it leaves in the air behind it.
-    trailT -= dt;
-    if (shown && !onFloor && p.power && dt > 0 && trailT <= 0) {
-      trailT = 0.012;
-      for (const sx of [-0.2, 0.2]) {
-        V1.set(sx, 0.2, 0.85).applyMatrix4(mech.lean.matrixWorld);
-        fx.spawn({ p: V1, size: p.boosting ? 0.55 : 0.34, grow: -0.7, color: COL.trail, gain: p.boosting ? 1.3 : 0.7, life: p.boosting ? 0.32 : 0.2, fade: 1.3 });
-      }
-    }
 
     // The blade's cut: an arc of light across the front of the mech, out near
     // its reach, drawn as the blade passes and fading behind it. It alternates:
@@ -1664,52 +1646,18 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // Doors slide shut.
     for (const d of world.doors) d.update(sim.obstacles.find((o) => o.index === d.index));
 
-    // Dust. On the path it is recycled ahead as it falls behind, and streaks
-    // with speed. In the arena it hangs in the air around the mech, so there
-    // is something to see yourself moving against.
-    const da = dustGeo.attributes.position.array;
-    if (sideHeld || heldDust > 0) {
-      // Held at the car, what is in the air goes back past at the train's speed.
-      heldDust = sideHeld ? 1 : heldDust - dt;
-      const v = CFG.SAND_SPEED * CFG.BASE_SPEED, q = heldAt.room;
-      for (let i = 0; i < DUST; i++) {
-        const d = dust[i];
-        d.s -= v * dt * (0.8 + 0.4 * ((i * 0.618) % 1));
-        if (d.s < p.s - 140 || d.s > p.s + 200 || d.y < q.y0 - 12 || d.y > q.y1 + 30) {
-          d.s = p.s + 120 + dustRand() * 80;
-          d.x = p.x + (dustRand() * 2 - 1) * 70;
-          d.y = q.y0 - 10 + dustRand() * (q.y1 - q.y0 + 38);
-        }
-        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
-        rail.toWorld(d.s + v * 0.04, d.x, d.y, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
-      }
-    } else if (arena || boxed) {
-      const ks = -p.vs * 0.05, kx = -p.vx * 0.05, ky = -p.vy * 0.05;
-      for (let i = 0; i < DUST; i++) {
-        const d = dust[i];
-        if (Math.abs(d.s - p.s) > 140 || Math.abs(d.x - p.x) > 140 || Math.abs(d.y - p.y) > 60) {
-          d.s = p.s + (dustRand() * 2 - 1) * 140;
-          d.x = p.x + (dustRand() * 2 - 1) * 140;
-          d.y = arena ? clamp(p.y + (dustRand() * 2 - 1) * 60, A.floorY + 1, A.topY) : clamp(p.y + (dustRand() * 2 - 1) * 60, DECK + 1, 60);
-        }
-        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
-        rail.toWorld(d.s + ks, d.x + kx, d.y + ky + 0.25, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
-      }
-    } else {
-      const streak = 0.6 + p.mult * p.mult * 3.2;
-      for (let i = 0; i < DUST; i++) {
-        const d = dust[i];
-        if (d.s < p.s - 30 || d.s > p.s + 560) {
-          d.s = p.s + (d.s < p.s - 1e6 ? dustRand() * 560 : 500 + dustRand() * 60);
-          d.x = (dustRand() * 2 - 1) * (stage.tubeHW(d.s) + 1);
-          d.y = (dustRand() * 2 - 1) * (stage.tubeHH(d.s) + 1);
-        }
-        rail.toWorld(d.s, d.x, d.y, W); da[i * 6] = W[0]; da[i * 6 + 1] = W[1]; da[i * 6 + 2] = W[2];
-        rail.toWorld(d.s + streak, d.x, d.y, W); da[i * 6 + 3] = W[0]; da[i * 6 + 4] = W[1]; da[i * 6 + 5] = W[2];
-      }
-    }
-    dustGeo.attributes.position.needsUpdate = true;
-    dustLines.visible = !hangar && (world.dusty || !arena);              // nothing rushes past a mech that hangs still
+    // What is in the air (art/drift.js). On the path it goes by with speed.
+    // Held at the car, it goes back past at the train's speed. In an arena it
+    // hangs about the mech, so there is something to see yourself moving against.
+    heldAir = sideHeld ? 1 : Math.max(0, heldAir - dt);
+    const room = heldAir > 0 ? heldAt.room : null, kind = driftAt(stage, p.s);
+    drift.frame({
+      dt, at: p, mult: p.mult, stage, on: !hangar && (world.dusty || !arena),             // nothing rushes past a mech that hangs still
+      vel: { s: loose ? p.vs : p.speed, x: p.vx, y: p.vy },
+      free: room ? { y0: room.y0 - 10, y1: room.y1 + 28, kind, flow: CFG.SAND_SPEED * CFG.BASE_SPEED }
+        : arena ? { y0: A.floorY + 1, y1: A.topY, kind: DRIFTS[A.look], flow: 0 }
+          : boxed ? { y0: DECK + 1, y1: 60, kind, flow: 0 } : null,
+    });
 
     // --- Camera ---
     // Chase: behind and above. It follows the mech only part of the way, so
@@ -1893,6 +1841,12 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     if (last) world.ending.view(camera, world.endingFloor);
     world.sky.position.copy(camera.position);
+    // What the mech's thrusters leave in the air behind it.
+    PUSH.setFromMatrixColumn(M.copy(mech.root.matrix), 0).multiplyScalar(p.vx).addScaledVector(V1.setFromMatrixColumn(M, 1), p.vy).addScaledVector(V1.setFromMatrixColumn(M, 2), loose ? -p.vs : 0);
+    trail.frame({
+      dt, on: shown && !onFloor && p.power, at: [p.s + MOVE[2], p.x + MOVE[0], p.y + MOVE[1]], loose, wind: heldAir * CFG.SAND_SPEED * CFG.BASE_SPEED,
+      thrust: push, boosting: p.boosting, vel: PUSH, carry: loose ? null : along(p.s, p.x, p.y, p.speed * 0.74), eye: camera.position,
+    });
     // The place's own light and weather, and whatever in it moves.
     world.frame(sim, dt, camera, fx, show);
 
@@ -1930,7 +1884,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // rest of the stage's places and all that is in them are put out for it.
     if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }
     if (show) for (const o of NOT_IN_SCENES) if (o.visible) { o.visible = false; unseen.push(o); }
-    Object.assign(picture, world.where(sim)); picture.at.setFromMatrixPosition(mech.root.matrix);
+    Object.assign(picture, world.where(sim)); picture.heat = title || last || show ? null : trail.heat; picture.at.setFromMatrixPosition(mech.root.matrix);
     post.render(dt, title ? 0 : world.haze, picture);
     for (const o of unseen) o.visible = true;
     unseen.length = 0;

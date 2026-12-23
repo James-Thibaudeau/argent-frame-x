@@ -30,6 +30,16 @@
 // is near it stay still (what is drawn over everything, as the reticle is,
 // must still write its depth: `ON_TOP` in src/render.js); where the horizon is
 // comes from the camera (`horizon()`).
+//
+// The air behind the mech's thrusters wavers too, along the line trail.js tells
+// it by (`heat`), as hard as they burn: only in what is seen through it, some way
+// behind the mech, never the mech, nor what is itself light (a shot, a mark, the
+// ribbons). The low tier does without.
+//
+// The mech is lit from behind (`rim` in mood.js) in `join`: the light of the sky
+// beyond it, as the probe has it, along the last of it before what is farther
+// off (the depth on its eight sides says where), most on what looks up, and a
+// little on whatever is turned nearly edge on. On every tier.
 
 import * as THREE from 'three';
 import { FRAME, LAYER, createGBuffer } from './gbuffer.js';
@@ -37,6 +47,7 @@ import { makePass, makeTarget } from './screen.js';
 import { createProbe } from './probe.js';
 import { createShadows } from './shadows.js';
 import { createMood } from './mood.js';
+import { HEAT } from './trail.js';
 import { createPace, fixedQuality, pickQuality } from './quality.js';
 
 const SHUTTER = 1 / 120;               // seconds the shutter is open: half of a frame at 60 a second
@@ -229,7 +240,7 @@ const AIR = (q) => `
 const JOIN = (q) => `
   uniform sampler2D tColour, tSurface, tMotion, tFar, tCorners, tMirror, tAir, tNear, tWide; uniform samplerCube tEnv;
   uniform mat4 uToNear, uToWide; uniform vec4 uSize, uMaps; uniform vec3 uKey; uniform mat3 uWorld;
-  uniform float uShade, uCorner, uMirror, uEnv, uEnvTop;
+  uniform float uShade, uCorner, uMirror, uEnv, uEnvTop, uRim;
   ${VIEW}${NOISE}${LUMA}
   // How much of the key light gets to q, in a map's own space. texel, deep: a
   // texel's size there, and how many units from its front to its back.
@@ -300,6 +311,21 @@ const JOIN = (q) => `
       vec3 had = textureLod(tEnv, r, uEnvTop * rough * (2.0 - rough)).rgb * uEnv;
       col = max(col + (mirror.rgb - had * mirror.a) * share * uMirror, col * 0.25);
     }` : ''}
+    if (surface.z > 1.5) {
+      // The mech's edges, in the light of the sky behind it: where what is next
+      // to here is farther off, and most of all on what looks up.
+      float one = uSize.y / (2.0 * z * uEye.y), r = clamp(0.03 * one, 1.0, 3.0); vec2 to = vec2(0.0); float open = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7854; vec2 d = vec2(cos(a), sin(a));
+        float g = smoothstep(0.25, 0.9, texelFetch(tFar, clamp(c + ivec2(round(d * r)), ivec2(0), ivec2(uSize.xy) - 1), 0).x - z);
+        to += d * g; open += g;
+      }
+      float edge = min(1.0, max(length(to) / 2.4, open * 0.1)), turned = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+      vec3 face = uWorld * n, side = uWorld * vec3(to / max(length(to), 0.001), 0.0), from = uWorld * normalize(n * 0.5 - v);
+      from.y = abs(from.y) * 0.7 + 0.25;
+      float up = clamp(side.y * 0.55 + 0.45, 0.0, 1.0), lit = edge * up * up * (0.55 + 0.9 * turned) + turned * turned * (0.3 + 0.3 * face.y);
+      col += textureLod(tEnv, normalize(from), uEnvTop * 0.6).rgb * uEnv * uRim * lit * (0.4 + 0.6 * clamp(corner.x, 0.0, 1.0));
+    }
     ${q.air ? 'col = col * air.a + air.rgb;' : ''}
     pic = vec4(any(isnan(col)) ? vec3(0.0) : clamp(col, 0.0, 400.0), 1.0);
   }`;
@@ -459,9 +485,10 @@ const EYE = `
 const COPY = 'uniform sampler2D tFrom; void main() { pic = vec4(min(textureLod(tFrom, vUv, 0.0).rgb, 48.0), 1.0); }';
 
 const FINISH = `
-  uniform sampler2D tPic, tBloom, tEye; uniform highp sampler2D tDepth;
+  uniform sampler2D tPic, tGlow, tBloom, tEye; uniform highp sampler2D tDepth;
   uniform float uTime, uBlur, uFringe, uVignette, uGrain, uHurt, uFlash, uFade, uHaze, uAspect, uNear, uFar, uExposure, uBloom, uSpread, uSharpen;
   uniform vec2 uHorizon; uniform vec4 uOut; uniform vec3 uCool, uWarm;
+  uniform vec4 uHeat[${HEAT}]; uniform float uWaver, uHeatZ;       // where on screen, how wide, how strong; and how far off
   ${LUMA}
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   // How far off what is drawn at uv is.
@@ -473,6 +500,9 @@ const FINISH = `
     return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0);
   }
   vec3 look(vec2 uv) { return textureLod(tPic, uv, 0.0).rgb; }
+  // How far the hot air may move what is at uv: only what is some way behind the
+  // mech, and nothing that is itself light (its own ribbons, a shot, a mark).
+  float loose(vec2 uv) { vec4 g = textureLod(tGlow, uv, 0.0); return smoothstep(1.5, 9.0, away(uv) - uHeatZ) * (1.0 - smoothstep(0.04, 0.2, max(g.a, dot(g.rgb, vec3(0.3333))))); }
   void main() {
     vec2 d = vUv - 0.5;
     float r2 = dot(d, d);
@@ -493,6 +523,26 @@ const FINISH = `
       at = mix(vUv, at, smoothstep(120.0, 700.0, away(at)));
       // The mirage: in a thin band just under the horizon, the sky over it.
       mirage = uHaze * far * smoothstep(0.0, 0.004, below) * (1.0 - smoothstep(0.008, 0.024, below)) * (0.55 + 0.45 * w2);
+    }
+    // The air behind the thrusters, over what is some way beyond them. It moves the
+    // picture up and down, so that what stands upright (the mech's drop line) stays so.
+    if (uWaver > 0.001) {
+      vec2 q = vec2(vUv.x * uAspect, vUv.y); float hot = 0.0;
+      for (int i = 0; i < ${HEAT - 1}; i++) {
+        vec4 a = uHeat[i], b = uHeat[i + 1]; vec2 ab = b.xy - a.xy, aq = q - a.xy;
+        float h = clamp(dot(aq, ab) / max(dot(ab, ab), 1e-7), 0.0, 1.0), g = length(aq - ab * h) / max(mix(a.z, b.z, h), 1e-4);
+        hot = max(hot, mix(a.w, b.w, h) * (1.0 - smoothstep(0.25, 1.0, g)));
+      }
+      hot *= uWaver;
+      if (hot > 0.002) hot *= loose(vUv);
+      if (hot > 0.002) {
+        float t = uTime, one = 1.0 / max(uHeat[1].z, 1e-3);
+        vec2 r = q * one;
+        float w1 = sin(r.y * 9.0 + t * 31.0 + sin(r.x * 5.0 + t * 9.0) * 1.7), w2 = sin(r.x * 8.0 - r.y * 5.0 + t * 23.0 + sin(r.y * 4.0 - t * 7.0) * 2.1);
+        vec2 to = at + vec2(w1 * 0.12 / uAspect, w1 * 0.55 + w2 * 0.45) * hot * uHeat[1].z * 0.05;
+        // Nor is any of that pulled into it.
+        at = mix(at, to, loose(to));
+      }
     }
     // The lens parts the colours a little towards the edges, more at speed.
     vec2 part = d * uFringe * (1.0 + uBlur * 2.0) * r2 * 4.0;
@@ -565,7 +615,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     down: makePass({ tFrom: null, uStep: { value: new THREE.Vector2() }, uFirst: 0 }, DOWN), up: makePass({ tFrom: null, uStep: { value: new THREE.Vector2() }, uGain: 1 }, UP, { blend: true }),
     eye: makePass({ tFrom: null, tWas: null, uRate: { value: new THREE.Vector2(1, 1) } }, EYE),
     finish: makePass({
-      tPic: null, tBloom: null, tEye: null, tDepth: T.depth, uTime: 0,
+      tPic: null, tGlow: null, tBloom: null, tEye: null, tDepth: T.depth, uTime: 0,
       uBlur: 0,                        // 0..1: rushing along: a longer blur, and more fringe
       uFringe: 0.0025,                 // colour fringing at the edges
       uVignette: 0.5, uGrain: 0.024, uSharpen: 0.13,
@@ -574,7 +624,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
       uFade: 1,                        // 1..0: the picture faded to black (into and out of the last picture)
       uHaze: 0,                        // 0..1: the heat haze
       uHorizon: { value: new THREE.Vector2(0.5, 0) },   // the horizon on screen: its height at the middle, and how it slopes
-      uAspect: 1, uNear: 0.4, uFar: 6000, uExposure: 1, uBloom: SPILL, uSpread: 1, uOut: OUT, uCool: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: new THREE.Vector3(1, 1, 1) },
+      uAspect: 1, uNear: 0.4, uFar: 6000, uExposure: 1, uBloom: SPILL, uSpread: 1, uWaver: 0, uHeatZ: 0, uHeat: { value: Array.from({ length: HEAT }, () => new THREE.Vector4()) }, uOut: OUT, uCool: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: new THREE.Vector3(1, 1, 1) },
     }, FINISH),
   };
   const u = passes.finish.u;
@@ -600,7 +650,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
       mirror: q.ssr ? makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tSwift: T.swift, tSeen: T.seen, uSize: IN, uEye: E, uTick: tick, uSharp: 1 }, MIRROR(q)) : null,
       air: q.air ? makePass({ tFar: T.far, tWide: WIDE, uSize: IN, uToWide: TO_WIDE, uKey: K, uMist: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector3() }, uThick: { value: new THREE.Vector2() }, uUp: { value: new THREE.Vector4() }, uEye: E, uTick: tick }, AIR(q)) : null,
       join: makePass({ tColour: T.colour, tSurface: T.surface, tMotion: T.motion, tFar: T.far, tCorners: T.corners, tMirror: T.mirror, tAir: T.air, tNear: NEAR, tWide: WIDE, tEnv: ENV, uToNear: TO_NEAR, uToWide: TO_WIDE,
-        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick }, JOIN(q)),
+        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uRim: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick }, JOIN(q)),
       blur: makePass({ tPic: null, tLight: null, tRound: null, tSwift: T.swift, tFar: T.far, uIn: IN, uOut: OUT, uOpen: 0, uMost: 20, uTick: tick }, BLUR(q)),
     });
   }
@@ -658,6 +708,22 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     u.uHorizon.value.set(0.5 + 0.5 * (y0 - slope * x0), slope);
   };
 
+  // The hot air's line, from the world to the screen: how wide it is there
+  // grows on from the nozzles, and none of it is right before the camera.
+  const HOT_AIR = [0.35, 0.95];
+  function hotAir(heat) {
+    const pe = camera.projectionMatrix.elements;
+    let most = 0;
+    u.uHeatZ.value = 0;
+    heat.forEach((h, i) => {
+      const z = -P.set(h.x, h.y, h.z).applyMatrix4(camera.matrixWorldInverse).z, w = z > 1 ? h.w * Math.min(1, (z - 1) / 3) : 0;
+      const o = u.uHeat.value[i];
+      if (z > 0.3) o.set((P.x * pe[0] / z * 0.5 + 0.5) * u.uAspect.value, P.y * pe[5] / z * 0.5 + 0.5, (HOT_AIR[0] + (HOT_AIR[1] - HOT_AIR[0]) * i / (HEAT - 1)) * pe[5] / z * 0.5, w); else if (i) o.copy(u.uHeat.value[i - 1]).setW(0);
+      most = Math.max(most, w); u.uHeatZ.value = Math.max(u.uHeatZ.value, w > 0 ? z : 0);
+    });
+    return most > 0 ? 1 : 0;
+  }
+
   // --- One picture ----------------------------------------------------------------
   const wasView = new THREE.Matrix4(), wasAt = new THREE.Vector3(), wasAhead = new THREE.Vector3(), wasScale = new THREE.Vector2(1, 1), clear = new Float32Array(4), back = new THREE.Color();
   let frame = 0, fresh = true, wasPlace = null;
@@ -679,7 +745,8 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
 
   // dt: seconds since the last picture. at: where the mech is in the world.
   // place: which of mood.js's this is; closed: whether it is under a roof here.
-  function render(dt, haze = 0, { at = ORIGIN, place = 'studio', closed = false } = {}) {
+  // heat: the line the air wavers along behind the mech, or null.
+  function render(dt, haze = 0, { at = ORIGIN, place = 'studio', closed = false, heat = null } = {}) {
     pace.begin();
     const w = inSize.x, h = inSize.y;
     scene.updateMatrixWorld(); camera.updateMatrixWorld();
@@ -734,7 +801,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
       passes.air.draw(renderer, S.air);
     }
     j.uMaps.value.set(2 * near.r / near.n, 2 * wide.r / wide.n, near.deep, wide.deep);
-    j.uShade.value = m.shade * m.lift; j.uCorner.value = m.corner; j.uMirror.value = m.mirror * seen; j.uEnv.value = scene.environmentIntensity;
+    j.uShade.value = m.shade * m.lift; j.uCorner.value = m.corner; j.uMirror.value = m.mirror * seen; j.uEnv.value = scene.environmentIntensity; j.uRim.value = m.rim;
     passes.join.draw(renderer, S.lit);
 
     // Light and glass, over the same depth.
@@ -771,11 +838,12 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     for (let k = D.length - 1; k > 0; k--) { setStep(passes.up, D[k]); passes.up.u.uGain.value = SPREAD; passes.up.draw(renderer, D[k - 1]); }
 
     // And out to the screen.
-    u.tPic.value = O.whole.texture; u.tBloom.value = D[0].texture; u.tEye.value = next.texture;
+    u.tPic.value = O.whole.texture; u.tGlow.value = to.textures[1]; u.tBloom.value = D[0].texture; u.tEye.value = next.texture;
     u.uTime.value = (u.uTime.value + dt) % 100; u.uHaze.value = haze; u.uBloom.value = SPILL * m.bloom; u.uSpread.value = (1 - SPREAD) / (1 - SPREAD ** D.length);
     u.uExposure.value = renderer.toneMappingExposure * m.bright;
     u.uCool.value.fromArray(m.cool); u.uWarm.value.fromArray(m.warm);
-    if (haze > 0) { horizon(); u.uNear.value = camera.near; u.uFar.value = camera.far; }
+    if (haze > 0) horizon();
+    u.uNear.value = camera.near; u.uFar.value = camera.far; u.uWaver.value = q.waver && heat ? hotAir(heat) : 0;
     passes.finish.draw(renderer, null);
     if (SHOWN[api.show]) {
       const p = passes.show || (passes.show = makePass({ tFrom: null, tCube: ENV, uKind: 0 }, SHOW));

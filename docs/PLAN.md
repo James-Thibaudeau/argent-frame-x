@@ -29,8 +29,8 @@ light from the place itself, shadows, reflections, air, anti-aliasing, motion
 blur. What it shows is now what holds it back. This is the order to better it
 in, from every stage looked at and timed on 23 December 2026: what is on the
 screen most and looks weakest first. Each number is a pull request of its own.
-(The asteroid's scene went before them all, and is done: The asteroid, in
-`docs/plan/stage-6.md`.)
+(Two are done: the asteroid's scene, which is The asteroid in
+`docs/plan/stage-6.md`, and the mech in flight, which is in Art direction.)
 
 **Rules for all of it**
 
@@ -43,8 +43,8 @@ screen most and looks weakest first. Each number is a pull request of its own.
   among its moments is added to them first.
 - It pays its way: the high tier under 10 ms a frame at 1440x810, and the low
   tier under 9 ms on a high-density screen, on the Mac timed so far. Nothing is
-  over that now: the slowest are stage 2's canopy on high (5.9) and stage 5's
-  freight cars on low (4.9). The same frames have also measured twice that
+  over that now: the slowest are under stage 6's asteroid on high (5.0) and
+  stage 2's canopy on low (3.8). The same frames have also measured twice that
   on the same Mac, so a time is only ever set beside one from the same run.
   Each new effect says what the low tier does instead.
 - Big, then middling, then small: a place wants a few large shapes, some
@@ -53,22 +53,9 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-1. **The mech in flight,** on the screen all the time.
-   - *Thrusters:* the trail is one round puff a frame from each nozzle, so at
-     speed it is a string of beads. Make it the long ribbon the art direction
-     asks for (`fx.ribbon()`, which the lasers have), with a hot core at the
-     nozzle, longer in a boost, a burst on a dash, and the air wavering behind
-     it (the heat haze's pass).
-   - *Its outline:* against sand, sky and the white core it is a dark shape
-     with its form lost. A light from behind it, in the sky's colour, as strong
-     as the place asks (`rim` in `MOODS`), so that its edges stand out by day
-     and by night.
-   - *Speed lines:* the same thin blue lines everywhere, which read as
-     scratches by day. Each place's own instead, soft and as long as the speed:
-     dust, spray, leaves, rain, snow, embers.
-2. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
-   second, and by day hardly that: all of `fx.js` is light added to the
-   picture, so nothing in it can be dark.
+1. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
+   second, and by day hardly that: every particle in `fx.js` is light added to
+   the picture, so none of it can be dark.
    - A second kind of particle, lit by the place, that covers what is behind it
      and is soft where it meets things: fire that turns to smoke, and hangs.
    - Pieces: a few plates of the thing itself, tumbling, with shadows.
@@ -76,43 +63,43 @@ screen most and looks weakest first. Each number is a pull request of its own.
      at most, worked out from the solid pass, so that no material is touched.
    - Three sizes: a flyer, a gunship, a boss. Marks burnt where it hits a wall
      or the ground.
-3. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
+2. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
    cubes, near ones in pale patchwork and far ones plain black, and its floor
    is small plates all of one size. Give it shapes that say what it is (docks,
    tanks, masts, cranes, a spine), large plain plates between the busy ones,
    and lamps and the planet's light on the far towers.
-4. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
+3. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
    nearly three times any other place, and is the slowest, for smooth green
    lumps on bare dark ground. Leaves on the near crowns and simpler far ones,
    so that it costs less than now; undergrowth in the gaps; wind; shafts of
    light in the deep wood. On the beach the sand ends in a ruled line and
    smears into brown: a wet strip, ripples, stones, and waves that break and
    run up it. The beachhead's smoke stands over it as flat tan strips.
-5. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
+4. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
    soft at the edge, lit through by the key light and the lightning, and still
    plainly solid. The stones' fire is a plain cone and their heat a smear: rock
    of two sizes, glowing at the front, shedding pieces, with a ragged tail, as
    the asteroid has now (`src/art/asteroid.js`). The dish's plateau is bare and
    its mountains soft: snow blown across it, drifts against the buildings,
    sharper ridges.
-6. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
+5. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
    coasts and roads, thick to thin. The fleet is boxes with two white squares:
    prows, decks, and plumes behind the engines. The flank is one flat wall:
    deep trenches, gun decks and overhangs, and cheaper than now.
-7. **Stage 5's train and storm.** The dunes are the best ground in the game.
+6. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders
    and worn paint on the cars; sand streaming off their edges and the dunes'
    crests; a storm wall that rolls, with lightning in it.
-8. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
+7. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
    the signs' colours on the wet road, ripples and splashes in the puddles,
    steam from the grates, cloth and cables that move.
-9. **The bosses close up.** The crab is one flat rust and the walker one flat
+8. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.
-10. **The scenes and the hangar.** What is not looked at out of focus, in scenes
-    and the hangar only; a softer key light on whoever speaks. The hangar as a
-    place (Open questions).
+9. **The scenes and the hangar.** What is not looked at out of focus, in scenes
+   and the hangar only; a softer key light on whoever speaks. The hangar as a
+   place (Open questions).
 
 **Small, with whichever comes first:** the core's roof light, which is plain
 white from below; and the first time some things are drawn, when the picture
@@ -706,6 +693,25 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   never on the player's mech, the shots or the reticle.
 - Effects: lens flares, long thruster ribbons, curving laser
   swarms, translucent shields and blades.
+- The thrusters' light (`src/art/trail.js`): a ribbon from each nozzle of the
+  calves and the back, never beads. It is white hot at the nozzle and blue
+  behind, longer and wider in a boost, and bursts on a dash, and a turn is a
+  curve in it. On the path it is carried along with the mech for most of its
+  speed, so that it ends before the camera; in an arena it stays where it was
+  left. It covers a little of what is behind it, so that it shows by day. The
+  energy wings' own light is apart from it, and the wing binders leave none:
+  theirs crossed the mech.
+- The air wavers behind the thrusters, but nothing that is itself light does:
+  shots, marks and the ribbons stay as they are. The low tier does without.
+- The mech stands out from the place by the light of the sky behind it, along
+  its edges and most from above (`rim` in `src/art/mood.js`): strongest in the
+  desert, the storm and over the sea, and weakest in the white core, where it is
+  dark on light already and a bright edge would lose it.
+- Speed is seen by what is in the air of the place (`src/art/drift.js`): leaves
+  over the canopy, spray over the sea, rain in the city, sand, embers in the
+  burn, cloud, snow, and dust or motes everywhere else. They are soft, as long
+  as the speed, fainter in the middle of the picture, and never lines of one
+  colour everywhere.
 - World: cold, luminous science fiction: orbital colonies, planet surfaces,
   ship interiors.
 - HUD: thin, bright vector-style lines.
