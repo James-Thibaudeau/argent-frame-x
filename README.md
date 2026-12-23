@@ -523,7 +523,7 @@ node tools/pictures.mjs
 ```
 
 This one is for the picture. It needs Chrome, and flies the game in it, unseen,
-to the same forty or so moments of every stage: as the game was where the
+to the same sixty or so moments of every stage: as the game was where the
 branch left `main`, and as it is now. `pictures/index.html` then has the two of
 each side by side, with how much of the picture has changed and what a frame
 of it takes on the high and the low tier. Words after it choose moments by
@@ -608,9 +608,11 @@ version. The comment at the top of the file has the rest.
 | `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
 | `src/art/circles.js` | A circle on the ground where something is about to come down |
 | `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay; at the dish, the circles and strip of what comes down off it |
-| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
+| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the ribbons, which are the lasers' trails and the thrusters' |
+| `src/art/trail.js` | The light the mech's thrusters leave: a ribbon from each nozzle with its hot core, the boost, the burst on a dash, and where the air behind wavers |
+| `src/art/drift.js` | What is in the air of each place and streams past with speed: leaves, spray, rain, sand, embers, cloud, snow, dust, motes; and which place has which (`DRIFTS`) |
 | `src/art/lighting.js` | Lights and the reflection environment |
-| `src/art/post.js` | How the picture is made, pass by pass: shadows, ambient occlusion and contact shadows, reflections, light in the air, temporal anti-aliasing, motion blur, bloom, the eye's adapting, the film tone curve and colour, fades; and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth |
+| `src/art/post.js` | How the picture is made, pass by pass: shadows, ambient occlusion and contact shadows, reflections, light in the air, temporal anti-aliasing, motion blur, bloom, the eye's adapting, the film tone curve and colour, fades; and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth; the air wavering behind the mech's thrusters; and the light along the mech's edges |
 | `src/art/gbuffer.js` | What the solid pass keeps of every opaque thing for those passes: normal, roughness, what light it had from where, and how it moved |
 | `src/art/probe.js` | The surroundings caught in high dynamic range, live, as the light and reflections on everything |
 | `src/art/shadows.js` | The key light's two shadow maps, close by and wide |

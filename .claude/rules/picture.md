@@ -30,12 +30,23 @@ paths:
   - Noise in a shader that is to look smooth changes each frame (`gTick`);
     dots fixed to the screen's pixels stay dots.
 - How much of each effect a place has is `MOODS` in `src/art/mood.js`, one for
-  every `look` (the check holds them to it). What a device can afford is `TIERS`
-  in `src/art/quality.js`: the options menu chooses one, or leaves it to the
-  device, and `?gfx=low|medium|high|ultra` fixes one until something is chosen.
+  every `look` (the check holds them to it): `rim` there is how strongly the
+  mech's edges are lit from behind. What streams past with speed in a place is
+  `DRIFTS` in `src/art/drift.js`: a section's `look`, or failing that its
+  stage's, and the check holds every place to one. What a device can afford is
+  `TIERS` in `src/art/quality.js`: the options menu chooses one, or leaves it to
+  the device, and `?gfx=low|medium|high|ultra` fixes one until something is
+  chosen.
   It changes while the game runs (`post.choose()`): anything made to a tier's
   measure is made in `build()` in `post.js`, and the check says so. To see one
   of the buffers, `argent.view.post.show = 'swift'` (or `far`, `surface`,
   `corners`, `mirror`, `air`, `lit`, `light`, `settled`, `near`, `env`).
+- The mech's thrusters leave ribbons (`src/art/trail.js`), from the `nozzles`
+  that `src/art/mech.js` gives a `trail`. The air wavers behind them (`waver`
+  in `TIERS`), but only what is solid is seen to: what is itself light is read
+  apart (`loose()` in `post.js`), so shots, marks and ribbons keep their shape.
+  In the light pass, what must show by day as well covers a little of what is
+  behind it (premultiplied blending), as the ribbons and what drifts do: light
+  added alone is lost on sand and sky.
 - The image light is caught live from the place about the mech
   (`src/art/probe.js`), not from a picture in a file: there is no `.hdr` to load.

@@ -12,11 +12,12 @@
 // shadow: the maps' size.   soft: samples of a shadow, and whether its edge widens with distance from what casts it.
 // ao: directions and steps looked along for corners.   ssr: steps of a reflected ray (0: the probe alone).
 // air: steps through the air (0: none).   blur: samples of the motion blur (0: none).   probe: its faces' size.
+// bloom: rings of light round what is bright.   waver: whether the air behind the mech's thrusters does.
 export const TIERS = {
-  low: { out: 1.0e6, scale: [0.77, 0.5], shadow: 1024, soft: 4, wide: false, ao: [1, 3], ssr: 0, air: 0, blur: 7, probe: 64, bloom: 5 },
-  medium: { out: 2.1e6, scale: [0.88, 0.5], shadow: 1536, soft: 6, wide: false, ao: [1, 4], ssr: 14, air: 6, blur: 9, probe: 64, bloom: 5 },
-  high: { out: 3.7e6, scale: [1, 0.5], shadow: 2048, soft: 8, wide: true, ao: [2, 4], ssr: 22, air: 9, blur: 11, probe: 128, bloom: 6 },
-  ultra: { out: 8.3e6, scale: [1, 0.67], shadow: 3072, soft: 14, wide: true, ao: [3, 6], ssr: 32, air: 14, blur: 17, probe: 128, bloom: 6 },
+  low: { out: 1.0e6, scale: [0.77, 0.5], shadow: 1024, soft: 4, wide: false, ao: [1, 3], ssr: 0, air: 0, blur: 7, probe: 64, bloom: 5, waver: false },
+  medium: { out: 2.1e6, scale: [0.88, 0.5], shadow: 1536, soft: 6, wide: false, ao: [1, 4], ssr: 14, air: 6, blur: 9, probe: 64, bloom: 5, waver: true },
+  high: { out: 3.7e6, scale: [1, 0.5], shadow: 2048, soft: 8, wide: true, ao: [2, 4], ssr: 22, air: 9, blur: 11, probe: 128, bloom: 6, waver: true },
+  ultra: { out: 8.3e6, scale: [1, 0.67], shadow: 3072, soft: 14, wide: true, ao: [3, 6], ssr: 32, air: 14, blur: 17, probe: 128, bloom: 6, waver: true },
 };
 const STEPS = [1, 0.88, 0.77, 0.67, 0.58, 0.5];
 
