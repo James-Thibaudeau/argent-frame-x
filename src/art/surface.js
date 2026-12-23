@@ -23,6 +23,7 @@
 // has no fine surface yet, measured in metres whatever the size of the model:
 // gbuffer.js asks it of every one as it is first drawn, so nothing is left bare.
 // A material says otherwise in userData.finish: options for dress(), or false.
+// These are not laid tile after tile but in patches (surfTap), or their rows show.
 
 import * as THREE from 'three';
 
@@ -261,7 +262,7 @@ export function dress(material, { kind = 'plates', scale = 0.7, bump = 1, tint =
   // What the material's shader already has done to it stays.
   const was = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
   const key = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null;
-  const byMap = map && !!material.map;
+  const byMap = map && !!material.map, vary = !!NATURAL[kind];
   material.onBeforeCompile = (shader, renderer) => {
     if (was) was.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
@@ -286,27 +287,50 @@ export function dress(material, { kind = 'plates', scale = 0.7, bump = 1, tint =
         uniform sampler2D uRelief, uDetail; uniform float uSurfScale; uniform vec4 uSurf; uniform vec3 uBare;
         uniform mat3 normalMatrix;
         varying vec3 vSurfPos; varying vec3 vSurfNormal;
-        vec3 surfWeight; vec2 surfX, surfY, surfZ; vec4 surfDetail;`)
+        vec3 surfWeight; vec2 surfX, surfY, surfZ; vec4 surfDetail;
+        ${vary ? `// Ground and rock: the picture is not laid tile after tile, which shows as
+        // rows wherever the light is low, but cut into patches with soft edges,
+        // each from another place in it.
+        vec3 surfPush = vec3(0.0);
+        float surfHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        vec2 surfTap(vec2 uv, vec2 dx, vec2 dy, float weight) {
+          vec2 p = uv * 0.83, i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          float k = mix(mix(surfHash(i), surfHash(i + vec2(1, 0)), f.x), mix(surfHash(i + vec2(0, 1)), surfHash(i + vec2(1, 1)), f.x), f.y) * 7.0;
+          float n = floor(k), m = smoothstep(0.2, 0.8, k - n);
+          vec2 a = uv + n * vec2(0.7549, 0.5698), b = uv + (n + 1.0) * vec2(0.7549, 0.5698);
+          surfDetail += mix(textureGrad(uDetail, a, dx, dy), textureGrad(uDetail, b, dx, dy), m) * weight;
+          return (mix(textureGrad(uRelief, a, dx, dy).xy, textureGrad(uRelief, b, dx, dy).xy, m) * 2.0 - 1.0) * weight;
+        }` : ''}`)
       .replace(/void\s+main\s*\(\s*\)\s*\{/, (m) => `${m}
         ${byMap ? `surfWeight = vec3(0.0, 1.0, 0.0); surfX = surfY = surfZ = vMapUv * uSurfScale;
-        surfDetail = texture2D(uDetail, surfY, SURF_FINE);` : `surfWeight = pow(abs(normalize(vSurfNormal)), vec3(6.0));
+        ${vary ? '' : 'surfDetail = texture2D(uDetail, surfY, SURF_FINE);'}` : `surfWeight = pow(abs(normalize(vSurfNormal)), vec3(6.0));
         surfWeight /= surfWeight.x + surfWeight.y + surfWeight.z;
         surfX = vSurfPos.zy * uSurfScale; surfY = vSurfPos.xz * uSurfScale + 0.37; surfZ = vSurfPos.xy * uSurfScale + 0.71;
-        surfDetail = texture2D(uDetail, surfX, SURF_FINE) * surfWeight.x + texture2D(uDetail, surfY, SURF_FINE) * surfWeight.y + texture2D(uDetail, surfZ, SURF_FINE) * surfWeight.z;`}`)
+        ${vary ? '' : 'surfDetail = texture2D(uDetail, surfX, SURF_FINE) * surfWeight.x + texture2D(uDetail, surfY, SURF_FINE) * surfWeight.y + texture2D(uDetail, surfZ, SURF_FINE) * surfWeight.z;'}`}
+        ${vary ? `{
+          // (exp2(SURF_FINE), as the reading is given its slopes)
+          vec2 xx = dFdx(surfX) * 0.76, xy = dFdy(surfX) * 0.76, yx = dFdx(surfY) * 0.76, yy = dFdy(surfY) * 0.76, zx = dFdx(surfZ) * 0.76, zy = dFdy(surfZ) * 0.76;
+          surfDetail = vec4(0.0);
+          if (surfWeight.x > 0.02) { vec2 t = surfTap(surfX, xx, xy, surfWeight.x); surfPush += vec3(0.0, t.y, t.x); }
+          if (surfWeight.y > 0.02) { vec2 t = surfTap(surfY, yx, yy, surfWeight.y); surfPush += vec3(t.x, 0.0, t.y); }
+          if (surfWeight.z > 0.02) { vec2 t = surfTap(surfZ, zx, zy, surfWeight.z); surfPush += vec3(t.x, t.y, 0.0); }
+          surfDetail /= max(surfDetail.a, 0.5);
+        }` : ''}`)
       .replace('#include <map_fragment>', `#include <map_fragment>${paint}`)
       .replace('#include <roughnessmap_fragment>', `${mapped ? '' : paint}
         #include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (surfDetail.g - 0.5) * uSurf.z, 0.05, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 1.0, surfDetail.b * uSurf.w);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', vary ? `#include <normal_fragment_maps>
+        normal = normalize(normal + normalMatrix * surfPush * uSurf.x);` : `#include <normal_fragment_maps>
         {
           vec2 tx = texture2D(uRelief, surfX, SURF_FINE).xy * 2.0 - 1.0, ty = texture2D(uRelief, surfY, SURF_FINE).xy * 2.0 - 1.0, tz = texture2D(uRelief, surfZ, SURF_FINE).xy * 2.0 - 1.0;
           vec3 push = vec3(0.0, tx.y, tx.x) * surfWeight.x + vec3(ty.x, 0.0, ty.y) * surfWeight.y + vec3(tz.x, tz.y, 0.0) * surfWeight.z;
           normal = normalize(normal + normalMatrix * push * uSurf.x);
         }`);
   };
-  material.customProgramCacheKey = () => `dressed${metres ? ' m' : ''}${byMap ? ' u' : ''}|${key ? key.call(material) : was ? was.toString() : ''}`;
+  material.customProgramCacheKey = () => `dressed${metres ? ' m' : ''}${byMap ? ' u' : ''}${vary ? ' v' : ''}|${key ? key.call(material) : was ? was.toString() : ''}`;
   DRESSED.add(material);
   return material;
 }

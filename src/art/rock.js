@@ -28,6 +28,7 @@
 // the heaps it is handed is the caller's.
 
 import * as THREE from 'three';
+import { STARS_GL } from './stars.js';
 import { CFG } from '../config.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -258,15 +259,14 @@ export function buildRock({ scene, stage, lights, tools, Mass, solid, glow, floo
     uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform float uInside, uFlare; varying vec3 vDir;
-      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-      float stars(vec3 d, float scale, float rare) { vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5; float h = hash(id); return smoothstep(rare, 1.0, h) * smoothstep(0.32, 0.0, length(f)) * (0.6 + 2.4 * hash(id + 7.0)); }
+      ${STARS_GL}
       void main() {
         vec3 d = normalize(vDir);
         vec3 col = vec3(0.002, 0.002, 0.006);
-        col += vec3(0.85, 0.85, 1.0) * stars(d, 250.0, 0.985);
-        col += vec3(1.0, 0.8, 0.7) * stars(d, 90.0, 0.993) * 1.4;
+        col += vec3(0.85, 0.85, 1.0) * stars(d, 250.0, 0.9975);
+        col += vec3(1.0, 0.8, 0.7) * stars(d, 90.0, 0.998) * 1.4;
         // The stone's own burning, overhead and ahead: a red sky, streaked.
         float up = max(d.y, 0.0), ahead = max(-d.z, 0.0);
         float streak = n2(vec2(atan(d.x, d.y) * 6.0, d.z * 3.0)) * 0.6 + 0.4;

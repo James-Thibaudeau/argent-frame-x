@@ -185,7 +185,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   dish in the middle of the path, the hangar door held on it and the core at
   the end. The pull-out and the lift-off are drawn by the dish's place
   (sections with `look: 'dish'`), the rest of the drop and the climb by
-  `src/art/starfall.js`, the seam by `src/art/rock.js` from its first
+  `src/art/starfall.js`, the asteroid in the sky of both by
+  `src/art/asteroid.js`, the seam by `src/art/rock.js` from its first
   section with `look: 'seam'`. The drop begins in the drop ship's launch
   chute (`src/art/dropship.js`, built by starfall.js), laid along the path
   from where the mech is let go: it must stay bigger than the tube there,
@@ -320,6 +321,8 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
   - `material.userData.finish` is the wear a standard material is given
     (`FINISH` in `src/art/surface.js`; false for none), and `flat` keeps it from
     casting a shadow.
+  - Stars in a sky are `STARS_GL` in `src/art/stars.js`, for every place (the
+    check says so).
   - Noise in a shader that is to look smooth changes each frame (`gTick`);
     dots fixed to the screen's pixels stay dots.
 - How much of each effect a place has is `MOODS` in `src/art/mood.js`, one for

@@ -27,6 +27,7 @@
 // Everything is placed in path coordinates, and made once.
 
 import * as THREE from 'three';
+import { STARS_GL } from './stars.js';
 
 import { CFG } from '../config.js';
 import { gapHalfWidth, gapHalfHeight, gapMidY } from '../sim.js';
@@ -690,10 +691,9 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform float uDawn, uFlash, uInside; uniform vec3 uSun; varying vec3 vDir;
-      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-      float stars(vec3 d, float scale, float rare) { vec3 g = d * scale, id = floor(g), f = fract(g) - 0.5; float h = hash(id); return smoothstep(rare, 1.0, h) * smoothstep(0.32, 0.0, length(f)) * (0.6 + 2.4 * hash(id + 7.0)); }
+      ${STARS_GL}
       void main() {
         vec3 d = normalize(vDir);
         // The limb: the planet fills everything below a horizon a little under level.
@@ -702,8 +702,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
         vec3 sunDir = normalize(uSun);
         float toward = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0);
         vec3 col = vec3(0.002, 0.003, 0.008);
-        col += vec3(0.85, 0.9, 1.0) * stars(d, 260.0, 0.985) * smoothstep(0.0, 0.05, above) * (1.0 - 0.8 * uDawn * toward);
-        col += vec3(1.0, 0.85, 0.7) * stars(d, 90.0, 0.993) * 1.5 * smoothstep(0.0, 0.05, above);
+        col += vec3(0.85, 0.9, 1.0) * stars(d, 260.0, 0.9965) * smoothstep(0.0, 0.05, above) * (1.0 - 0.8 * uDawn * toward);
+        col += vec3(1.0, 0.85, 0.7) * stars(d, 90.0, 0.9975) * 1.5 * smoothstep(0.0, 0.05, above);
         // A faint band of the galaxy.
         float bandY = (d.y - 0.35 - 0.3 * d.x) * 2.4, band = exp(-bandY * bandY);
         col += vec3(0.04, 0.05, 0.08) * band * (0.5 + n2(d.xz * 9.0 + d.y * 4.0));

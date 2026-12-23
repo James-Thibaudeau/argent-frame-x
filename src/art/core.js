@@ -282,7 +282,8 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
       const there = !arena || sim.arenaObstacles.some((o) => o.rod === r.rod);
       const burning = !!(z && z.burnt.includes(r.rod));
       r.burn = lerp(r.burn, burning || (!there && r.fall < 1) ? 1 : 0, ease(burning ? 3 : 1.5, dt));
-      if (there) { r.fall = -1; r.g.visible = true; }
+      // (On the path only from the bay on: they would stand in the sky over the dish.)
+      if (there) { r.fall = -1; r.g.visible = arena || (sim.mode === 'path' && sim.player.s > A.entryS - 900); }
       else if (r.fall < 0) {
         r.fall = 0;
         const f = c && c.felled.find((q) => q.rod === r.rod);

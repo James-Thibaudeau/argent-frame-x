@@ -33,6 +33,7 @@ export const MOODS = {
   storm: { ...PLAIN, shade: 0.8, air: 0.05, beam: 0.6, warm: [1.04, 1, 0.95] },
   starfall: { ...PLAIN, air: 0, beam: 0, bloom: 1.25 },
   dish: { ...PLAIN, air: 0.03, beam: 0.6 },
+  'dish-bare': { ...PLAIN, air: 0.025, beam: 0.08, bloom: 1.1 },      // its shield out, under the asteroid
   rock: { ...PLAIN, bright: 1.25, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
   core: { ...PLAIN, open: false, shade: 0.8, air: 0.03, beam: 0.3 },
   studio: { ...PLAIN, air: 0, beam: 0 },
