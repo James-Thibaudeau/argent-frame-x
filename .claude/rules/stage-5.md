@@ -2,6 +2,7 @@
 paths:
   - "src/{loco,track,battlecar}.js"
   - "src/art/{loco,storm,desert,cars,trackside,battlecar}.js"
+  - "tools/check/{stage5,engine,battlecar}.mjs"
   - "docs/plan/stage-5.md"
 ---
 

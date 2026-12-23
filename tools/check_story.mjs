@@ -1,18 +1,17 @@
 // check_story.mjs — the check's rules for the words of the story (src/story.js)
-// and where the radio's lines are laid (say() in src/stage.js). tools/check.mjs
-// calls checkStory(ok) with its own reporter; `node tools/check_story.mjs` runs
-// these alone. The rules that need a flown run are check.mjs's.
+// and where the radio's lines are laid (say() in src/stage.js). One of
+// the areas of tools/check.mjs, which runs it; `node tools/check_story.mjs`
+// runs it alone. The rules that need a flown run are check_scenes.mjs's.
 
 import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 import { CFG } from '../src/config.js';
 import { makeStage, PATHS } from '../src/stage.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
 import { CAST, LIMITS, ORDERS, CALLS, SCENES, SEQUENCE, LINE_TIME, lineTime } from '../src/story.js';
+import { ok, root } from './check/kit.mjs';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STAGES = [1, 2, 3, 4, 5, 6];
 const len = (text) => [...text].length;
 
@@ -48,7 +47,7 @@ function names(text, cap) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'u').test(text);
 }
 
-export function checkStory(ok) {
+function checkStory() {
   // --- The file -------------------------------------------------------------------
   const src = readFileSync(path.join(root, 'src/story.js'), 'utf8');
   ok('story: src/story.js imports nothing', !/^\s*import\b/m.test(src) && !/\bimport\s*\(/.test(src) && !/\brequire\s*\(/.test(src));
@@ -157,14 +156,4 @@ export function checkStory(ok) {
   ok('story: "Next time, bring more" is said twice, by the rival and by the pilot', more.length === 2 && by(more, 'rook') === 1 && by(more, 'argent') === 1, `${more.length}`);
 }
 
-// Run on its own: a reporter of its own.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  let passed = 0, failed = 0;
-  checkStory((name, cond, detail = '') => {
-    if (cond) { passed++; return; }
-    failed++;
-    console.log(`FAIL  ${name}${detail ? '  — ' + detail : ''}`);
-  });
-  console.log(`${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-}
+checkStory();

@@ -5,6 +5,7 @@ paths:
   - "tools/{model_kit,forma}.mjs"
   - "src/art/{mech_model,rival_model,rival_joints,hard,models,materials,surface,mech,rival,walker,loco,crab,lancer,foes}.js"
   - "src/gallery.js"
+  - "tools/check/models.mjs"
 ---
 
 # Models

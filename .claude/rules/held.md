@@ -2,6 +2,7 @@
 paths:
   - "src/{held,battlecar,door}.js"
   - "src/art/{battlecar,door}.js"
+  - "tools/check/{battlecar,door}.mjs"
 ---
 
 # A fight on the path

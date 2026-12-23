@@ -2,6 +2,7 @@
 paths:
   - "src/{audio,music,sfx,score,jukebox}.js"
   - "jukebox.html"
+  - "tools/check/sound.mjs"
   - "docs/MUSIC.md"
 ---
 
