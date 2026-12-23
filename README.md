@@ -6,7 +6,7 @@ A fast mech shooter for the browser. The level always scrolls along a path;
 the mech flies freely in 3D inside it, and pushing forward makes the level
 itself go faster. Each stage ends in an open arena, where the scrolling stops
 and you fight a boss with free movement. The full plan is in
-[docs/PLAN.md](docs/PLAN.md).
+[docs/PLAN.md](docs/PLAN.md), with a file for each stage in `docs/plan/`.
 
 This is the **vertical slice**: stage 1 from launch to its boss, with the
 first mech, four kinds of enemy, pickups, weapon levels, the HUD and sound.
@@ -168,7 +168,7 @@ The scene's own bar names the controls of the device in hand.
   its launch briefing, with the controls of the device in hand, over the level
   drifting by; another press launches.
 - **A story,** told three ways (the design and every line are in
-  `docs/PLAN.md`, "Story and cutscenes"). **Orders** on the launch briefing:
+  `docs/plan/story.md`). **Orders** on the launch briefing:
   two or three sentences on where the mech is going and why. **The radio:**
   lines in a strip across the top of the picture while the mech is flown,
   said at places on the path and at moments in a fight; the level never stops

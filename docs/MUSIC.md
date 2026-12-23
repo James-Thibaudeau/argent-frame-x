@@ -27,7 +27,7 @@ in `jukebox.html` and in each stage: see Still to do.
 
 ## Kept from the music there was
 
-Settled in `docs/PLAN.md` (Music, and the stages' own sections). The score
+Settled in `docs/PLAN.md` (Music) and the stages' own files in `docs/plan/`. The score
 keeps all of it:
 
 - The music is always under the sound: shots, hits and alarms are heard
@@ -348,7 +348,7 @@ track starts again from the top at its own tempo.
 ## Cutscenes and the radio
 
 The story is told on the radio while the mech is flown, and in cutscenes
-where it is not (`docs/PLAN.md`, Story and cutscenes). `main.js` tells the
+where it is not (`docs/plan/story.md`). `main.js` tells the
 audio two things: `show`, true on every frame a cutscene is up, and a `line`
 event as each line begins, with `who`, `machine` (Helm's voice, under either
 of its headings) and `scene` (in a cutscene, or on the radio). A cutscene is
