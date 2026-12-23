@@ -859,6 +859,15 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }
     else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
   }
+  // Which place the mech is in, for how light behaves there (mood.js), and
+  // whether it is under a roof: called once a picture, after frame().
+  function where(sim) {
+    const look = hidden ? apart : sim.mode === 'arena' && sim.stage.arena.look;
+    if (look) return { place: look, closed: false };
+    return { place: stage.look, closed: sim.mode !== 'arena' && stage.sections[stage.sectionIndex(sim.player.s)].kind === 'tunnel' };
+  }
+  // The scene's children that are the place itself, not anything in it.
+  const scenery = new Set(scene.children.filter((o) => !before.has(o)));
   // foe: how much of its paint and of its lamps an enemy shows in this light.
   // dusty: whether dust hangs in the arena's air; the plaza has rain instead,
   // the storm its sand, and the dish's plateau is in the open.
@@ -866,6 +875,6 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const consume = (e) => { if (place && place.consume) place.consume(e); if (plaza && plaza.consume) plaza.consume(e); };
   // haze: how strong the heat haze is (post.js), where the place has one.
   // ending: the last picture (art/ending.js), in the dish's place, where the stage ends the game.
-  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; },
+  return { ...tools, floorY, doors, sky, solidMat, glowMat, frame, consume, where, scenery, dusty: !plaza, foe: place ? place.foe : { tint: 1, lamp: 1 }, get haze() { return (place && place.haze) || 0; },
     ending: (plaza && plaza.ending) || null, endingFloor: plazaAt ? plazaAt.arena.floorY : 0 };
 }

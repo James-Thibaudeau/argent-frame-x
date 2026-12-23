@@ -91,12 +91,16 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   const GROUND = R + 80, SAND_TILE = 60;
   const sandMap = texture(sandPicture(rnd), (2 * GROUND) / SAND_TILE);
   const groundMat = new THREE.MeshStandardMaterial({ map: sandMap, roughness: 0.95, metalness: 0 });
-  mesh(new THREE.PlaneGeometry(2 * GROUND, 2 * GROUND).rotateX(-Math.PI / 2).translate(0, Y, 0), groundMat);
+  groundMat.userData.finish = { kind: 'sand', map: true, scale: 9 };
+  // How far the ground has gone by since the last picture: it is a picture, and slides (gbuffer.js).
+  const slide = new THREE.Vector3();
+  mesh(new THREE.PlaneGeometry(2 * GROUND, 2 * GROUND).rotateX(-Math.PI / 2).translate(0, Y, 0), groundMat).userData.slide = slide;
   // The track, under the train and on ahead of the engine.
   const trackMap = texture(trackPicture(rnd));
   trackMap.repeat.set(1, (2 * GROUND) / SLEEPER);
   const trackMat = new THREE.MeshStandardMaterial({ map: trackMap, roughness: 0.8, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 });
-  mesh(new THREE.PlaneGeometry(2 * TRACK_HW, 2 * GROUND).rotateX(-Math.PI / 2).translate(0, Y + 0.05, 0), trackMat);
+  trackMat.userData.finish = { kind: 'stone', map: true, scale: 1 };
+  mesh(new THREE.PlaneGeometry(2 * TRACK_HW, 2 * GROUND).rotateX(-Math.PI / 2).translate(0, Y + 0.05, 0), trackMat).userData.slide = slide;
   // Sand blown low over the ground: long faint streaks, faster than the floor.
   const streakPic = (() => {
     const g = canvas(256, 256);
@@ -332,6 +336,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     stepSmoke(loco, dt);
     const v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     slid += v * dt;
+    slide.set(0, 0, v * dt); if (v * dt) slide.transformDirection(root.matrixWorld).multiplyScalar(v * dt);
     shared.uTime.value = clock % 1000; shared.uSand.value = slid; shared.uGo.value = go;
     sandMap.offset.y = (slid / SAND_TILE) % 1;
     trackMap.offset.y = (slid / SLEEPER) % 1;

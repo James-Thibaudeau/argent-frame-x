@@ -305,6 +305,30 @@ steps the game by one and `gallery.draw(1 / 60)` the gallery.
 - The heat haze (stage 5) is in `src/art/post.js`, and tells what is near by
   the picture's depth: anything drawn over everything uses `ON_TOP` in
   `src/render.js`, not `depthTest: false`, and the check says so.
+- The picture is made in `src/art/post.js`, whose comment at the top lists its
+  passes in order; the renderer itself does no anti-aliasing, tone mapping or
+  shadows of its own. What a thing in the scene says of itself to the passes:
+  - Any material that is opaque goes in the solid pass by itself, with its
+    depth, normal, roughness and motion (`src/art/gbuffer.js`): light,
+    shadow, reflection and blur come from that, so a shader of a place's own
+    needs none of its own. What is transparent is drawn after, as light; so is
+    an opaque material with `userData.late` (shots: they are never smeared).
+  - `userData.sharp` on an object keeps it and all in it out of the motion
+    blur (the player's mech). `userData.slide`, a vector, is how far a mesh's
+    picture moved since the last frame where the mesh did not (the desert's
+    ground, the sea): without it the anti-aliasing smears it.
+  - `material.userData.finish` is the wear a standard material is given
+    (`FINISH` in `src/art/surface.js`; false for none), and `flat` keeps it from
+    casting a shadow.
+  - Noise in a shader that is to look smooth changes each frame (`gTick`);
+    dots fixed to the screen's pixels stay dots.
+- How much of each effect a place has is `MOODS` in `src/art/mood.js`, one for
+  every `look` (the check holds them to it). What a device can afford is `TIERS`
+  in `src/art/quality.js`: `?gfx=low|medium|high|ultra` fixes one. To see one
+  of the buffers, `argent.view.post.show = 'swift'` (or `far`, `surface`,
+  `corners`, `mirror`, `air`, `lit`, `light`, `settled`, `near`, `env`).
+- The image light is caught live from the place about the mech
+  (`src/art/probe.js`), not from a picture in a file: there is no `.hdr` to load.
 - Rendering reads the simulation and never changes it. One-off effects and
   sounds come from `sim.events`.
 - The story is told by `src/main.js`, and the simulation knows nothing of

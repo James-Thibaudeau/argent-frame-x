@@ -20,7 +20,8 @@ here is finished, take it out and put what was settled in its own section.
 - **Smaller things:** stage 2's barrage scaled with threat; the sound of stage
   5's wheels on the rail joints (proposed: in time with the path's tune); a
   drawn `move` in a cutscene moving the mech's shadow on the ground with it.
-- **Performance,** phones included.
+- **Performance** on real phones: the picture has a tier for them (`?gfx=low`)
+  and draws smaller when frames come late, but it has only been timed on a Mac.
 
 ### To try by hand
 
@@ -3694,7 +3695,12 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   machines are covered in panel seams.
 - Lamps: small and few on the mechs (visor, shoulder lights, thrusters);
   cyan/teal for the player, a contrasting colour for enemies.
-- Effects: heavy bloom, lens flares, long thruster ribbons, curving laser
+- Light: physically based, from the place itself: its surroundings caught live
+  are the light and the reflections on everything, with shadows, dark corners,
+  air that thickens with distance and a film tone curve over it. Bloom is
+  subtle: only what is brighter than white spills. Motion blur is on the world,
+  never on the player's mech, the shots or the reticle.
+- Effects: lens flares, long thruster ribbons, curving laser
   swarms, translucent shields and blades.
 - World: cold, luminous science fiction: orbital colonies, planet surfaces,
   ship interiors.

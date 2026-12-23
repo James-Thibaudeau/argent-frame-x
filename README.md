@@ -549,7 +549,7 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
-| `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code |
+| `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code; and the relief and roughness of stone, sand, rock, metal and leaves for everything else |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, thrusters, and the poses a cutscene gives it (`POSES`, `pose()`) |
 | `src/art/foes.js` | Enemies (instanced, a pool for each look a stage has: `FOE_LOOKS` in `src/stage.js`), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
@@ -584,7 +584,13 @@ cannot see the picture or hear the sound: look at those in the browser.
 | `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay; at the dish, the circles and strip of what comes down off it |
 | `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the lasers' ribbon trails |
 | `src/art/lighting.js` | Lights and the reflection environment |
-| `src/art/post.js` | Bloom, speed blur, colour grade, a fade to black (into the last picture), and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth |
+| `src/art/post.js` | How the picture is made, pass by pass: shadows, ambient occlusion and contact shadows, reflections, light in the air, temporal anti-aliasing, motion blur, bloom, the eye's adapting, the film tone curve and colour, fades; and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth |
+| `src/art/gbuffer.js` | What the solid pass keeps of every opaque thing for those passes: normal, roughness, what light it had from where, and how it moved |
+| `src/art/probe.js` | The surroundings caught in high dynamic range, live, as the light and reflections on everything |
+| `src/art/shadows.js` | The key light's two shadow maps, close by and wide |
+| `src/art/mood.js` | How much of each effect belongs in each place |
+| `src/art/quality.js` | The four tiers of quality, which one a device gets, and drawing smaller by itself when frames come late |
+| `src/art/screen.js` | Helpers for a pass over the whole screen |
 | `src/art/kit.js` | Helpers for building shapes in code (used for the pickups) |
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |

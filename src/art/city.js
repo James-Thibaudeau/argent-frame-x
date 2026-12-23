@@ -534,6 +534,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   // Flat roofs and the rail's deck: dull, or at a low angle they show nothing but the sky.
   const tarMat = new THREE.MeshStandardMaterial({ map: stoneTex, vertexColors: true, roughness: 0.92, metalness: 0 });
   const wreckMat = new THREE.MeshStandardMaterial({ map: stoneTex, vertexColors: true, roughness: 0.55, metalness: 0.4 });
+  wreckMat.userData.finish = { kind: 'metal', bump: 0.25 };        // car bodies: smooth, and passed at arm's length
   const hotMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Right by the camera an edge has said what it had to, and would only dazzle.
   hotMat.onBeforeCompile = (sh) => {
@@ -541,6 +542,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFar;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb *= 0.12 + 0.88 * smoothstep(3.0, 11.0, vFar);');
   };
   const wallMat = new THREE.MeshStandardMaterial({ map: texture(fronts.map), emissiveMap: texture(fronts.lit), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25, roughness: 0.42, metalness: 0.2 });
+  wallMat.userData.finish = { kind: 'stone', bump: 0.3, scale: 0.42 };      // fine grain: it is seen close to and lit from along it
   wallMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAt; varying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = aAt;');

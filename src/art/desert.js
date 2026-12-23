@@ -259,6 +259,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     return g;
   })();
   const sandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  sandMat.userData.finish = false; sandMat.userData.flat = true;      // its ripples are its own; and its rise is not known to the shadows' maps
   sandMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, sandU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -304,7 +305,11 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
         #endif`);
   };
   sandMat.customProgramCacheKey = () => 'desert-dunes';
+  // How far the ground has gone by since the last picture, for what of it is a
+  // picture sliding over a mesh (gbuffer.js).
+  const slide = new THREE.Vector3();
   const dunes = mesh(sandGeo, sandMat);
+  dunes.userData.slide = slide;
   // Sand blown low over the ground, faster than the ground.
   const streakPic = (() => {
     const g = canvas(256, 256);
@@ -334,7 +339,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     g.computeVertexNormals();
     return g;
   };
-  mesh(strip(TRACK_HW, 0.06, true), new THREE.MeshStandardMaterial({ map: trackMap, roughness: 0.8, metalness: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 }), 1);
+  const bedMat = new THREE.MeshStandardMaterial({ map: trackMap, roughness: 0.8, metalness: 0.2, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+  bedMat.userData.finish = { kind: 'stone', map: true, scale: 1 };
+  mesh(strip(TRACK_HW, 0.06, true), bedMat, 1).userData.slide = slide;
   mesh(strip(TRACK_HW + 3.2, 0.03, false), new THREE.MeshStandardMaterial({ color: 0x6e4a34, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), 1);
 
   // --- Poles along the line, on the far side, with their wires.
@@ -354,6 +361,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   // --- Rock: the mesa the cut goes through, the stacks on the flats, the
   // spires and arches in the cut. Red-brown, in bands, faceted.
   const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+  rockMat.userData.finish = { kind: 'strata' };
   const rock = { pos: [], col: [] };
   const BANDS = [[0.36, 0.14, 0.075], [0.46, 0.22, 0.12], [0.3, 0.115, 0.065], [0.42, 0.18, 0.1], [0.26, 0.1, 0.06]];
   const rockCol = (y, n) => {
@@ -532,8 +540,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
           vec3 d = uMech - uCam; float l = length(d); vec3 u = d / max(l, 0.001);
           vec3 q = vSeeW - uCam; float t = dot(q, u); float off = length(q - u * t);
           float k = (1.0 - smoothstep(3.0, 5.5, off)) * smoothstep(1.0, 3.0, t) * (1.0 - smoothstep(l - 2.5, l - 0.5, t));
-          vec2 g = mod(floor(gl_FragCoord.xy), 2.0);
-          if (k > 0.05 && (g.x + g.y * 2.0 + 0.5) / 4.0 < k * 0.8) discard;
+          // Gone altogether in the middle; at the rim in specks, other ones each
+          // frame, which the anti-aliasing makes into a soft edge (gTick: gbuffer.js).
+          if (k > 0.05 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * gTick, vec2(0.06711056, 0.00583715)))) < k * 1.2) discard;
         }`);
   };
   carMat.customProgramCacheKey = () => 'desert-car';
@@ -608,6 +617,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const paint = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   const LINE = new THREE.Color(0.85, 0.03, 0.02), GLOW = new THREE.Color(3, 0.35, 0.08), T = new THREE.Matrix4(), S = new THREE.Matrix4();
   const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  stoneMat.userData.finish = { kind: 'strata' };
   const byTrack = (stage.track || []).map((t, i) => {
     const solid = new Mass(300 + i), glow = new Mass(400 + i), rough = new Mass(500 + i);
     buildTrackside(t, solid, glow, rough);
@@ -784,6 +794,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     light(p.s);
     clock += dt;
     slid += v * dt;
+    slide.set(0, 0, v * dt);
     // Under the mech, wherever it is along the path.
     tools.world(p.s, 0, floorY(p.s), W);
     streaks.position.set(0, 0, W.z);
