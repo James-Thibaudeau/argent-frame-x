@@ -1,13 +1,39 @@
 # Stage 4: Dawn Line
 
 The fins are the rival's own vanes, drawn off its rig; they have no model of
-their own. The flagship is drawn whole, in `src/art/space.js`: its bow down
+their own. The flagship is drawn whole, in `src/art/flagship.js`: its bow down
 the flank, the well over its back at the breach, and ahead of both the main
-hull. That hull has a cut-back face with lines of lit ports along its decks,
+hull. That hull has a cut-back face with lit decks and trenches across it,
 tiers stepping up and back to a wide, low bridge with masts, wings with guns
 and engines, and red running lights and strobes, with the sunrise on its
 edges. Its doors, the falling frame and the gantry each have a name of their
 own in the HUD's box.
+
+How big it all is, settled:
+
+- A window is one size on every ship (`src/art/armour.js`), as big as a person
+  needs. That is what says how big a ship is, so nothing is ever scaled up
+  with its windows on it. Plates of armour come in three sizes, and between
+  the busy ones there are large plain ones.
+- The two fleets are told apart by shape before colour (`src/art/fleet.js`).
+  Ours are long and slim, with a raked prow, decks stepping up to a tower aft,
+  and blue plumes. Theirs are blunt, with a hammer of a head, fins over and
+  under the stern, and red plumes. Red is theirs alone.
+- The flank is a belt of armour, which is the wall of the way, with a trench
+  over it and one under, and gun decks standing out past them. The trenches
+  hold pipes, guns and hangars. Nothing near the way stands out past the belt,
+  because the camera is there; and nothing stands on the deck just before the
+  hole, whose frame must show whole.
+- The cruiser blown apart is one of theirs, of the same make: whole, then two
+  sides torn open on their decks and rooms. A chunk in the way is a piece of
+  its hull with rooms in it, a plate a piece of its armour. Edges just torn
+  glow orange, so that what is in the way shows against the dark. No room in
+  the way is lit red, which is for what shoots.
+- The planet's night side (`src/art/planet.js`) is one map of light: lit
+  shores, a few great cities down to thousands of villages, and roads between
+  them, thick to thin. Close to, the map is broken up into sharp points.
+- The low tier draws the map alone, with no points and no cloud, and leaves
+  the smallest plates off the ships.
 
 The battle over the planet, at the end of the night that stages 2 and 3 were
 fought in. Two fleets are at it in orbit, and the mech goes up through the

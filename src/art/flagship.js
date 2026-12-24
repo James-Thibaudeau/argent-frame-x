@@ -268,9 +268,10 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
     H.solid(low, trap(-CORE.x, CORE.x, LOW, CORE.lo, 0, 40), F1, trap(-CORE.x, CORE.x, LOW, CORE.lo, 0, 40), C.low, { top: null, front: null });
     front(H, leans(low, OUT, CORE.lo, top), -CORE.x, CORE.x, CORE.lo, top - 0.4, { decks: [-196, -166, -128, -90, -58], cuts: [-184, -130, -76], long: 80, piers: [-200, -120, -40, 40, 120, 200, 268].map((x) => [x, 9, 7]) });
     for (const side of [-1, 1]) { mark(a - 2, side * CORE.x, top - 2); mark(low - 2, side * CORE.x, CORE.lo); mark(low - 2, side * (CORE.x - 40), LOW + 2); }
-    // Plates, hatches and housings on its back either side of the way, higher the further out.
+    // Plates, hatches and housings on its back either side of the way, higher
+    // the further out; none just before the hole, whose frame must show whole.
     for (let s = a; s < b; s += 40) for (let x = -240; x < 240; x += 40) {
-      if (Math.abs(x) < wallX(s) + 4) continue;
+      if (Math.abs(x) < wallX(s) + 4 || (s > b - 200 && Math.abs(x) < 84)) continue;
       const y = floorY(s), h = 1 + rnd() * (Math.abs(x) > 90 ? 9 : 4), w = 26 + rnd() * 8;
       W.solid(s + 2, trap(x + 2, x + 2 + w, y - 2, y + h, Math.min(3, h * 0.6)), s + 30 + rnd() * 6, trap(x + 2, x + 2 + w, y - 2, y + h, Math.min(3, h * 0.6)), rnd() < 0.2 ? C.gun : C.house, { under: null, back: h > 4.5 ? C.rooms : C.house, side: h > 4.5 ? C.rooms : C.house }, [Math.min(3, h * 0.6), -1]);
       // On them: a smaller one, a duct, or a lamp.
@@ -320,7 +321,6 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
     // tier(s0, back, s1, w0, w1, y0, y1): from s0 (its foot) to s1, half as
     // wide as w0 at its foot and w1 at its top; its top edge `back` behind its foot.
     const tier = (s0, back, s1, w0, w1, y0, y1, l = C.hull) => H.solid(s0, [[-w0, y0], [w0, y0], [-w1, y1], [w1, y1]], s1, [[-w0, y0], [w0, y0], [-w1, y1], [w1, y1]], l, { under: null, front: null }, [back, 0]);
-    const within = (w0, w1, y0, y1) => (x0, x1, ya, yb) => Math.max(Math.abs(x0), Math.abs(x1)) <= w0 + (w1 - w0) * ((Math.max(ya, yb) - y0) / (y1 - y0)) + 0.5;
     const T2 = F1 + 30, T3 = T2 + 150, TOWER = f + 640;
     tier(T2, 64, m - 300, 214, 168, 190, 270); tier(T3, 44, m - 560, 140, 104, 270, 330);
     front(H, leans(T2, 64, 190, 270), -168, 168, 190, 270, { decks: [206, 232, 256], cuts: [228], long: 84, red: (x) => Math.abs(x) < 16, piers: [-150, -52, 52, 150].map((x) => [x, 5, 6]) });

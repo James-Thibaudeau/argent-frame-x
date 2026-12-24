@@ -1,6 +1,6 @@
 // armour.js — what stage 4's warships are made of: the one material they all
 // wear, and a heap of faces to build them with. fleet.js builds the ships of
-// both fleets from it, flagship.js the enemy's.
+// both fleets from it, flagship.js the enemy's flagship, wreck.js the cruiser.
 //
 // The material draws its own surface, worked out in the shader where it is
 // seen and not read from a picture: plates of armour in three sizes, decks of

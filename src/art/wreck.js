@@ -7,7 +7,9 @@
 // roll away from the way, their insides open: decks, bulkheads and rooms, some
 // lit, some burning. Fragments tumble off outside the way. What drifts in the
 // way is the layout's ('girder', 'hulk', 'debris'): each turns slowly where it
-// hangs, inside its box, and none is shown until the ship has gone.
+// hangs, inside its box, and none is shown until the ship has gone. It is a
+// ship of their fleet, in the fleet's paint and with its guns and engines
+// (armour.js, fleet.js); an edge just torn glows, in stretches that fade.
 //
 // Each section of each side is a mesh of its own, moved as a whole about the
 // path's frame at its middle, so that the sides follow the path round its
@@ -15,7 +17,7 @@
 // whole again.
 
 import * as THREE from 'three';
-import { armourMaterial, Armour, PLATE, PORTS, LAMP, WORKS, LIT } from './armour.js';
+import { armourMaterial, Armour, PLATE, LAMP, LIT } from './armour.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -69,7 +71,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   // dark, lit by a lamp along the ceiling, or red.
   const { yard } = fleet, C = yard.paints('theirs', 1.1), seedOf = C.hull.seed;
   const look = (col, style, power = 0, cell = 0.5) => ({ col, style, seed: seedOf, cell, power });
-  const shell = { ...C.hull, cell: 0.42 }, dead = { ...C.ports, power: 0.45 }, torn = { ...C.works, power: 0.5 }, inside = { ...C.works, col: dim(C.works.col, 0.55), power: 0 }, room = look([0.3, 0.2, 0.12], LIT, 1.15), alarm = look([0.42, 0.035, 0.02], LIT, 0.9);
+  const shell = { ...C.hull, col: dim(C.hull.col, 0.72), cell: 0.2 }, dead = { ...C.ports, power: 0.45 }, torn = { ...C.works, power: 0.5 }, inside = { ...C.works, col: dim(C.works.col, 0.55), power: 0 }, room = look([0.3, 0.2, 0.12], LIT, 1.15), alarm = look([0.42, 0.035, 0.02], LIT, 0.9);
   const lip = look([0.07, 0.06, 0.062], PLATE, 0, 0.3), hot = [1.5, 0.8, 0.4].map((k) => look([1, 0.17, 0.025], LAMP, k)), tube = look([1, 0.78, 0.5], LAMP, 1.5);
   const outer = armourMaterial(), close = armourMaterial({ casts: true });      // the ship; what drifts in the way, which is near enough to throw a shadow
   const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
@@ -80,11 +82,11 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   // `reach`, t thick, and still hot, for a stretch at a time, where heat(u) says it may be.
   const edge = (H, put, u0, u1, y, t, reach, look, heat, step = reach) => {
     const q = (a, b, c, d, l, from) => H.quad(put(...a), put(...b), put(...c), put(...d), l, put(...from));
-    for (let u = u0, r = reach * rnd(), glows = 0; u < u1 - 1e-3; glows--) {
+    for (let u = u0, r = reach * rnd(), glows = 0, of = 0; u < u1 - 1e-3; glows--) {
       const e = Math.min(u1, u + step * (0.4 + rnd() * rnd() * 3)), n = rnd() < 0.4 ? r : reach * rnd(), m = (u + e) / 2, a = y - t / 2, b = y + t / 2;
       q([u, b, -r], [e, b, -n], [e, b, 0.3], [u, b, 0.3], look, [m, y - 9, 0]); q([u, a, -r], [e, a, -n], [e, a, 0.3], [u, a, 0.3], look, [m, y + 9, 0]);
-      q([u, a, -r], [e, a, -n], [e, b, -n], [u, b, -r], glows > 0 ? hot[Math.floor(rnd() * 3)] : look, [m, y, 9 + reach]);
-      if (glows < 1 && rnd() < heat(m)) glows = 2 + Math.floor(rnd() * 4);
+      q([u, a, -r], [e, a, -n], [e, b, -n], [u, b, -r], glows > 0 ? hot[2 - Math.min(2, of - glows, glows - 1)] : look, [m, y, 9 + reach]);
+      if (glows < 1 && rnd() < heat(m)) glows = 1 + (of = 3 + Math.floor(rnd() * 3));
       u = e; r = n;
     }
   };

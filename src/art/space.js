@@ -2,27 +2,28 @@
 // and what the path runs through. Out from among our own ships, with theirs
 // ahead, flak bursting and fighters crossing far off; through an enemy cruiser
 // that our ships blow apart as the mech comes up to it, its two sides drifting
-// off and its middle adrift in the way (wreck.js); between two ships of the line trading
-// broadsides across the tube; along the enemy flagship's flank, a wall of
-// armour with its bays lit; at a cracked plate in its hull; through its decks
-// to the relay hall (hall.js); and from the hall's far door down its spine,
-// with the fire behind, through the launch bay and out into the sunrise. The
-// flagship is drawn whole: its bow, the well over its back, and the main hull
-// in tiers up to its bridge, with wings, guns, engines and running lights.
-// world.js calls buildSpace for a stage whose `look` is 'space'.
+// off and its middle adrift in the way (wreck.js); between two ships of the
+// line trading broadsides across the tube; along the enemy flagship's flank;
+// at a cracked plate in its hull; through its decks to the relay hall
+// (hall.js); and from the hall's far door down its spine, with the fire
+// behind, through the launch bay and out into the sunrise. world.js calls
+// buildSpace for a stage whose `look` is 'space'.
+//
+// The sky and the planet are planet.js; the ships of both fleets fleet.js,
+// placed from here; the flagship from without flagship.js; and what all of
+// them are made of armour.js. What is inside the flagship, its decks, spine
+// and bay, is here.
 //
 // In open space nothing walls the tube in, and nothing is drawn to: where the
 // mech comes near an edge of the way that nothing stands at, a patch of grid
 // shows there and fades as it goes back, as a pilot's display would show it.
 // Fighters of both sides fly round the way: wingmen with the mech as it sets
 // out, who break off one by one into the fight, and pairs, one on the other's
-// tail, firing. The broadside's batteries are guns on the two
-// lines of battle either side of the crossfire, hotter at the mouth through
-// their count, then firing across at the ship opposite; the plates are drawn
-// until they break, their cracks
-// brighter the less there is left of them. The sky is one sphere: stars, the
-// planet's dark limb below with its cities' lights, and the sun coming up
-// over the limb ahead, a little more the further the path has gone.
+// tail, firing. The broadside's batteries are guns on the two lines of battle
+// either side of the crossfire, hotter at the mouth through their count, then
+// firing across at the ship opposite; the plates are drawn until they break,
+// their cracks brighter the less there is left of them. The sun comes up over
+// the planet's limb ahead, a little more the further the path has gone.
 //
 // Everything is placed in path coordinates, and made once.
 
@@ -30,7 +31,6 @@ import * as THREE from 'three';
 
 import { CFG } from '../config.js';
 import { gapHalfWidth, gapHalfHeight, gapMidY } from '../sim.js';
-import { batteryAt } from '../broadside.js';
 import { fireBehind } from '../escape.js';
 import { SUNRISE } from './armour.js';
 import { buildFlagship } from './flagship.js';
@@ -45,9 +45,9 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 // Colours, linear: hulls well under 1, lights over it.
-const FLAG = [0.13, 0.115, 0.125], WRECK = [0.12, 0.115, 0.115], CHAR = [0.05, 0.045, 0.045];
+const FLAG = [0.13, 0.115, 0.125], CHAR = [0.05, 0.045, 0.045];
 const STEEL = [0.28, 0.28, 0.32], RIB = [0.2, 0.2, 0.24], DECK = [0.16, 0.16, 0.19], HAZARD = [0.5, 0.36, 0.06];
-const COOL = [0.3, 1.1, 1.6], RED = [2.2, 0.25, 0.12], AMBER = [2.0, 0.95, 0.22], HOT = [2.6, 0.8, 0.15], WHITE = [1.8, 1.8, 1.9], ENGINE = [0.5, 1.2, 2.6], FOE_ENGINE = [2.4, 0.5, 0.2];
+const RED = [2.2, 0.25, 0.12], AMBER = [2.0, 0.95, 0.22], HOT = [2.6, 0.8, 0.15], ENGINE = [0.5, 1.2, 2.6], FOE_ENGINE = [2.4, 0.5, 0.2];
 
 // The light of each kind of place: fog, exposure and the scene's lamps.
 const LIGHT = {
@@ -62,7 +62,7 @@ const LIGHT = {
   out: { fog: [0.05, 0.05, 0.08], near: 600, far: 4000, hemi: 1.2, key: 2.6, rim: 1.0, fill: 0.35, env: 0.9 },
 };
 
-export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors, solidMat, glowMat }) {
+export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid, seg, corners, block, lamp, floorY, roofY, wallX, doors, solidMat, glowMat }) {
   const { P, placeAt, world } = tools, A = stage.arena, out = stage.out;
   const END = out ? out.to + 200 : A.entryS;
   let seed = 4343;
@@ -78,7 +78,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     (spans[lookOf(q)] ||= []).push([a, Math.min(b, q.out ? END : A.entryS)]);
   });
   const each = (look, fn) => { for (const [a, b] of spans[look] || []) fn(a, b); };
-  const wall = (s) => stage.sectionValue(s, 'wall'), roofed = (s) => stage.sectionValue(s, 'roof') > 0.5;
+  const wall = (s) => stage.sectionValue(s, 'wall');
 
   // A surface swept along the path between two edges, each (s) => [x, y].
   const strip = (heap, s0, s1, edgeA, edgeB, look, col, ds = 8) => {

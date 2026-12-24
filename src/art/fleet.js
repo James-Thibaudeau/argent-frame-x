@@ -15,6 +15,8 @@
 // the eye along its axis, with a core that stays sharp. What is far apart
 // along the way is in a mesh of its own, so what is out of sight is not drawn;
 // none of it casts a shadow, standing too far off for one to land on anything.
+// `yard` hands the same paints, turrets, engine bells and plumes to what is
+// built like these ships elsewhere: the flagship and the cruiser.
 
 import * as THREE from 'three';
 import { FRAME } from './gbuffer.js';
@@ -43,7 +45,7 @@ const HEAVY = [[0, -1], [0.5, -1], [0.86, -0.72], [1, -0.38], [1, -0.16], [0.82,
 export function buildFleet({ placeAt, P }) {
   let seed = 7219;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const group = new THREE.Group(), mat = armourMaterial(), heaps = new Map(), plumes = [], M = new THREE.Matrix4(), V = new THREE.Vector3();
+  const group = new THREE.Group(), mat = armourMaterial(), heaps = new Map(), plumes = [], V = new THREE.Vector3();
   const heap = (s, x) => { const k = Math.floor(s / 450) + (x < 0 ? 'a' : 'b'); if (!heaps.has(k)) heaps.set(k, new Armour(null)); return heaps.get(k); };
 
   // What every face of one ship has in common, and its own number, so that no two are plated alike.
