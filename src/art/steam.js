@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { FINE } from './rooms.js';
 
-const WIDE = 5, HIGH = 11;
+const WIDE = 6, HIGH = 12;
 
 // vents: { at: [x, y, z], col, on: [a, b] }, each standing where the place's own
 // up is the world's. noise is the place's (plaza.js); lit is GLSL with a
@@ -41,15 +41,15 @@ export function makeSteam(vents, uniforms, noise, lit) {
       ${noise}
       void main() {
         float y = vAt.y, k = y / ${HIGH.toFixed(1)}, t = uTime * (1.5 + vAt.z) + vAt.z * 57.0;
-        // It leaves the grate fast and narrow, and slows and spreads as it goes up.
-        float rise = t - y * (0.62 + 0.03 * y);
-        float x = vAt.x - (pzNoise(vec2(rise * 0.55, vAt.z * 31.0)) - 0.5) * (0.25 + 1.9 * k), r = 0.42 + 1.55 * sqrt(k) * (0.55 + 0.45 * k);
-        float body = 1.0 - smoothstep(0.25, 1.0, abs(x) / r);
-        if (body <= 0.0 || vDim <= 0.0) discard;
-        vec2 p = vec2(x * 1.5 / (0.45 + k), rise * 0.8);
-        float n = pzNoise(p + vAt.z * 40.0) * 0.6 + pzNoise(p * 2.3 - vec2(0.0, rise * 0.5)) * 0.4;
-        if (uFine > 0.5) n = n * 0.72 + 0.28 * pzNoise(p * 5.1 + n * 2.0);
-        float a = body * smoothstep(0.3, 0.72, n + 0.22 * body) * smoothstep(0.0, 0.04, k) * pow(1.0 - k, 1.4) * vDim;
+        // It leaves the grate fast, and slows and spreads as it goes up.
+        float rise = t - y * (0.5 + 0.025 * y), sway = pzNoise(vec2(rise * 0.3, vAt.z * 31.0)) - 0.5;
+        float x = vAt.x - sway * 2.2 * k, r = 0.8 + 1.5 * sqrt(k), q = x / r;
+        if (abs(q) >= 1.0 || vDim <= 0.0) discard;
+        vec2 p = vec2(x * 0.95 / (0.7 + 0.6 * k) + vAt.z * 40.0, rise * 1.5);
+        p += (vec2(pzNoise(p * 0.8 + 3.0), pzNoise(p * 0.8 + 17.0)) - 0.5) * 1.3;
+        float n = pzNoise(p) * 0.6 + pzNoise(p * 2.2 + 5.0) * 0.4;
+        if (uFine > 0.5) n = n * 0.8 + 0.2 * pzNoise(p * 4.7 + 9.0);
+        float a = smoothstep(0.12, 0.85, n * 1.3 - q * q * 0.75) * (1.0 - q * q) * smoothstep(0.0, 0.05, k) * pow(1.0 - k, 1.5) * vDim;
         gl_FragColor = vec4(vCol * a * (1.15 - 0.55 * k), a * 0.3);
       }`,
   });

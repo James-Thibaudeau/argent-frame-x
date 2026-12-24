@@ -34,6 +34,9 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
+import { RINGS, makeSplashes } from './puddles.js';
+import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
+import { makeSteam } from './steam.js';
 import { Towers, windowMaterial, GLASS, PUNCHED, BANDS, FLATS } from './towers.js';
 
 const TAU = Math.PI * 2;
@@ -298,13 +301,13 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   };
 
   // --- The fronts ---------------------------------------------------------------
-  const wall = { pos: [], uv: [], nor: [], turn: [] };
+  const wall = { pos: [], uv: [], nor: [], turn: [], along: [] };
   // A flat front between two points on the ground, its picture from u0 to u1.
   // It looks to the right of the way from p to q, as seen from above.
   function front(p, q, y0, y1, u0, u1, turn, v0 = 0) {
-    const nx = -(q[2] - p[2]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, v1 = v0 + (y1 - y0) / TALL;
+    const nx = -(q[2] - p[2]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, v1 = v0 + (y1 - y0) / TALL, way = Math.sign(u1 - u0) / l;
     const at = [[p, y0, u0, v0], [q, y0, u1, v0], [q, y1, u1, v1], [p, y0, u0, v0], [q, y1, u1, v1], [p, y1, u0, v1]];
-    for (const [c, y, u, v] of at) { wall.pos.push(c[0], y, c[2]); wall.uv.push(u, v); wall.nor.push(nx / l, 0, nz / l); wall.turn.push(turn); }
+    for (const [c, y, u, v] of at) { wall.pos.push(c[0], y, c[2]); wall.uv.push(u, v); wall.nor.push(nx / l, 0, nz / l); wall.turn.push(turn); wall.along.push(nz * way, 0, -nx * way); }
   }
   for (const half of [0, Math.PI]) {
     for (const lot of LOTS) {
@@ -393,6 +396,16 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     const band = (r0, r1, col, lift = 0.04) => stone.quad(AP(r0, a0, Y + lift), AP(r1, a0, Y + lift), AP(r1, a1, Y + lift), AP(r0, a1, Y + lift), col, up);
     if (Math.abs(Math.atan2(Math.sin(a0 - Math.PI), Math.cos(a0 - Math.PI))) > GATE) { band(155.6, 156.2, COPING, 0.3); stone.quad(AP(155.6, a0, Y), AP(155.6, a1, Y), AP(155.6, a1, Y + 0.3), AP(155.6, a0, Y + 0.3), COPING, [0, Y, 0]); }
     band(34, 34.7, [0.17, 0.17, 0.185]); band(120, 120.7, [0.17, 0.17, 0.185]);
+  }
+
+  // Steam from grates in the pavement round the edge, in the light of the fronts there.
+  const also = seeded(991), vents = [];        // also: for what must not change where the rest stands
+  for (let i = 0; i < 18; i++) {
+    const a = (i + 0.25 + 0.5 * also()) / 18 * TAU, off = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    if (off(Math.PI) < GATE + 0.03 || off(SIDE) < NARROW * 1.3 || off(SIDE + Math.PI) < NARROW * 1.3 || off(0) < 0.2) continue;
+    facing(a, 157.7, 159.5, 1.6, Y, Y + 0.06, DARK);
+    for (let k = -6; k <= 6; k++) facing(a + k * 0.23 / 158.6, 157.8, 159.4, 0.05, Y + 0.06, Y + 0.11, STEEL);
+    vents.push({ at: AP(158.6, a, Y), on: [a / TAU, 0], col: [0.13, 0.12, 0.11] });
   }
 
   // --- Street lamps: posts round the edge, each with a pool of light under it.
@@ -496,45 +509,43 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   };
   const poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const wallMat = new THREE.MeshStandardMaterial({ map: texture(fronts.map), emissiveMap: texture(fronts.lit), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25, roughness: 0.42, metalness: 0.2 });
+  const tables = frontTables(fronts.rooms);
   wallMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTurn; varying float vTurn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurn = aTurn;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uGrid; varying float vTurn;\n${NOISE}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= pzBlock(vTurn, uGrid);');
+    Object.assign(sh.uniforms, shared, tables, { uFine: FINE });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute float aTurn; varying float vTurn;\n${RAY_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvTurn = aTurn;\n${RAY_VERT}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uGrid; varying float vTurn;\n${NOISE}\n${ROOMS}\n${frontRooms(Math.PI * FRONT, TALL)}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat ctGlass; vec4 ctRooms = ctFronts(vMapUv, vRay, diffuseColor.rgb, ctGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, ctRooms.rgb, ctRooms.a) * pzBlock(vTurn, uGrid);');
+    glazed(sh);
   };
   const groundTex = texture(paving.map), groundNrm = texture(paving.normal, false);
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, normalMap: groundNrm, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.42, metalness: 0.05, color: 0x8d929c });
   const seenTex = texture(seen.canvas);
   seenTex.wrapT = THREE.ClampToEdgeWrapping;
-  const groundU = { uSeen: { value: seenTex }, uFloor: { value: Y }, uWarm: { value: new THREE.Color(0.06, 0.05, 0.075) } };
+  const groundU = { uFine: FINE, uSeen: { value: seenTex }, uFloor: { value: Y }, uWarm: { value: new THREE.Color(0.06, 0.05, 0.075) } };
   groundMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, groundU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uSeen; uniform float uGrid, uTime, uFloor; uniform vec3 uEye, uWarm; varying vec3 vAt;
+        uniform sampler2D uSeen; uniform float uGrid, uTime, uFloor, uFine; uniform vec3 uEye, uWarm; varying vec3 vAt;
         ${NOISE}
-        // Rings spreading from drops: how far the water leans here.
-        vec2 pzDrops(vec2 p, float t) {
-          vec2 cell = floor(p), f = fract(p) - 0.5, lean = vec2(0.0);
-          float h = pzHash(cell), age = fract(t * (0.8 + 0.5 * h) + h * 7.0);
-          vec2 d = f - 0.5 * vec2(pzHash(cell + 3.0) - 0.5, pzHash(cell + 9.0) - 0.5);
-          float r = length(d), w = r - age * 0.4;
-          return d / max(r, 0.01) * sin(w * 55.0) * exp(-w * w * 260.0) * (1.0 - age);
-        }
+        ${RINGS}
+        vec2 pzLean;                                                          // how far the rain's rings lean the water
         float pzWet;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         pzWet = smoothstep(0.42, 0.6, pzFbm(vAt.xz * 0.055));                 // where the water stands
         diffuseColor.rgb *= 1.0 - 0.45 * pzWet;
         diffuseColor.rgb *= 0.8 + 0.4 * pzFbm(vAt.xz * 0.02 + 5.0);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.62, 0.36, pzWet);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pzWet * 0.9));')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, pzWet * 0.9));
+        pzLean = ctRings(vAt.xz, uTime, length(fwidth(vAt.xz))) * mix(0.02, 0.07, pzWet);
+        normal = normalize(normal + (tbn[0] * pzLean.x + tbn[1] * pzLean.y) * 1.5);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 view = vAt - uEye; float far = length(view); view /= far;
-          float close = smoothstep(90.0, 15.0, far);
-          vec2 lean = (pzDrops(vAt.xz * 0.9, uTime) + pzDrops(vAt.zx * 1.3 + 4.0, uTime * 1.1)) * 0.05 * close;
-          lean += (vec2(pzNoise(vAt.xz * 1.7), pzNoise(vAt.zx * 1.7 + 9.0)) - 0.5) * mix(0.1, 0.012, pzWet);
+          vec2 lean = pzLean + (vec2(pzNoise(vAt.xz * 1.7), pzNoise(vAt.zx * 1.7 + 9.0)) - 0.5) * mix(0.1, 0.012, pzWet);
           vec3 off = reflect(view, normalize(vec3(lean.x, 1.0, lean.y)));
           // Where that glance lands on the fronts.
           vec2 p = vAt.xz, d = normalize(off.xz);
@@ -562,6 +573,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wall.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(wall.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(wall.uv, 2)); g.setAttribute('aTurn', new THREE.Float32BufferAttribute(wall.turn, 1));
+    g.setAttribute('aLong', new THREE.Float32BufferAttribute(wall.along, 3));
     mesh(g, wallMat);
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pool.pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(pool.col, 3));
@@ -626,7 +638,15 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   for (const [x, z] of BEAMS) { vans.box(cornersOf(-z - 2, -z + 2, x - 1.4, x + 1.4, Y, Y + 1.7), DARK); vanGlow.box(cornersOf(-z - 0.7, -z + 0.7, x - 0.7, x + 0.7, Y + 1.7, Y + 2.1), [2.2, 2.4, 2.8]); }
   root.add(vans.mesh(stoneMat), vanGlow.mesh(glowMat));
 
-  const rain = makeRain(shared, Y, rnd);
+  const rain = makeRain(shared, Y, rnd), AHEAD = new THREE.Vector3();
+  // What it does where it lands: about a place a little ahead of the eye.
+  const splashes = makeSplashes((v) => {
+    const r = 27 * Math.sqrt(also()), a = also() * TAU;
+    v.set(AHEAD.x + r * Math.sin(a), Y + 0.03, AHEAD.z + r * Math.cos(a));
+    return Math.hypot(v.x, v.z) < FRONT - 1;
+  }, also);
+  root.add(splashes);
+  root.add(makeSteam(vents, shared, NOISE, 'uniform float uGrid; float steamLit(vec2 on) { return pzBlock(on.x, uGrid); }'));
   root.add(rain);
 
   // --- What the scene after the fight shows of the city outside, from over the
@@ -740,9 +760,15 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     cloudU.uOut.value = FRONT + Math.pow(cityT, 1.3) * 52;
     const over = clamp((EYE.copy(camera.position).applyMatrix4(inverse).y - CLOUD) / 40, 0, 1);
     rain.visible = over < 0.5;
+    tellFine();
     const on = grid * (grid > 0.02 && grid < 0.98 ? 0.75 + 0.25 * Math.sin(clock * 60) : 1);
     shared.uGrid.value = grid; shared.uTime.value = clock % 1000;
     shared.uEye.value.copy(camera.position).applyMatrix4(inverse);
+    splashes.visible = shared.uEye.value.y < Y + 40;
+    if (splashes.visible) {
+      camera.getWorldDirection(AHEAD).transformDirection(inverse).multiplyScalar(20).add(shared.uEye.value);
+      splashes.fall(dt, grid);
+    }
     glowMat.color.setScalar(0.03 + 0.97 * on); poolMat.color.setScalar(on);
     ownMat.color.setScalar(0.8 + 0.2 * Math.sin(clock * 3));
     for (const q of posts) if (on > 0.05) fx.glow(q, 5.5, SODIUM_C, 0.16 * on);

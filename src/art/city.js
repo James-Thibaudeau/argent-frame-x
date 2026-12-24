@@ -676,11 +676,14 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   const rain = makeRain(rainU, level, rnd), open = rain.material.uniforms.uOpen.value;
   rain.renderOrder = 4; group.add(rain);
   // What it does where it lands: on the street, round about the mech.
+  const decks = stage.obstacles.filter((o) => o.look === 'rail');
   let mechAt = 0;
   const splashes = makeSplashes((v) => {
     const r = also(), s = mechAt - 5 + 46 * Math.pow(r, 1.2);
     if (underRoofs(s) || roofed(s) || s > END) return false;
-    world(s, (also() * 2 - 1) * front(s), street(s) + 0.04, v);
+    const x = (also() * 2 - 1) * front(s);
+    if (decks.some((o) => s > o.s0 && s < o.s1 && x > o.x0 && x < o.x1)) return false;      // dry under the raised line
+    world(s, x, street(s) + 0.04, v);
     return true;
   }, also);
   group.add(splashes);

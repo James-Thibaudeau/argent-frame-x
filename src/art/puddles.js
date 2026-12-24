@@ -112,22 +112,22 @@ export function makeSplashes(put, rnd) {
         vec4 c = modelViewMatrix * vec4(iAt.xyz, 1.0);
         vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float far = length(c.xyz), size = iAt.w * step(iAge.x, 1.0);
-        vAt = position.xy; vAge = iAge; vDim = smoothstep(1.5, 5.0, far) * smoothstep(60.0, 34.0, far);
+        vAt = position.xy; vAge = iAge; vDim = smoothstep(1.5, 5.0, far) * smoothstep(44.0, 22.0, far);
         c.xyz += (vec3(1.0, 0.0, 0.0) * position.x + up * position.y) * size;
         gl_Position = projectionMatrix * c;
       }`,
-    // Seven drops thrown up and out, and the thin wall of water they leave from.
+    // A crown of five short streaks thrown up and out. Never under a pixel wide:
+    // what is thinner than that is fainter for it, and does not break into dots.
     fragmentShader: `uniform float uLit; varying vec2 vAt; varying vec2 vAge; varying float vDim;
       void main() {
-        float a = vAge.x, got = 0.0;
-        for (int i = 0; i < 7; i++) {
-          float k = float(i), h = fract(sin(k * 12.9 + vAge.y * 78.2) * 43758.5), x = (k / 3.0 - 1.0) * 0.8;
-          vec2 p = vec2(x * (0.25 + a), (1.9 + 1.4 * h) * a - (2.3 + 1.2 * h) * a * a);
-          got += 1.0 - smoothstep(0.045, 0.08, length((vAt - p) * vec2(1.0, 0.8)));
+        float a = vAge.x, px = max(fwidth(vAt.x), 0.001), wide = max(0.035, px * 0.8), got = 0.0;
+        for (int i = 0; i < 5; i++) {
+          float k = float(i) - 2.0, h = fract(sin(k * 12.9 + vAge.y * 78.2) * 43758.5);
+          vec2 d = normalize(vec2(k * 0.42 + (h - 0.5) * 0.3, 1.0)), p = vAt - vec2(k * 0.09, 0.0);
+          float high = (0.35 + 0.5 * h) * sqrt(a), low = high * (0.25 + 0.7 * a), l = clamp(dot(p, d), low, high);
+          got = max(got, 1.0 - smoothstep(wide * 0.4, wide * 1.3, length(p - d * l)));
         }
-        float r = 0.2 + 0.45 * a, wall = (0.34 - 0.34 * a) * (0.6 + 0.4 * sin(vAt.x * 30.0));
-        got += 0.5 * step(vAt.y, wall) * smoothstep(0.1, 0.0, abs(abs(vAt.x) - r)) + 0.35 * step(vAt.y, wall * 0.5) * step(abs(vAt.x), r);
-        gl_FragColor = vec4(vec3(0.3, 0.35, 0.43) * min(got, 1.0) * (1.0 - a * a) * vDim * uLit, 1.0);
+        gl_FragColor = vec4(vec3(0.15, 0.175, 0.215) * (0.5 + 0.8 * vAge.y) * got * min(1.0, 0.07 / wide) * (1.0 - a) * vDim * uLit, 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(quad, mat);
@@ -137,14 +137,14 @@ export function makeSplashes(put, rnd) {
   mesh.fall = (dt, lit) => {
     clock += dt;
     const n = FINE.value > 0.5 ? MOST : MOST / 2;
-    quad.instanceCount = n; uniforms.uLit.value = 0.35 + 0.65 * lit;
+    quad.instanceCount = n; uniforms.uLit.value = 0.15 + 0.85 * lit;
     for (let i = 0; i < n; i++) {
       let a = (clock - born[i]) / LIFE;
       if (a >= 1) {
         // One long gone began at some time in this picture, not all at once.
         born[i] = clock - (a > 2 ? rnd() * LIFE : (a - 1) * LIFE); a = (clock - born[i]) / LIFE;
         const there = put(V);
-        at.setXYZW(i, V.x, V.y, V.z, there ? 0.16 + 0.2 * rnd() : 0); age.setY(i, rnd());
+        at.setXYZW(i, V.x, V.y, V.z, there ? 0.2 + 0.2 * rnd() : 0); age.setY(i, rnd());
       }
       age.setX(i, a);
     }
