@@ -448,7 +448,8 @@ export function createHud(stage) {
   }
   // The cutscene that is up (a show: scene.js), or null. Bars above and below
   // the picture; a caption as an opening scene begins; the line that is up,
-  // as far as it has come, in a box; and what the two controls do.
+  // as far as it has come, in a box, with a mark once it is waiting to be moved
+  // on (which one that moves on by itself never is); and what the two controls do.
   let showing = null;
   function scene(show) {
     set('showOn', !!show, (v) => { el.show.hidden = !v; el.hud.classList.toggle('scene', v); });
@@ -471,7 +472,7 @@ export function createHud(stage) {
       el.showUp.textContent = line.text.slice(0, n);
       el.showRest.textContent = line.text.slice(n);
     });
-    set('showNext', !!line && line.full, (v) => { el.showNext.hidden = !v; });
+    set('showNext', !!line && line.full && !show.auto, (v) => { el.showNext.hidden = !v; });
     set('showKeys', names ? names.sceneNext : '', (v) => { el.showKeys.textContent = v; });
     set('showSkip', names ? (show.seen ? names.sceneSkipSeen : names.sceneSkip) : '', (v) => { el.showSkip.textContent = v; });
     set('showRing', show.seen ? 0 : Math.round(show.skip * 100), (v) => { el.showRing.style.strokeDasharray = `${v} 100`; });

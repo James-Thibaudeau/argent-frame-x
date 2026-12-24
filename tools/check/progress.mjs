@@ -10,7 +10,7 @@ import { makeStage, STAGE_COUNT, STAGE_NAMES } from '../../src/stage.js';
 import { createSim, step, dropPickup } from '../../src/sim.js';
 import { pilot, slowPilot } from '../../src/pilot.js';
 import { SLOTS, baseParts, topMark, nextMark, buy, loadout, threat, rank, payout } from '../../src/parts.js';
-import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu, GRAPHICS, STORY, OPTIONS, nextChoice } from '../../src/save.js';
+import { SAVE_KEY, SAVE_VERSION, MIGRATIONS, freshSave, migrate, loadSave, storeSave, record, stageOpen, furthest, stageMenu, GRAPHICS, STORY, LINES, OPTIONS, nextChoice } from '../../src/save.js';
 import { TIERS } from '../../src/art/quality.js';
 import { ok, run, DT, NONE, stage, root } from './kit.mjs';
 
@@ -168,12 +168,15 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
 
 // --- The options ----------------------------------------------------------------
 {
-  const fresh = freshSave(), [graphics, story] = ['graphics', 'story'].map((id) => OPTIONS.find((o) => o.id === id));
-  ok('every option is a thing the save holds, with a word on each choice', OPTIONS.length === 2 && OPTIONS.every((o) => o.name && o.choices.includes(fresh[o.id]) && o.choices.every((c) => o.does[c]) && Object.keys(o.does).length === o.choices.length));
+  const fresh = freshSave(), [graphics, story, lines] = ['graphics', 'story', 'lines'].map((id) => OPTIONS.find((o) => o.id === id));
+  ok('every option is a thing the save holds, with a word on each choice', OPTIONS.length === 3 && OPTIONS.every((o) => o.name && o.choices.includes(fresh[o.id]) && o.choices.every((c) => o.does[c]) && Object.keys(o.does).length === o.choices.length));
   ok('the picture\'s quality is what suits the device, or any tier there is', GRAPHICS.join() === ['auto', ...Object.keys(TIERS)].join() && graphics.choices === GRAPHICS && fresh.graphics === 'auto' && story.choices === STORY);
   ok('a choice is kept, and one that is not known goes back to what it was at first', GRAPHICS.every((g) => migrate({ v: SAVE_VERSION, graphics: g }).graphics === g) && ['best', 3, null, 'constructor'].every((g) => migrate({ v: SAVE_VERSION, graphics: g }).graphics === 'auto'));
   const v5 = migrate({ v: 5, salvage: 70, parts: { frame: 2 }, runs: 3, clears: 1, stages: [{ clears: 1, best: 900 }], seen: ['deck-meet'], story: 'radio' });
   ok('a save from before the options keeps everything, and gains them', v5.v === SAVE_VERSION && v5.salvage === 70 && v5.parts.frame === 2 && v5.stages[0].best === 900 && v5.seen.join() === 'deck-meet' && v5.story === 'radio' && v5.graphics === 'auto');
+  ok('a cutscene\'s lines wait, until they are asked to move on by themselves', lines.choices === LINES && LINES.join() === 'wait,auto' && fresh.lines === 'wait' && nextChoice(fresh, lines, 1) === 'auto' && LINES.every((l) => migrate({ v: SAVE_VERSION, lines: l }).lines === l) && ['no', 1, null, 'constructor'].every((l) => migrate({ v: SAVE_VERSION, lines: l }).lines === 'wait'));
+  const before = { v: 6, salvage: 70, parts: { frame: 2, blade: 3 }, runs: 3, clears: 1, stages: [{ clears: 1, best: 900 }], seen: ['deck-meet'], story: 'off', graphics: 'low' }, v6 = migrate(before);
+  ok('a save from before that option keeps everything, the other options too, and gains it', v6.v === SAVE_VERSION && ['salvage', 'runs', 'clears', 'story', 'graphics'].every((k) => v6[k] === before[k]) && v6.parts.frame === 2 && v6.parts.blade === 3 && v6.stages[0].best === 900 && v6.stages[0].clears === 1 && v6.seen.join() === 'deck-meet' && v6.lines === 'wait');
   const at = (g) => ({ ...fresh, graphics: g });
   ok('left and right go along the choices and stop at the ends', nextChoice(at('auto'), graphics, 1) === 'low' && nextChoice(at('high'), graphics, -1) === 'medium' && nextChoice(at('auto'), graphics, -1) === 'auto' && nextChoice(at('ultra'), graphics, 1) === 'ultra');
   ok('...and the fire button goes round them', nextChoice(at('ultra'), graphics, 1, true) === 'auto' && nextChoice(at('low'), graphics, 1, true) === 'medium');

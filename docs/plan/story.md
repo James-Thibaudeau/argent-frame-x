@@ -233,8 +233,11 @@ is read at the player's pace.
   other, and back. Each scene has one picture of its own besides, named in
   the script.
 - **The words** come up in the box between the bars, quickly, a letter at a
-  time. The fire control finishes the line, and then takes the next. Nothing
-  moves on by itself (an option for that can come).
+  time. The fire control finishes the line, and then takes the next. A line
+  waits for that, or moves on by itself: an option, and waiting is what it is
+  at first. One that moves on stays up for a slow reader once all of it is
+  there: 2.2 seconds, and 0.08 more for each letter. The fire control and the
+  skip work the same either way.
 - **Skipping:** the dash control, held for half a second, with a ring that
   fills. A scene the save has seen before is skipped by one press. On a
   touch screen a tap anywhere is the fire control and there is a Skip button
@@ -804,6 +807,12 @@ is where the building differs from what is written above, or adds to it.
   drop-line and the ring under it are not drawn.
 - The story option is in the options menu; `?story=full`, `radio` or `off`
   sets it as well, and the save keeps it.
+- So is whether a scene's lines wait or move on (`lines` in the save, version
+  7). `stepShow()` is told at every step (`auto`), so one changed from the
+  pause card in the middle of a scene works at once, and a line that has
+  waited gets its time from there. `readTime()` in `src/scene.js` is how long
+  a line stays. While lines move on, the box has no blinking mark: that says
+  a line is waiting. The names of the two controls stay, as both still work.
 - The HUD's bars name the rival's frame Rook Frame (Rook, in the hall), and
   the crab Helm once its face is open.
 - A call that is being said when a scene comes up goes into the scene

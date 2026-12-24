@@ -178,11 +178,12 @@ The scene's own bar names the controls of the device in hand.
   as a stage begins, as the mech comes into an arena, when a boss is beaten,
   and when a stage is clear. The simulation is stopped as it is by the pause
   card, the camera is directed, the mech and the rival take poses, and the
-  conversation is text read at the player's pace. A scene is shown once a
-  visit, and never in practice.
+  conversation is text read at the player's pace (or, as an option, each line
+  moves on by itself). A scene is shown once a visit, and never in practice.
 - **An options menu** (O, from any card): how good the picture is (Auto, Low,
-  Medium, High, Ultra; Auto is what suits the device) and how much of the story
-  is told. A choice works at once, over whatever is behind the menu, and is kept.
+  Medium, High, Ultra; Auto is what suits the device), how much of the story
+  is told, and whether a cutscene's lines wait or move on by themselves. A
+  choice works at once, over whatever is behind the menu, and is kept.
   Within a quality the game still draws a little smaller by itself if frames
   come late. `?gfx=low` (or `medium`, `high`, `ultra`) fixes one, at its full
   size, for trying it out.
@@ -566,7 +567,7 @@ version. The comment at the top of the file has the rest.
 | `src/blade.js` | The blade: the swing, what is in reach and what it cuts, on the path and in the arena, and what it parries; no three.js |
 | `src/pilot.js` | The autopilot used by the check and the B key. It finds its way round what is in the way, to its target |
 | `src/parts.js` | The mech's parts: the hangar's catalogue, what a set of parts does, threat, what a run pays; no three.js |
-| `src/save.js` | What is kept between visits (salvage, parts, stages cleared, the scenes seen and how much of the story is told), its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
+| `src/save.js` | What is kept between visits (salvage, parts, stages cleared, the scenes seen and the options), its version and migrations, and which stages that opens; no DOM (the storage is passed in) |
 | `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |

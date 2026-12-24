@@ -1,23 +1,26 @@
 // save.js — what is kept between visits: salvage, the parts fitted, what has
 // been done on each stage, a few totals, which of the story's scenes have been
-// seen, and the options: how good the picture is to be, and how much of the
-// story is wanted. Also which stages that opens: the
-// first is always open, and clearing one opens the next. It is one JSON object under one key, with a version number and
-// a list of migrations that bring an older save up to date. No three.js and
-// no DOM: the storage (the browser's localStorage, or a stand-in) is passed
-// in, so the check can run it.
+// seen, and the options: how good the picture is to be, how much of the story
+// is wanted, and whether a cutscene's lines wait to be moved on. Also which
+// stages that opens: the first is always open, and clearing one opens the
+// next. It is one JSON object under one key, with a version number and a list
+// of migrations that bring an older save up to date. No three.js and no DOM:
+// the storage (the browser's localStorage, or a stand-in) is passed in, so the
+// check can run it.
 
 import { CFG } from './config.js';
 import { SLOTS, baseParts, topMark } from './parts.js';
 
 export const SAVE_KEY = 'argent-frame-x.save';
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 // How much of the story is told: all of it, the radio only (no scenes), or
 // neither. Orders on the briefing are always shown.
 export const STORY = ['full', 'radio', 'off'];
 // How good the picture is: what suits the device, or always one of the tiers
 // (TIERS in src/art/quality.js, by name).
 export const GRAPHICS = ['auto', 'low', 'medium', 'high', 'ultra'];
+// Whether a line in a cutscene waits for the player, or moves on by itself.
+export const LINES = ['wait', 'auto'];
 
 // MIGRATIONS[n] turns a version n save into a version n + 1 save. A change to
 // the format adds its step here and raises SAVE_VERSION.
@@ -35,10 +38,12 @@ export const MIGRATIONS = {
   4: (d) => ({ ...d, seen: [], story: 'full' }),
   // Version 6 keeps the picture's quality (what suits the device, as it was).
   5: (d) => ({ ...d, graphics: 'auto' }),
+  // Version 7 keeps whether a cutscene's lines wait (as they always had).
+  6: (d) => ({ ...d, lines: 'wait' }),
 };
 
 export function freshSave() {
-  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, stages: Array.from({ length: CFG.STAGE_SLOTS }, () => ({ clears: 0, best: 0 })), seen: [], story: 'full', graphics: 'auto' };
+  return { v: SAVE_VERSION, salvage: 0, parts: baseParts(), runs: 0, clears: 0, stages: Array.from({ length: CFG.STAGE_SLOTS }, () => ({ clears: 0, best: 0 })), seen: [], story: 'full', graphics: 'auto', lines: 'wait' };
 }
 
 const whole = (v, max = 1e9) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
@@ -70,6 +75,7 @@ export function migrate(data, migrations = MIGRATIONS, version = SAVE_VERSION) {
   save.seen = Array.isArray(d.seen) ? [...new Set(d.seen.filter((id) => typeof id === 'string' && id.length <= 40))].slice(0, 200) : [];
   save.story = STORY.includes(d.story) ? d.story : 'full';
   save.graphics = GRAPHICS.includes(d.graphics) ? d.graphics : 'auto';
+  save.lines = LINES.includes(d.lines) ? d.lines : 'wait';
   return save;
 }
 
@@ -145,6 +151,10 @@ export const OPTIONS = [
     full: 'Cutscenes, and the radio in flight.',
     radio: 'The radio only: no cutscenes.',
     off: 'Neither. The orders are still on the briefing.',
+  } },
+  { id: 'lines', name: 'Cutscene lines', choices: LINES, does: {
+    wait: 'Each line stays up until you take the next.',
+    auto: 'Each line moves on by itself, with time to read it.',
   } },
 ];
 
