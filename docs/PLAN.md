@@ -53,9 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-7. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
-   the signs' colours on the wet road, ripples and splashes in the puddles,
-   steam from the grates, cloth and cables that move.
 8. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.

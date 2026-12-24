@@ -34,6 +34,10 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
+import { RINGS, makeSplashes } from './puddles.js';
+import { Cables, Cloth, ENEMY, cableMaterial, clothMaterial } from './cloth.js';
+import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
+import { makeSteam } from './steam.js';
 import { Towers, windowMaterial, GLASS, PUNCHED, BANDS, FLATS } from './towers.js';
 
 const TAU = Math.PI * 2;
@@ -42,7 +46,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 // Colours, linear: stone and metal well under 1, lights over it.
 const STONE = [0.2, 0.2, 0.22], DARK = [0.07, 0.075, 0.09], STEEL = [0.2, 0.21, 0.24], COPING = [0.3, 0.3, 0.32];
-const LIVERY = [0.1, 0.24, 0.27], CREAM = [0.42, 0.4, 0.35], BANNER = [0.15, 0.02, 0.02];
+const LIVERY = [0.1, 0.24, 0.27], CREAM = [0.42, 0.4, 0.35];
 const SODIUM = [2.3, 1.35, 0.6], COOL = [0.35, 1.0, 1.25], WARM = [1.35, 0.85, 0.42], RED = [2.0, 0.22, 0.12], TOWER = [0.7, 1.25, 1.7];
 
 export const FRONT = 162;            // how far off the fronts stand, in the middle of each
@@ -92,8 +96,16 @@ export function paintFronts() {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (rnd() < 0.5 || (i === 0 && j % 3 === 0)) g.fillRect(x + i * c * ux, PY - (y + (j + 0.8) * c) * uy, c * 0.82 * ux, c * 0.62 * uy);
   };
 
+  // Where every window and shop is, for the rooms behind them (rooms.js): a row
+  // of a lot's windows and a row of shops, along the picture in metres, and a
+  // small picture with a dot to each window, the colour of its light.
+  const N = 1024, WIDE = 256, HIGH = 32, lots = new Float32Array(N * 8), panes = new Uint8Array(WIDE * HIGH * 4);
+  const note = (row, from, to, ...what) => { for (let i = Math.max(0, Math.floor(from / PX * N)); i < Math.min(N, to / PX * N); i++) lots.set(what, (row * N + i) * 4); };
+  let column = 0, shops = 0;
+
   for (const lot of LOTS) {
     const x0 = lot.a0 / Math.PI * PX, x1 = lot.a1 / Math.PI * PX, w = x1 - x0;
+    const windows = [], over = [];                                // this one's windows, and what is hung over them
     const base = [[0.16, 0.19, 0.24], [0.27, 0.24, 0.22], [0.2, 0.21, 0.23], [0.3, 0.28, 0.25]][lot.style];
     rect(map, x0, 0, w, TALL, css(base));
     // Rain and soot run down it.
@@ -101,15 +113,20 @@ export function paintFronts() {
     const cool = ['#9cc4ea', '#b6d6f2', '#7fa8d8'], warm = ['#ffcf8a', '#ffb765', '#ffe0ac', '#f7a24e'];
     const window_ = (x, y, ww, hh, on, set) => {
       rect(map, x, y, ww * ux, hh, css([0.05, 0.06, 0.08]));
+      const one = { x, y, w: ww * ux, h: hh, col: [0, 0, 0] };
+      windows.push(one);
       if (!on) return;
-      lit.globalAlpha = 0.25 + rnd() * 0.6;
-      rect(lit, x, y, ww * ux, hh, set[Math.floor(rnd() * set.length)]);
+      const strong = lit.globalAlpha = 0.25 + rnd() * 0.6, col = set[Math.floor(rnd() * set.length)];
+      rect(lit, x, y, ww * ux, hh, col);
+      one.col = [1, 3, 5].map((k) => parseInt(col.slice(k, k + 2), 16) * strong);
       // Something stands in some of them.
       if (rnd() < 0.4) { lit.globalAlpha = 0.6; rect(lit, x + rnd() * ww * 0.6 * ux, y, ww * 0.35 * ux, hh * (0.3 + rnd() * 0.5), '#000'); }
       lit.globalAlpha = 1;
     };
     const grid = (pitchX, pitchY, ww, hh, share, set, runs) => {
       const n = Math.max(1, Math.floor((w / ux - 2) / pitchX)), off = (w / ux - n * pitchX) / 2 + (pitchX - ww) / 2;
+      note(0, x0, x1, (x0 / ux) + (w / ux - n * pitchX) / 2, n, lot.style, column);
+      lot.row = n;
       for (let y = 10; y < TALL - 3; y += pitchY) {
         let on = rnd() < share;
         const floorLit = runs ? (rnd() < share * 1.2 ? 0.85 : 0.1) : share;
@@ -130,8 +147,10 @@ export function paintFronts() {
     for (let x = x0 + 0.8 * ux; x < x1 - 4 * ux;) {
       const ww = 4.5 + rnd() * 5, px = Math.min(ww * ux, x1 - x - 0.8 * ux), col = SIGNS[Math.floor(rnd() * SIGNS.length)];
       if (rnd() < 0.66) {
+        const seed = (++shops * 0.618) % 1;
         const g = lit.createLinearGradient(0, PY - 5.2 * uy, 0, PY);
         const tint = rnd() < 0.6 ? [1, 0.82, 0.55] : [0.7, 0.9, 1];
+        note(1, x, x + px, x / ux, px / ux, tint[0] < 1 ? 1 : 0, seed);
         g.addColorStop(0, css(tint, 0.95)); g.addColorStop(1, css(tint, 0.3));
         rect(lit, x, 0.6, px, 4.4, g);
         for (let k = 0; k < 5; k++) rect(lit, x + rnd() * px * 0.92, 0.6, px * (0.03 + rnd() * 0.07), 1 + rnd() * 2.6, 'rgba(0,0,0,0.75)');
@@ -147,6 +166,7 @@ export function paintFronts() {
     // A sign down the front of most, a screen high on a few.
     if (rnd() < 0.75) {
       const col = SIGNS[Math.floor(rnd() * SIGNS.length)], x = x0 + (0.12 + rnd() * 0.7) * w, n = 5 + Math.floor(rnd() * 5), y = 16 + rnd() * 26;
+      over.push([x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6]);
       rect(map, x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6, css([0.03, 0.03, 0.04])); rect(lit, x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6, '#000');
       for (let k = 0; k < n; k++) glyph(lit, x, y + k * 3.3, 3, css(col));
       rect(lit, x - 0.4 * ux, y - 0.5, 0.18 * ux, n * 3.3 + 0.6, css(col, 0.8)); rect(lit, x + 3.2 * ux, y - 0.5, 0.18 * ux, n * 3.3 + 0.6, css(col, 0.8));
@@ -155,13 +175,19 @@ export function paintFronts() {
       const x = x0 + w * 0.5 - 7 * ux, y = 48 + rnd() * 10, g = lit.createLinearGradient(x, 0, x + 14 * ux, 0), col = SIGNS[Math.floor(rnd() * SIGNS.length)];
       g.addColorStop(0, css(col, 0.15)); g.addColorStop(0.5, css(col, 0.75)); g.addColorStop(1, css(col, 0.2));
       rect(lit, x, y, 14 * ux, 8, g);
+      over.push([x, y, 14 * ux, 8]);
       for (let k = 0; k < 8; k += 0.5) rect(lit, x, y + k, 14 * ux, 0.12, 'rgba(0,0,0,0.5)');
       glyph(lit, x + 2 * ux, y + 2, 4, css([1, 1, 1], 0.9)); glyph(lit, x + 7.4 * ux, y + 2, 4, css([1, 1, 1], 0.9));
     }
+    windows.forEach((o, i) => {
+      const hid = over.some(([x, y, ww, hh]) => o.x < x + ww && x < o.x + o.w && o.y < y + hh && y < o.y + o.h);
+      panes.set([...o.col.map(Math.round), hid ? 0 : 255], (Math.floor(i / lot.row) * WIDE + column + i % lot.row) * 4);
+    });
+    column += lot.row;
   }
   // The colour of a building ends where it does.
   for (const lot of LOTS) for (const a of [lot.a0, lot.a1]) { map.fillStyle = 'rgba(0,0,0,0.5)'; map.fillRect(a / Math.PI * PX - 2, 0, 4, PY); }
-  painted = { map: map.canvas, lit: lit.canvas };
+  painted = { map: map.canvas, lit: lit.canvas, rooms: { lots, panes, wide: WIDE } };
   return painted;
 }
 
@@ -250,7 +276,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   scene.add(root);
   const inverse = root.matrix.clone().invert();
 
-  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() } };
+  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uStep: { value: 0 }, uEye: { value: new THREE.Vector3() } };
   const texture = (c, srgb = true) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -275,14 +301,22 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     heap.box(q, col);
   };
 
+  // What hangs in the wind (cloth.js). A banner of the enemy's faces the middle,
+  // held along its top and blown a little out from the wall behind it.
+  const cloth = new Cloth(), cables = new Cables(), airy = seeded(6161);
+  const banner = (a, r, half, top, long, tail) => {
+    const c = AP(r, a, top), t = [Math.cos(a) * half, 0, Math.sin(a) * half];
+    cloth.hang(c.map((v, i) => v - t[i]), c.map((v, i) => v + t[i]), long, { part: ENEMY, tail, bias: 1.2, loose: 1.5, own: airy() });
+  };
+
   // --- The fronts ---------------------------------------------------------------
-  const wall = { pos: [], uv: [], nor: [], turn: [] };
+  const wall = { pos: [], uv: [], nor: [], turn: [], along: [] };
   // A flat front between two points on the ground, its picture from u0 to u1.
   // It looks to the right of the way from p to q, as seen from above.
   function front(p, q, y0, y1, u0, u1, turn, v0 = 0) {
-    const nx = -(q[2] - p[2]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, v1 = v0 + (y1 - y0) / TALL;
+    const nx = -(q[2] - p[2]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, v1 = v0 + (y1 - y0) / TALL, way = Math.sign(u1 - u0) / l;
     const at = [[p, y0, u0, v0], [q, y0, u1, v0], [q, y1, u1, v1], [p, y0, u0, v0], [q, y1, u1, v1], [p, y1, u0, v1]];
-    for (const [c, y, u, v] of at) { wall.pos.push(c[0], y, c[2]); wall.uv.push(u, v); wall.nor.push(nx / l, 0, nz / l); wall.turn.push(turn); }
+    for (const [c, y, u, v] of at) { wall.pos.push(c[0], y, c[2]); wall.uv.push(u, v); wall.nor.push(nx / l, 0, nz / l); wall.turn.push(turn); wall.along.push(nz * way, 0, -nx * way); }
   }
   for (const half of [0, Math.PI]) {
     for (const lot of LOTS) {
@@ -303,6 +337,8 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
       bar(-wide, wide, 1.1, Y + 8.3, Y + 9.1, tone);
       bar(-wide, wide, 0.6, Y + 44, Y + 44.7, tone);
       if (lot.style === 3) for (let k = -wide + 8; k < wide - 6; k += 8.4) bar(k - 0.4, k + 0.4, 0.5, Y + 9, Y + TALL, tone);
+      // The enemy's banners, from the high ledge of some.
+      if (lot.style % 2 === 0) for (const k of [-0.34, 0.34]) banner(mid + k * wide / face, Math.hypot(face, k * wide) - 1.2, 1.7, Y + 43.9, 17, 1.4);
       // A sign hung out over the pavement, edge on to the wall.
       if (rnd() < 0.7) {
         const k = (rnd() - 0.5) * 1.5 * wide, y = Y + 13 + rnd() * 10, h = 7 + rnd() * 9, col = [[0.25, 1.1, 1.3], [1.5, 0.3, 0.7], [1.6, 0.9, 0.2], [0.35, 1.4, 0.7], [1.0, 0.55, 1.5]][Math.floor(rnd() * 5)];
@@ -352,7 +388,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     facing(a, face - 7.1, face - 7, half * 0.72, Y + 12.4, Y + 12.75, TOWER, glow);
     for (let i = 0; i < 3; i++) facing(a, face - 4 + i, face, half * (0.8 - i * 0.04), Y + i * 0.35, Y + 0.35 + i * 0.35, COPING);
     // The enemy's banners, either side of it.
-    for (const k of [-1, 1]) { facing(k * 0.16, face - 2.5, face - 2.35, 2.6, Y + 16, Y + 52, BANNER); facing(k * 0.16, face - 2.56, face - 2.5, 0.5, Y + 30, Y + 40, [0.5, 0.42, 0.36]); facing(k * 0.16, face - 2.9, face - 2.4, 2.8, Y + 52, Y + 52.5, STEEL); }
+    for (const k of [-1, 1]) { facing(k * 0.16, face - 3.1, face - 2.2, 2.8, Y + 52, Y + 52.5, STEEL); banner(k * 0.16, face - 2.8, 2.6, Y + 52, 34, 2.2); }
   }
 
   // --- The ground: paving, rails, kerbs. Its shader is below.
@@ -373,14 +409,28 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     band(34, 34.7, [0.17, 0.17, 0.185]); band(120, 120.7, [0.17, 0.17, 0.185]);
   }
 
+  // Steam from grates in the pavement round the edge, in the light of the fronts there.
+  const also = seeded(991), vents = [];        // also: for what must not change where the rest stands
+  for (let i = 0; i < 18; i++) {
+    const a = (i + 0.25 + 0.5 * also()) / 18 * TAU, off = (b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    if (off(Math.PI) < GATE + 0.03 || off(SIDE) < NARROW * 1.3 || off(SIDE + Math.PI) < NARROW * 1.3 || off(0) < 0.2) continue;
+    facing(a, 157.7, 159.5, 1.6, Y, Y + 0.06, DARK);
+    for (let k = -6; k <= 6; k++) facing(a + k * 0.23 / 158.6, 157.8, 159.4, 0.05, Y + 0.06, Y + 0.11, STEEL);
+    vents.push({ at: AP(158.6, a, Y), on: [a / TAU, 0], col: [0.13, 0.12, 0.11] });
+  }
+
   // --- Street lamps: posts round the edge, each with a pool of light under it.
+  // Cables run from each to the next.
   const posts = [], pool = { pos: [], col: [] };
+  let prior = null;
   for (let i = 0; i < 26; i++) {
     const a = (i + 0.5) / 26 * TAU, off = (b, w) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < w;
     if (off(Math.PI, GATE + 0.03) || off(Math.PI / 4, 0.2) || off(Math.PI * 1.25, 0.2) || off(0, 0.1)) continue;
     facing(a, 152, 152.35, 0.18, Y, Y + 12, DARK); facing(a, 148, 152.2, 0.12, Y + 11.7, Y + 12, DARK);
     facing(a, 147.2, 149.6, 0.45, Y + 11.5, Y + 11.75, SODIUM, glow);
     posts.push(new THREE.Vector3(...AP(148.4, a, Y + 11.4)).applyMatrix4(root.matrix));
+    if (prior !== null && a - prior < 0.3) for (const k of [0, 1]) cables.string(AP(152.1 + k * 0.2, prior, Y + 12), AP(152.1 + k * 0.2, a, Y + 12), 1.3 + k * 0.4 + airy() * 0.3, { own: airy(), spare: k > 0, n: 16 });
+    prior = a;
     const c = AP(147, a, Y + 0.08);
     for (let k = 0; k < 28; k++) {
       const b0 = k / 28 * TAU, b1 = (k + 1) / 28 * TAU, R = 17;
@@ -474,45 +524,43 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   };
   const poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const wallMat = new THREE.MeshStandardMaterial({ map: texture(fronts.map), emissiveMap: texture(fronts.lit), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25, roughness: 0.42, metalness: 0.2 });
+  const tables = frontTables(fronts.rooms);
   wallMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTurn; varying float vTurn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurn = aTurn;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uGrid; varying float vTurn;\n${NOISE}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= pzBlock(vTurn, uGrid);');
+    Object.assign(sh.uniforms, shared, tables, { uFine: FINE });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute float aTurn; varying float vTurn;\n${RAY_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvTurn = aTurn;\n${RAY_VERT}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uGrid; varying float vTurn;\n${NOISE}\n${ROOMS}\n${frontRooms(Math.PI * FRONT, TALL)}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat ctGlass; vec4 ctRooms = ctFronts(vMapUv, vRay, diffuseColor.rgb, ctGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, ctRooms.rgb, ctRooms.a) * pzBlock(vTurn, uGrid);');
+    glazed(sh);
   };
   const groundTex = texture(paving.map), groundNrm = texture(paving.normal, false);
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, normalMap: groundNrm, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.42, metalness: 0.05, color: 0x8d929c });
   const seenTex = texture(seen.canvas);
   seenTex.wrapT = THREE.ClampToEdgeWrapping;
-  const groundU = { uSeen: { value: seenTex }, uFloor: { value: Y }, uWarm: { value: new THREE.Color(0.06, 0.05, 0.075) } };
+  const groundU = { uFine: FINE, uSeen: { value: seenTex }, uFloor: { value: Y }, uWarm: { value: new THREE.Color(0.06, 0.05, 0.075) } };
   groundMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, groundU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uSeen; uniform float uGrid, uTime, uFloor; uniform vec3 uEye, uWarm; varying vec3 vAt;
+        uniform sampler2D uSeen; uniform float uGrid, uTime, uFloor, uFine; uniform vec3 uEye, uWarm; varying vec3 vAt;
         ${NOISE}
-        // Rings spreading from drops: how far the water leans here.
-        vec2 pzDrops(vec2 p, float t) {
-          vec2 cell = floor(p), f = fract(p) - 0.5, lean = vec2(0.0);
-          float h = pzHash(cell), age = fract(t * (0.8 + 0.5 * h) + h * 7.0);
-          vec2 d = f - 0.5 * vec2(pzHash(cell + 3.0) - 0.5, pzHash(cell + 9.0) - 0.5);
-          float r = length(d), w = r - age * 0.4;
-          return d / max(r, 0.01) * sin(w * 55.0) * exp(-w * w * 260.0) * (1.0 - age);
-        }
+        ${RINGS}
+        vec2 pzLean;                                                          // how far the rain's rings lean the water
         float pzWet;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         pzWet = smoothstep(0.42, 0.6, pzFbm(vAt.xz * 0.055));                 // where the water stands
         diffuseColor.rgb *= 1.0 - 0.45 * pzWet;
         diffuseColor.rgb *= 0.8 + 0.4 * pzFbm(vAt.xz * 0.02 + 5.0);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.62, 0.36, pzWet);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, pzWet * 0.9));')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, pzWet * 0.9));
+        pzLean = ctRings(vAt.xz, uTime, length(fwidth(vAt.xz))) * mix(0.02, 0.07, pzWet);
+        normal = normalize(normal + (tbn[0] * pzLean.x + tbn[1] * pzLean.y) * 1.5);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           vec3 view = vAt - uEye; float far = length(view); view /= far;
-          float close = smoothstep(90.0, 15.0, far);
-          vec2 lean = (pzDrops(vAt.xz * 0.9, uTime) + pzDrops(vAt.zx * 1.3 + 4.0, uTime * 1.1)) * 0.05 * close;
-          lean += (vec2(pzNoise(vAt.xz * 1.7), pzNoise(vAt.zx * 1.7 + 9.0)) - 0.5) * mix(0.1, 0.012, pzWet);
+          vec2 lean = pzLean + (vec2(pzNoise(vAt.xz * 1.7), pzNoise(vAt.zx * 1.7 + 9.0)) - 0.5) * mix(0.1, 0.012, pzWet);
           vec3 off = reflect(view, normalize(vec3(lean.x, 1.0, lean.y)));
           // Where that glance lands on the fronts.
           vec2 p = vAt.xz, d = normalize(off.xz);
@@ -540,12 +588,13 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wall.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(wall.nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(wall.uv, 2)); g.setAttribute('aTurn', new THREE.Float32BufferAttribute(wall.turn, 1));
+    g.setAttribute('aLong', new THREE.Float32BufferAttribute(wall.along, 3));
     mesh(g, wallMat);
     const q = new THREE.BufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute(pool.pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(pool.col, 3));
     mesh(q, poolMat, 1);
   }
-  root.add(stone.mesh(stoneMat), glow.mesh(glowMat));
+  root.add(stone.mesh(stoneMat), glow.mesh(glowMat), cloth.mesh(clothMaterial(shared)), cables.mesh(cableMaterial(shared)));
   const fence = own.mesh(ownMat);
   fence.renderOrder = 2;
   root.add(fence);
@@ -604,7 +653,15 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   for (const [x, z] of BEAMS) { vans.box(cornersOf(-z - 2, -z + 2, x - 1.4, x + 1.4, Y, Y + 1.7), DARK); vanGlow.box(cornersOf(-z - 0.7, -z + 0.7, x - 0.7, x + 0.7, Y + 1.7, Y + 2.1), [2.2, 2.4, 2.8]); }
   root.add(vans.mesh(stoneMat), vanGlow.mesh(glowMat));
 
-  const rain = makeRain(shared, Y, rnd);
+  const rain = makeRain(shared, Y, rnd), AHEAD = new THREE.Vector3();
+  // What it does where it lands: about a place a little ahead of the eye.
+  const splashes = makeSplashes((v) => {
+    const r = 27 * Math.sqrt(also()), a = also() * TAU;
+    v.set(AHEAD.x + r * Math.sin(a), Y + 0.03, AHEAD.z + r * Math.cos(a));
+    return Math.hypot(v.x, v.z) < FRONT - 1;
+  }, also);
+  root.add(splashes);
+  root.add(makeSteam(vents, shared, NOISE, 'uniform float uGrid; float steamLit(vec2 on) { return pzBlock(on.x, uGrid); }'));
   root.add(rain);
 
   // --- What the scene after the fight shows of the city outside, from over the
@@ -718,9 +775,15 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     cloudU.uOut.value = FRONT + Math.pow(cityT, 1.3) * 52;
     const over = clamp((EYE.copy(camera.position).applyMatrix4(inverse).y - CLOUD) / 40, 0, 1);
     rain.visible = over < 0.5;
+    tellFine();
     const on = grid * (grid > 0.02 && grid < 0.98 ? 0.75 + 0.25 * Math.sin(clock * 60) : 1);
-    shared.uGrid.value = grid; shared.uTime.value = clock % 1000;
+    shared.uGrid.value = grid; shared.uTime.value = clock % 1000; shared.uStep.value = dt;
     shared.uEye.value.copy(camera.position).applyMatrix4(inverse);
+    splashes.visible = shared.uEye.value.y < Y + 40;
+    if (splashes.visible) {
+      camera.getWorldDirection(AHEAD).transformDirection(inverse).multiplyScalar(20).add(shared.uEye.value);
+      splashes.fall(dt, grid);
+    }
     glowMat.color.setScalar(0.03 + 0.97 * on); poolMat.color.setScalar(on);
     ownMat.color.setScalar(0.8 + 0.2 * Math.sin(clock * 3));
     for (const q of posts) if (on > 0.05) fx.glow(q, 5.5, SODIUM_C, 0.16 * on);

@@ -30,6 +30,10 @@ import * as THREE from 'three';
 
 import { bladePose } from '../blade.js';
 import { FRONT, TALL, NOISE, seeded, canvas, paintFronts, paintPaving, paintStone, makeRain } from './plaza.js';
+import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
+import { HUNG, RINGS, makeSplashes, signTable } from './puddles.js';
+import { makeSteam } from './steam.js';
+import { Cables, Cloth, ENEMY, PLAIN, STRIPES, cableMaterial, clothMaterial } from './cloth.js';
 import { Towers, windowMaterial, PUNCHED, GLASS, FLATS, BANDS } from './towers.js';
 
 const TAU = Math.PI * 2;
@@ -72,7 +76,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   const roofed = (s) => stage.sectionValue(s, 'roof') > 0.5;
   const lookOf = (q) => q.look || (q.kind === 'tunnel' ? 'underpass' : 'street');
   const lookAt = (s) => lookOf(stage.sections[stage.sectionIndex(s)]);
-  const rnd = seeded(5150);
+  const rnd = seeded(5150), also = seeded(5151);        // also: for what must not change where the rest stands
   const group = new THREE.Group();
   scene.add(group);
 
@@ -106,7 +110,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   // The tunnel's strip lights fail as it nears its end: from where, to where they are all failing.
   const long = spans.tunnel.find(([a, b]) => b - a > 500), flicker = long ? [long[1] - 330, long[1] - 80] : [1e6, 1e6];
 
-  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector3() }, uFlick: { value: new THREE.Vector2(...flicker) } };
+  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uStep: { value: 0 }, uEye: { value: new THREE.Vector3() }, uCut: { value: new THREE.Vector3() }, uFlick: { value: new THREE.Vector2(...flicker) } };
   // Whether the block at s on this side of the street has its lights, and how it
   // flickers as they go.
   const LIT = `uniform vec3 uCut;
@@ -114,6 +118,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
       float cell = floor(s / 31.0 + side * 0.5), mid = (cell + 0.5 - side * 0.5) * 31.0 + (pzHash(vec2(cell, side + 2.0)) - 0.5) * 24.0;
       return min(1.0, step(mid, uCut.x) + step(uCut.y, mid) * step(mid, uCut.z));
     }`;
+  // Whether what hangs at s has: signs, lamps, and the light they throw.
+  const ON = 'float ctOn(float s) { return min(1.0, step(s, uCut.x) + step(uCut.y, s) * step(s, uCut.z)); }';
   const texture = (c, srgb = true) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -130,8 +136,9 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     const k = Math.max(0, Math.floor((s - S0) / STRETCH));
     return chunks[k] || (chunks[k] = {
       k, stone: sides(() => new Mass(50 + k)), tar: sides(() => new Mass(58 + k)), glow: sides(() => new Mass(53 + k)), towers: sides(() => new Towers()),
+      cloth: sides(() => new Cloth()), cables: sides(() => new Cables()),
       beacons: new Mass(), wreck: new Mass(56), hot: new Mass(57),
-      walls: { pos: [], uv: [], nor: [], at: [], index: [] }, road: { pos: [], uv: [], nor: [], at: [], index: [] },
+      walls: { pos: [], uv: [], nor: [], at: [], along: [], index: [] }, road: { pos: [], uv: [], nor: [], at: [], index: [] },
       pool: { pos: [], col: [], at: [] }, embers: { pos: [], col: [], at: [] },
     });
   };
@@ -188,7 +195,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   // --- The fronts: one long picture down each side, the same way up and the same
   // size as round the plaza, so that the wet street can look up in it.
   const uOf = (s, side) => (side > 0 ? 0.37 - s / ROUND : s / ROUND + 0.02);
-  const N0 = [0, 0, 0];
+  const N0 = [0, 0, 0], signs = [], awnings = [], vents = { [-1]: [], 1: [] };
   for (const [a, b] of spans.street) {
     const last = Math.min(b, END);
     for (const side of [-1, 1]) {
@@ -197,7 +204,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
         const n = Math.min(last, s + DS), x0 = side * front(s), x1 = side * front(n), y0 = street(s), y1 = street(n), k = walls.pos.length / 3;
         const pa = P(s, x0, y0), pb = P(n, x1, y1), pc = P(n, x1, y1 + TALL), pd = P(s, x0, y0 + TALL), q = P(s, 0, y0), r = P(s, -side, y0);
         for (let i = 0; i < 3; i++) N0[i] = r[i] - q[i];
-        for (const [pt, u, v, w] of [[pa, uOf(s, side), 0, s], [pb, uOf(n, side), 0, n], [pc, uOf(n, side), 1, n], [pd, uOf(s, side), 1, s]]) { walls.pos.push(...pt); walls.uv.push(u, v); walls.nor.push(...N0); walls.at.push(w, side); }
+        const long = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) * -side, along = pa.map((v, i) => (pb[i] - v) / long);     // the way the picture goes
+        for (const [pt, u, v, w] of [[pa, uOf(s, side), 0, s], [pb, uOf(n, side), 0, n], [pc, uOf(n, side), 1, n], [pd, uOf(s, side), 1, s]]) { walls.pos.push(...pt); walls.uv.push(u, v); walls.nor.push(...N0); walls.at.push(w, side); walls.along.push(...along); }
         walls.index.push(...(side < 0 ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2]));
         // A ledge over the shops, another high up.
         const heap = stoneAt(s, side);
@@ -213,8 +221,19 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
           const where = s + 8 + rnd() * 18, h = 7 + rnd() * 9, b0 = y + 12 + rnd() * 12, col = pick(SIGNS);
           stone(side, where - 0.35, where + 0.35, x, x - side * 3.4, b0, b0 + h, DARK);
           for (let j = 0; j < Math.floor(h / 2.6); j++) lamp(side, where - 0.42, where + 0.42, x - side * 0.6, x - side * 3, b0 + 0.6 + j * 2.6, b0 + 2.5 + j * 2.6, col.map((v) => v * (0.35 + 0.4 * rnd())));
+          signs.push({ s: where, side, y0: b0 - y, y1: b0 + h - y, col: col.map((v) => v * 0.55) });
+          disc(at(where).pool, where, x - side * 2.4, 10, col.map((v) => v * 0.075));      // and what it throws on the pavement under it
         }
-        if (rnd() < 0.5) { const where = s + 6 + rnd() * 16; stone(side, where - 4, where + 4, x, x - side * 2.6, y + 5.6, y + 5.9, STEEL); lamp(side, where - 3.9, where + 3.9, x - side * 2.6, x - side * 2.66, y + 5.6, y + 5.85, COOL); }
+        if (rnd() < 0.5) { const where = s + 6 + rnd() * 16; awnings.push([where, side]); stone(side, where - 4, where + 4, x, x - side * 2.6, y + 5.6, y + 5.9, STEEL); lamp(side, where - 3.9, where + 3.9, x - side * 2.6, x - side * 2.66, y + 5.6, y + 5.85, COOL); }
+      }
+      // Grates in the pavement, with steam coming up out of them, in the light of
+      // the shops and of whichever sign is near.
+      for (let s = a + 26 + also() * 20; s < last - 16; s += 38 + also() * 46) {
+        if (awnings.some(([w, of]) => of === side && Math.abs(w - s) < 6.5)) continue;
+        const x = side * (wallX(s) + 2.1), y = street(s), near = signs.find((q) => q.side === side && Math.abs(q.s - s) < 16);
+        stone(side, s - 1.5, s + 1.5, x - 0.75, x + 0.75, y, y + 0.05, DARK);
+        for (let k = -6; k <= 6; k++) stone(side, s + k * 0.22 - 0.05, s + k * 0.22 + 0.05, x - 0.65, x + 0.65, y + 0.05, y + 0.1, STEEL);
+        vents[side].push({ at: P(s, x, y), on: [s, side], col: near ? near.col.map((v, i) => 0.14 * v + [0.075, 0.068, 0.058][i]) : [0.13, 0.12, 0.105] });
       }
       // Over the fronts, the towers behind them: taller and closer together in
       // the avenue, and in their windows the city's light.
@@ -307,12 +326,39 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     }
   }
 
+  // What hangs in the wind on the roofs, along the edges of the blocks under the
+  // path, out past where anything flies: poles, with cables from one to the next
+  // and across the cross streets, and tall flags on some.
+  function hangRoofs(tops, side) {
+    let last = null;
+    for (const [s0, s1, top] of tops) {
+      const x = side * 32.2, n = 1 + Math.round((s1 - s0) / 34);
+      for (let i = 0; i <= n; i++) {
+        const s = lerp(s0 + 1.2, s1 - 1.2, i / n), y = floorY(s) + 4.5 + also() * 1.5, heap = at(s0).cables[side];
+        stone(side, s - 0.1, s + 0.1, x - 0.1, x + 0.1, top, y, DARK); stone(side, s - 0.7, s + 0.7, x - 0.06, x + 0.06, y - 0.5, y - 0.35, STEEL);
+        if (last) for (const k of [-0.6, 0.6]) heap.string(P(last.s + k * 0.9, x, last.y - 0.35), P(s + k * 0.9, x, y - 0.35), 1.1 + also() * 0.5, { own: also(), spare: k > 0 });
+        last = { s, y };
+      }
+      // Flags, three or four in a row, all of one cloth.
+      if (also() < 0.6) {
+        const col = [[0.5, 0.1, 0.08], [0.1, 0.34, 0.38], [0.55, 0.42, 0.18], [0.42, 0.44, 0.46]][Math.floor(also() * 4)], part = also() < 0.5 ? PLAIN : STRIPES, many = 3 + Math.floor(also() * 2);
+        for (let j = 0, s = lerp(s0 + 5, s1 - 22, also()); j < many; j++, s += 4.6) {
+          const y = floorY(s) + 5.2;
+          stone(side, s - 0.07, s + 0.07, x - 1.27, x - 1.13, top, y + 0.2, DARK); stone(side, s, s + 1.5, x - 1.23, x - 1.17, y, y + 0.07, DARK);
+          const ends = [P(s + 0.1, x - 1.2, y), P(s + 1.45, x - 1.2, y)];
+          at(s0).cloth[side].hang(...(side < 0 ? ends : ends.reverse()), 4.6, { part, col, loose: 0.8, own: also() });
+        }
+      }
+    }
+  }
+
   // --- The roofs: city blocks under the path, their roofs a little below its
   // floor, cut by cross streets that glow from below; streets either side of
   // the path; and beyond, buildings that rise higher.
   for (const [a, b] of spans.roofs) {
     const LANE = 33, SIDE_ST = 11;
     let s = Math.max(a, S0) - 60;
+    const tops = { [-1]: [], 1: [] };
     while (s < b - 12) {
       const len = 46 + rnd() * 40, gap = 12 + rnd() * 7, s0 = s, s1 = Math.min(s + len, b - 8);
       const F = floorY(s0), G = ground(s0);
@@ -330,6 +376,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
         const side = under || Math.abs(x0) < 30 ? 0 : Math.sign(x0 + x1);
         const top = under ? F - 1.2 - rnd() * 3.4 : F - 5 + rnd() * (Math.min(Math.abs(x0), Math.abs(x1)) > 60 ? 30 : 13);
         const ins = [s0 + 0.5, s1 - 0.5, x0 + 0.5, x1 - 0.5];
+        if (under && x0 === -LANE) tops[-1].push([s0, s1, top]);
+        if (under && x1 === LANE) tops[1].push([s0, s1, top]);
         tower(side, s0, s1, x0, x1, G, top - 0.3, pick(GLASSY), style(), null);
         const heap = stoneAt(s0, side);
         block(at(s0).tar[side], s0, s1, x0, x1, top - 0.3, top, ROOF);
@@ -362,6 +410,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
       for (let x = -140; x < 140; x += 14) lamp(0, ms - 0.4, ms + 0.4, x, x + 0.8, G + 8, G + 8.3, SODIUM);
       s = s1 + gap;
     }
+    for (const side of [-1, 1]) hangRoofs(tops[side], side);
     // The side streets, all the way along.
     for (const side of [-1, 1]) {
       const x0 = side * LANE, x1 = side * (LANE + SIDE_ST);
@@ -371,6 +420,35 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
         for (let q = s + 6; q < n; q += 18) lamp(side, q - 0.4, q + 0.4, (x0 + x1) / 2 - 0.4, (x0 + x1) / 2 + 0.4, ground(q) + 8, ground(q) + 8.3, SODIUM);
       }
     }
+  }
+
+  // --- What hangs in the wind down in the street (cloth.js): cables from lamp
+  // to lamp along each pavement and from front to front overhead, above where
+  // anything flies; the edges of the awnings; and the enemy's banners.
+  for (const [a, b] of spans.street) {
+    const last = Math.min(b, END);
+    for (const side of [-1, 1]) {
+      const mine = posts.filter((q) => Math.sign(q.x) === side && q.s >= a && q.s < last);
+      mine.forEach((q, i) => {
+        const top = (o, dx) => P(o.s, side * (wallX(o.s) + 0.6) + dx, street(o.s) + 11), n = mine[i + 1], heap = at(q.s).cables[side];
+        heap.string(top(q, 0), P(q.s + 3 + also() * 5, side * front(q.s), street(q.s) + 13 + also() * 3), 0.5, { own: also(), spare: true, n: 6 });
+        if (n) for (let j = 0, many = 1 + Math.floor(also() * 3); j < many; j++) heap.string(top(q, (j - 1) * 0.12), top(n, (j - 1) * 0.12), 2 + j * 0.45 + also() * 0.4, { own: also(), spare: j > 0, n: 18 });
+      });
+      for (let s = a + 30 + also() * 30; s < last - 20; s += 55 + also() * 60) {
+        if (signs.some((q) => q.side === side && Math.abs(q.s - s) < 7)) continue;
+        const x = side * front(s), y = street(s) + 24 + also() * 5;
+        stone(side, s - 0.12, s + 0.12, x, x - side * 3.5, y, y + 0.24, STEEL);
+        at(s).cloth[side].hang(P(s, x - side * 0.6, y), P(s, x - side * 3.3, y), 12, { part: ENEMY, tail: 1.2, own: also() });
+      }
+    }
+    for (let s = a + 60; s < last - 30; s += 45 + also() * 60) {
+      const y = Math.max(street(s) + 27, roofY(s) + 5) + also() * 5, w = front(s);
+      for (let j = 0, many = 1 + Math.floor(also() * 3); j < many; j++) at(s).cables[0].string(P(s + j * 0.5, -w, y + also() * 3), P(s + (also() - 0.5) * 16, w, y + also() * 3), 1.6 + also(), { own: also(), spare: j > 0, n: 18 });
+    }
+  }
+  for (const [s, side] of awnings) {
+    const x = side * (front(s) - 2.62), y = street(s) + 5.62, ends = [P(s - 3.95, x, y), P(s + 3.95, x, y)], col = [[0.62, 0.16, 0.12], [0.14, 0.4, 0.42], [0.62, 0.5, 0.26], [0.2, 0.26, 0.5]][Math.floor(also() * 4)];
+    at(s).cloth[side].hang(...(side < 0 ? ends : ends.reverse()), 0.85, { part: also() < 0.7 ? STRIPES : PLAIN, col, loose: 0.8, own: also() });
   }
 
   // --- The skyline: towers off either side, all the way along, that the fog
@@ -543,11 +621,14 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   };
   const wallMat = new THREE.MeshStandardMaterial({ map: texture(fronts.map), emissiveMap: texture(fronts.lit), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25, roughness: 0.42, metalness: 0.2 });
   wallMat.userData.finish = { kind: 'stone', bump: 0.3, scale: 0.42 };      // fine grain: it is seen close to and lit from along it
+  const tables = frontTables(fronts.rooms);
   wallMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAt; varying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = aAt;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vOn;\n${NOISE}\n${LIT}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ctLit(vOn.x, vOn.y);');
+    Object.assign(sh.uniforms, shared, tables, { uFine: FINE });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aAt; varying vec2 vOn;\n${RAY_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvOn = aAt;\n${RAY_VERT}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vOn;\n${NOISE}\n${LIT}\n${ROOMS}\n${frontRooms(ROUND, TALL)}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat ctGlass; vec4 ctRooms = ctFronts(vMapUv, vRay, diffuseColor.rgb, ctGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, ctRooms.rgb, ctRooms.a) * ctLit(vOn.x, vOn.y);');
+    glazed(sh);
   };
   const towerMat = windowMaterial(shared, LIT, NOISE);
   // Lamps and the pools under them: on the grid by their own place on it. The
@@ -576,28 +657,34 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   seenTex.wrapT = THREE.ClampToEdgeWrapping;
   const paving = paintPaving();
   const roadMat = new THREE.MeshStandardMaterial({ map: texture(paving.map), normalMap: texture(paving.normal, false), normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.45, metalness: 0.05, color: 0x8d929c });
-  const roadU = { uSeen: { value: seenTex }, uFire: { value: new THREE.Vector4() } };
+  const roadU = { ...signTable(signs, R0, END), uFine: FINE, uSeen: { value: seenTex }, uFire: { value: new THREE.Vector4() } };
   roadMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, roadU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aAt; varying vec4 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uSeen; uniform float uTime; uniform vec3 uEye; varying vec4 vAt;
+        uniform sampler2D uSeen; uniform float uTime, uFine; uniform vec3 uEye; varying vec4 vAt;
         ${NOISE}
         ${LIT}
-        float ctWet;`)
+        ${ON}
+        ${RINGS}
+        ${HUNG}
+        float ctWet; vec2 ctLean;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         ctWet = smoothstep(0.4, 0.6, pzFbm(vAt.xy * 0.07));                  // where the water stands
         diffuseColor.rgb *= (1.0 - 0.45 * ctWet) * (0.75 + 0.5 * pzFbm(vAt.xy * 0.02 + 5.0));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.34, ctWet);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, ctWet * 0.9));')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, ctWet * 0.9));
+        ctLean = vAt.w > 0.01 ? ctRings(vAt.xy, uTime, length(fwidth(vAt.xy))) * mix(0.02, 0.07, ctWet) * vAt.w : vec2(0.0);      // the rain's rings
+        normal = normalize(normal + (tbn[0] * ctLean.x + tbn[1] * ctLean.y) * 1.5);`)
       // A light low ahead is a sheen on the wet street, not a hole burnt in the picture.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular /= 1.0 + 5.0 * max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.b);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vAt.w > 0.01) {
           // In the street's own terms: x across it, y up, z along it. The eye is in them too.
           vec3 view = normalize(vec3(vAt.x - uEye.x, -uEye.y, vAt.y - uEye.z));
-          vec2 lean = (vec2(pzNoise(vAt.xy * 1.7), pzNoise(vAt.yx * 1.7 + 9.0)) - 0.5) * mix(0.11, 0.014, ctWet);
+          vec2 lean = (vec2(pzNoise(vAt.xy * 1.7), pzNoise(vAt.yx * 1.7 + 9.0)) - 0.5) * mix(0.11, 0.014, ctWet) + ctLean;
           vec3 off = reflect(view, normalize(vec3(lean.x, 1.0, lean.y)));
           float side = off.x < 0.0 ? -1.0 : 1.0, run = (side * vAt.z - vAt.x) / (abs(off.x) < 0.002 ? side * 0.002 : off.x);
           float high = off.y * run / ${TALL.toFixed(1)}, hit = vAt.y + off.z * run;
@@ -608,6 +695,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
           got *= step(high, 1.0) / 4.6;
           float graze = 1.0 - max(-view.y, 0.0), shine = mix(0.05, 1.0, graze * graze * graze) * mix(0.28, 0.95, ctWet);
           totalEmissiveRadiance += got * 1.15 * ctLit(hit, side) * shine * vAt.w;
+          vec2 from; vec3 hung = ctHung(vAt.xy, vAt.z, uEye, lean, ctWet, from);
+          totalEmissiveRadiance += hung * ctOn(from.x) * mix(0.35, 1.0, graze * graze) * mix(0.3, 1.0, ctWet) * vAt.w;
         }`);
   };
 
@@ -619,10 +708,11 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     if (q.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2));
     if (q.col) g.setAttribute('color', new THREE.Float32BufferAttribute(q.col, 3));
     if (q.at && n) g.setAttribute('aAt', new THREE.Float32BufferAttribute(q.at, n));
+    if (q.along) g.setAttribute('aLong', new THREE.Float32BufferAttribute(q.along, 3));
     if (q.index) g.setIndex(q.index);
     return g;
   };
-  const right = [], stretches = [];
+  const right = [], stretches = [], clothMat = clothMaterial(shared), cableMat = cableMaterial(shared);
   for (const c of chunks) {
     if (!c) continue;
     const g = new THREE.Group();
@@ -634,6 +724,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
       if (c.tar[side].pos.length) add(c.tar[side].mesh(tarMat), 0, side);
       if (c.glow[side].pos.length) add(c.glow[side].mesh(glowMat), 0, side);
       if (c.towers[side].pos.length) add(c.towers[side].mesh(towerMat), 0, side);
+      if (!c.cloth[side].empty) add(c.cloth[side].mesh(clothMat), 0, side);
+      if (!c.cables[side].empty) add(c.cables[side].mesh(cableMat), 0, side);
     }
     if (c.beacons.pos.length) add(c.beacons.mesh(beaconMat));
     if (c.pool.pos.length) add(new THREE.Mesh(geo(c.pool, 2), poolMat), 1);
@@ -646,6 +738,23 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   const rainU = { uGrid: { value: 1 }, uTime: shared.uTime, uEye: { value: new THREE.Vector3() } };
   const rain = makeRain(rainU, level, rnd), open = rain.material.uniforms.uOpen.value;
   rain.renderOrder = 4; group.add(rain);
+  // What it does where it lands: on the street, round about the mech.
+  const decks = stage.obstacles.filter((o) => o.look === 'rail');
+  let mechAt = 0;
+  const splashes = makeSplashes((v) => {
+    const r = also(), s = mechAt - 5 + 46 * Math.pow(r, 1.2);
+    if (underRoofs(s) || roofed(s) || s > END) return false;
+    const x = (also() * 2 - 1) * front(s);
+    if (decks.some((o) => s > o.s0 && s < o.s1 && x > o.x0 && x < o.x1)) return false;      // dry under the raised line
+    world(s, x, street(s) + 0.04, v);
+    return true;
+  }, also);
+  group.add(splashes);
+  for (const side of [-1, 1]) {
+    if (!vents[side].length) continue;
+    const m = makeSteam(vents[side], { uTime: shared.uTime, uCut: shared.uCut }, NOISE, `uniform vec3 uCut; ${ON} float steamLit(vec2 on) { return ctOn(on.x); }`);
+    group.add(m); if (side > 0) right.push(m);
+  }
   // None falls in a tunnel: it falls only on the far side of the nearer mouth.
   function shelter(s) {
     const near = spans.tunnel.find(([a, b]) => s > a - 400 && s < b + 400);
@@ -734,16 +843,18 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
 
   function frame(sim, dt, camera, fx) {
     const p = sim.player, far = sim.mode === 'arena';
-    blade.intensity = blaze.intensity = 0;
+    blade.intensity = blaze.intensity = shared.uStep.value = 0;
     if (far) return;                             // the plaza has a light of its own
     clock += dt;
     cutAt(p.s);
-    shared.uCut.value.set(cut.ring, cut.from, cut.to); shared.uTime.value = clock % 1000;
+    shared.uCut.value.set(cut.ring, cut.from, cut.to); shared.uTime.value = clock % 1000; shared.uStep.value = dt;
+    tellFine();
     for (const q of stretches) q.g.visible = q.s1 > p.s + SEEN[0] && q.s0 < p.s + SEEN[1];
     // Round the mech, how much of the city's light there is.
     lit = lerp(lit, (on(p.s + 10) + on(p.s + 60) + on(p.s + 130)) / 3, ease(dt > 0 ? 5 : 1e3, dt || 1));
     rainU.uGrid.value = lit; rainU.uEye.value.copy(camera.position);
     shelter(p.s);
+    mechAt = p.s; splashes.visible = !underRoofs(p.s + 60); if (splashes.visible) splashes.fall(dt, lit);
 
     // The eye, in the street's terms.
     placeAt(p.s, 0, street(p.s), M); M.extractBasis(X, Y, Z);
