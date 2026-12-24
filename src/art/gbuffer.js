@@ -21,7 +21,8 @@
 // shader does to its vertices. That matrix is handed over as constant vertex
 // attributes (three rows, R_AT and up), which can change from one object to
 // the next without touching the material. The many small things drawn at once
-// (InstancedMesh) have a step each as well (gStep). Ground whose picture slides
+// (InstancedMesh) have a step each as well (gStep), and a turn (gTurn), or the
+// top of what tumbles is smeared the way its foot went. Ground whose picture slides
 // over it, or stays in the world while the mesh follows the eye (the sea), says
 // in userData.slide how far that has gone, in the world, since the last frame.
 // A shader that itself moves what it draws from frame to frame (leaves in the
@@ -40,9 +41,11 @@ export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3, UNDER: 4 };
 const bit = (n) => 1 << n;
 // Which way a surface faces, in view space, from the two numbers it is folded into.
 export const UNFOLD_GL = 'vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }';
-const STEP_AT = 12, R_AT = 13;                 // which vertex attributes carry the moves
+const TURN_AT = 11, STEP_AT = 12, R_AT = 13;   // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
 const JUMP = 9;                                // an instance that moved further than this in a frame is another one in its slot
+const SPIN = 0.8;                              // so is one that turned further, in radians
+const FEW = 64;                                // so many at most are looked through for the one that was where this one is
 
 // Shared by every material: how the picture is projected, now and a frame ago.
 export const FRAME = {
@@ -56,12 +59,19 @@ export const FRAME = {
 const VERT_HEAD = `
   layout(location = ${STEP_AT}) in vec4 gStep;
   layout(location = ${R_AT}) in vec4 gR0; layout(location = ${R_AT + 1}) in vec4 gR1; layout(location = ${R_AT + 2}) in vec4 gR2;
+  #ifdef USE_INSTANCING
+    layout(location = ${TURN_AT}) in vec3 gTurn;
+  #endif
   uniform vec4 gEye, gWasEye; out highp vec3 gWas; flat out float gSharp;
   vec3 gSway = vec3(0.0);
 `;
 const VERT_TAIL = `
   {
     vec4 gv = vec4((gl_Position.xy + gEye.zw * gl_Position.w) * gEye.xy, -gl_Position.w, 1.0);
+    #ifdef USE_INSTANCING
+      vec3 gq = gv.xyz - (modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz, gt = mat3(viewMatrix) * gTurn, gc = cross(gt, gq);
+      gv.xyz -= gc - 0.5 * cross(gt, gc);
+    #endif
     gv.xyz -= mat3(viewMatrix) * (gStep.xyz + gSway); gSharp = 1.0 - gStep.w;
     vec3 gw = vec3(dot(gR0, gv), dot(gR1, gv), dot(gR2, gv));
     gWas = vec3(gw.xy * gWasEye.xy, -gw.z);
@@ -164,11 +174,12 @@ export function createGBuffer(renderer, scene) {
     if (by || slid || sharp !== t.sharp) { sharp = t.sharp; slid = !!by; gl.vertexAttrib4f(STEP_AT, by ? by.x : 0, by ? by.y : 0, by ? by.z : 0, sharp ? 0 : 1); }
   }
 
-  // How far each of many small things has gone since the last frame.
+  // How far each of many small things has gone since the last frame, and turned:
+  // about which axis, as long as the angle.
   function steps(o, t) {
     const im = o.instanceMatrix, a = im.array, n = o.count;
     if (t.version === im.version) {
-      if (t.stepping) { t.step.array.fill(0); t.step.needsUpdate = true; t.stepping = false; }
+      if (t.stepping) { t.step.array.fill(0); t.turn.array.fill(0); t.step.needsUpdate = t.turn.needsUpdate = true; t.stepping = false; }
       return;
     }
     const first = t.version === undefined;
@@ -176,23 +187,41 @@ export function createGBuffer(renderer, scene) {
     if (first) return;
     if (!t.step || t.step.count < im.count) {
       t.step = new THREE.InstancedBufferAttribute(new Float32Array(im.count * 3), 3).setUsage(THREE.DynamicDrawUsage);
-      t.at = new Float32Array(im.count * 3); t.had = 0;
+      t.turn = new THREE.InstancedBufferAttribute(new Float32Array(im.count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+      t.at = new Float32Array(im.count * 16); t.had = 0;
       // The steps are this mesh's own, so its geometry has to be as well.
       const g = new THREE.BufferGeometry();
       for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]);
       g.index = o.geometry.index; g.groups = o.geometry.groups; g.boundingSphere = o.geometry.boundingSphere; g.boundingBox = o.geometry.boundingBox;
-      g.setAttribute('gStep', t.step);
+      g.setAttribute('gStep', t.step); g.setAttribute('gTurn', t.turn);
       o.geometry = g;
     }
-    const s = t.step.array, at = t.at;
+    const s = t.step.array, w = t.turn.array, at = t.at;
     for (let i = 0; i < n; i++) {
-      const j = i * 3, k = i * 16 + 12;
-      let x = 0, y = 0, z = 0;
-      if (i < t.had) { x = a[k] - at[j]; y = a[k + 1] - at[j + 1]; z = a[k + 2] - at[j + 2]; if (x * x + y * y + z * z > JUMP * JUMP) x = y = z = 0; }
-      s[j] = x; s[j + 1] = y; s[j + 2] = z;
-      at[j] = a[k]; at[j + 1] = a[k + 1]; at[j + 2] = a[k + 2];
+      const j = i * 3, k = i * 16;
+      let x = 0, y = 0, z = 0, u = 0, v = 0, q = 0;
+      if (i < t.had) {
+        const X = a[k + 12], Y = a[k + 13], Z = a[k + 14];
+        let b = k, far = (X - at[k + 12]) ** 2 + (Y - at[k + 13]) ** 2 + (Z - at[k + 14]) ** 2;
+        // When one of a row is gone, each of the rest has the next one's slot:
+        // what seems to have gone far is the one that was nearest to where it is.
+        if (far > 1 && n <= FEW) for (let o = 0; o < t.had * 16; o += 16) {
+          const d = (X - at[o + 12]) ** 2 + (Y - at[o + 13]) ** 2 + (Z - at[o + 14]) ** 2;
+          if (d < far) { far = d; b = o; }
+        }
+        x = X - at[b + 12]; y = Y - at[b + 13]; z = Z - at[b + 14];
+        // Each of its three axes, from where it was to where it is.
+        for (let c = k, o = b; c < k + 12; c += 4, o += 4) {
+          const ax = at[o], ay = at[o + 1], az = at[o + 2], bx = a[c], by = a[c + 1], bz = a[c + 2];
+          const l = 0.5 / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1);
+          u += (ay * bz - az * by) * l; v += (az * bx - ax * bz) * l; q += (ax * by - ay * bx) * l;
+        }
+        if (far > JUMP * JUMP || u * u + v * v + q * q > SPIN * SPIN) x = y = z = u = v = q = 0;
+      }
+      s[j] = x; s[j + 1] = y; s[j + 2] = z; w[j] = u; w[j + 1] = v; w[j + 2] = q;
     }
-    t.had = n; t.step.needsUpdate = true; t.stepping = true;
+    at.set(n * 16 === a.length ? a : a.subarray(0, n * 16));
+    t.had = n; t.step.needsUpdate = t.turn.needsUpdate = true; t.stepping = true;
   }
 
   // Over everything that is to be drawn. scenery: the scene's children that are
