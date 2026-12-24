@@ -7,7 +7,9 @@
 // roll away from the way, their insides open: decks, bulkheads and rooms, some
 // lit, some burning. Fragments tumble off outside the way. What drifts in the
 // way is the layout's ('girder', 'hulk', 'debris'): each turns slowly where it
-// hangs, inside its box, and none is shown until the ship has gone.
+// hangs, inside its box, and none is shown until the ship has gone. It is a
+// ship of their fleet, in the fleet's paint and with its guns and engines
+// (armour.js, fleet.js); an edge just torn glows, in stretches that fade.
 //
 // Each section of each side is a mesh of its own, moved as a whole about the
 // path's frame at its middle, so that the sides follow the path round its
@@ -15,17 +17,16 @@
 // whole again.
 
 import * as THREE from 'three';
+import { armourMaterial, Armour, PLATE, LAMP, LIT } from './armour.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 // Colours, linear: hulls well under 1, lights over it.
-const HULL = [0.15, 0.12, 0.13], CHAR = [0.05, 0.045, 0.045], RIB = [0.2, 0.2, 0.24], DECK = [0.08, 0.075, 0.08], STEEL = [0.28, 0.28, 0.32], PAINT = [0.24, 0.06, 0.05];
-const INNER = [0.06, 0.055, 0.06];      // its insides, in the dark
-const HOT = [2.6, 0.8, 0.15], RED = [2.2, 0.25, 0.12], ROOM = [1.0, 0.72, 0.42], EMBER = [1.0, 0.5, 0.2], ALARM = [1.6, 0.16, 0.08], ENGINE = [2.4, 0.5, 0.2];
+const HULL = [0.15, 0.12, 0.13], RIB = [0.2, 0.2, 0.24], HOT = [2.6, 0.8, 0.15];
 const FIRE = new THREE.Color(2.6, 0.85, 0.18), HEAT = new THREE.Color(3.2, 1.9, 0.7), SPARK = new THREE.Color(2.2, 1.0, 0.3), FLAME = new THREE.Color(1.5, 0.5, 0.11);
-const LANCE = new THREE.Color(0.6, 1.3, 2.6), BURN = new THREE.Color(...ENGINE), TRACER = new THREE.Color(2.4, 0.8, 0.3);
+const LANCE = new THREE.Color(0.6, 1.3, 2.6), BURN = new THREE.Color(2.4, 0.5, 0.2), TRACER = new THREE.Color(2.4, 0.8, 0.3);
 
 // What of the layout's is drawn here: what was the cruiser's middle.
 export const WRECK_LOOKS = ['girder', 'hulk', 'debris'];
@@ -41,7 +42,7 @@ const rolled = (t) => 0.08 * (1 - Math.exp(-t / 0.8)) + 0.7 * (1 - Math.exp(-t /
 const turned = (t) => 1 - Math.exp(-t / 12);
 const risen = (t) => 30 * (1 - Math.exp(-t / 20));
 
-export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, ships = [] }) {
+export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, fleet, ships = [] }) {
   const cue = (stage.cues || []).find((c) => c.type === 'cruiser');
   if (!cue) return null;
   const { P, placeAt, world } = tools;
@@ -49,10 +50,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   const HW = stage.tubeHW(mid), HH = stage.tubeHH(mid);
   let seed = 4747;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const along = (s0, s1, fn, ds = 12) => { for (let s = s0; s < s1 - 1e-6; s += ds) fn(s, Math.min(s + ds, s1)); };
   const box = (m, s0, s1, x0, x1, y0, y1, col) => m.box(corners(Math.min(s0, s1), Math.max(s0, s1), Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)), col);
-  // A solid between two cross-sections, each four [x, y] corners: low left, low right, high left, high right.
-  const shape = (m, s0, q0, s1, q1, col) => m.box([P(s0, ...q0[0]), P(s1, ...q1[0]), P(s0, ...q0[1]), P(s1, ...q1[1]), P(s0, ...q0[2]), P(s1, ...q1[2]), P(s0, ...q0[3]), P(s1, ...q1[3])], col);
   // A rod from a to b, each [s, x, y], w thick.
   const rod = (m, a, b, w, col) => {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -69,6 +67,51 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
     m.box(c, col);
   };
   const dim = (col, k) => col.map((v) => v * k);
+  // What it is made of: their ships' armour (fleet.js), and inside it, rooms:
+  // dark, lit by a lamp along the ceiling, or red.
+  const { yard } = fleet, C = yard.paints('theirs', 1.1), seedOf = C.hull.seed;
+  const look = (col, style, power = 0, cell = 0.5) => ({ col, style, seed: seedOf, cell, power });
+  const shell = { ...C.hull, col: dim(C.hull.col, 0.72), cell: 0.2 }, dead = { ...C.ports, power: 0.45 }, torn = { ...C.works, power: 0.5 }, inside = { ...C.works, col: dim(C.works.col, 0.55), power: 0 }, room = look([0.3, 0.2, 0.12], LIT, 1.15), alarm = look([0.42, 0.035, 0.02], LIT, 0.9);
+  const lip = look([0.07, 0.06, 0.062], PLATE, 0, 0.3), hot = [1.5, 0.8, 0.4].map((k) => look([1, 0.17, 0.025], LAMP, k)), tube = look([1, 0.78, 0.5], LAMP, 1.5);
+  const outer = armourMaterial(), close = armourMaterial({ casts: true });      // the ship; what drifts in the way, which is near enough to throw a shadow
+  const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+
+  // --- What a tear lays open -----------------------------------------------------------------
+  // u runs along the tear, y up it, d into it (under 0: out of it), and put(u, y, d) says where that is.
+  // The edge of a deck, or of the skin, along it: broken, reaching out by up to
+  // `reach`, t thick, and still hot, for a stretch at a time, where heat(u) says it may be.
+  const edge = (H, put, u0, u1, y, t, reach, look, heat, step = reach) => {
+    const q = (a, b, c, d, l, from) => H.quad(put(...a), put(...b), put(...c), put(...d), l, put(...from));
+    for (let u = u0, r = reach * rnd(), glows = 0, of = 0; u < u1 - 1e-3; glows--) {
+      const e = Math.min(u1, u + step * (0.4 + rnd() * rnd() * 3)), n = rnd() < 0.4 ? r : reach * rnd(), m = (u + e) / 2, a = y - t / 2, b = y + t / 2;
+      q([u, b, -r], [e, b, -n], [e, b, 0.3], [u, b, 0.3], look, [m, y - 9, 0]); q([u, a, -r], [e, a, -n], [e, a, 0.3], [u, a, 0.3], look, [m, y + 9, 0]);
+      q([u, a, -r], [e, a, -n], [e, b, -n], [u, b, -r], glows > 0 ? hot[2 - Math.min(2, of - glows, glows - 1)] : look, [m, y, 9 + reach]);
+      if (glows < 1 && rnd() < heat(m)) glows = 1 + (of = 3 + Math.floor(rnd() * 3));
+      u = e; r = n;
+    }
+  };
+  // The rooms between decks at the heights ys, up to `deep` into it, each `wide`
+  // [least, most]: its walls, floor and ceiling, and what stood in it.
+  const rooms = (H, put, u0, u1, ys, deep, wide, lit = 0.24, red = 0) => {
+    const q = (a, b, c, d, l, from, uv) => H.quad(put(...a), put(...b), put(...c), put(...d), l, put(...from), uv);
+    for (let i = 0; i + 1 < ys.length; i++) for (let u = u0; u < u1 - 1e-3;) {
+      let e = u + lerp(wide[0], wide[1], rnd()); if (e > u1 - wide[0] * 0.7) e = u1;
+      const a = ys[i], b = ys[i + 1], m = (u + e) / 2, y = (a + b) / 2, h = b - a, D = deep * (0.4 + 0.6 * rnd()), k = rnd(), on = k < lit + red, l = k < lit ? room : on ? alarm : k < 0.62 ? torn : inside;
+      // Up a lit wall is how far under its lamp it is; along it, how far to the side.
+      const U = (v) => 7 + v - m, uv = (...p) => (on ? p : undefined);
+      q([u, a, D], [e, a, D], [e, b, D], [u, b, D], l, [m, y, D + 9], uv([U(u), -h], [U(e), -h], [U(e), -0.4], [U(u), -0.4]));
+      for (const [w, o] of [[u, -9], [e, 9]]) q([w, a, 0], [w, a, D], [w, b, D], [w, b, 0], l, [w + o, y, D / 2], uv([U(w), -h], [U(w), -h], [U(w), -0.6], [U(w), -0.6]));
+      q([u, a, 0], [e, a, 0], [e, a, D], [u, a, D], l, [m, a - 9, D / 2], uv([U(u), -h], [U(e), -h], [U(e), -h], [U(u), -h]));
+      q([u, b, 0], [e, b, 0], [e, b, D], [u, b, D], l, [m, b + 9, D / 2], uv([U(u), -1.5], [U(e), -1.5], [U(e), -1.5], [U(u), -1.5]));
+      if (k < lit) q([lerp(u, e, 0.2), b - 0.12, D * 0.55], [lerp(u, e, 0.8), b - 0.12, D * 0.55], [lerp(u, e, 0.8), b - 0.12, D * 0.55 + 0.35], [lerp(u, e, 0.2), b - 0.12, D * 0.55 + 0.35], tube, [m, b + 9, D * 0.55]);
+      if (rnd() < 0.5) {
+        const w = (e - u) * (0.2 + rnd() * 0.3), v = lerp(u + 0.3, e - w - 0.3, rnd()), f = D * (0.25 + 0.3 * rnd()), T = a + h * (0.25 + 0.45 * rnd()), c = [v + w / 2, (a + T) / 2, D];
+        q([v, a, f], [v + w, a, f], [v + w, T, f], [v, T, f], C.gun, c); q([v, T, f], [v + w, T, f], [v + w, T, D], [v, T, D], C.gun, c);
+        for (const s of [v, v + w]) q([s, a, f], [s, T, f], [s, T, D], [s, a, D], C.gun, c);
+      }
+      u = e;
+    }
+  };
 
   // --- Its shape -----------------------------------------------------------------------------
   // Cut down its length either side of the way, at XI; its beam at XO. Each
@@ -83,64 +126,54 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   const blend = (a, b, k, sd = 1) => a.map((q, i) => q.map((p, j) => [sd * lerp(b[i][j][0], p[0], k), lerp(b[i][j][1], p[1], k)]));
   // How low and high the hull reaches at the cut.
   const span = (s) => { const k = full(s); return [lerp(-16, -31, k), lerp(12, 20, k)]; };
-  const DECKS = [-24, -16, -8, 0, 8, 16];
-
-  // A gun on a deck at height y, three barrels laid along the way; z its size.
-  const gun = (m, g, s, x, y, z) => {
-    box(m, s - 0.5 * z, s + 0.5 * z, x - 0.5 * z, x + 0.5 * z, y, y + 0.16 * z, dim(STEEL, 0.45));
-    box(m, s - 0.4 * z, s + 0.45 * z, x - 0.36 * z, x + 0.36 * z, y + 0.16 * z, y + 0.5 * z, dim(HULL, 1.5));
-    for (const k of [-1, 0, 1]) box(m, s + 0.45 * z, s + 1.9 * z, x + k * 0.2 * z - 0.05 * z, x + k * 0.2 * z + 0.05 * z, y + 0.28 * z, y + 0.37 * z, dim(STEEL, 0.55));
-    box(g, s - 0.42 * z, s - 0.41 * z, x - 0.28 * z, x + 0.28 * z, y + 0.4 * z, y + 0.43 * z, dim(RED, 0.35));
-  };
+  const DECKS = [-27, -19.5, -12, -4.5, 3, 10.5, 20], DEEP = 9;    // of its insides, where it is full: a deck's height, and how far in its rooms go
 
   // --- The middle, which goes: one mesh to a section, there until it goes.
   const N = Math.max(1, Math.round((BOW - STERN) / SECTION)), L = (BOW - STERN) / N;
   const sectionAt = (s) => clamp(Math.floor((s - STERN) / L), 0, N - 1);
-  const ENGINES = [-14, 0, 14], BRIDGE = [STERN + 260, STERN + 520];
-  const deckGuns = [];           // where its guns are, to fire from while it is whole
+  const SLICES = 5, deckGuns = [], burning = [];                  // deckGuns: where its guns are, to fire from while it is whole; burning: its engines' plumes
+  // Its engines, each [x, y, r]: three in the middle, two in each side, which are left there dead.
+  const ENGINES = [[-XI * 0.62, -10, 8], [0, -10, 8], [XI * 0.62, -10, 8]], OUT = [[XI + 9, -4, 5.4], [XI + 20, 0, 4]], HOUSE = 15;
   const buildCore = (k, a, b) => {
-    const m = new Mass(7000 + k), g = new Mass(7100 + k);
-    along(a, b, (s0, s1) => { const q0 = blend(CORE, CORE_TIP, full(s0)), q1 = blend(CORE, CORE_TIP, full(s1)); for (let i = 0; i < 2; i++) shape(m, s0, q0[i], s1, q1[i], HULL); });
-    // Its deck: plates, guns, and amidships the bridge in tiers, with a mast.
-    for (let s = a; s < Math.min(b, BOW - TAPER); s += 10 + rnd() * 8) for (const x of [-20, -7, 7]) if (rnd() < 0.7) box(m, s + 0.3, s + 8, x, x + 12.6, 20, 20.3 + rnd() * 0.4, dim(HULL, 0.8 + rnd() * 0.5));
-    for (let s = a + 25; s < Math.min(b, BOW - TAPER) - 12; s += 55 + rnd() * 30) {
-      if (s > BRIDGE[0] - 15 && s < BRIDGE[1] + 15) continue;
-      const x = [-15, 0, 15][Math.floor(rnd() * 3)];
-      gun(m, g, s, x, 20.4, 7);
-      deckGuns.push([s + 10, x, 24]);
+    const H = new Armour(P), mine = (s) => sectionAt(s) === k;
+    for (let i = 0; i < SLICES; i++) {
+      const s0 = lerp(a, b, i / SLICES), s1 = lerp(a, b, (i + 1) / SLICES), q0 = blend(CORE, CORE_TIP, full(s0)), q1 = blend(CORE, CORE_TIP, full(s1));
+      const ends = { back: i ? null : k ? torn : C.hull, front: i < SLICES - 1 ? null : torn };
+      H.solid(s0, q0[0], s1, q1[0], C.low, { top: null, ...ends }); H.solid(s0, q0[1], s1, q1[1], C.deck, { side: null, under: null, ...ends });
     }
-    const b0 = Math.max(a, BRIDGE[0]), b1 = Math.min(b, BRIDGE[1]);
-    if (b1 > b0) {
-      along(b0, b1, (s0, s1) => {
-        box(m, s0, s1, -16, 16, 20, 26, dim(HULL, 1.2));
-        if (s0 >= BRIDGE[0] + 30 && s1 <= BRIDGE[1] - 20) box(m, s0, s1, -11, 11, 26, 31, dim(HULL, 1.35));
-        if (s0 >= BRIDGE[0] + 70 && s1 <= BRIDGE[1] - 60) box(m, s0, s1, -6, 6, 31, 35, dim(HULL, 1.5));
-      }, 10);
-      // Its front, facing the mech: lit windows in rows.
-      if (b0 === BRIDGE[0]) for (const [y, w] of [[23, 15], [28.5, 10]]) for (let x = -w; x < w - 1; x += 2.4) if (rnd() < 0.8) box(g, b0 + (y > 26 ? 30 : 0) - 0.06, b0 + (y > 26 ? 30 : 0), x, x + 1.6, y, y + 0.9, dim(ROOM, 0.6));
-      if (BRIDGE[0] + 150 > b0 && BRIDGE[0] + 150 < b1) {
-        const s = BRIDGE[0] + 150;
-        box(m, s - 0.8, s + 0.8, -0.8, 0.8, 35, 50, dim(STEEL, 0.6));
-        for (const y of [40, 45]) box(m, s - 0.4, s + 0.4, -7, 7, y, y + 0.6, dim(STEEL, 0.6));
-        box(g, s - 1.2, s + 1.2, -1.2, 1.2, 50, 52.4, RED);
-      }
+    // On its deck: tiers of windows up to a tower, two tall fins, and guns fore
+    // and aft; under its stern another fin. What is long is cut where the ship is.
+    const tier = (s0, s1, w, y0, y1, l) => {
+      const e0 = Math.max(a, s0), e1 = Math.min(b, s1); if (e1 <= e0) return;
+      for (let i = 0; i < 2; i++) H.solid(lerp(e0, e1, i / 2), rect(-w, w, y0, y1), lerp(e0, e1, (i + 1) / 2), rect(-w, w, y0, y1), l, { top: C.deck, under: null, back: i ? null : l, front: i ? l : null });
+    };
+    const T = STERN + 300;
+    tier(STERN + 130, STERN + 800, XI * 0.72, 20, 27.5, C.ports); tier(STERN + 200, STERN + 620, XI * 0.52, 27.5, 38.5, C.ports);
+    if (mine(T)) {
+      H.solid(T - 26, rect(-13, 13, 38.5, 60), T + 26, rect(-10, 10, 38.5, 60), C.ports, { under: null, top: C.deck }, [8, -6]);
+      H.block(T - 14, T + 14, -15, 15, 60, 65, C.trim); H.block(T - 14.3, T - 14, -13, 13, 61.6, 63.4, C.lamp, { front: null });
+      H.solid(T - 6, rect(-0.9, 0.9, 65, 98), T + 4, rect(-0.9, 0.9, 65, 98), C.steel, { under: null }, [4, -4]);
+      for (const [y, w] of [[78, 9], [88, 5]]) H.block(T - 3.2, T - 1.8, -w, w, y, y + 0.8, C.steel);
+      H.block(T - 1.6, T + 0.4, -1.1, 1.1, 98, 100, C.lamp);
     }
-    // Running lights down its deck's edges.
-    for (let s = a + 6; s < b - 2; s += 22) for (const x of [-XI + 1, XI - 1]) if (s < BOW - 30) box(g, s, s + 1.2, x - 0.6, x + 0.6, 20.2, 21, dim(RED, 0.7));
-    // Its stern: three engines, lit until it goes.
-    if (k === 0) {
-      for (const x of ENGINES) {
-        box(m, a - 9, a, x - 5.5, x + 5.5, -15.5, -4.5, dim(STEEL, 0.45));
-        box(m, a - 9.6, a - 9, x - 6.1, x + 6.1, -16.1, -3.9, dim(STEEL, 0.3));
-        box(g, a - 9.66, a - 9.6, x - 4.6, x + 4.6, -14.6, -5.4, ENGINE);
-      }
-      for (let y = -29; y < 18; y += 6 + rnd() * 3) for (let x = -XI + 1; x < XI - 6; x += 7 + rnd() * 6) {
-        if (y > -17 && y < -3 && x > -21 && x < 19) continue;
-        box(m, a - 0.5 - rnd() * 0.6, a, x, x + 5 + rnd() * 4, y, y + 3.5 + rnd() * 2, dim(HULL, 0.85 + rnd() * 0.4));
-      }
+    if (mine(STERN + 70)) for (const sd of [-1, 1]) H.solid(STERN + 14, rect(sd * 17 - 1.2, sd * 17 + 1.2, 19, 66), STERN + 104, rect(sd * 17 - 1.2, sd * 17 + 1.2, 19, 66), C.hull, { under: null }, [-16, -52]);
+    if (mine(STERN + 60)) H.solid(STERN + 24, rect(-1.4, 1.4, -72, -35), STERN + 60, rect(-1.4, 1.4, -72, -35), C.low, { top: null }, [-10, 36]);
+    for (const [s, z, dir] of [[STERN + 116, 11, -1], [STERN + 178, 9, -1], ...Array.from({ length: 8 }, (_, i) => [STERN + 836 + i * 40, 11, 1])]) if (mine(s) && s < BOW - TAPER) {
+      const y = s > STERN + 130 && s < STERN + 800 ? 27.5 : 20;
+      yard.turret(H, C, s, 0, y, z, dir); deckGuns.push([s + dir * 1.8 * z, 0, y + 0.45 * z]);
     }
+    for (let s = a + 6; s < b - 2; s += 22) if (s < BOW - TAPER) for (const x of [-XI + 1, XI - 1]) H.block(s, s + 1.2, x - 0.5, x + 0.5, 20, 20.8, C.lamp, { under: null });
     const grp = new THREE.Group();
-    grp.add(m.mesh(solidMat), g.mesh(glowMat));
+    // Its stern: the engines' housing, standing out of a wall of windows and works; lit until it goes.
+    if (k === 0) {
+      const W = XI * 0.97;
+      H.block(a - HOUSE, a + 1, -W, W, -21, 1, C.hull, { front: null, top: C.deck, under: C.low });
+      H.block(a - HOUSE - 0.4, a - HOUSE, -W, W, 1.6, 2.4, C.trim); H.block(a - 0.9, a, -W, W, 5, 16.5, C.ports, { front: null }); H.block(a - 1.4, a, -W, W, -29, -22, C.works, { front: null });
+      for (const [x, y, r] of ENGINES) { yard.cone(H, C, a - HOUSE - 2, x, y, r, -1); yard.fire(H, C, a - HOUSE - 2, x, y, r, -1, 150, 'theirs', burning); }
+      for (const sd of [-1, 1]) for (const [x, y, r] of OUT) yard.fire(H, C, a - 5, sd * x, y, r, -1, 70, 'theirs', burning);
+      grp.add(fleet.flames(burning));
+    }
+    const mesh = H.mesh(outer); grp.add(mesh);
     scene.add(grp);
     return grp;
   };
@@ -148,66 +181,39 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   // --- Each side, a section at a time: its hull, and its inside where the
   // middle was cut from it, which faces the way once it has gone.
   const buildSide = (k, sd, a, b) => {
-    const m = new Mass(5000 + k * 2 + (sd > 0 ? 1 : 0)), g = new Mass(6000 + k * 2 + (sd > 0 ? 1 : 0)), X = (x) => sd * x, fires = [];
-    const end = Math.min(b, BOW - TAPER);
-    along(a, b, (s0, s1) => { const q0 = blend(FULL, TIP, full(s0), sd), q1 = blend(FULL, TIP, full(s1), sd); for (let i = 0; i < 3; i++) shape(m, s0, q0[i], s1, q1[i], HULL); });
-    // Outside: armour down its beam, the stripe of their colour, ports, running lights; guns on its deck.
-    for (let s = a; s < end;) {
-      const e = Math.min(s + 8 + rnd() * 10, end);
-      for (const [y0, y1] of [[-11.4, -2.2], [-1.8, 7.4]]) if (rnd() < 0.85) box(m, s + 0.3, e - 0.3, X(XO), X(XO + 0.45 + rnd() * 0.4), y0, y1, dim(HULL, 0.8 + rnd() * 0.5));
-      s = e;
+    const H = new Armour(P), X = (x) => sd * x, fires = [], end = Math.min(b, BOW - TAPER);
+    // Part of a band of its hull, from v0 to v1 of the way up it.
+    const part = (q, v0, v1) => [0, 1].flatMap((i) => [v0, v1].map((v) => [i, v])).sort((m, n) => m[1] - n[1] || m[0] - n[0]).map(([i, v]) => [lerp(q[i][0], q[i + 2][0], v), lerp(q[i][1], q[i + 2][1], v)]);
+    for (let i = 0; i < SLICES; i++) {
+      const s0 = lerp(a, b, i / SLICES), s1 = lerp(a, b, (i + 1) / SLICES), q0 = blend(FULL, TIP, full(s0), sd), q1 = blend(FULL, TIP, full(s1), sd);
+      const ends = { left: null, top: null, under: null, back: i ? null : k ? torn : C.hull, front: i < SLICES - 1 ? null : torn };
+      H.solid(s0, q0[0], s1, q1[0], C.low, { ...ends, under: C.low });
+      for (const [v0, v1, l] of [[0, 0.3, C.hull], [0.3, 0.38, C.trim], [0.38, 1, C.ports]]) H.solid(s0, part(q0[1], v0, v1), s1, part(q1[1], v0, v1), l, ends);
+      H.solid(s0, q0[2], s1, q1[2], C.ports, { ...ends, top: C.deck });
     }
-    along(a, end, (s0, s1) => { box(m, s0, s1, X(XO), X(XO + 1), 7.6, 8.6, PAINT); box(m, s0, s1, X(XO), X(XO + 1), -12.6, -11.6, CHAR); }, 16);
-    for (let s = a + 3; s < end - 3; s += 5) if (rnd() < 0.35) box(g, s, s + 1.6, X(XO + 0.9), X(XO + 0.95), 2.4, 3.2, dim(ROOM, 0.5));
-    for (let s = a + 10; s < end - 2; s += 26) box(g, s, s + 1.2, X(XI + 19.4), X(XI + 20.4), 20.1, 20.9, dim(RED, 0.7));
-    for (let s = a + 30 + rnd() * 30; s < end - 12; s += 70 + rnd() * 40) if (rnd() < 0.65) gun(m, g, s, X(XI + 10), 20, 5);
-    // Inside: dark, its decks reaching out over the gap, torn, some edges hot,
-    // cables hanging; bulkheads between rooms, some lit, some red, most dark.
-    along(a, b, (s0, s1) => {
-      const [lo0, hi0] = span(s0), [lo1, hi1] = span(s1);
-      shape(m, s0, [[X(XI - 0.2), lo0 + 0.6], [X(XI), lo0 + 0.6], [X(XI - 0.2), hi0 - 0.6], [X(XI), hi0 - 0.6]], s1, [[X(XI - 0.2), lo1 + 0.6], [X(XI), lo1 + 0.6], [X(XI - 0.2), hi1 - 0.6], [X(XI), hi1 - 0.6]], CHAR);
-    });
-    for (const y of DECKS) {
-      for (let s = a + rnd() * 4; s < b - 2;) {
-        const e = Math.min(b - 0.5, s + 5 + rnd() * 20), [lo, hi] = span(s);
-        if (y > lo + 1 && y < hi - 1) {
-          const d = 1.5 + rnd() * 4.5;
-          box(m, s, e, X(XI - d), X(XI), y - 0.3, y + 0.3, DECK);
-          if (rnd() < 0.3) box(g, s, e, X(XI - d - 0.06), X(XI - d + 0.05), y - 0.42, y + 0.42, dim(HOT, 0.3 + rnd() * 0.5));
-          if (rnd() < 0.3) { const c = s + rnd() * (e - s), h = 1.5 + rnd() * 4; box(m, c, c + 0.25, X(XI - d + 0.2), X(XI - d + 0.45), y - 0.35 - h, y - 0.35, CHAR); }
-        }
-        s = e + rnd() * 6;
-      }
+    // Outside: sponsons out of its beam, each with a gun; guns and running lights on its deck.
+    for (let s = a + 18; s < end - 20; s += 48) if (rnd() < 0.8) {
+      const q = [[X(XO - 1), -9], [X(XO + 5), -7], [X(XO - 1), -1], [X(XO + 5), -1]];
+      H.solid(s - 11, q, s + 11, q, C.hull, { left: null, top: C.deck }, [3, -3]); yard.turret(H, C, s, X(XO + 1.5), -1, 5);
     }
-    for (let i = 0; i < DECKS.length - 1; i++) {
-      const yb = DECKS[i] + 0.35, yt = DECKS[i + 1] - 0.35;
-      for (let s = a; s < b - 3;) {
-        const e = Math.min(b, s + 8 + rnd() * 14), [lo, hi] = span(s);
-        if (yb > lo && yt < hi) {
-          const r = rnd();
-          if (r < 0.16) { box(g, s + 0.4, e - 0.4, X(XI - 0.24), X(XI - 0.22), yb + 0.4, yt - 0.4, dim(EMBER, 0.025 + rnd() * 0.035)); box(g, s + 1, e - 1, X(XI - 1.6), X(XI - 0.3), yt - 0.45, yt - 0.36, dim(ROOM, 0.5)); }
-          else if (r < 0.22) box(g, s + 0.4, e - 0.4, X(XI - 0.24), X(XI - 0.22), yb + 0.4, yt - 0.4, dim(ALARM, 0.14));
-          if (rnd() < 0.5) box(m, e - 0.2, e + 0.2, X(XI - 0.5 - rnd() * 1.5), X(XI), yb, yt, INNER);
-        }
-        s = e;
-      }
+    for (let s = a + 10; s < end - 2; s += 26) H.block(s, s + 1.2, X(XI + 19) - 0.5, X(XI + 19) + 0.5, 20, 20.8, C.lamp, { under: null });
+    for (let s = a + 34; s < end - 12; s += 52) if (rnd() < 0.7) yard.turret(H, C, s, X(XI + 9), 20, 6.5);
+    // Inside: its decks, and the rooms on them. Where one section broke from the next, it is hot.
+    const put = (s, y, d) => { const f = full(s), [lo, hi] = span(s); return [s, X(XI + d * lerp(0.35, 1, f)), lerp(lo, hi, (y + 31) / 51)]; };
+    const heat = (s) => 0.02 + 0.3 * Math.max(0, 1 - Math.min(s - a, b - s) / 16);
+    H.quad(put(a, -31, 0), put(b, -31, 0), put(b, DECKS[0], 0), put(a, DECKS[0], 0), torn, put((a + b) / 2, -29, 9));
+    rooms(H, put, a, b, DECKS, DEEP, [7, 24], k % 3 === 1 ? 0.16 : 0.08, 0.03);
+    for (const y of DECKS.slice(0, -1)) edge(H, put, a, b, y, 0.6, 2.4, lip, heat, 6);
+    edge(H, put, a, b, -30.6, 0.8, 3.5, C.low, heat, 7); edge(H, put, a, b, 19.6, 0.8, 4, C.deck, heat, 7);
+    for (let i = 0; i < 9; i++) {                       // pipes and cables left hanging out of it
+      const s = lerp(a + 3, b - 3, rnd()), y = DECKS[1 + Math.floor(rnd() * 5)] - 0.3, d = -1 - rnd() * 2, l = 2 + rnd() * 5;
+      H.bar(put(s, y, 1), put(s + rnd(), y - 0.4, d), 0.16, C.steel); H.bar(put(s + rnd(), y - 0.4, d), put(s + (rnd() - 0.5) * 3, y - l, d - rnd()), 0.16, C.gun);
     }
-    // Where it broke from the section before: a hot line down the cut, here and there.
-    if (k > 0) { const [lo, hi] = span(a); let y = lo + 1; while (y < hi - 2) { const h = 2 + rnd() * 8; if (rnd() < 0.5) box(g, a - 0.15, a + 0.15, X(XI - 0.5), X(XI + 0.4), y, Math.min(hi - 1, y + h), dim(HOT, 0.35)); y += h + rnd() * 4; } }
-    // Its stern: plated, and two engines each side, dead, their bells still hot at the rim.
-    if (k === 0) {
-      for (let y = -29; y < 18; y += 5 + rnd() * 3) for (let x = XI + 1; x < XO - 4; x += 6 + rnd() * 5) if (rnd() < 0.75) box(m, a - 0.4 - rnd() * 0.5, a, X(x), X(x + 4 + rnd() * 3), y, y + 3 + rnd() * 2, dim(HULL, 0.8 + rnd() * 0.45));
-      for (const [x, y, r] of [[XI + 9, -6, 4.5], [XI + 19, -15, 3.5]]) {
-        box(m, a - 6, a, X(x - r), X(x + r), y - r, y + r, dim(STEEL, 0.45));
-        box(m, a - 6.05, a - 5.6, X(x - r + 0.6), X(x + r - 0.6), y - r + 0.6, y + r - 0.6, CHAR);
-        for (const [x0, x1, y0, y1] of [[x - r + 0.3, x + r - 0.3, y - r + 0.3, y - r + 0.6], [x - r + 0.3, x + r - 0.3, y + r - 0.6, y + r - 0.3], [x - r + 0.3, x - r + 0.6, y - r + 0.3, y + r - 0.3], [x + r - 0.6, x + r - 0.3, y - r + 0.3, y + r - 0.3]]) box(g, a - 6.08, a - 6.02, X(x0), X(x1), y0, y1, dim(HOT, 0.4));
-      }
-    }
-    // Fires inside it.
-    for (let i = 0; i < 3; i++) { const s = a + 6 + rnd() * (L - 12), [lo, hi] = span(s), y = DECKS.filter((q) => q > lo + 2 && q < hi - 2)[Math.floor(rnd() * 4)]; if (y !== undefined) fires.push({ s, x: X(XI - 1.2), y: y + 1.4, size: 0.8 + rnd() * 1.2 }); }
+    if (k === 0) for (const [x, y, r] of OUT) yard.cone(H, C, a - 5, X(x), y, r, -1);         // its engines, dead once it has gone
+    for (let i = 0; i < 3; i++) fires.push({ s: a + 6 + rnd() * (L - 12), y: DECKS[1 + Math.floor(rnd() * 4)] + 1.4, size: 0.8 + rnd() * 0.8 });
+    for (const f of fires) { const q = put(f.s, f.y, 1.5); f.x = q[1]; f.y = q[2]; }
     const grp = new THREE.Group();
-    grp.matrixAutoUpdate = false;
-    for (const mesh of [m.mesh(solidMat), g.mesh(glowMat)]) { mesh.frustumCulled = true; grp.add(mesh); }
+    grp.matrixAutoUpdate = false; grp.add(H.mesh(outer));
     scene.add(grp);
     return { sd, grp, fires, out: 0.7 + rnd() * 0.6, roll: 0.5 + rnd(), yaw: -0.08 + rnd() * 0.28, up: sd * (0.2 + rnd() * 0.4) - 0.4 + rnd() * 0.8 };
   };
@@ -223,7 +229,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
   // middle within its box. A chunk with a turret on it holds still.
   const fires = [];              // fires on the chunks, for space.js to burn: { s, x, y, size }
   const pieces = stage.obstacles.filter((o) => WRECK_LOOKS.includes(o.look)).map((o, i) => {
-    const m = new Mass(8000 + i), g = new Mass(8500 + i);
+    const m = new Mass(8000 + i), g = new Mass(8500 + i), H = new Armour(P), bare = o.look === 'girder';
     const sc = (o.s0 + o.s1) / 2, xc = (o.x0 + o.x1) / 2, yc = (o.y0 + o.y1) / 2;
     let spin = 0, sway = 0;
     if (o.look === 'girder') {
@@ -243,53 +249,35 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
       }
       spin = (0.18 + rnd() * 0.25) * (rnd() < 0.5 ? -1 : 1);
     } else if (o.look === 'hulk') {
-      // A chunk of the middle: a shell of armour round it, the face it shows
-      // the mech torn open, its decks and bulkheads in the dark behind, a fire
-      // or two inside; its edges ragged, scorched, hot here and there.
-      const s0 = o.s0 + 0.25, s1 = o.s1 - 0.25, x0 = o.x0 + 0.25, x1 = o.x1 - 0.25, y0 = o.y0 + 0.25, y1 = o.y1 - 0.25, T = 0.7, back = s0 + 1.6;
-      const sd = xc < 0 ? -1 : 1, xo = sd > 0 ? x1 : x0;        // its outer hull faces away from the way
-      // The shell, in plates whose front edges do not line up.
-      const plates = (n, a, b, put) => { for (let i = 0; i < n; i++) put(lerp(a, b, i / n), lerp(a, b, (i + 1) / n), s0 + rnd() * 0.9); };
-      plates(3, x0, x1, (a, b, f) => box(m, f, s1, a, b, y1 - T, y1, dim(HULL, 0.85 + rnd() * 0.35)));
-      plates(3, x0, x1, (a, b, f) => box(m, f, s1, a, b, y0, y0 + T, dim(HULL, 0.7 + rnd() * 0.3)));
-      plates(2, y0 + T, y1 - T, (a, b, f) => box(m, f, s1, x0, x0 + T, a, b, dim(HULL, 0.8 + rnd() * 0.35)));
-      plates(2, y0 + T, y1 - T, (a, b, f) => box(m, f, s1, x1 - T, x1, a, b, dim(HULL, 0.8 + rnd() * 0.35)));
-      box(m, back, s1, x0 + T, x1 - T, y0 + T, y1 - T, CHAR);
-      // Its armour outside, and their stripe; a scorch across the top.
-      for (let s = s0 + 1; s < s1 - 1;) { const e = Math.min(s1 - 0.5, s + 2.5 + rnd() * 4); box(m, s + 0.15, e - 0.15, xo, xo + sd * 0.14, y0 + 0.8, y1 - 0.8, dim(HULL, 0.9 + rnd() * 0.5)); s = e; }
-      box(m, s0 + 1, s1 - 0.6, xo + sd * 0.1, xo + sd * 0.2, yc + 0.6, yc + 1.4, PAINT);
-      box(m, s0 + 0.5, s0 + 0.5 + (s1 - s0) * (0.3 + rnd() * 0.3), x0 + (x1 - x0) * rnd() * 0.4, x1 - (x1 - x0) * rnd() * 0.4, y1, y1 + 0.03, CHAR);
-      // Inside: decks reaching out to the tear, bulkheads between, rooms dark but for one or two.
-      const lips = [];
-      for (let y = y0 + T + 2 + rnd(); y < y1 - T - 1.2; y += 2.6 + rnd() * 1.2) { lips.push(y); box(m, s0 + rnd() * 0.5, back, x0 + T, x1 - T, y, y + 0.25, dim(DECK, 1.6)); }
-      for (let x = x0 + T + 1.5 + rnd() * 2; x < x1 - T - 1; x += 2.5 + rnd() * 3) box(m, s0 + 0.4 + rnd() * 0.8, back, x, x + 0.25, y0 + T, y1 - T, dim(RIB, 0.6));
-      const rows = [y0 + T, ...lips, y1 - T];
-      for (let r = 0; r < rows.length - 1; r++) for (let x = x0 + T; x < x1 - T - 0.8;) {
-        const w = Math.min(x1 - T - x, 1.8 + rnd() * 3), c = rnd();
-        if (c < 0.22) box(g, back - 0.03, back, x + 0.2, x + w - 0.2, rows[r] + 0.35, rows[r + 1] - 0.15, dim(EMBER, 0.05 + rnd() * 0.08));
-        else if (c < 0.27) box(g, back - 0.03, back, x + 0.2, x + w - 0.2, rows[r] + 0.35, rows[r + 1] - 0.15, dim(ALARM, 0.12));
-        x += w;
-      }
-      // Hot where it tore, in stretches, not all the way round.
-      for (const [a, b, run] of [[x0, x1, (u, v) => box(g, s0 - 0.04, s0 + 0.4, u, v, y1 - 0.12, y1 + 0.02, dim(HOT, 0.45 + rnd() * 0.4))], [x0, x1, (u, v) => box(g, s0 - 0.04, s0 + 0.4, u, v, y0 - 0.02, y0 + 0.12, dim(HOT, 0.3 + rnd() * 0.3))], [y0, y1, (u, v) => box(g, s0 - 0.04, s0 + 0.4, x0 - 0.02, x0 + 0.12, u, v, dim(HOT, 0.3 + rnd() * 0.4))], [y0, y1, (u, v) => box(g, s0 - 0.04, s0 + 0.4, x1 - 0.12, x1 + 0.02, u, v, dim(HOT, 0.3 + rnd() * 0.4))]]) {
-        for (let u = a + rnd() * 2; u < b - 0.5;) { const v = Math.min(b, u + 0.8 + rnd() * 2.5); if (rnd() < 0.45) run(u, v); u = v + 0.5 + rnd() * 3; }
-      }
-      fires.push({ s: back - 0.5, x: lerp(x0 + T, x1 - T, 0.2 + rnd() * 0.6), y: rows[Math.floor(rnd() * (rows.length - 1))] + 0.6, size: 0.6 + rnd() * 0.4 });
+      // A chunk of the middle: armour round it, the face it shows the mech torn
+      // open on its decks and rooms, a fire in one; its edges ragged, and hot
+      // here and there.
+      const s0 = o.s0 + 1.1, s1 = o.s1 - 0.25, x0 = o.x0 + 0.3, x1 = o.x1 - 0.3, y0 = o.y0 + 0.3, y1 = o.y1 - 0.3;
+      const put = (x, y, d) => [s0 + d, x, y], aside = (y, x, d) => [s0 + d, x, y], heat = () => 0.22, deep = Math.min(6, (s1 - s0) * 0.7);
+      H.block(s0, s1, x0, x1, y0, y1, shell, { back: null, left: dead, right: dead, front: torn });
+      // Plates that stand off it, and their stripe.
+      for (const x of [x0, x1]) { const w = x === x0 ? -0.2 : 0.2; for (let s = s0 + 0.6; s < s1 - 2;) { const e = Math.min(s1 - 0.4, s + 2 + rnd() * 4); if (rnd() < 0.6) { const b = lerp(y0, y1, rnd() * 0.5) + 0.3; H.block(s, e - 0.2, Math.min(x, x + w), Math.max(x, x + w), b, Math.min(y1 - 0.3, b + 2 + rnd() * 3), rnd() < 0.25 ? C.trim : shell); } s = e; } }
+      for (let x = x0 + 0.5; x < x1 - 2;) { const e = Math.min(x1 - 0.4, x + 2 + rnd() * 4); for (const [y, h] of [[y1, 0.2], [y0 - 0.2, 0.2]]) if (rnd() < 0.55) { const a = s0 + 0.5 + rnd() * 2; H.block(a, Math.min(s1 - 0.3, a + 3 + rnd() * 4), x, e - 0.2, y, y + h, shell); } x = e; }
+      const n = Math.max(2, Math.round((y1 - y0) / 3.6)), rows = Array.from({ length: n + 1 }, (_, i) => (i === 0 ? y0 + 0.4 : i === n ? y1 - 0.4 : lerp(y0, y1, i / n) + (rnd() - 0.5) * 0.8));
+      rooms(H, put, x0 + 0.4, x1 - 0.4, rows, deep, [3, 6.5]);
+      for (const y of rows.slice(1, -1)) edge(H, put, x0 + 0.4, x1 - 0.4, y, 0.26, 0.8, lip, () => 0.03);
+      for (const y of [y0 + 0.2, y1 - 0.2]) edge(H, put, x0, x1, y, 0.4, 0.85, shell, heat);
+      for (const x of [x0 + 0.2, x1 - 0.2]) edge(H, aside, y0, y1, x, 0.4, 0.85, shell, heat);
+      fires.push({ s: s0 + 1.4, x: lerp(x0, x1, 0.2 + rnd() * 0.6), y: rows[Math.floor(rnd() * n)] + 0.7, size: 0.6 + rnd() * 0.4 });
       sway = stage.spawns.some((q) => q.type === 'turret' && q.s >= o.s0 && q.s <= o.s1 && q.x > o.x0 - 1 && q.x < o.x1 + 1 && q.y > o.y0 - 1 && q.y < o.y1 + 1) ? 0 : 1;
     } else {
-      // A plate of armour: its face to the mech, ribs behind, a torn edge hot.
-      const t = 0.4, x0 = o.x0 + 0.4, x1 = o.x1 - 0.4, y0 = o.y0 + 0.4, y1 = o.y1 - 0.4;
-      box(m, sc - t, sc + t, x0, x1, y0, y1, dim(HULL, 1.2 + rnd() * 0.3));
-      box(m, sc - t - 0.05, sc - t, x0 + 0.2, x1 - 0.2, yc - 0.06, yc + 0.06, CHAR);
-      if (rnd() < 0.5) box(m, sc - t - 0.05, sc - t, x0 + 0.2, x1 - 0.2, y0 + 0.8, y0 + 1.6, PAINT);
-      for (const x of [x0 + 1.2, xc - 0.25, x1 - 1.7]) box(m, sc + t, sc + t + 0.7, x, x + 0.5, y0 + 0.4, y1 - 0.4, RIB);
-      for (let x = x0 + rnd(); x < x1 - 0.5;) { const v = Math.min(x1, x + 0.8 + rnd() * 2.5); if (rnd() < 0.55) box(g, sc - t - 0.05, sc + t + 0.05, x, v, y1 - 0.15, y1, dim(HOT, 0.5 + rnd() * 0.4)); x = v + 0.4 + rnd() * 2; }
-      for (let y = y0 + rnd(); y < y1 - 0.5;) { const v = Math.min(y1, y + 0.8 + rnd() * 2); if (rnd() < 0.45) box(g, sc - t - 0.05, sc + t + 0.05, x0, x0 + 0.15, y, v, dim(HOT, 0.3 + rnd() * 0.3)); y = v + 0.4 + rnd() * 2; }
+      // A plate of armour: its face to the mech, ribs behind, two edges torn and hot.
+      const x0 = o.x0 + 0.4, x1 = o.x1 - 0.4, y0 = o.y0 + 0.4, y1 = o.y1 - 0.4, s0 = sc - 0.4, s1 = sc + 0.4;
+      H.block(s0, s1, x0, x1, y0, y1, shell);
+      if (rnd() < 0.5) H.block(s0 - 0.1, s0, x0 + 0.2, x1 - 0.2, y0 + 0.8, y0 + 1.6, C.trim, { front: null });
+      H.block(s0 - 0.16, s0, lerp(x0, x1, 0.12 + rnd() * 0.2), lerp(x0, x1, 0.55 + rnd() * 0.3), yc + 0.3, y1 - 0.7, shell, { front: null });
+      for (const x of [x0 + 1.2, xc - 0.25, x1 - 1.7]) H.block(s1, s1 + 0.7, x, x + 0.5, y0 + 0.4, y1 - 0.4, C.steel, { back: null });
+      edge(H, (u, s, d) => [s, u, y1 - 0.02 - d], x0, x1, sc, 0.8, 0.36, shell, () => 0.3); edge(H, (u, s, d) => [s, x0 + 0.02 + d, u], y0, y1, sc, 0.8, 0.36, shell, () => 0.25);
       sway = 1.6;
     }
     const grp = new THREE.Group();
     grp.matrixAutoUpdate = false; grp.visible = false;
-    grp.add(m.mesh(solidMat), g.mesh(glowMat));
+    grp.add(...(bare ? [m.mesh(solidMat), g.mesh(glowMat)] : [H.mesh(close)]));
     scene.add(grp);
     const F = placeAt(sc, xc, yc, new THREE.Matrix4());
     return { o, grp, F, Fi: F.clone().invert(), k: sectionAt(sc), spin, sway, phase: rnd() * 6.28 };
@@ -334,7 +322,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
 
   // --- Each picture -----------------------------------------------------------------------
   let T0 = null, fx = null;      // T0: when the cue was passed, null while it is whole; fx: the effects, each picture
-  const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), C = new THREE.Color();
+  const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), TINT = new THREE.Color();
   const sinceOf = (k, t) => t - (LANCES + k * RIPPLE);
   const blast = (sec) => {
     const first = sec.k === 0;
@@ -382,7 +370,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
     }
     // While whole: its engines lit, and its guns firing back down the line.
     if (T0 === null && !arena && dt > 0 && STERN - p.s < 2600) {
-      for (const x of ENGINES) fx.glow(world(STERN - 11, x, -10, V), 18, BURN, 0.4);
+      for (const [x, y, r] of ENGINES) fx.glow(world(STERN - HOUSE - 8, x, y, V), 2.2 * r, BURN, 0.22);
       if (Math.random() < dt * 4 && deckGuns.length) {
         const g = deckGuns[Math.floor(Math.random() * deckGuns.length)];
         world(...g, V);
@@ -409,7 +397,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
         world(f.s + f.vs * u, f.x + f.vx * u, f.y + f.vy * u, V);
         Q.setFromAxisAngle(f.axis, f.w * u);
         M.compose(V, Q, S.setScalar(f.size));
-        if (hot) { embers.setMatrixAt(e, M); embers.setColorAt(e, C.setRGB(...HOT).multiplyScalar(0.9 * (1 - u / 9))); e++; }
+        if (hot) { embers.setMatrixAt(e, M); embers.setColorAt(e, TINT.setRGB(...HOT).multiplyScalar(0.9 * (1 - u / 9))); e++; }
         else chunks.setMatrixAt(n++, M);
       }
     }
