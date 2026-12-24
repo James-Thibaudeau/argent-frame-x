@@ -702,7 +702,10 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // An arena that is a place apart: while the mech is in it, nothing of what
   // the path ran through is to be seen, but what is marked as seen from both
   // (userData.both: stage 6's stones, ahead of the lift-off).
-  const outside = scene.children.filter((o) => !before.has(o) && !o.userData.both);
+  // Its lamps are put out, not hidden: how many lights there are is part of
+  // every shader, so one hidden has them all made again, there and then.
+  const outside = scene.children.filter((o) => !before.has(o) && !o.userData.both && !o.isLight);
+  const spots = scene.children.filter((o) => !before.has(o) && o.isPointLight);
   const apart = plazaAt && plazaAt.arena.look;
   const plaza = apart === 'plaza' ? buildPlaza({ scene, stage: plazaAt, renderer, lights, tools, Mass, approach: stage.look === 'city' ? 620 : 0 })
     : apart === 'storm' ? buildStorm({ scene, stage: plazaAt, renderer, lights, tools, Mass, solidMat, glowMat })
@@ -731,6 +734,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     if (core) core.frame(sim, dt, camera, fx, show);
     if (!plaza) return;
     const inside = plaza.frame(sim, dt, camera, fx, show);
+    if (inside) for (const o of spots) o.intensity = 0;
     if (inside && !hidden) { hidden = outside.filter((o) => o.visible); for (const o of hidden) o.visible = false; }
     else if (!inside && hidden) { for (const o of hidden) o.visible = true; hidden = null; }
   }
