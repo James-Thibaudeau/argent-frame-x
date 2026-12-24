@@ -30,6 +30,7 @@ import * as THREE from 'three';
 
 import { bladePose } from '../blade.js';
 import { FRONT, TALL, NOISE, seeded, canvas, paintFronts, paintPaving, paintStone, makeRain } from './plaza.js';
+import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
 import { Towers, windowMaterial, PUNCHED, GLASS, FLATS, BANDS } from './towers.js';
 
 const TAU = Math.PI * 2;
@@ -131,7 +132,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     return chunks[k] || (chunks[k] = {
       k, stone: sides(() => new Mass(50 + k)), tar: sides(() => new Mass(58 + k)), glow: sides(() => new Mass(53 + k)), towers: sides(() => new Towers()),
       beacons: new Mass(), wreck: new Mass(56), hot: new Mass(57),
-      walls: { pos: [], uv: [], nor: [], at: [], index: [] }, road: { pos: [], uv: [], nor: [], at: [], index: [] },
+      walls: { pos: [], uv: [], nor: [], at: [], along: [], index: [] }, road: { pos: [], uv: [], nor: [], at: [], index: [] },
       pool: { pos: [], col: [], at: [] }, embers: { pos: [], col: [], at: [] },
     });
   };
@@ -197,7 +198,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
         const n = Math.min(last, s + DS), x0 = side * front(s), x1 = side * front(n), y0 = street(s), y1 = street(n), k = walls.pos.length / 3;
         const pa = P(s, x0, y0), pb = P(n, x1, y1), pc = P(n, x1, y1 + TALL), pd = P(s, x0, y0 + TALL), q = P(s, 0, y0), r = P(s, -side, y0);
         for (let i = 0; i < 3; i++) N0[i] = r[i] - q[i];
-        for (const [pt, u, v, w] of [[pa, uOf(s, side), 0, s], [pb, uOf(n, side), 0, n], [pc, uOf(n, side), 1, n], [pd, uOf(s, side), 1, s]]) { walls.pos.push(...pt); walls.uv.push(u, v); walls.nor.push(...N0); walls.at.push(w, side); }
+        const long = Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]) * -side, along = pa.map((v, i) => (pb[i] - v) / long);     // the way the picture goes
+        for (const [pt, u, v, w] of [[pa, uOf(s, side), 0, s], [pb, uOf(n, side), 0, n], [pc, uOf(n, side), 1, n], [pd, uOf(s, side), 1, s]]) { walls.pos.push(...pt); walls.uv.push(u, v); walls.nor.push(...N0); walls.at.push(w, side); walls.along.push(...along); }
         walls.index.push(...(side < 0 ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2]));
         // A ledge over the shops, another high up.
         const heap = stoneAt(s, side);
@@ -543,11 +545,14 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   };
   const wallMat = new THREE.MeshStandardMaterial({ map: texture(fronts.map), emissiveMap: texture(fronts.lit), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 1.25, roughness: 0.42, metalness: 0.2 });
   wallMat.userData.finish = { kind: 'stone', bump: 0.3, scale: 0.42 };      // fine grain: it is seen close to and lit from along it
+  const tables = frontTables(fronts.rooms);
   wallMat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAt; varying vec2 vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOn = aAt;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vOn;\n${NOISE}\n${LIT}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ctLit(vOn.x, vOn.y);');
+    Object.assign(sh.uniforms, shared, tables, { uFine: FINE });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aAt; varying vec2 vOn;\n${RAY_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvOn = aAt;\n${RAY_VERT}`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vOn;\n${NOISE}\n${LIT}\n${ROOMS}\n${frontRooms(ROUND, TALL)}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat ctGlass; vec4 ctRooms = ctFronts(vMapUv, vRay, diffuseColor.rgb, ctGlass);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = mix(totalEmissiveRadiance, ctRooms.rgb, ctRooms.a) * ctLit(vOn.x, vOn.y);');
+    glazed(sh);
   };
   const towerMat = windowMaterial(shared, LIT, NOISE);
   // Lamps and the pools under them: on the grid by their own place on it. The
@@ -619,6 +624,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     if (q.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(q.uv, 2));
     if (q.col) g.setAttribute('color', new THREE.Float32BufferAttribute(q.col, 3));
     if (q.at && n) g.setAttribute('aAt', new THREE.Float32BufferAttribute(q.at, n));
+    if (q.along) g.setAttribute('aLong', new THREE.Float32BufferAttribute(q.along, 3));
     if (q.index) g.setIndex(q.index);
     return g;
   };
@@ -739,6 +745,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     clock += dt;
     cutAt(p.s);
     shared.uCut.value.set(cut.ring, cut.from, cut.to); shared.uTime.value = clock % 1000;
+    tellFine();
     for (const q of stretches) q.g.visible = q.s1 > p.s + SEEN[0] && q.s0 < p.s + SEEN[1];
     // Round the mech, how much of the city's light there is.
     lit = lerp(lit, (on(p.s + 10) + on(p.s + 60) + on(p.s + 130)) / 3, ease(dt > 0 ? 5 : 1e3, dt || 1));

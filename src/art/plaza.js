@@ -92,8 +92,16 @@ export function paintFronts() {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (rnd() < 0.5 || (i === 0 && j % 3 === 0)) g.fillRect(x + i * c * ux, PY - (y + (j + 0.8) * c) * uy, c * 0.82 * ux, c * 0.62 * uy);
   };
 
+  // Where every window and shop is, for the rooms behind them (rooms.js): a row
+  // of a lot's windows and a row of shops, along the picture in metres, and a
+  // small picture with a dot to each window, the colour of its light.
+  const N = 1024, WIDE = 256, HIGH = 32, lots = new Float32Array(N * 8), panes = new Uint8Array(WIDE * HIGH * 4);
+  const note = (row, from, to, ...what) => { for (let i = Math.max(0, Math.floor(from / PX * N)); i < Math.min(N, to / PX * N); i++) lots.set(what, (row * N + i) * 4); };
+  let column = 0, shops = 0;
+
   for (const lot of LOTS) {
     const x0 = lot.a0 / Math.PI * PX, x1 = lot.a1 / Math.PI * PX, w = x1 - x0;
+    const windows = [], over = [];                                // this one's windows, and what is hung over them
     const base = [[0.16, 0.19, 0.24], [0.27, 0.24, 0.22], [0.2, 0.21, 0.23], [0.3, 0.28, 0.25]][lot.style];
     rect(map, x0, 0, w, TALL, css(base));
     // Rain and soot run down it.
@@ -101,15 +109,20 @@ export function paintFronts() {
     const cool = ['#9cc4ea', '#b6d6f2', '#7fa8d8'], warm = ['#ffcf8a', '#ffb765', '#ffe0ac', '#f7a24e'];
     const window_ = (x, y, ww, hh, on, set) => {
       rect(map, x, y, ww * ux, hh, css([0.05, 0.06, 0.08]));
+      const one = { x, y, w: ww * ux, h: hh, col: [0, 0, 0] };
+      windows.push(one);
       if (!on) return;
-      lit.globalAlpha = 0.25 + rnd() * 0.6;
-      rect(lit, x, y, ww * ux, hh, set[Math.floor(rnd() * set.length)]);
+      const strong = lit.globalAlpha = 0.25 + rnd() * 0.6, col = set[Math.floor(rnd() * set.length)];
+      rect(lit, x, y, ww * ux, hh, col);
+      one.col = [1, 3, 5].map((k) => parseInt(col.slice(k, k + 2), 16) * strong);
       // Something stands in some of them.
       if (rnd() < 0.4) { lit.globalAlpha = 0.6; rect(lit, x + rnd() * ww * 0.6 * ux, y, ww * 0.35 * ux, hh * (0.3 + rnd() * 0.5), '#000'); }
       lit.globalAlpha = 1;
     };
     const grid = (pitchX, pitchY, ww, hh, share, set, runs) => {
       const n = Math.max(1, Math.floor((w / ux - 2) / pitchX)), off = (w / ux - n * pitchX) / 2 + (pitchX - ww) / 2;
+      note(0, x0, x1, (x0 / ux) + (w / ux - n * pitchX) / 2, n, lot.style, column);
+      lot.row = n;
       for (let y = 10; y < TALL - 3; y += pitchY) {
         let on = rnd() < share;
         const floorLit = runs ? (rnd() < share * 1.2 ? 0.85 : 0.1) : share;
@@ -130,8 +143,10 @@ export function paintFronts() {
     for (let x = x0 + 0.8 * ux; x < x1 - 4 * ux;) {
       const ww = 4.5 + rnd() * 5, px = Math.min(ww * ux, x1 - x - 0.8 * ux), col = SIGNS[Math.floor(rnd() * SIGNS.length)];
       if (rnd() < 0.66) {
+        const seed = (++shops * 0.618) % 1;
         const g = lit.createLinearGradient(0, PY - 5.2 * uy, 0, PY);
         const tint = rnd() < 0.6 ? [1, 0.82, 0.55] : [0.7, 0.9, 1];
+        note(1, x, x + px, x / ux, px / ux, tint[0] < 1 ? 1 : 0, seed);
         g.addColorStop(0, css(tint, 0.95)); g.addColorStop(1, css(tint, 0.3));
         rect(lit, x, 0.6, px, 4.4, g);
         for (let k = 0; k < 5; k++) rect(lit, x + rnd() * px * 0.92, 0.6, px * (0.03 + rnd() * 0.07), 1 + rnd() * 2.6, 'rgba(0,0,0,0.75)');
@@ -147,6 +162,7 @@ export function paintFronts() {
     // A sign down the front of most, a screen high on a few.
     if (rnd() < 0.75) {
       const col = SIGNS[Math.floor(rnd() * SIGNS.length)], x = x0 + (0.12 + rnd() * 0.7) * w, n = 5 + Math.floor(rnd() * 5), y = 16 + rnd() * 26;
+      over.push([x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6]);
       rect(map, x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6, css([0.03, 0.03, 0.04])); rect(lit, x - 0.4 * ux, y - 0.5, 3.8 * ux, n * 3.3 + 0.6, '#000');
       for (let k = 0; k < n; k++) glyph(lit, x, y + k * 3.3, 3, css(col));
       rect(lit, x - 0.4 * ux, y - 0.5, 0.18 * ux, n * 3.3 + 0.6, css(col, 0.8)); rect(lit, x + 3.2 * ux, y - 0.5, 0.18 * ux, n * 3.3 + 0.6, css(col, 0.8));
@@ -155,13 +171,19 @@ export function paintFronts() {
       const x = x0 + w * 0.5 - 7 * ux, y = 48 + rnd() * 10, g = lit.createLinearGradient(x, 0, x + 14 * ux, 0), col = SIGNS[Math.floor(rnd() * SIGNS.length)];
       g.addColorStop(0, css(col, 0.15)); g.addColorStop(0.5, css(col, 0.75)); g.addColorStop(1, css(col, 0.2));
       rect(lit, x, y, 14 * ux, 8, g);
+      over.push([x, y, 14 * ux, 8]);
       for (let k = 0; k < 8; k += 0.5) rect(lit, x, y + k, 14 * ux, 0.12, 'rgba(0,0,0,0.5)');
       glyph(lit, x + 2 * ux, y + 2, 4, css([1, 1, 1], 0.9)); glyph(lit, x + 7.4 * ux, y + 2, 4, css([1, 1, 1], 0.9));
     }
+    windows.forEach((o, i) => {
+      const hid = over.some(([x, y, ww, hh]) => o.x < x + ww && x < o.x + o.w && o.y < y + hh && y < o.y + o.h);
+      panes.set([...o.col.map(Math.round), hid ? 0 : 255], (Math.floor(i / lot.row) * WIDE + column + i % lot.row) * 4);
+    });
+    column += lot.row;
   }
   // The colour of a building ends where it does.
   for (const lot of LOTS) for (const a of [lot.a0, lot.a1]) { map.fillStyle = 'rgba(0,0,0,0.5)'; map.fillRect(a / Math.PI * PX - 2, 0, 4, PY); }
-  painted = { map: map.canvas, lit: lit.canvas };
+  painted = { map: map.canvas, lit: lit.canvas, rooms: { lots, panes, wide: WIDE } };
   return painted;
 }
 
