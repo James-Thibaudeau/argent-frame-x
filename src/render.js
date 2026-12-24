@@ -34,6 +34,7 @@ import { DECK } from './art/rock.js';
 import { createFoes, LOOKS } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
+import { offshore } from './art/shore.js';
 import { PLACE, UNDER } from './art/smoke.js';
 import { createDebris } from './art/debris.js';
 import { createTrail } from './art/trail.js';
@@ -365,8 +366,9 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // What pieces thrown from there fall to: up, how fast they fall, and how high
   // along it the ground is (none over water, or where there is none).
   function underfoot(e) {
-    const arena = Math.abs(e.s - A.cs) < A.radius * 1.5, y = arena ? A.floorY : floorY(e.s), u = arena ? upV : pathUp;
-    return { up: u, fall: stage.look === 'space' ? 0 : 18, floor: stage.sea !== undefined && y <= stage.sea ? null : spot(e.s, e.x, y, S3).dot(u) };
+    const arena = Math.abs(e.s - A.cs) < A.radius * 1.5, u = arena ? upV : pathUp, under = spot(e.s, e.x, arena ? A.floorY : floorY(e.s), S3);
+    const water = stage.sea !== undefined && !arena && offshore(under.x, under.z) > 0;
+    return { up: u, fall: stage.look === 'space' ? 0 : 18, floor: water ? null : under.dot(u) };
   }
 
   let going = null;             // the warden as it was last drawn, from its end until it goes to pieces
@@ -1210,8 +1212,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     placeAt(MECH.s, MECH.x, fy - 0.03, shade.matrix); shade.matrix.scale(SC.set(patch, 1, patch));
     shade.material.opacity = clamp(0.6 - height * 0.02, 0.12, 0.6);
     shadow.matrixWorldNeedsUpdate = shade.matrixWorldNeedsUpdate = true;
-    drop.visible = shadow.visible = shade.visible = shown;
-    drop.visible = shown && !onFloor;
+    shadow.visible = shade.visible = shown;
+    drop.visible = shown && !onFloor && !title;                                // it means nothing behind a menu
     if (onFloor && !loose) shadow.visible = false;                            // its feet say where it is
     // Sliding, sparks off the leg under it, and spray.
     if (sliding && onFloor && shown && dt > 0) {
