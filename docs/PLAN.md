@@ -68,13 +68,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
    is small plates all of one size. Give it shapes that say what it is (docks,
    tanks, masts, cranes, a spine), large plain plates between the busy ones,
    and lamps and the planet's light on the far towers.
-3. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
-   nearly three times any other place, and is the slowest, for smooth green
-   lumps on bare dark ground. Leaves on the near crowns and simpler far ones,
-   so that it costs less than now; undergrowth in the gaps; wind; shafts of
-   light in the deep wood. On the beach the sand ends in a ruled line and
-   smears into brown: a wet strip, ripples, stones, and waves that break and
-   run up it. The beachhead's smoke stands over it as flat tan strips.
 4. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
    soft at the edge, lit through by the key light and the lightning, and still
    plainly solid. The stones' fire is a plain cone and their heat a smear: rock
