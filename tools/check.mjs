@@ -18,7 +18,7 @@ import path from 'node:path';
 
 const AREAS = ['syntax', 'sound', 'stages', 'stage2', 'stage3', 'stage4', 'stage5', 'flight', 'rival', 'power', 'run',
   'walker', 'walker_down', 'walker_bouts', 'engine', 'battlecar', 'door', 'dish', 'crab', 'stage6', 'weapons', 'models',
-  'controls', 'progress', 'pilot', 'pictures', 'story', 'scenes'];
+  'controls', 'progress', 'pilot', 'camera', 'pictures', 'story', 'scenes'];
 // The long ones, longest first: begun before the rest, so none is left to run by itself at the end.
 const LONG = ['stage5', 'walker_bouts', 'stage6', 'crab', 'walker_down', 'walker', 'syntax', 'run'];
 const ELSEWHERE = { story: 'check_story.mjs', scenes: 'check_scenes.mjs' };
