@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/{loco,track,battlecar}.js"
-  - "src/art/{loco,storm,desert,cars,trackside,battlecar}.js"
+  - "src/art/{loco,storm,stormfront,desert,blown,cars,trackside,battlecar}.js"
   - "tools/check/{stage5,engine,battlecar}.mjs"
   - "docs/plan/stage-5.md"
 ---
@@ -37,6 +37,11 @@ paths:
   `src/art/desert.js`), and are kept off a strip along the line
   (`FLAT_LEFT`, `FLAT_RIGHT`) wide enough for the poles and the bridge's
   banks on the left, and the battle car's room and the camera in it on the right.
+- Which of its kind a car is (load, paint, number) comes from its place in the
+  train: `numbered()` in `src/art/cars.js`, drawing only. A gun car's roof stays
+  plain and dark, or its turrets are lost on it. Sand and dust on the wind are
+  `src/art/blown.js`; the storm's cloud, its lightning and its flying sand, from
+  the path and from inside, are `src/art/stormfront.js`.
 - What stands by stage 5's track and comes down the train at its speed (a
   gantry, a water tower, the bridge) is `src/track.js`, laid with
   `bytrack()`: `stage.track`, and `sim.movers` while one is in play. It goes

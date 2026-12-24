@@ -31,8 +31,10 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar, WHEEL } from './cars.js';
+import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
 import { buildTrackside } from './trackside.js';
+import { buildBlown } from './blown.js';
+import { buildFront, buildGrains } from './stormfront.js';
 import { partsOf } from '../track.js';
 
 const TAU = Math.PI * 2;
@@ -205,7 +207,7 @@ function lightAlong(sections) {
   };
 }
 
-export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat, floorY, wallX }) {
+export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowMat, floorY, wallX }) {
   const rnd = seeded(7331), A = stage.arena;
   const ground = stage.ground || (() => 1), lag = stage.lag || (() => 0), cars = stage.cars || [];
   const { sky, uniforms: skyU } = buildSky();
@@ -522,10 +524,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   // as many of each as the stage lays. Each stands level on the sand, heading
   // along the line; on the approach, short of its place by stage.lag. Seen
   // through near the line from the camera to the mech.
-  const carMat = solidMat.clone();
-  carMat.emissiveIntensity = 0;
+  const carMat = carPaint(), painted = carMat.onBeforeCompile;
   const see = { uCam: { value: new THREE.Vector3() }, uMech: { value: new THREE.Vector3() } };
   carMat.onBeforeCompile = (sh) => {
+    painted(sh);
     Object.assign(sh.uniforms, see);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -549,17 +551,18 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const lampMat = glowMat.clone();
   lampMat.fog = false;
   const kinds = new Map(), placed = [], meshes = [], wheelSpots = [];
-  for (const c of cars) {
+  for (const c of numbered(cars.slice().reverse())) {
     if (c.name === 'battle') continue;
-    const key = `${c.name}|${c.len}|${c.h}|${c.guns || 0}|${c.side || 0}|${c.name === 'stack' ? c.car % 4 : 0}`;
+    const key = `${c.name}|${c.len}|${c.h}|${c.guns || 0}|${c.side || 0}|${c.look}`;
     if (!kinds.has(key)) {
       const solid = new Mass(90 + kinds.size), glow = new Mass(190 + kinds.size), wheels = buildCar(c, solid, glow);
-      kinds.set(key, { solid: solid.mesh(carMat).geometry, glow: glow.pos.length ? glow.mesh(lampMat).geometry : null, wheels, list: [] });
+      kinds.set(key, { solid: carMesh(solid, carMat).geometry, glow: glow.pos.length ? glow.mesh(lampMat).geometry : null, wheels, list: [] });
     }
     kinds.get(key).list.push(c);
   }
   for (const k of kinds.values()) {
     const body = new THREE.InstancedMesh(k.solid, carMat, k.list.length), lamps = k.glow ? new THREE.InstancedMesh(k.glow, lampMat, k.list.length) : null;
+    k.solid.setAttribute('aNo', new THREE.InstancedBufferAttribute(new Float32Array(k.list.map((c) => c.no)), 1));
     body.frustumCulled = false; group.add(body); meshes.push(body);
     if (lamps) { lamps.frustumCulled = false; group.add(lamps); meshes.push(lamps); }
     k.list.forEach((c, i) => {
@@ -621,7 +624,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const byTrack = (stage.track || []).map((t, i) => {
     const solid = new Mass(300 + i), glow = new Mass(400 + i), rough = new Mass(500 + i);
     buildTrackside(t, solid, glow, rough);
-    const body = solid.mesh(carMat), lamps = glow.pos.length ? glow.mesh(lampMat) : null;
+    const body = carMesh(solid, carMat, 40), lamps = glow.pos.length ? glow.mesh(lampMat) : null;
     if (rough.pos.length) body.add(rough.mesh(stoneMat));
     const line = new THREE.Mesh(flat, paint(LINE, 0.9)), lane = new THREE.Mesh(flat, paint(new THREE.Color(0.25, 0.02, 0.01), 0.22));
     const sheet = new THREE.Mesh(upright, glowOn({ map: fadeUp }));
@@ -650,113 +653,30 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     for (const q of byTrack) { q.body.visible = q.line.visible = q.lane.visible = q.sheet.visible = q.on; if (q.lamps) q.lamps.visible = q.on; }
   }
 
-  // --- The dust the train raises, streaming back off it: low along the cars,
-  // faint near the mech; and, left hanging over the line behind its last car,
-  // a plume, high enough to be seen over the mesa from the flats, that is not
-  // there once the mech is on the train.
-  const DUST = cars.length ? 2600 : 0, PLUME = 0.35, dustPos = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST), dustHigh = new Float32Array(DUST), dustSeed = [];
-  const first = cars.length ? cars[0].s0 : 0, last = cars.length ? cars[cars.length - 1].s1 : 0, LIFE = 7;
-  for (let i = 0; i < DUST; i++) {
-    const high = i < DUST * PLUME;
-    dustSeed.push({ u: rnd(), x: (rnd() - 0.5) * 24, t: rnd() * LIFE, up: high ? 110 + rnd() * 150 : 6 + rnd() * 10, drift: 0.25 + rnd() * 0.35 });
-    dustHigh[i] = high ? 1 : 0;
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  dustGeo.setAttribute('age', new THREE.BufferAttribute(dustAge, 1));
-  dustGeo.setAttribute('high', new THREE.BufferAttribute(dustHigh, 1));
-  const dustMat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(0.62, 0.44, 0.32) }, uNear: { value: new THREE.Vector3() }, uGain: { value: 1 }, uPlume: { value: 1 } }, transparent: true, depthWrite: false,
-    vertexShader: `attribute float age, high; uniform vec3 uNear; uniform float uPlume; varying float vA;
-      void main() {
-        vec4 v = modelViewMatrix * vec4(position, 1.0);
-        float d = distance(position, uNear);
-        float far = mix(smoothstep(90.0, 320.0, d), smoothstep(250.0, 700.0, d) * uPlume, high);
-        vA = smoothstep(0.0, 0.12, age) * mix((1.0 - age) * (0.25 + 0.75 * far), sqrt(1.0 - age) * far * 1.6, high);
-        gl_PointSize = clamp((900.0 + 2600.0 * age) * (1.0 + 30.0 * high) / -v.z, 1.0, 220.0);
-        gl_Position = projectionMatrix * v;
-      }`,
-    fragmentShader: `uniform vec3 uCol; uniform float uGain; varying float vA;
-      void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(uCol, 0.32 * uGain * vA * (1.0 - 4.0 * d)); }`,
-  });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  dust.frustumCulled = false; dust.renderOrder = 3;
-  if (DUST) group.add(dust);
+  // --- The sand and dust on the wind (blown.js).
+  const first = cars.length ? cars[0].s0 : 0, last = cars.length ? cars[cars.length - 1].s1 : 0;
+  const blown = buildBlown({ dunes: DUNES_GL, slid: sandU.uSlid, line: sandU.uLine, cars, spot: (s, v) => tools.world(s, 0, floorY(s), v) });
+  group.add(blown.group);
 
-  // --- The storm ahead: a wall of it across the whole horizon, brown, from the
-  // sand up into the sky; in it, sand in the air, close.
+  // --- The storm ahead: a wall of it across the whole horizon (stormfront.js);
+  // in it, sand in the air, close.
   const into = sectionAt('storm');
-  const noiseGL = `
-    float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-    float noise(vec3 x) {
-      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-                 mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-    }
-    float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }`;
-  const stormU = { uTime: { value: 0 }, uFog: { value: new THREE.Color() }, uHaze: { value: 0 }, uFade: { value: 1 } };
+  const SUN = new THREE.Vector3();          // which way the sun is, now
   let wall = null, air = null, airU = null;
-  // The storm's front is a curtain straight across the line where the storm
-  // begins, far wider than anything can see past, and taller than the sky
-  // over it from close in. From far off it is drawn nearer than it is and as
-  // much smaller (FRONT_NEAR), so that the camera always sees all of it that
-  // is in view; what would still be past its sight fades away first.
-  const FRONT_WIDE = 60000, FRONT_TALL = 1300, FRONT_NEAR = 3000, FRONT_GONE = [4600, 5800];
-  const front = new THREE.Vector3(), ahead = new THREE.Vector3(), across = new THREE.Vector3();
   if (into) {
-    wall = mesh(new THREE.PlaneGeometry(2 * FRONT_WIDE, FRONT_TALL, 600, 1).translate(0, FRONT_TALL / 2 - 10, 0), new THREE.ShaderMaterial({
-      uniforms: stormU, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,     // the mech is never in it while it is drawn
-      vertexShader: 'varying vec3 vP, vW; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform float uTime, uHaze, uFade; uniform vec3 uFog; varying vec3 vP, vW; ${noiseGL}
-        void main() {
-          float a = vP.x * 0.008, h = (vP.y + 10.0) / ${FRONT_TALL.toFixed(1)};
-          vec3 q = vec3(a + uTime * 0.04, vP.y * 0.014 - uTime * 0.06, uTime * 0.03);
-          float w = fbm(q * 0.6);
-          float n = fbm(q + vec3(2.2 * w, 1.6 * w, 0.0));
-          // Dark at its foot and in its folds, lit where it billows out.
-          vec3 col = mix(vec3(0.07, 0.035, 0.02), vec3(0.42, 0.25, 0.14), smoothstep(0.3, 0.8, n));
-          col *= 0.6 + 0.6 * smoothstep(0.0, 0.5, h);
-          // Its top heaves, and thins into the sky.
-          float top = 1.0 - smoothstep(0.45 + 0.35 * n, 0.95, h);
-          float seen = 1.0 - smoothstep(${FRONT_GONE[0].toFixed(1)}, ${FRONT_GONE[1].toFixed(1)}, distance(vW, cameraPosition));
-          gl_FragColor = vec4(mix(col, uFog, uHaze), top * uFade * seen);
-        }`,
-    }), -4);
-    wall.matrixAutoUpdate = false;
     // Where it stands, and which way is across the line there.
-    tools.world(into.from, 0, floorY(into.from), front);
-    tools.world(into.from + 100, 0, floorY(into.from + 100), ahead);
+    const front = tools.world(into.from, 0, floorY(into.from), new THREE.Vector3()), ahead = tools.world(into.from + 100, 0, floorY(into.from + 100), new THREE.Vector3());
     ahead.sub(front).setY(0).normalize();
-    across.set(-ahead.z, 0, ahead.x);
+    wall = buildFront({ at: front, ahead, across: new THREE.Vector3(-ahead.z, 0, ahead.x), sun: SUN });
+    group.add(wall.wall);
     // Sand in the air round the mech, going back past it.
-    const COUNT = 2400, pos = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT), BOX = 90;
-    for (let i = 0; i < COUNT; i++) { pos[i * 3] = (rnd() - 0.5) * 2 * BOX; pos[i * 3 + 1] = Math.pow(rnd(), 1.5) * 50; pos[i * 3 + 2] = (rnd() - 0.5) * 2 * BOX; seed[i] = rnd(); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-    airU = { uSlid: { value: 0 }, uTime: stormU.uTime, uK: { value: 0 } };
-    air = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: airU, transparent: true, depthWrite: false,
-      vertexShader: `uniform float uSlid, uTime, uK; attribute float seed; varying float vA;
-        void main() {
-          vec3 p = position;
-          p.z = mod(p.z + uSlid * (1.2 + 0.8 * seed) + ${BOX.toFixed(1)}, ${(2 * BOX).toFixed(1)}) - ${BOX.toFixed(1)};
-          p.x += 5.0 * sin(uTime * (0.5 + seed) + seed * 40.0);
-          p.y += 2.0 * sin(uTime * (0.7 + seed * 0.6) + seed * 17.0);
-          vA = uK * (1.0 - smoothstep(${(BOX - 25).toFixed(1)}, ${BOX.toFixed(1)}, length(p.xz)));
-          vec4 v = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(260.0 * (0.5 + seed) / -v.z, 1.0, 9.0);
-          gl_Position = projectionMatrix * v;
-        }`,
-      fragmentShader: `varying float vA;
-        void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(0.52, 0.32, 0.2, 0.55 * vA * (1.0 - 4.0 * d)); }`,
-    }));
-    air.frustumCulled = false; air.renderOrder = 4; air.visible = false;
+    const BOX = 90, grains = buildGrains({ count: 2400, reach: BOX, fade: BOX - 25, rnd, place: () => [(rnd() - 0.5) * 2 * BOX, Math.pow(rnd(), 1.5) * 50, (rnd() - 0.5) * 2 * BOX] });
+    air = grains.points; airU = grains.uniforms; air.visible = false;
     group.add(air);
   }
 
   // --- The light.
-  const FOG = new THREE.Color(), SUN = new THREE.Vector3();
+  const FOG = new THREE.Color(), BLOWN = { key: new THREE.Color(), keyed: 1, sky: new THREE.Color(), skied: 1 };
   // The rim light, from where it is everywhere else to where storm.js has it.
   const RIM_FROM = lights.rim.position.clone(), RIM_STORM = new THREE.Vector3(0.5, 0.3, 0.8).normalize();
   let haze = 0;
@@ -776,7 +696,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     skyU.uFog.value.copy(FOG); skyU.uSun.value.copy(SUN);
     skyU.uTop.value.setRGB(L.top[0], L.top[1], L.top[2]); skyU.uHor.value.setRGB(L.hor[0], L.hor[1], L.hor[2]);
     skyU.uClear.value = L.clear; skyU.uGlow.value = L.glow;
-    stormU.uFog.value.copy(FOG);
+    BLOWN.key.copy(lights.key.color); BLOWN.keyed = L.key[3] * 0.34; BLOWN.sky.copy(lights.hemi.color); BLOWN.skied = L.hemi[6] * 0.52;
     sandU.uSun.value.copy(SUN);
     sandU.uSheen.value.setRGB(L.key[0], L.key[1], L.key[2]).multiplyScalar(L.sheen);
     sandU.uSunHaze.value.setRGB(L.sunhaze[0], L.sunhaze[1], L.sunhaze[2]);
@@ -829,42 +749,20 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
     see.uCam.value.copy(camera.position);
     tools.world(p.s, p.x, p.y, see.uMech.value);
     const storm = into ? smooth((p.s - into.from + 120) / 260) : 0;
-    if (DUST) {
-      const L = last - first;
-      for (let i = 0; i < DUST; i++) {
-        const d = dustSeed[i];
-        d.t += dt;
-        if (d.t > LIFE) { d.t -= LIFE; d.u = rnd(); d.x = (rnd() - 0.5) * 24; }
-        const k = d.t / LIFE;
-        if (dustHigh[i]) {
-          const s = first - shift + (d.u - 0.45) * 2200;
-          tools.world(s, d.x * (1 + k * 14), floorY(s) + 8 + d.up * Math.sqrt(Math.max(0, k)), W2);
-        } else {
-          const s = first + d.u * L - shift - d.drift * CFG.SAND_SPEED * CFG.BASE_SPEED * d.t;
-          tools.world(s, d.x * (1 + k * 1.5), floorY(s) + 1 + d.up * k * 3, W2);
-        }
-        dustPos[i * 3] = W2.x; dustPos[i * 3 + 1] = W2.y; dustPos[i * 3 + 2] = W2.z; dustAge[i] = k;
-      }
-      dustGeo.attributes.position.needsUpdate = true; dustGeo.attributes.age.needsUpdate = true;
-      dustMat.uniforms.uNear.value.copy(see.uMech.value);
-      dustMat.uniforms.uGain.value = 1 - storm;
-      dustMat.uniforms.uPlume.value = 1 - smooth((p.s - first + 700) / 600);      // seen from the approach, not once on the train
-    }
+    blown.frame({
+      clock, dt, at: see.uMech.value, speed: p.speed / CFG.BASE_SPEED, go, storm, shift, tail: first, head: last,
+      plumed: 1 - smooth((p.s - first + 700) / 600),      // seen from the approach, not once on the train
+      light: BLOWN, fog: scene.fog, sun: SUN,
+    });
 
     // The storm: its wall ahead until the mech is in it, then the sand close.
     if (wall) {
-      // Drawn no further off than FRONT_NEAR, and as much smaller.
-      const far = front.distanceTo(camera.position), k = far > FRONT_NEAR ? FRONT_NEAR / far : 1;
-      W.copy(front).sub(camera.position).multiplyScalar(k).add(camera.position);
-      wall.matrix.makeBasis(across, B.set(0, 1, 0), W2.copy(ahead).negate()).scale(B.set(k, k, k)).setPosition(W);
-      stormU.uTime.value = clock % 1000;
-      wall.visible = p.s < into.from - 20;
-      stormU.uHaze.value = 0.45 * smooth((into.from - p.s) / 4000);
-      stormU.uFade.value = smooth((into.from - 20 - p.s) / 220);
+      wall.frame(clock, into.from - p.s, camera, FOG);
+      airU.uTime.value = clock % 1000;
       air.visible = storm > 0.01;
       airU.uK.value = storm;
-      airU.uSlid.value = slid;
-      air.position.set(W.x, 0, W.z);
+      airU.uSlid.value = slid; airU.uSwift.value = v;
+      air.position.set(see.uMech.value.x, 0, see.uMech.value.z);
     }
   }
 

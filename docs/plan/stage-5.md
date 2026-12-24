@@ -171,10 +171,37 @@ flats the tail is inside the cut and the mesa hides it, so what is seen at
 the end of the line is its dust, hanging high over the canyon behind it.
 The light goes from morning to noon by the train, dims from 1500 before the
 storm, whose front is a wall of dust across the whole horizon as the train
-runs at it (a curtain far wider than the arena, its face boiling), and is
+runs at it (a curtain far wider than the arena, below), and is
 the storm's own from just inside it, with its wind. A car between the camera and the mech is drawn
 see-through, as the walker's leg is. All of it is `src/art/desert.js`, and
 the cars `src/art/cars.js`, which the storm's arena uses too.
+
+The cars are flown over, so it is their tops that are worth looking at. No two
+near each other are the same: which of its kind a car is comes from its place
+in the train (`numbered()` in `src/art/cars.js`), and says what it carries, its
+paint, and its number, painted on the roof to be read from behind and above.
+Paint is worn through at the edges, sand lies on what faces up, and dust goes
+up the sides. All of it is inside the box the rules have for the car. A gun
+car's roof is kept plain and dark, with an ochre ring round each gun: loads and
+bright paint near a turret hide it.
+
+The sand on the wind is `src/art/blown.js`: sheets of it off the dunes' crests,
+over the cars and off their edges, more of it and faster by the throttle, dust
+along the train's foot, and the plume over the last car as seen from the
+approach. Three things were found in making it. Sand is thin streaks and dust
+is thick puffs, and either drawn as the other looks wrong. By day both must
+cover what is behind them: drawn as light they are lost on the sand. And they
+are drawn before any shot or mark, so that none is lost in them.
+
+The storm is `src/art/stormfront.js`, from the path and from inside: round
+heads of cloud of three or four sizes, each its own size of tile, angle and
+speed, so that no tile shows and it rolls. Folds in place of round heads look
+like bark. Lightning is in it, not on it: a stroke lights the cloud about it
+from behind, thick parts less than thin, and is a light in the shader, so it
+throws none on the train. From far off the small heads are taken out of its
+outline, which is a long low bank, or it looks like a line of trees; its foot
+thins out into the sand close to. The sand in the air of it is drawn out along
+the way it goes: as round dots it was snow.
 
 The heat haze is in the picture's last pass (`src/art/post.js`), as strong as
 the desert's light says where the mech is (`haze` in `lightAlong()`): some
@@ -340,7 +367,7 @@ somewhere. A drum, 150 in radius and 70 high, that travels with the engine.
 - **The wall is the storm:** sand going round, too thick to see or fly in.
   It is how far the engine's lamps can be followed. A mech that flies into
   it is turned back, as by any wall. The roof is the storm's lid, with the
-  sun a dull disc in it.
+  sun a dull disc in it, and lightning goes off in both.
 - **The storm is dark,** brown going to violet, and the fight is lit by the
   engine's lamps and by what is fired. Shots read against it as they do at
   night.
