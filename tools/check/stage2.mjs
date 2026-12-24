@@ -6,7 +6,7 @@ import { makeStage } from '../../src/stage.js';
 import { createSim, step, gapHalfWidth, gapHalfHeight, gapMidY, inObstacle, underBarrage } from '../../src/sim.js';
 import { clearLine } from '../../src/lasers.js';
 import { pilot } from '../../src/pilot.js';
-import { baseParts, threat } from '../../src/parts.js';
+import { baseParts, loadout, SLOTS, threat, topMark } from '../../src/parts.js';
 import { ok, run, DT, NONE, stage } from './kit.mjs';
 
 // --- Stage 2: Ilmara Coast -----------------------------------------------------
@@ -142,13 +142,151 @@ import { ok, run, DT, NONE, stage } from './kit.mjs';
   const once = meet(pair, 1.2, floorIt), twice = meet(pair, 1.2, floorIt);
   ok('a barrage is the same every time', once.lost === twice.lost && once.sim.player.s === twice.sim.player.s && once.miss === twice.miss);
 
+  // --- What threat adds to it ---
+  // Every salvo of the open water at a threat, with the throttle left alone.
+  const level = threat(2, baseParts()), worst = threat(2, Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)])));
+  const salvos = (at, enemies = false) => {
+    const sim = createSim(coast, { noEnemies: !enemies, startS: B[0].at - 30, threat: at }), p = sim.player, laid = [], trail = [], met = new Map();
+    let most = 0;
+    while (p.s < wake.from + 100) {
+      p.hull = 1e9; p.x = 0;
+      step(sim, NONE, DT);
+      if (sim.events.some((e) => e.type === 'barrage')) laid.push({ t: sim.t, s: p.s, lines: sim.barrages.filter((b) => b.t > CFG.BARRAGE_FUSE - 1.5 * DT).map((b) => ({ ...b, clear: 2 * coast.tubeHW(p.s) + 6 - (b.x1 - b.x0) })) });
+      most = Math.max(most, sim.barrages.length);
+      for (const e of sim.enemies) met.set(e.id, `${e.type} ${e.variant || ''}`);
+      trail.push(p.s, sim.barrages.length, sim.events.length);
+      sim.events.length = 0;
+    }
+    return { laid, most, second: laid.filter((q) => q.lines[0].id < 0), trail: trail.join(), met: JSON.stringify([...met]) };
+  };
+  const by = Array.from({ length: worst + 4 }, (_, i) => salvos(i)), plain = by[level], most = by[worst], peak = level + CFG.BARRAGE_THREAT_MAX;
+  ok('with a new mech\'s threat the barrage is the stage\'s own lines and nothing else', plain.laid.length === B.length && plain.second.length === 0
+    && plain.laid.every((q, i) => q.s - B[i].at >= 0 && q.s - B[i].at < 1 && q.lines.length === (B[i].pair ? 2 : 1) && q.lines.every((b) => Math.abs(b.clear - (B[i].gap ? 15 : 0)) < 0.01)), plain.laid.flatMap((q) => q.lines.map((b) => b.clear.toFixed(3))).join(' '));
+  ok('...each where it always was', plain.laid.flatMap((q) => q.lines.map((b) => Math.round(b.s - q.s))).join() === '120,120,120,120,120,80,184,80,184', plain.laid.flatMap((q) => q.lines.map((b) => Math.round(b.s - q.s))).join());
+  ok('...and is no less with less', by.slice(0, level).every((q) => q.trail === plain.trail && JSON.stringify(q.laid) === JSON.stringify(plain.laid)));
+  ok('with threat the guns fire again after some lines, one more for every few points', by.every((q, i) => q.second.length === Math.min(2, Math.floor(Math.max(0, i - level) / CFG.BARRAGE_THREAT_AGAIN))) && most.second.length === 2, by.map((q) => q.second.length).join(' '));
+  const width = by.map((q) => Math.min(...q.laid.flatMap((r) => r.lines).map((b) => +b.clear.toFixed(2)).filter((v) => v > 0)));
+  ok('...and a gap is narrower, a little for every point', width.every((v, i) => i === 0 || (i > level && i <= peak ? v < width[i - 1] : v === width[i - 1])) && width[worst] > 10, width.join(' '));
+  ok('it stops growing, at a threat the shop goes past', peak < worst && by.slice(peak).every((q) => JSON.stringify(q.laid) === JSON.stringify(by[peak].laid)) && JSON.stringify(by[peak - 1].laid) !== JSON.stringify(by[peak].laid));
+  ok('no threat shortens the warning, or the time the water stands', by.every((q) => q.laid.every((r) => r.lines.every((b) => Math.abs(b.t - CFG.BARRAGE_FUSE) < 2 * DT))) && CFG.BARRAGE_FUSE === 2 && CFG.BARRAGE_WALL === 0.6);
+  ok('the guns fire again only once the shells of the first have landed', CFG.BARRAGE_AGAIN > CFG.BARRAGE_FUSE);
+  ok('after a line with a gap the second leaves the other side clear', most.second[0].lines[0].x0 === -33 && most.laid[1].lines[0].x1 === 33 && most.second[0].lines[0].x1 === -most.laid[1].lines[0].x0, JSON.stringify(most.second[0].lines));
+  ok('there are never more lines at once than the four there are marks for', by.every((q) => q.most <= 4), by.map((q) => q.most).join(' '));
+  {
+    // What else the seed decides, with the growth and without it.
+    const grown = salvos(worst, true), max = CFG.BARRAGE_THREAT_MAX;
+    CFG.BARRAGE_THREAT_MAX = 0;
+    const flat = salvos(worst, true);
+    CFG.BARRAGE_THREAT_MAX = max;
+    ok('the growth changes nothing about the enemies that come', grown.second.length === 2 && flat.second.length === 0 && grown.met === flat.met && grown.met.includes('elite'));
+  }
+  const flak = makeStage(6);
+  ok('only stage 2\'s barrage grows', flak.barrages.length > 0 && flak.barrages.every((q) => !q.narrows && !q.again));
+
+  // There is a way out of it at every threat, worked out and not flown, and
+  // with the throttle alone: in the middle of the tube, where every line
+  // reaches, so a gap to move over to is one way more.
+  const LEVER = [0, 1, -1].map((v) => ({ ...NONE, throttle: v }));
+  // One: a line by itself, whatever the throttle and the speed are when it is
+  // laid (after a boost, or a crash): opening or braking is out of it, begun
+  // 0.3 s after it shows.
+  {
+    const caught = [];
+    for (let th = CFG.THROTTLE_MIN; th < CFG.THROTTLE_MAX + 0.01; th += 0.1) for (let m = CFG.THROTTLE_MIN; m < CFG.THROTTLE_MAX + CFG.BOOST_ADD + 0.01; m += 0.1) {
+      const out = LEVER.some((a) => {
+        const sim = createSim(coast, { noEnemies: true, startS: B[full].at - 1 }), p = sim.player;
+        sim.barrageIdx = 1e9; p.hull = 100; p.throttle = th; p.mult = m; p.speed = CFG.BASE_SPEED * m;
+        sim.barrages.push({ id: 1, s: p.s + p.speed * CFG.BARRAGE_FUSE, x0: -33, x1: 33, t: CFG.BARRAGE_FUSE, wall: 0 });
+        for (let t = 0; sim.barrages.length && p.hull === 100; t += DT) step(sim, t < 0.3 ? NONE : a, DT);
+        return p.hull === 100;
+      });
+      if (!out) caught.push(`${th.toFixed(1)} going ${m.toFixed(1)}`);
+    }
+    ok('a line can be got out of with the throttle, whatever it and the speed are, 0.3 s after it shows', caught.length === 0, `not from ${caught.join('; ')}`);
+  }
+  // The gap is a way out as well, however narrow, from the middle of the tube.
+  {
+    const late = [];
+    for (const k of [0, 1, 4]) for (const v of [CFG.THROTTLE_MIN, 1, CFG.THROTTLE_MAX]) {
+      const sim = createSim(coast, { noEnemies: true, startS: B[k].at - 1, threat: worst }), p = sim.player;
+      sim.barrageIdx = k; p.hull = 100; p.throttle = p.mult = v; p.speed = CFG.BASE_SPEED * v;
+      for (let t = 0; t < 2.9; t += DT) step(sim, { ...NONE, x: t < 0.4 ? 0 : B[k].gap }, DT);
+      if (p.hull < 100) late.push(`${B[k].at} at ${v}x`);
+    }
+    ok('a gap can still be reached from the middle of the tube at the most threat, at any throttle', late.length === 0, late.join('; '));
+  }
+  // Two: one laid while another is on its way or its water is standing. Every
+  // way of working the lever, a quarter of a second at a time, from settings
+  // all the way up, through each line until the air is clear: whenever
+  // something is laid, if what was there before could be got out of, all of it
+  // still can, and what could after 0.3 s of doing nothing still can after that.
+  // (States that come to nearly the same are tried once.) At the most threat,
+  // as what comes at less is some of the same lines.
+  const FINE = 6;                                   // how near is the same: units along, and twentieths of the throttle
+  const ways = (k, at) => {
+    const copy = (s) => ({ ...s, player: { ...s.player }, barrages: s.barrages.map((b) => ({ ...b })), again: s.again && { ...s.again }, events: [] });
+    const N = Math.round(0.25 / DT), fresh = (b) => b.t > CFG.BARRAGE_FUSE - 1.5 * DT;
+    const key = (s, fine) => [s.player.s / fine, s.player.throttle * 20 / fine, s.player.mult * 20 / fine, ...s.barrages.flatMap((b) => [b.s / fine, (b.t - b.wall) * 20 / fine]), s.again ? 1 : 0].map(Math.round).join();
+    const go = (s, a, n, laid) => { for (let i = 1; i <= n; i++) { step(s, a, DT); if (s.player.hull < 100) return -1; const e = laid && s.events.some((q) => q.type === 'barrage'); s.events.length = 0; if (e) return i; } return n; };
+    const wayOut = (from, wait = 0) => {
+      const start = copy(from), seen = new Set();
+      start.barrageIdx = 1e9; start.again = null;
+      if (wait && go(start, NONE, Math.round(wait / DT)) < 0) return false;
+      const on = (s, last) => !s.barrages.length || [last, ...LEVER.filter((a) => a !== last)].some((a) => { const c = copy(s); if (go(c, a, N) < 0 || seen.has(key(c, 1))) return false; seen.add(key(c, 1)); return on(c, a); });
+      return LEVER.some((a) => on(start, a));
+    };
+    // Could the next line be laid before all this is over? If not, it comes by itself.
+    const soon = (s) => {
+      const left = s.again ? s.again.t + CFG.BARRAGE_FUSE + CFG.BARRAGE_WALL : Math.max(0, ...s.barrages.map((b) => (b.t > 0 ? b.t + CFG.BARRAGE_WALL : b.wall)));
+      return s.barrageIdx < k + 2 && (s.barrageIdx === k || s.player.s + left * CFG.BASE_SPEED * CFG.THROTTLE_MAX > B[k + 1].at);
+    };
+    const r = { tried: 0, traps: [], together: 0 }, done = new Map();
+    let layer = [CFG.THROTTLE_MIN, 0.8, 1, 1.2, 1.4, CFG.THROTTLE_MAX].map((v) => {
+      const s = createSim(coast, { noEnemies: true, startS: B[k].at - 1, threat: at });
+      s.barrageIdx = k; s.player.hull = 100; s.player.throttle = s.player.mult = v;
+      return s;
+    });
+    while (layer.length) {
+      const next = new Map();
+      for (const s of layer) for (const a of LEVER) {
+        const c = copy(s);
+        let left = N;
+        while (left > 0) {
+          const n = go(c, a, left, true);
+          if (n < 0) { left = -1; break; }
+          left -= n;
+          if (!c.barrages.some(fresh)) continue;
+          const id = key(c, FINE);
+          if (!done.has(id)) {
+            const before = copy(c);
+            before.barrages = before.barrages.filter((b) => !fresh(b));
+            done.set(id, wayOut(before));
+            if (done.get(id)) { r.tried++; r.together = Math.max(r.together, c.barrages.length); if (!wayOut(c) || (wayOut(before, 0.3) && !wayOut(c, 0.3))) r.traps.push(`${c.player.s.toFixed(0)} at ${c.player.mult.toFixed(2)}, set ${c.player.throttle.toFixed(2)}, with ${c.barrages.map((b) => `${(b.s - c.player.s).toFixed(0)} in ${b.t.toFixed(2)}`).join(' and ')}`); }
+          }
+          if (!done.get(id)) { left = -1; break; }
+        }
+        if (left === 0 && soon(c)) next.set(key(c, FINE), c);
+      }
+      layer = [...next.values()];
+    }
+    return r;
+  };
+  {
+    const through = B.slice(0, -1).map((_, k) => ways(k, worst)), tried = through.reduce((n, r) => n + r.tried, 0);
+    ok('no way of flying one line leaves the next, or a second salvo, with no way out', through.every((r) => r.tried > 5 && r.traps.length === 0) && tried > 2000, through.map((r, k) => `${B[k].at}: ${r.traps.length} of ${r.tried}, ${r.traps.slice(0, 2).join('; ')}`).join(' | '));
+    ok('...and that is with two in the air after both lines that have a second', B.every((q, k) => !q.again || through[k].together === 2));
+    console.log(`barrage: ${[level, 8, 12, worst].map((i) => `threat ${i} ${by[i].laid.length} salvos, a gap of ${width[i]}`).join(';  ')};  ${tried} ways into a line tried, none with no way out`);
+  }
+
   // --- The test pilot has to clear it, at the threat a second stage brings ---
-  const level = threat(2, baseParts());
   const fly = (opts) => { const sim = createSim(coast, opts); const seen = { shells: 0, door: 0 }; run(sim, 600, (s) => { for (const e of s.events) if (e.type in seen) seen[e.type]++; return pilot(s); }); return { sim, seen }; };
   const a = fly({ threat: level }), b = fly({ threat: level });
   ok('the test pilot clears stage 2 and its duel', a.sim.state === 'clear', `${a.sim.state} at ${a.sim.player.s.toFixed(0)} with hull ${a.sim.player.hull}`);
   ok('...shooting things down on the way', a.sim.kills >= 40, `${a.sim.kills} kills`);
   ok('...and the same every time', a.sim.score === b.sim.score && a.sim.t === b.sim.t && a.sim.player.hull === b.sim.player.hull);
+  // ...and at the most threat the shop can bring, with the parts that bring it.
+  const fitted = loadout(Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)]))), hard = [1, 2, 3].map((seed) => fly({ threat: worst, loadout: fitted, seed }).sim);
+  ok('fully fitted, at full threat, the test pilot clears stage 2', hard.every((s) => s.state === 'clear'), hard.map((s) => `${s.state} at ${s.player.s.toFixed(0)}, hull ${s.player.hull}`).join('; '));
   const idle = createSim(coast, { threat: level });
   run(idle, 600, NONE);
   ok('doing nothing does not clear stage 2', idle.state === 'dead', `${idle.state} at ${idle.player.s.toFixed(0)}`);

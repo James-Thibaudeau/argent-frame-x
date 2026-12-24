@@ -124,6 +124,7 @@ export function createSim(stage, opts = {}) {
     door: null,               // the closing door ahead, once it has started
     barrages: [],             // lines of shells on their way, or standing as water (see stepBarrage)
     barrageIdx: 0,
+    again: null,              // the guns about to fire again after a line: { t: seconds left, id, line }
     falls: [],                // wreckage coming down on the street, and lying where it fell: { id, kind, s, x, r, t: seconds left, down } (see run.js)
     fallIdx: 0,
     movers: [],               // the things by the track while they are in play (track.js)
@@ -239,16 +240,30 @@ export function inObstacle(o, s, x, y, r) {
 // side of the tube clear, steer for that. Where they land a wall of water
 // stands for a moment, and flying into that is a crash. A pair is two lines,
 // one short of the mech and one beyond: there, holding speed is what is safe.
+// With threat a gap is narrower, and after some lines the guns fire again just
+// after the shells land: a line of its own, with the whole of the warning,
+// aimed at the speed the mech has by then. After a line with a gap the second
+// leaves the other side clear.
 // Each line is { s, x0, x1: the span it covers, t: seconds until it lands,
 // wall: seconds the water has left to stand, 0 until then }.
-function layBarrage(sim, b) {
-  const p = sim.player, hw = sim.stage.tubeHW(p.s) + 3;
-  const mid = p.s + p.speed * CFG.BARRAGE_FUSE;
-  const span = b.gap > 0 ? [-hw, hw - CFG.BARRAGE_GAP] : b.gap < 0 ? [-hw + CFG.BARRAGE_GAP, hw] : [-hw, hw];
+function layBarrage(sim, b, id = 0) {
+  const p = sim.player, hw = sim.stage.tubeHW(p.s) + 3, over = shellThreat(sim);
+  const mid = p.s + p.speed * CFG.BARRAGE_FUSE, clear = CFG.BARRAGE_GAP - (b.narrows ? CFG.BARRAGE_THREAT_GAP * over : 0);
+  const span = b.gap > 0 ? [-hw, hw - clear] : b.gap < 0 ? [-hw + clear, hw] : [-hw, hw];
   for (const off of b.pair ? [-CFG.BARRAGE_BRACKET[0], CFG.BARRAGE_BRACKET[1]] : [0]) {
-    sim.barrages.push({ id: sim.nextId++, s: mid + off, x0: span[0], x1: span[1], t: CFG.BARRAGE_FUSE, wall: 0 });
+    sim.barrages.push({ id: id || sim.nextId++, s: mid + off, x0: span[0], x1: span[1], t: CFG.BARRAGE_FUSE, wall: 0 });
   }
   sim.events.push({ type: 'barrage', s: mid, pair: b.pair, gap: b.gap });
+  // Its id is the first's, turned round: taking the next one would change which
+  // of the enemies after it are variants.
+  if (b.again && over >= b.again * CFG.BARRAGE_THREAT_AGAIN) {
+    sim.again = { t: CFG.BARRAGE_AGAIN, id: -sim.barrages.at(-1).id, line: { gap: b.gap ? -b.gap : 0, pair: false, narrows: b.narrows } };
+  }
+}
+
+// The threat over what the stage starts with, as far as the barrage grows with it.
+function shellThreat(sim) {
+  return clamp(sim.threat - (sim.stage.number - 1) * CFG.THREAT_PER_STAGE, 0, CFG.BARRAGE_THREAT_MAX);
 }
 
 // Would the shells of line b catch something at (s, x)?
@@ -259,6 +274,11 @@ export function underBarrage(b, s, x) {
 function stepBarrage(sim, dt) {
   const p = sim.player, list = sim.stage.barrages;
   while (sim.barrageIdx < list.length && list[sim.barrageIdx].at <= p.s) layBarrage(sim, list[sim.barrageIdx++]);
+  if (sim.again && (sim.again.t -= dt) <= 0) {
+    const { line, id } = sim.again;
+    sim.again = null;
+    layBarrage(sim, line, id);
+  }
   for (let i = sim.barrages.length - 1; i >= 0; i--) {
     const b = sim.barrages[i];
     if (b.t > 0) {
