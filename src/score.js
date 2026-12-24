@@ -1,8 +1,9 @@
 // score.js — the music's notes: a suite for each stage (its path, its
 // mid-boss where it has one, its boss), the settings of the instruments that
 // play them, and the sequencer that says what sounds on each sixteenth. It
-// also says which track a moment of the game wants (scene) and how hard the
-// fighting is (intensity). music.js turns what this says into sound with
+// also says which track a moment of the game wants (scene), how hard the
+// fighting is (intensity), and where stage 5's train is heard from (rails),
+// whose wheels it keeps in time with the tune. music.js turns what this says into sound with
 // Tone.js. No Tone, no three.js and no DOM here, so the check runs it.
 // Tunable numbers are MUSIC in config.js; the notes are here.
 //
@@ -300,7 +301,10 @@ const DAWN = {
 };
 
 // Stage 5, Sorrel Flats: the train across the desert. The hats are the wheels
-// on the rail joints, the kick and bass gallop.
+// on the rail joints, the kick and bass gallop. The wheels themselves are a
+// sound (sfx.js), on the same sixteenths as the hats of all three tracks: the
+// second of each pair is the heavy one.
+export const JOINTS = 'x..xX...x..xX...';
 const SORREL_BEAT = {
   kick: [['X......xX.......'], ['....X.......X...', 'four'], ['..............x.', 'break']],
   snare: [['....X.......X...', 'snare'], ['..x.......x..x..', 'break']],
@@ -578,13 +582,20 @@ const HEART = 'X..x....X..x....';                             // the lead-in: a 
 // when paused or on a card), suite, track ('path', 'mid', 'boss', 'climb',
 // 'door', or 'drone' for none), chase (stage 4's way out: the fight's track at
 // its busiest), dark (the path run with the power out), show (a cutscene is
-// up), drive (the speed multiplier, as main.js works it out) }. emit(note) is
+// up), drive (the speed multiplier, as main.js works it out), train (rails():
+// where the train is heard from, or null) }. emit(note) is
 // handed each note as it is scheduled, with t (when) and d (how long) in
 // seconds, and these besides: 'drone' (n: its pitch, tense), 'pump' (v: how
 // far the pad and bass drop, tau), 'bus' (v: the track's level, tau; to 0
 // when the power goes), 'band' (v, tau: everything but the pad and drone, to
 // 0 under a scene) and 'fader' (v, tau). consume(events) takes the
 // simulation's events.
+//
+// While there is a train its wheels are handed over too, as 'joint' (v: how
+// hard): no instrument's, but sfx.js's. They are stepped with the notes, so
+// the two cannot come apart, and go on where the notes do not: under a scene,
+// in a fight's lead-in, and through the rest after a boss, when the tune
+// comes back on their next beat, and they slow down with the train.
 //
 // Under a scene the track that was playing goes on as its pad and the drone
 // only, and does not change, whatever the moment wants. As the scene ends
@@ -608,6 +619,7 @@ export function createScore() {
   let under = false;           // a scene is up: the drone and pad only
   let heldFrom = null;         // the track that was playing in full when the scene came up, if any
   let last = null;
+  let train = null, rolling = false;   // where the train is heard from; and its wheels are going on through a rest
   const state = { level: 0, drive: 0, bpm: 132, suite: suiteName, tone: MERIDIAN.tone, mode: 'idle', playing: false, phase2: false, under: false, track: null, bar: 0 };
 
   // A lead-in ramps the tempo from the last track's to this one's.
@@ -618,8 +630,8 @@ export function createScore() {
     }
     return track.step;
   }
-  function advance() {
-    next += stepTime();
+  function advance(k = 1) {            // k: how fast, of its own tempo (the train slowing down)
+    next += stepTime() / k;
     if (++step === 16) { step = 0; bar++; }
   }
   function cue(tr, at, emit) {
@@ -632,11 +644,18 @@ export function createScore() {
   }
   const droneTo = (emit, t, n, tense) => emit({ part: 'drone', t, n: n - 12, tense });
 
+  // The wheels on this sixteenth, if there is a train.
+  function joint(t, hand, k = 1) {
+    const v = W[JOINTS[step]];
+    if (train && v) hand({ part: 'joint', bar, t, d: stepTime() / k, v });
+  }
+
   function playStep(t, hand) {
     const tr = track, i = step, dur = stepTime();
     const emit = (n) => hand({ bar, ...n });         // which bar each is in, for the check
     const send = (n) => emit({ ...n, t: t + n.at * dur, d: n.len * dur });
     const street = () => { const v = W[STREET[i]]; if (v) emit({ part: 'street', t, d: dur, v }); };
+    joint(t, hand);
     // Under a scene: the pad through the track's chords, and the drone. No
     // pump, with no kick to pump to.
     if (under) {
@@ -695,7 +714,10 @@ export function createScore() {
     const dt = last === null ? 0 : Math.max(0, now - last);
     last = now;
     const running = !!f.running;
-    if (running && rest > 0) rest -= dt;
+    train = f.train || null;
+    // Not over while the engine's wreck still slows: the tune would come back
+    // for a bar, and take the wheels up to its tempo, before it is stopped.
+    if (running && rest > 0) rest = Math.max(train && train.roll < 1 ? 0.01 : 0, rest - dt);
     if (f.suite && SUITES[f.suite]) suiteName = f.suite;
     const tr = trackOf(suiteName, f.track || 'path');
     const fight = !!tr && tr.kind === 'fight';
@@ -740,6 +762,13 @@ export function createScore() {
         if (rest > 0 || !tr) droneTo(emit, now, (playingTrack || trackOf(suiteName, 'path')).chords[0].root, false);
       }
       state.playing = false;
+      // Through a rest the train rolls on, and its wheels with it.
+      rolling = running && rest > 0 && !!train && !!track;
+      if (rolling) {
+        const k = clamp(train.roll ?? 1, 0.2, 1);
+        while (next < now) advance(k);
+        while (next < now + MUSIC.AHEAD) { joint(next, emit, k); advance(k); }
+      }
       return;
     }
     if (!!f.dark !== dark) {
@@ -752,7 +781,7 @@ export function createScore() {
     if (!playing) {
       playing = true;
       emit({ part: 'fader', t: now, v: 1, tau: 0.02 });
-      if (fromTop || !track || (track !== tr && !under)) cue(tr, now + 0.08, emit);
+      if (fromTop || !track || (track !== tr && !under)) cue(tr, rolling ? nextBeat() : now + 0.08, emit);
       else {                                           // from the top of the bar it stopped in
         step = 0; next = now + 0.08;
         emit({ part: 'band', t: now, v: under ? 0 : 1, tau: 0.004 });
@@ -770,6 +799,7 @@ export function createScore() {
       cue(tr, nextBeat(), emit);    // on the old track's next beat
     }
     if (ended) heldFrom = null;
+    rolling = false;
 
     // If frames were missed, skip what should have sounded and stay on the beat.
     while (next < now) advance();
@@ -822,5 +852,38 @@ export function scene(sim, stage) {
     for (const q of stage.sections || []) if (q.from <= sim.player.s) sec = q;
     if (sec && sec.cue) track = sec.cue;
   }
-  return { suite, track, chase, dark: sim.mode === 'path' && !!sim.blackout };
+  return { suite, track, chase, dark: sim.mode === 'path' && !!sim.blackout, train: rails(sim, stage) };
+}
+// Where stage 5's train is heard from: null with none to hear, or { near
+// (0..1, how loud: 1 with an ear to the rail, 0 at FAR), pan (-1..1, which
+// side of the mech, by the way it faces), roll (0..1, its speed) }. It is one
+// long thing, heard from the nearest of its wheels: on the path from its last
+// car, as far short of its place as it is drawn (stage.lag), to its first; in
+// the storm its cars, as far back as they have dropped once let go, and the
+// engine, until the wreck has come to a stop.
+const HEARD = { HALF: 60, FAR: 400, PAN: 0.6, WIDE: 20 };     // units: where it is half as loud, and gone; most to one side, and how near is all round
+export function rails(sim, stage) {
+  const p = sim.player, arena = sim.mode === 'arena' && stage.arena;
+  const cars = (arena ? arena.train : stage.cars) || [];
+  if (!p || !cars.length) return null;
+  const last = cars.reduce((m, c) => Math.min(m, c.s0), Infinity), first = cars.reduce((m, c) => Math.max(m, c.s1), -Infinity);
+  const engine = arena && [sim.boss, sim.leaving].find((b) => b && b.kind === 'loco');
+  const back = engine ? engine.shed : !arena && stage.lag ? stage.lag(p.s) : 0;
+  const spans = [[last - back, first - back]], roll = engine ? engine.sand : 1;
+  if (engine) spans.push([engine.hull.s - CFG.LOCO_HULL[0], engine.hull.s + CFG.LOCO_HULL[0]]);
+  if (roll <= 0) return null;
+  const x = (engine ? engine.hull.x : 0) - p.x, up = Math.max(0, p.y - (arena ? arena.floorY : -(stage.tubeHH(p.s) + 1.5)));
+  const across = Math.sign(x) * Math.max(0, Math.abs(x) - cars[0].hx);
+  let d = Infinity, along = 0;
+  for (const [a, b] of spans) {
+    const ds = clamp(p.s, a, b) - p.s, l = Math.hypot(ds, across, up);
+    if (l < d) { d = l; along = ds; }
+  }
+  if (d >= HEARD.FAR) return null;
+  const fall = (l) => 1 / (1 + l / HEARD.HALF), end = fall(HEARD.FAR), f = p.face || { s: 1, x: 0 };
+  return {
+    near: roll * (fall(d) - end) / (1 - end),
+    pan: clamp((f.s * across - f.x * along) / Math.max(d, HEARD.WIDE), -1, 1) * HEARD.PAN,
+    roll,
+  };
 }

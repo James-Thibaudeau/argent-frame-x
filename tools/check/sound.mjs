@@ -6,14 +6,14 @@ import path from 'node:path';
 
 import { CFG, MUSIC, SOUND } from '../../src/config.js';
 import { makeStage, ARENAS, PATHS, STAGE_LAST } from '../../src/stage.js';
-import { SUITES, RIG, trackOf, notesAt, toneOf, createScore, intensity, scene } from '../../src/score.js';
+import { SUITES, RIG, JOINTS, trackOf, notesAt, toneOf, createScore, intensity, scene, rails } from '../../src/score.js';
 import { ok, root } from './kit.mjs';
 
 // --- The music ----------------------------------------------------------------
 // score.js, run as the game runs it, with the notes it hands over written
 // down. How it sounds has to be judged by ear: jukebox.html.
 {
-  const isNote = (n) => !['drone', 'pump', 'bus', 'band', 'fader'].includes(n.part);
+  const isNote = (n) => !['drone', 'pump', 'bus', 'band', 'fader', 'joint'].includes(n.part);
   const mod12 = (n) => ((n % 12) + 12) % 12;
   const SETTINGS = [[0, 0, false], [0.5, 0.5, false], [1, 1, true], [1.5, 1, true]];
 
@@ -284,6 +284,91 @@ import { ok, root } from './kit.mjs';
   ok('the radio\'s click is far under a rifle shot', RADIO.click[1] < 0.05 && RADIO.chirp[4] < 0.05 / 2 && RADIO.chirp[3] < 0.1);
 }
 
+// --- Stage 5's wheels -----------------------------------------------------------
+// The wheels on the rail joints: when each is played is score.js's, with the
+// notes (JOINTS), and where they are heard from (rails()).
+{
+  const near = { near: 1, pan: 0, roll: 1 }, sorrel = ['path', 'mid', 'boss'].map((n) => trackOf('sorrel', n));
+  // The game's frames, `dt` apart, on a clock; what is handed over is kept.
+  const run = (dt = 1 / 60) => {
+    const c = { t: 0 }, sc = createScore(), out = [];
+    const go = (seconds, o = {}) => { const from = out.length; for (let i = 0; i < Math.round(seconds / dt); i++) { c.t += dt; sc.update(c.t, { running: true, suite: 'sorrel', track: 'path', drive: 1, train: near, ...o }, (n) => out.push({ ...n, asked: c.t })); } return out.slice(from); };
+    return { c, sc, go };
+  };
+  const wheels = (list) => list.filter((n) => n.part === 'joint'), gaps = (list) => list.slice(1).map((n, i) => n.t - list[i].t);
+  // Every gap between two is the figure's own: 3, 1, 4, 3, 1, 4 sixteenths.
+  const figure = (list, step) => list.length > 5 && gaps(list).every((g) => [1, 3, 4].some((n) => Math.abs(g - n * step) < 1e-6));
+
+  // With the hats: the same sixteenths, at the same moments, whatever the speed.
+  const hats = [...'0123456789abcdef'].map((_, i) => i).filter((i) => '.' !== JOINTS[i]);
+  const apart = sorrel.filter((tr) => !hats.every((i) => notesAt(tr, 4, i, { drive: 1.6, level: 0 }).some((n) => n.part === 'hat')));
+  ok('the wheels go over the joints on the hats\' own sixteenths, in all of stage 5\'s tracks', JOINTS.length === 16 && hats.join() === '0,3,4,8,11,12' && apart.length === 0, apart.map((t) => t.name).join(', '));
+  const loose = [];
+  for (const tr of sorrel) {
+    const r = run(); r.go(tr.step * 16 * 3, { track: tr.name, drive: 1.6 });
+    const all = r.go(tr.step * 16 * 4, { track: tr.name, drive: 1.6 }), hat = all.filter((n) => n.part === 'hat').map((n) => n.t), w = wheels(all);
+    const off = Math.max(...w.map((n) => Math.min(...hat.map((t) => Math.abs(t - n.t)))));
+    if (!figure(w, tr.step) || off > 1e-9) loose.push(`${tr.name}: ${w.length}, ${(off * 1000).toFixed(2)} ms`);
+  }
+  ok('...at the same moments to the last digit, so the two cannot flam', loose.length === 0, loose.join('; '));
+  const tr = sorrel[0], bar = tr.step * 16;
+  const speeds = [CFG.THROTTLE_MIN, 1, CFG.THROTTLE_MAX].map((drive) => wheels(run().go(bar * 8, { drive })).map((n) => n.t.toFixed(6)).join());
+  const { LATE } = await import('../../src/music.js');
+  const way = readFileSync(path.join(root, 'src/music.js'), 'utf8').match(/new Tone\.(Compressor|Limiter)\(/g) || [];
+  ok('...and held back as the music is, 6 ms by each compressor it goes through', Math.abs(LATE - 0.006 * way.length) < 1e-9, `${LATE} for ${way.length}`);
+  ok('...and at every speed, the tune\'s tempo being the one they keep', new Set(speeds).size === 1);
+  // Under a scene and in the dark the tune thins; the train does not stop.
+  const thin = [{ show: true }, { dark: true }].map((o) => { const r = run(); r.go(1); return wheels(r.go(bar * 4, o)); });
+  ok('...under a scene and in the dark too, where there are no hats', thin.every((w) => figure(w, tr.step)), thin.map((w) => w.length).join());
+
+  // None without a train, none while paused or once it is lost, and no burst
+  // of those that were missed: they are gone, and the next is the figure's.
+  const none = run(); none.go(2);
+  ok('with no train to hear there are no wheels', wheels(none.go(4, { train: null })).length === 0 && wheels(none.go(bar)).length > 0);
+  const held = run(); held.go(2);
+  const shut = wheels(held.go(5, { running: false })).length, again = wheels(held.go(bar));
+  ok('...none while paused, or after the run', shut === 0 && again.length > 0 && again.length <= 7, `${shut}, then ${again.length} in a bar`);
+  const gap = run(); gap.go(2); gap.c.t += 60;
+  const burst = wheels(gap.go(1 / 60));
+  ok('...and no burst of missed ones after a gap', burst.length <= 2 && gaps(burst).every((g) => g > tr.step * 0.99) && figure(wheels(gap.go(bar * 2)), tr.step), `${burst.length} at once`);
+  // A page hard at work: each is still asked for before it is due.
+  const slow = run(0.09), late = wheels(slow.go(bar * 16));
+  ok('a frame of 90 ms does not make them stumble', figure(late, tr.step) && late.every((n) => n.t > n.asked), `${late.filter((n) => n.t <= n.asked).length} late of ${late.length}`);
+
+  // After a boss the tune rests; the train does not, until it has run down.
+  const rest = run(); rest.go(3, { track: 'mid' });
+  rest.sc.consume([{ type: 'bossdown', kind: 'battlecar', held: true }]);
+  const on = rest.go(bar * 3), first = on.find((n) => n.part === 'crash'), w = wheels(on), ahead = w.filter((n) => first && n.t < first.t - 1e-6);
+  ok('the wheels go on through the rest after the battle car', figure(ahead, tr.step), `${ahead.length} of ${w.length}`);
+  ok('...and the tune comes back on their beat', !!first && w.some((n) => Math.abs(n.t - first.t) < 1e-6) && gaps(w).every((g) => g > tr.step * 0.99));
+  const down = run(); down.go(3, { track: 'boss' });
+  down.sc.consume([{ type: 'bossdown', kind: 'loco' }]);
+  const run1 = gaps(wheels(down.go(2, { track: 'boss' }))), run2 = gaps(wheels(down.go(2, { track: 'boss', train: { ...near, roll: 0.4 } })));
+  ok('...and they slow down with the engine\'s wreck', run1.length > 2 && run2.length > 1 && Math.max(...run2) > Math.max(...run1) * 2, `${Math.max(...run1).toFixed(2)} s, then ${Math.max(...run2).toFixed(2)}`);
+
+  const end = down.go(4, { track: 'path', train: { ...near, roll: 0.3 } });
+  ok('...and no tune comes back before it is stopped', wheels(end).length > 1 && end.every((n) => n.part === 'joint' || n.part === 'drone'), [...new Set(end.map((n) => n.part))].join(' '));
+
+  // Where they are heard from, along the stage.
+  const st = makeStage(5), face = { s: 1, x: 0 };
+  const at = (s, x = 0, y = 0, more = {}) => rails({ mode: 'path', player: { s, x, y, face }, ...more }, st);
+  const car = (kind) => st.cars.find((c) => c.kind === kind), low = (s) => -st.tubeHH(s) + 2;
+  ok('on the flats there is no train to hear', [0, 600, 1200].every((s) => at(s) === null));
+  const come = []; for (let s = 1500; s <= st.cars[0].s0; s += 50) come.push(at(s)?.near ?? 0);
+  ok('...and it comes up as it is caught', come[0] < 0.05 && come.at(-1) > 0.4 && come.every((n, i) => i === 0 || n >= come[i - 1] - 0.05), come.filter((_, i) => i % 4 === 0).map((n) => n.toFixed(2)).join(' '));
+  const quiet = []; for (let s = st.cars[0].s0; s < st.arena.cs - 50; s += 100) if (!(at(s)?.near > 0.35 && at(s, 0, low(s)).near > at(s).near)) quiet.push(s);
+  ok('along the whole train the wheels are heard, and more the lower the mech is', quiet.length === 0, quiet.slice(0, 5).join());
+  const mid = st.cars[70].s0;
+  ok('...and more the nearer it is, on the side the train is', at(mid, 30).near < at(mid).near && at(mid, 30).pan < -0.2 && at(mid, -30).pan > 0.2 && Math.abs(at(mid).pan) < 0.01);
+  ok('...by the way it faces: a fight held beside the train has it ahead', Math.abs(at(mid, 50, 0, { mode: 'held', player: { s: mid, x: 50, y: 0, face: { s: 0, x: -1 } } }).pan) < 0.1);
+  const a = st.arena, boss = { kind: 'loco', hull: { s: a.cs, x: 0, y: a.floorY + 10 }, shed: 0, sand: 1 };
+  const storm = (b, ds = -150) => rails({ mode: 'arena', boss: b, player: { s: a.cs + ds, x: 20, y: 0, face } }, st);
+  ok('in the storm the wheels are the engine\'s and its cars\'', storm(boss).near > 0.3 && storm({ ...boss, shed: 2000 }).near < storm(boss).near && storm({ ...boss, shed: 2000 }, 0).near > 0.3);
+  ok('...going as the wreck runs down, and gone when it has stopped', storm({ ...boss, sand: 0.5 }).near < storm(boss).near * 0.6 && storm({ ...boss, sand: 0.5 }).roll === 0.5 && storm({ ...boss, sand: 0 }) === null);
+  const rest6 = [1, 2, 3, 4, 6].filter((n) => { const s = makeStage(n); return rails({ mode: 'path', player: { s: 3000, x: 0, y: 0, face } }, s) || rails({ mode: 'arena', player: { s: s.arena.cs, x: 0, y: 0, face } }, s); });
+  ok('no other stage has a train to hear', rest6.length === 0, rest6.join());
+}
+
 // --- The sounds -------------------------------------------------------------
 // sfx.js, played on a stand-in for the browser's audio that writes down every
 // number it is handed. How they sound has to be judged by ear: jukebox.html.
@@ -360,6 +445,32 @@ import { ok, root } from './kit.mjs';
   sfx.fire(0); sfx.wind(0); over();
   ok('...as the fire\'s roar and the wind are, let go', lasting === 3 && onBus() === 0, `${lasting} wired in, then ${onBus()}`);
   ok('...and the commonest are light: a rifle shot, a hit, a step, an enemy\'s shot', ['fire 1', 'hit', 'step', 'efire'].every((n) => nodes[n] > 0 && nodes[n] <= 40), ['fire 1', 'hit', 'step', 'efire'].map((n) => `${n} ${nodes[n]}`).join(', '));
+
+  // Stage 5's wheels: a sound each, all of them by one way to the bus.
+  const levels = () => said.filter((x) => x.name === 'gain' && x.kind === 'target').map((x) => x.v);
+  sfx.joint({ t: NOW + 0.1, v: 1 });
+  const early = onBus();
+  sfx.wheels(0.8, 0.3, 0.5);
+  const idleWay = onBus(), before = sfx.made;
+  sfx.joint({ t: NOW + 0.1, v: 1 });
+  const one1 = sfx.made - before;
+  sfx.joint({ t: NOW + 0.1 + 0.02, v: 1 });
+  const flam = sfx.made - before - one1;
+  sfx.joint({ t: NOW + 0.1 + 0.115, v: 0.35 });
+  const two = sfx.live;
+  over();
+  ok('a wheel is heard only with a train, is light, and never doubled', early === 0 && one1 > 0 && one1 <= 16 && flam === 0 && two === 2, `${one1} nodes, ${flam} more on top of it, ${two} sounding`);
+  ok('...and leaves nothing behind it', sfx.live === 0 && onBus() === idleWay, `${onBus()} on the bus, ${idleWay} before`);
+  const stays = (e) => { ctx.currentTime += 3; said = []; sfx.wheels(0.8); said = []; sfx.play(e); const low = levels().some((v) => v > 0.2 && v < 0.6); over(); return !low; };
+  const over1 = ['lock', 'klaxon', 'windup', 'gunaim', 'gunlock', 'caraim', 'rammark', 'hurt', 'bossdown'].filter((t) => stays(all.find((e) => e.type === t)));
+  ok('the wheels stand back for a warning, a lock and a blow to the mech, and not for each shot', over1.length === 0 && stays({ type: 'fire', weapon: 1 }) && stays({ type: 'hit' }) && stays({ type: 'joint' }), over1.join());
+  said = []; sfx.wheels(0);
+  const closed = levels().includes(0);
+  sfx.joint({ t: ctx.currentTime + 0.1, v: 1 });
+  const after = sfx.live;
+  ctx.currentTime += MUSIC.AHEAD + 0.3; sfx.wheels(0); sfx.wheels(0);
+  ok('...and with no train, or paused, are shut off at once and taken off the bus', closed && after === 0 && onBus() === 0, `${onBus()} left`);
+  ctx.currentTime = NOW;
 
   // Of ten of one kind in a step, only a few are played.
   said = []; sources = [];

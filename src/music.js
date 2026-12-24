@@ -22,7 +22,13 @@ import { MUSIC } from './config.js';
 import { RIG, KICK_HZ, BODY_HZ, createScore, hz, toneOf } from './score.js';
 
 // lite: a phone's share of the work: thinner pad, no chorus, a shorter reverb.
-export async function createMusic(Tone, out, { lite = false } = {}) {
+// joint(n): plays one of stage 5's wheels, which the score hands over with the
+// notes. They are sfx.js's, and do not go by the music's own way out, whose
+// two compressors each look 6 ms ahead: what goes through them is heard that
+// much after its time. LATE is the two, and a wheel is held back by it, or it
+// would be heard that much before the hat it goes with.
+export const LATE = 0.012;
+export async function createMusic(Tone, out, { lite = false, joint = () => {} } = {}) {
   const MIX = MUSIC.MIX;
   const ctx = Tone.getContext();
   const score = createScore();
@@ -137,6 +143,7 @@ export async function createMusic(Tone, out, { lite = false } = {}) {
       case 'arp': arp.triggerAttackRelease(pitches(n.n), n.d, t, n.v); break;
       case 'motif': motif.triggerAttackRelease(pitches(n.n), n.d, t, n.v); break;
       case 'stab': stab.triggerAttackRelease(pitches(n.n), n.d, t, n.v); break;
+      case 'joint': joint({ ...n, t: t + LATE }); break;
       case 'drone': for (const v of drone) v.o.frequency.setTargetAtTime(hz(n.n) * (n.tense ? v.tense : v.ratio), t, 0.08); break;
       // Down at the beat, smoothly enough not to click, and back over about a dotted sixteenth.
       case 'pump': for (const p of [pump, pumpBass]) { p.gain.setTargetAtTime(1 - n.v, t - 0.003, 0.002); p.gain.setTargetAtTime(1, t + 0.012, n.tau); } break;

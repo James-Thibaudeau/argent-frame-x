@@ -9,7 +9,7 @@
 // SAMPLES is one of every sound, for the jukebox and the check. Every part of
 // a sound is scheduled on the context's clock, never with a timer.
 
-import { CFG, SOUND } from './config.js';
+import { CFG, MUSIC, SOUND } from './config.js';
 
 const rnd = (a, b) => a + (b - a) * Math.random();
 const vary = (v, by = 0.05) => v * (1 + rnd(-by, by));
@@ -28,6 +28,17 @@ const span = (e) => e[e.length - 1][0];
 // of its length]: a plate (armour, a hull), and a bell (what the HUD chimes).
 const PLATE = [[1, 1, 1], [1.58, 0.7, 0.8], [2.24, 0.55, 0.62], [2.92, 0.4, 0.5], [4.16, 0.3, 0.36], [5.43, 0.2, 0.26]];
 const TAIL = 0.05;     // seconds a source runs on past its envelope's end
+
+// Stage 5's wheels stand back, to UNDER of their level, for every sound but
+// these: the small ones there is no end of, which would keep them down for
+// good, and which they are kept under by being quiet.
+const SMALL = ['joint', 'fire', 'efire', 'hit', 'deflect', 'step', 'jump', 'land', 'slide', 'dash', 'takeoff', 'boost'];
+const WHEELS = {
+  UNDER: 0.4, HOLD: 1.5,      // ...for as long as the sound lasts, but no more seconds than this
+  DULL: [700, 5000],          // what gets through of them, in hertz: from far off, and with an ear to the rail
+  DUST: 0.55, LIFT: 3,        // how much of that the storm takes off; and how much louder they are in it, or its wind would cover them
+  GAP: 0.06,                  // seconds between two of them, at the least: no two at once, whatever starts again
+};
 
 export function createSfx(ctx, out, { music = null, lite = false } = {}) {
   const SR = ctx.sampleRate, TOP = SR / 2 - 400;
@@ -86,12 +97,12 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
   // it is wired to the bus, and which of its sources ends last. `live` is how
   // many strips are on the bus now.
   let live = 0, making = null;
-  function strip({ g = 1, pan = 0, room: r = 0.15, hall: h = 0 } = {}) {
+  function strip({ g = 1, pan = 0, room: r = 0.15, hall: h = 0, to: bus = dry } = {}) {
     const inp = gainNode(g);
     let last = inp;
     if (pan && ctx.createStereoPanner) { const p = node(ctx.createStereoPanner()); p.pan.value = Math.max(-1, Math.min(1, pan)); inp.connect(p); last = p; }
     const wired = [last];
-    last.connect(dry);
+    last.connect(bus);
     for (const [k, to] of [[r, room.conv], [h, hall.conv]]) if (k) { const send = gainNode(k); last.connect(send).connect(to); wired.push(send); }
     if (making) { making.wired.push(...wired); making.strips++; live++; }
     return inp;
@@ -109,6 +120,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
       making = null;
       if (m.last) m.last.onended = off; else off();
     }
+    return m.end;
   }
 
   function points(param, t, pts, k = 1, floor = 1e-4) {
@@ -298,6 +310,16 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     nz(o, t, { buf: pink, f: [1500, 500], q: 0.9, dur: 0.06, g: 0.9 });
     osc(o, t, { f: vary(2600, 0.2), dur: 0.05, g: 0.22 });
     osc(o, t, { f: [260, 120], dur: 0.05, g: 0.8 });
+  }
+  // A wheel over a joint of the rail, a car's weight on it: dull steel, over
+  // before it can ring. v is how hard; the lighter, the higher.
+  function clack(t, { v = 1, g = 0.17, to = dry } = {}) {
+    const k = vary(1.15 - 0.15 * v, 0.025), o = strip({ g: g * v, room: 0, to });
+    osc(o, t, { f: [[0, 260 * k], [0.012, 165 * k], [0.08, 80 * k]], dur: 0.08, g: 0.8 });
+    nz(o, t, { buf: pink, f: [950 * k, 430 * k], q: 1.1, dur: 0.05, g: 1.4, e: hit(0.05, 0.001) });
+    osc(o, t, { f: [450 * k, 425 * k], dur: 0.06, g: 0.38, e: hit(0.06, 0.001) });
+    osc(o, t, { f: 690 * k, dur: 0.04, g: 0.28, e: hit(0.04, 0.001) });
+    nz(o, t, { f: 1600 * k, q: 1.5, dur: 0.014, g: 0.7, e: hit(0.014, 0.0008) });
   }
   // Rock breaking: no ring to it, a crack and what is left of it rolling.
   function rock(t, { size = 0.5, g = 0.35, pan = 0 } = {}) {
@@ -637,6 +659,8 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     // winding up as its sheet follows the mech, two low blips as it stands,
     // and the stream's roar for the whole way round); its vents marked,
     // hissing louder, and scalding; the couplings letting go; and its end.
+    // The wheels on the rail joints: not an event, but played by the score (joint(), below).
+    joint(e, t) { clack(t, { v: e.v ?? 1, to: line ? line.way : dry }); },
     klaxon(e, t) { [0, 0.52, 1.04].forEach((s) => horn(t + s, { f: 280, f1: 560, dur: 0.42, g: 0.11 })); },
     droneout(e, t) { whoosh(t, { f0: 500, f1: 3200, dur: 0.3, g: 0.16, peak: 0.3, pan: rnd(-0.5, 0.5) }); },
     hoodopen(e, t) { servo(t, { f0: 62, f1: 96, dur: 0.8, g: 0.12 }); },
@@ -694,7 +718,7 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
   function play(e, t = ctx.currentTime + 0.004) {
     const fn = SOUNDS[e.type];
     if (!fn) return false;
-    try { whole(() => fn(e, t)); }
+    try { const end = whole(() => fn(e, t)); if (line && !SMALL.includes(e.type)) under(end); }
     catch (err) { if (!failed.has(e.type)) { failed.add(e.type); console.warn(`No sound for ${e.type}:`, err); } return false; }
     return true;
   }
@@ -766,8 +790,52 @@ export function createSfx(ctx, out, { music = null, lite = false } = {}) {
     if (k <= 0.01) { const { g, srcs } = gale; srcs[0].onended = () => g.disconnect(); for (const s of srcs) s.stop(t + 1.5); gale = null; }
   }
 
+  // Stage 5's wheels. Each clack is a sound of its own, `joint`, which the
+  // score hands over as it does the notes, up to MUSIC.AHEAD before it is due
+  // (score.js, JOINTS), so that a slow frame is not heard in them. They all
+  // go one way to the bus, which wheels(), called every frame, sets by where
+  // the train is (score.js's rails()): near, 0..1, how loud, and how much of
+  // the top is left; pan, its side; dust, 0..1, the storm between. With no
+  // train, or paused, the way is shut on what was already handed over, and
+  // taken off the bus once that has run out.
+  let line = null;
+  function wheels(near = 0, pan = 0, dust = 0) {
+    const t = ctx.currentTime, on = near > 0.01;
+    if (!line) {
+      if (!on) return;
+      const way = ctx.createBiquadFilter(), g = ctx.createGain(), back = ctx.createGain(), far = ctx.createGain(), to = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      way.type = 'lowpass'; way.Q.value = 0.5; way.frequency.value = WHEELS.DULL[0];
+      g.gain.value = 0; far.gain.value = 0.2;
+      if (to) { to.pan.value = pan; way.connect(to).connect(g); } else way.connect(g);
+      g.connect(back).connect(dry);
+      back.connect(far).connect(room.conv);
+      line = { way, g, back, far, to, until: 0, last: -1, shut: 0 };
+    }
+    line.g.gain.setTargetAtTime(on ? near * (1 + WHEELS.LIFT * dust) : 0, t, on ? 0.08 : 0.012);
+    if (on) {
+      const [a, b] = WHEELS.DULL, down = t < line.until;
+      line.way.frequency.setTargetAtTime(a * (b / a) ** near * (1 - WHEELS.DUST * dust), t, 0.15);
+      if (line.to) line.to.pan.setTargetAtTime(pan, t, 0.1);
+      if (!down) line.back.gain.setTargetAtTime(1, t, 0.2);
+      line.shut = 0;
+    } else if (!line.shut) line.shut = t;
+    else if (t > line.shut + MUSIC.AHEAD + 0.2) { line.back.disconnect(); line.far.disconnect(); line = null; }
+  }
+  // One of them, from the score: t, when, and v, how hard.
+  function joint({ t, v }) {
+    if (!line || line.shut || live >= voices || t < line.last + WHEELS.GAP) return;
+    line.last = t;
+    play({ type: 'joint', v }, t);
+  }
+  // Something else to be heard, until `end`.
+  function under(end) {
+    const t = ctx.currentTime;
+    line.until = Math.max(line.until, Math.min(end, t + WHEELS.HOLD));
+    line.back.gain.setTargetAtTime(WHEELS.UNDER, t, 0.012);
+  }
+
   return {
-    play, consume, fire, wind,
+    play, consume, fire, wind, wheels, joint,
     hush() { cut('gather'); },                    // paused, or over: nothing is gathering any more
     get made() { return made; },
     get live() { return live; },                  // strips on the bus now
@@ -811,6 +879,7 @@ export const SAMPLES = {
     { type: 'dooropen' }, { type: 'slotcut' }, { type: 'spark' }, { type: 'lance' }, { type: 'caught' }, { type: 'burn' }, { type: 'turn' }, { type: 'away' }, { type: 'cruiser' },
   ],
   'Sorrel Flats': [
+    { type: 'joint' }, { type: 'joint', v: 0.6 },
     { type: 'klaxon' }, { type: 'droneout' }, { type: 'hoodopen' }, { type: 'gunbare' }, { type: 'gunaim' }, { type: 'gunlock' }, { type: 'gunfire' }, { type: 'shellburst' }, { type: 'rakeaim' }, { type: 'rakelock' }, { type: 'rake' },
     { type: 'ventmark' }, { type: 'vent' }, { type: 'uncouple' }, { type: 'enginegoes' }, { type: 'flyoff' },
     { type: 'caraim' }, { type: 'rackaim' }, { type: 'rammark' }, { type: 'ram' }, { type: 'rammed' }, { type: 'ramback' }, { type: 'partdown' }, { type: 'carblows' },

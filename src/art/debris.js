@@ -94,6 +94,9 @@ export function createDebris(scene, smoke) {
   // Broken open, so both sides of a plate are seen.
   const mat = FOE_MATS.armor.clone();
   mat.side = THREE.DoubleSide;
+  // And the shine is burnt off: on something that turns this fast the light along
+  // an edge is a row of dots.
+  mat.clearcoat = 0; mat.roughness = 0.75; mat.metalness = 0.1;
   const stocks = {}, live = [];
   const P = new THREE.Vector3(), Q = new THREE.Quaternion(), QM = new THREE.Quaternion(), S = new THREE.Vector3(), O = new THREE.Vector3(), V = new THREE.Vector3(), AX = new THREE.Vector3(), M = new THREE.Matrix4(), T = new THREE.Color();
   const UP = new THREE.Vector3(0, 1, 0), WARM = new THREE.Vector3();

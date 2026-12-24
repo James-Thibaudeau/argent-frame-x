@@ -46,6 +46,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // FAST is the throttle opened to the full, BOOST a boost under way, DASH a dash to the
 // right in the middle of it.
 // beat: a scene, `secs` into that beat.
+// (s4-relay and s6-rod are where there is a relay, and a rod, right behind the mech:
+// the camera is not to be in it.)
 const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true };
 const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...more });
 const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, secs });
@@ -63,7 +65,7 @@ export const MOMENTS = [
   fly('s3-fast', 3, 1700, 2, { held: FAST }), fly('s3-boost', 3, 1700, 2, { held: BOOST }), fly('s3-dash', 3, 8980, 7, { held: DASH }),
   beat('s3-scene', 3, 'walker-meet', 1, 5), fly('s3-arena', 3, 8980, 8),
   fly('s4-line', 4, 300, 2.5), fly('s4-wreck', 4, 1600, 3), fly('s4-crossfire', 4, 3000, 3), fly('s4-flank', 4, 5000, 3), fly('s4-breach', 4, 6350, 2.5),
-  fly('s4-hall', 4, 7780, 7), fly('s4-spine', 4, 8200, 2.5),
+  fly('s4-hall', 4, 7780, 7), fly('s4-relay', 4, 7780, 2.95), fly('s4-spine', 4, 8200, 2.5),
   fly('s4-boost', 4, 300, 2, { held: BOOST }), fly('s4-dash', 4, 5000, 2, { held: DASH }),
   beat('s4-scene', 4, 'sunrise', 1, 5),
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3), fly('s5-front', 5, 10500, 2.5), fly('s5-dust', 5, 12800, 1.5, { held: FAST }),
@@ -71,7 +73,7 @@ export const MOMENTS = [
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
   fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
-  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
+  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8), fly('s6-rod', 6, 8680, 5.85),
   fly('s6-boost', 6, 5200, 2, { held: BOOST }), fly('s6-dash', 6, 8680, 8, { held: DASH }),
 ];
 

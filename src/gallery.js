@@ -126,7 +126,7 @@ const SHOWS = {
 // Its models are loaded when it is first asked for.
 SHOWS.walker = async () => {
   const loaded = await loadModels(WALKER_MODELS, PAINT), stage = makeStage(1, { arena: 'plaza' }), a = stage.arena;
-  const sim = { stage, seed: 1, threat: 0, pace: 1, nextId: 1, events: [], enemies: [], target: null, arenaObstacles: [], waves: [], pulse: null, beam: null, player: { s: a.cs, x: 0, y: a.floorY + 12, inv: 1 } };
+  const sim = { stage, seed: 1, threat: 0, pace: 1, nextId: 1, events: [], enemies: [], target: null, arenaObstacles: [], eShots: [], waves: [], pulse: null, beam: null, player: { s: a.cs, x: 0, y: a.floorY + 12, inv: 1 } };
   // It only walks here: its attacks are for the plaza.
   const fresh = () => { const b = walker.spawn(sim, a); b.actT = Infinity; return b; };
   let w = fresh(), since = 0;
