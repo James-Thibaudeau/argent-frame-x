@@ -7,10 +7,13 @@
 // fetched then too: until it has come, and for good if it cannot be had,
 // there is no music and every sound plays. It goes through a gain of its own
 // on the way to the master, which sfx.js turns down for a moment under the
-// biggest sounds.
+// biggest sounds. Stage 5's wheels are sfx.js's sound on the music's time: its
+// score hands them over with the notes, and with no music a score of their
+// own does, here.
 
 import { CFG, SOUND } from './config.js';
 import { createMusic } from './music.js';
+import { createScore } from './score.js';
 import { createSfx } from './sfx.js';
 
 // The master everything plays into, and the limiter after it. A browser's
@@ -95,6 +98,7 @@ export function radioClick(ctx, out) {
 export function createAudio() {
   let ctx = null, master = null, sfx = null;
   let muted = false, music = null;
+  const timer = createScore(), joint = (n) => sfx.joint(n);     // what keeps the wheels' time until there is music
 
   function start() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -112,7 +116,7 @@ export function createAudio() {
     // the hidden page hold for the music as for everything else.
     window.TONE_SILENCE_LOGGING = true;
     import('tone')
-      .then((Tone) => { Tone.setContext(ctx); return createMusic(Tone, band, { lite }); })
+      .then((Tone) => { Tone.setContext(ctx); return createMusic(Tone, band, { lite, joint }); })
       .then((m) => { music = m; })
       .catch((err) => console.warn('No music: Tone.js did not load.', err));
 
@@ -123,7 +127,7 @@ export function createAudio() {
 
   function consume(events) {
     if (!ctx) return;
-    if (music) music.consume(events);
+    (music || timer).consume(events);
     // A line of the story beginning: Helm's voice, wherever it speaks; a
     // click for one on the radio; nothing for the rest of a scene's.
     for (const e of events) if (e.type === 'line') { if (e.machine) helmVoice(ctx, master); else if (!e.scene) radioClick(ctx, master); }
@@ -135,16 +139,20 @@ export function createAudio() {
   // wants (score.js's scene()); intensity, 0..1, is the mech's locks
   // (score.js's intensity()); fire, 0..1, how near the fire is; wind, 0..1,
   // the storm's; show, that a cutscene is up (not a pause: the music goes on
-  // under it, as its drone and pad).
-  function update({ mult, running, suite, track, chase = false, dark = false, show = false, intensity = 0, fire = 0, wind = 0 }) {
+  // under it, as its drone and pad); train, where stage 5's is heard from
+  // (score.js's rails()), or null.
+  function update({ mult, running, suite, track, chase = false, dark = false, show = false, train = null, intensity = 0, fire = 0, wind = 0 }) {
     if (!ctx) return;
     if (!running) sfx.hush();
     sfx.fire(running ? fire : 0);
     sfx.wind(running ? wind : 0);
+    if (running && train) sfx.wheels(train.near * (show ? 0.5 : 1), train.pan, wind);
+    else sfx.wheels(0);
+    const frame = { running, suite, track, chase, dark, show, train, drive: mult };
     if (music) {
       music.setIntensity(intensity);
-      music.update({ running, suite, track, chase, dark, show, drive: mult });
-    }
+      music.update(frame);
+    } else timer.update(ctx.currentTime, frame, (n) => { if (n.part === 'joint') joint(n); });
   }
 
   function toggleMute() {
