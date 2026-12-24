@@ -17,7 +17,7 @@ import { createSim, step } from '../src/sim.js';
 import { pilot } from '../src/pilot.js';
 import { CALLS, SCENES, CAST, lineTime } from '../src/story.js';
 import { createComms, hear, stepComms, idle, handOver, giveTime, GIVE, STALE, LOG, createTally, isMoment, note } from '../src/comms.js';
-import { createDirector, direct, next, createShow, stepShow, cameraOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR } from '../src/scene.js';
+import { createDirector, direct, next, createShow, stepShow, cameraOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR, readTime } from '../src/scene.js';
 import { SAVE_VERSION, STORY, MIGRATIONS, migrate, freshSave, sawScene } from '../src/save.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
 import { ok, root, DT } from './check/kit.mjs';
@@ -296,6 +296,7 @@ function checkScenes(only) {
       { say: ['unknown', 'COST ACCEPTED.'], pose: { rival: null }, fx: { lamps: 0 } },
       { hold: 1, shot: { play: true, time: 1 } },
     ] };
+    const lastWords = [['lantern', 'Said on the radio as the scene came up.']];
     const run = (show, secs, held = {}) => { const all = []; for (let i = 0; i < Math.round(secs * 60); i++) all.push(...stepShow(show, held, 1 / 60).map((e) => e.type)); return all; };
     let show = createShow(scene);
     ok('a scene opens on its first beat, with its caption', show.i === 0 && show.caption === 'SOMEWHERE' && show.line === null && !show.done);
@@ -310,7 +311,7 @@ function checkScenes(only) {
     events.push(...run(show, 0.25));
     ok('a line comes up a letter at a time, and is told of as it begins', events.filter((e) => e === 'line').length === 1 && show.line.heading === 'LANTERN' && Math.abs(show.line.shown - before - 0.25 * LETTERS) < 1.5 && !show.line.full);
     run(show, 5);
-    ok('nothing moves on by itself: a line that is up waits for the fire control', show.i === 1 && show.line.full && show.line.shown === show.line.text.length);
+    ok('a line that is up waits for the fire control, unless it is asked not to', show.i === 1 && show.line.full && show.line.shown === show.line.text.length);
     run(show, 1 / 60, { fire: true });
     ok('the fire control takes the next line', show.i === 2 && show.line.machine === true && show.line.heading === '????' && show.pose.rival === null && show.fx.lamps === 0);
     run(show, 0.2, { fire: true });
@@ -334,6 +335,44 @@ function checkScenes(only) {
     show = createShow(scene);
     run(show, 1, { fire: true, dash: true });
     ok('a control held as a scene begins is neither a press nor a hold', show.i === 0 && !show.done && show.skip === 0);
+
+    // Lines that move on by themselves: an option, and what `auto` asks for.
+    const AUTO = { auto: true };
+    show = createShow(scene);
+    run(show, 2.05, AUTO);
+    const text = show.line.text, whole = text.length / LETTERS;
+    run(show, whole + readTime(text) - 0.2, AUTO);
+    ok('told to, a line moves on by itself, but not before there has been time to read it', show.i === 1 && show.line.full && show.auto && run(show, 0.4, AUTO).includes('line') && show.i === 2);
+    ok('...and so does the last, to the end of the scene', run(show, 15, AUTO).includes('end') && show.done);
+    show = createShow(scene);
+    run(show, 2.05, AUTO); run(show, 1 / 60, { fire: true, auto: true });
+    const finished = show.i === 1 && show.line.full;
+    run(show, 1 / 60, AUTO); run(show, 1 / 60, { fire: true, auto: true });
+    ok('...the fire control finishes a line and takes the next all the same', finished && show.i === 2);
+    ok('...and the dash control, held, skips the scene', run(show, SKIP_HOLD + 0.05, { dash: true, auto: true }).includes('end') && show.done);
+    show = createShow(scene);
+    run(show, 2.05); run(show, 60);
+    const waited = show.i === 1;
+    run(show, readTime(text) - 0.2, AUTO);
+    ok('...asked for in the middle of a line that has waited, it gives that line its time from there', waited && show.i === 1 && run(show, 0.4, AUTO).includes('line') && show.i === 2);
+
+    // Every scene there is, with no control touched. A slow reader is one who
+    // takes two words a second.
+    const watched = SCENES.map((q) => {
+      const said = [...lastWords, ...q.beats.filter((b) => b.say).map((b) => b.say)], up = [];
+      const s = createShow(q, { first: lastWords });
+      let secs = 0, was = -1;
+      while (!s.done && secs < 300) {
+        if (s.i !== was && s.line) { up.push({ text: s.line.text, secs: 0 }); was = s.i; }
+        const line = s.line;
+        stepShow(s, AUTO, 1 / 60); secs += 1 / 60;
+        if (line) up[up.length - 1].secs += 1 / 60;
+      }
+      return { id: q.id, done: s.done, secs, all: up.length === said.length && up.every((l, i) => l.text === said[i][1]), quick: up.filter((l) => l.secs < l.text.split(/\s+/).length / 2 || l.secs < lineTime(l.text)) };
+    });
+    ok('every scene in the game plays to its end with no control touched, every line of it said', watched.length === SCENES.length && watched.every((w) => w.done && w.all), watched.filter((w) => !w.done || !w.all).map((w) => w.id).join(' '));
+    ok('...and no line of any is up for less time than a slow reader takes, or than the radio gives it', watched.every((w) => w.quick.length === 0), watched.flatMap((w) => w.quick.map((l) => `${w.id}: ${l.text}`)).join(' | '));
+    ok('...while none of them ends by itself if its lines are to wait', SCENES.filter((q) => q.beats.some((b) => b.say)).every((q) => { const s = createShow(q); run(s, 200); return !s.done && s.line && s.line.full; }));
 
     // What the radio was saying when the scene came up is said first.
     const radio = [['helm', 'STAND CLEAR.'], ['rook', 'No.']];

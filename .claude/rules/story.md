@@ -43,5 +43,7 @@ paths:
   (`plaza.js`), `find` and `shake` (`hall.js`), `sky` (`dish.js`), `end`
   (`crab.js`). Whatever one changes is either what the game shows afterwards
   or put back as the scene ends.
-- The save holds the scenes seen and how much of the story is told
-  (`story`: `full`, `radio` or `off`; set in the options, or with `?story=`).
+- The save holds the scenes seen, how much of the story is told (`story`:
+  `full`, `radio` or `off`; set in the options, or with `?story=`), and whether
+  a scene's lines wait for the player or move on by themselves (`lines`: `wait`
+  or `auto`; `stepShow()` is told as `auto`, and `readTime()` is how long).

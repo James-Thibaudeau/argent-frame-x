@@ -414,11 +414,11 @@ body[data-device="touch"] #note { bottom: auto; right: auto; left: calc(18px + v
   #overlay.hangar #card { width: min(70vw, 620px); }
   .part .does { font-size: 10px; }
   #overlay.options { justify-items: end; padding-right: calc(12px + var(--sr)); }
-  #overlay.options #card { width: min(70vw, 470px); }
-  #options { margin: 8px 0; gap: 6px; }
-  .option { padding: 6px 10px; gap: 4px; }
+  #overlay.options #card { width: min(70vw, 470px); padding: 8px 20px; }
+  #options { margin: 6px 0; gap: 5px; }
+  .option { padding: 4px 10px; gap: 3px; }
   .option .does { font-size: 11px; min-height: 0; }
-  .choice { padding: 8px 0; }
+  .choice { padding: 7px 0; }
   #parts { grid-template-columns: 1fr 1fr; gap: 5px 8px; margin-bottom: 8px; }
   #parts li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #parts li:last-child .part { height: 100%; align-content: center; }

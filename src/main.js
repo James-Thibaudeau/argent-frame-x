@@ -516,10 +516,12 @@ function advance(dt) {
     }
   } else if (mode === 'scene') {
     // A cutscene: the simulation stands still. The fire control (or a tap)
-    // brings the next line, the dash control held skips the scene.
+    // brings the next line, the dash control held skips the scene. The lines
+    // may move on by themselves (an option, asked here at every step, so that
+    // one changed from the pause card works at once).
     const raw = input.read();
     acc = 0;
-    for (const e of stepShow(show, { fire: raw.fire || tapped, dash: raw.dash }, dt)) {
+    for (const e of stepShow(show, { fire: raw.fire || tapped, dash: raw.dash, auto: save.lines === 'auto' }, dt)) {
       if (e.type === 'line') audio.consume([{ type: 'line', who: e.who, machine: e.machine, scene: true }]);
     }
     if (show.done) endShow();
