@@ -45,7 +45,11 @@ export function createFx(scene, sea) {
           vec3 v = mat3(viewMatrix) * aVel.xyz;
           float len = length(v.xy) + 0.0001;
           vec2 dir = v.xy / len;
-          off = dir * position.x * 2.0 * (len + aPos.w) + vec2(-dir.y, dir.x) * position.y * 2.0 * aPos.w;
+          // A spark is a thin bright line however near it comes, never a soft
+          // blot; and one about to go through the camera has gone out.
+          float w = min(aPos.w, vDeep.x * 0.0065);
+          off = dir * position.x * 2.0 * (min(len, vDeep.x * 0.07) + w) + vec2(-dir.y, dir.x) * position.y * 2.0 * w;
+          vCol *= smoothstep(2.0, 7.0, vDeep.x);
         }
         mv.xy += off;
         gl_Position = projectionMatrix * mv;
