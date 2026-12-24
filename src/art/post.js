@@ -372,19 +372,19 @@ const SETTLE = `
   void main() {
     vec2 at = vUv * uIn.xy + uJitter;
     ivec2 c = ivec2(floor(at)), top = ivec2(uIn.xy) - 1, near = c;
-    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); vec4 glow = vec4(0.0), low = vec4(1e4), high = vec4(0.0); float all = 0.0, z = 1e9, y9[9];
+    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); vec4 glow = vec4(0.0), low = vec4(1e4), high = vec4(0.0); float all = 0.0, bare = 0.0, z = 1e9, y9[9];
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       ivec2 p = clamp(c + ivec2(x, y), ivec2(0), top);
       vec2 d = (vec2(c + ivec2(x, y)) + 0.5 - at) * uZoom;
       float w = exp(-2.29 * dot(d, d));
       vec3 s = apart(squash(texelFetch(tLit, p, 0).rgb));
       vec4 g = texelFetch(tLight, p, 0); g.rgb = squash(g.rgb);
-      sum += s * w; glow += g * w; all += w; y9[(y + 1) * 3 + x + 1] = s.x;
+      sum += s * w; glow += g * w; all += w; bare += (s.x + 0.002) * (1.0 - g.a) * w; y9[(y + 1) * 3 + x + 1] = s.x;
       m1 += s; m2 += s * s; low = min(low, g); high = max(high, g);
       float q = texelFetch(tFar, p, 0).x;
       if (q < z) { z = q; near = p; }
     }
-    sum /= all; glow /= all; m1 /= 9.0; m2 /= 9.0;
+    sum /= all; glow /= all; bare /= all; m1 /= 9.0; m2 /= 9.0;
     vec2 move = texelFetch(tSwift, near, 0).xy, from = vUv - move;
     float gone = any(lessThan(from, vec2(0.0))) || any(greaterThan(from, vec2(1.0))) ? 1.0 : uFresh, rush = length(move * uOut.xy);
     vec3 was = apart(squash(before(from)));
@@ -404,7 +404,11 @@ const SETTLE = `
     if (out_ > 1.0) was = mix(m1 + off / out_, was, hold * 0.7);
     float k = max(gone, clamp(all, 0.25, 1.0) * mix(0.07, 0.11, clamp(rush * 0.02, 0.0, 1.0)));
     if (last.y < z * 0.92 - 2.0) k = max(k, 0.55);           // something has just gone from in front of this
-    pic = vec4(unsquash(clamp(whole(mix(was, sum, k)), 0.0, 2.84)), 1.0);
+    was = mix(was, sum, k);
+    pic = vec4(unsquash(clamp(whole(was), 0.0, 2.84)), 1.0);
+    // Smoke is to cover what is bright behind it, not a plain share of the pixel:
+    // or a white floor behind smoke is a line round whatever stands before both.
+    glow.a = clamp(1.0 - bare / (was.x + 0.002), low.a, high.a);
     // The light over it is either on the screen or on what it lies over, whichever
     // it is more like, and is hardly held on to.
     vec4 lit = textureLod(tWasLight, vUv, 0.0), going = textureLod(tWasLight, from, 0.0); lit.rgb = squash(lit.rgb); going.rgb = squash(going.rgb);
