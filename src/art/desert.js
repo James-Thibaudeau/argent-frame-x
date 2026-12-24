@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
 import { buildTrackside } from './trackside.js';
+import { buildBlown } from './blown.js';
 import { partsOf } from '../track.js';
 
 const TAU = Math.PI * 2;
@@ -651,38 +652,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
     for (const q of byTrack) { q.body.visible = q.line.visible = q.lane.visible = q.sheet.visible = q.on; if (q.lamps) q.lamps.visible = q.on; }
   }
 
-  // --- The dust the train raises, streaming back off it: low along the cars,
-  // faint near the mech; and, left hanging over the line behind its last car,
-  // a plume, high enough to be seen over the mesa from the flats, that is not
-  // there once the mech is on the train.
-  const DUST = cars.length ? 2600 : 0, PLUME = 0.35, dustPos = new Float32Array(DUST * 3), dustAge = new Float32Array(DUST), dustHigh = new Float32Array(DUST), dustSeed = [];
-  const first = cars.length ? cars[0].s0 : 0, last = cars.length ? cars[cars.length - 1].s1 : 0, LIFE = 7;
-  for (let i = 0; i < DUST; i++) {
-    const high = i < DUST * PLUME;
-    dustSeed.push({ u: rnd(), x: (rnd() - 0.5) * 24, t: rnd() * LIFE, up: high ? 110 + rnd() * 150 : 6 + rnd() * 10, drift: 0.25 + rnd() * 0.35 });
-    dustHigh[i] = high ? 1 : 0;
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  dustGeo.setAttribute('age', new THREE.BufferAttribute(dustAge, 1));
-  dustGeo.setAttribute('high', new THREE.BufferAttribute(dustHigh, 1));
-  const dustMat = new THREE.ShaderMaterial({
-    uniforms: { uCol: { value: new THREE.Color(0.62, 0.44, 0.32) }, uNear: { value: new THREE.Vector3() }, uGain: { value: 1 }, uPlume: { value: 1 } }, transparent: true, depthWrite: false,
-    vertexShader: `attribute float age, high; uniform vec3 uNear; uniform float uPlume; varying float vA;
-      void main() {
-        vec4 v = modelViewMatrix * vec4(position, 1.0);
-        float d = distance(position, uNear);
-        float far = mix(smoothstep(90.0, 320.0, d), smoothstep(250.0, 700.0, d) * uPlume, high);
-        vA = smoothstep(0.0, 0.12, age) * mix((1.0 - age) * (0.25 + 0.75 * far), sqrt(1.0 - age) * far * 1.6, high);
-        gl_PointSize = clamp((900.0 + 2600.0 * age) * (1.0 + 30.0 * high) / -v.z, 1.0, 220.0);
-        gl_Position = projectionMatrix * v;
-      }`,
-    fragmentShader: `uniform vec3 uCol; uniform float uGain; varying float vA;
-      void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(uCol, 0.32 * uGain * vA * (1.0 - 4.0 * d)); }`,
-  });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  dust.frustumCulled = false; dust.renderOrder = 3;
-  if (DUST) group.add(dust);
+  // --- The sand and dust on the wind (blown.js).
+  const first = cars.length ? cars[0].s0 : 0, last = cars.length ? cars[cars.length - 1].s1 : 0;
+  const blown = buildBlown({ dunes: DUNES_GL, slid: sandU.uSlid, line: sandU.uLine, cars, spot: (s, v) => tools.world(s, 0, floorY(s), v) });
+  group.add(blown.group);
 
   // --- The storm ahead: a wall of it across the whole horizon, brown, from the
   // sand up into the sky; in it, sand in the air, close.
@@ -757,7 +730,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
   }
 
   // --- The light.
-  const FOG = new THREE.Color(), SUN = new THREE.Vector3();
+  const FOG = new THREE.Color(), SUN = new THREE.Vector3(), BLOWN = { key: new THREE.Color(), keyed: 1, sky: new THREE.Color(), skied: 1 };
   // The rim light, from where it is everywhere else to where storm.js has it.
   const RIM_FROM = lights.rim.position.clone(), RIM_STORM = new THREE.Vector3(0.5, 0.3, 0.8).normalize();
   let haze = 0;
@@ -778,6 +751,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
     skyU.uTop.value.setRGB(L.top[0], L.top[1], L.top[2]); skyU.uHor.value.setRGB(L.hor[0], L.hor[1], L.hor[2]);
     skyU.uClear.value = L.clear; skyU.uGlow.value = L.glow;
     stormU.uFog.value.copy(FOG);
+    BLOWN.key.copy(lights.key.color); BLOWN.keyed = L.key[3] * 0.34; BLOWN.sky.copy(lights.hemi.color); BLOWN.skied = L.hemi[6] * 0.52;
     sandU.uSun.value.copy(SUN);
     sandU.uSheen.value.setRGB(L.key[0], L.key[1], L.key[2]).multiplyScalar(L.sheen);
     sandU.uSunHaze.value.setRGB(L.sunhaze[0], L.sunhaze[1], L.sunhaze[2]);
@@ -830,27 +804,11 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
     see.uCam.value.copy(camera.position);
     tools.world(p.s, p.x, p.y, see.uMech.value);
     const storm = into ? smooth((p.s - into.from + 120) / 260) : 0;
-    if (DUST) {
-      const L = last - first;
-      for (let i = 0; i < DUST; i++) {
-        const d = dustSeed[i];
-        d.t += dt;
-        if (d.t > LIFE) { d.t -= LIFE; d.u = rnd(); d.x = (rnd() - 0.5) * 24; }
-        const k = d.t / LIFE;
-        if (dustHigh[i]) {
-          const s = first - shift + (d.u - 0.45) * 2200;
-          tools.world(s, d.x * (1 + k * 14), floorY(s) + 8 + d.up * Math.sqrt(Math.max(0, k)), W2);
-        } else {
-          const s = first + d.u * L - shift - d.drift * CFG.SAND_SPEED * CFG.BASE_SPEED * d.t;
-          tools.world(s, d.x * (1 + k * 1.5), floorY(s) + 1 + d.up * k * 3, W2);
-        }
-        dustPos[i * 3] = W2.x; dustPos[i * 3 + 1] = W2.y; dustPos[i * 3 + 2] = W2.z; dustAge[i] = k;
-      }
-      dustGeo.attributes.position.needsUpdate = true; dustGeo.attributes.age.needsUpdate = true;
-      dustMat.uniforms.uNear.value.copy(see.uMech.value);
-      dustMat.uniforms.uGain.value = 1 - storm;
-      dustMat.uniforms.uPlume.value = 1 - smooth((p.s - first + 700) / 600);      // seen from the approach, not once on the train
-    }
+    blown.frame({
+      clock, dt, at: see.uMech.value, speed: p.speed / CFG.BASE_SPEED, go, storm, shift, tail: first, head: last,
+      plumed: 1 - smooth((p.s - first + 700) / 600),      // seen from the approach, not once on the train
+      light: BLOWN, fog: scene.fog, sun: SUN,
+    });
 
     // The storm: its wall ahead until the mech is in it, then the sand close.
     if (wall) {
