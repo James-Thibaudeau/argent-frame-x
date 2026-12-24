@@ -125,8 +125,9 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
     const cells = [];
     for (let s = point, i = 0; s < end - 1; i++) { const e = s < full - 1 ? s + (full - point) / 4 : Math.min(end, s + CELL); cells.push({ s, e, i, bow: s < full - 1 }); s = e; }
     const kinds = ['works', 'hangar', 'guns', 'works', 'hangar', 'works'], depth = { works: 21, guns: 27, hangar: 46 };
+    let rest = null;                           // what is away from the way, four cells of it together
     for (const c of cells) {
-      const { s, e, i, bow } = c, C = paint(), N = heap(bow ? far : near), F = heap(), len = e - s, n = Math.max(2, Math.round(len / 30));
+      const { s, e, i, bow } = c, C = paint(), N = heap(bow ? far : near), F = bow ? N : i % 4 && rest ? rest : (rest = heap()), len = e - s, n = Math.max(2, Math.round(len / 30));
       const over = bow ? 'works' : kinds[i % 6], under = bow ? 'works' : kinds[(i + 3) % 5];
       const ribs = Array.from({ length: n + 1 }, (_, k) => rib(lerp(s, e, k / n), depth[over], depth[under]));
       const from = (k, j) => {                    // a point behind the strip: inside the hull
@@ -351,7 +352,7 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
 
     // Wings either side of it, with engines at their ends; on the stern,
     // round the bay's mouth, the main engines.
-    const engine = (s, x, y, r, long) => fleet.engine(S, s, x, y, r, long, 'theirs', fires);
+    const E = fleet.yard.paints('theirs', 1), engine = (s, x, y, r, long) => { fleet.yard.cone(S, E, s, x, y, r); fleet.yard.fire(S, E, s, x, y, r, long, 'theirs', fires); };
     for (const side of [-1, 1]) {
       const sx = (x) => side * x, xs = (x0, x1) => (side > 0 ? [x0, x1] : [-x1, -x0]);
       const [i0, i1] = xs(CORE.x, CORE.x + 20), [w0, w1] = xs(CORE.x, CORE.x + 140), none = { [side > 0 ? 'left' : 'right']: null, front: null };

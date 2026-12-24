@@ -116,7 +116,7 @@ export function armourMaterial({ casts = false } = {}) {
   mat.userData.flat = !casts;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uPicture: FRAME.gSize, uSunAt: SUNRISE.at, uSunUp: SUNRISE.up });
-    sh.vertexShader = VERTEX_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv; vOut = normal; vKind = aKind;');
+    sh.vertexShader = VERTEX_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = uv; vOut = mat3(modelMatrix) * normal; vKind = aKind;');
     const after = (at, line) => { sh.fragmentShader = sh.fragmentShader.replace(at, at + '\n' + line); };
     after('#include <color_fragment>', 'diffuseColor.rgb = armour(diffuseColor.rgb);');
     after('#include <roughnessmap_fragment>', 'roughnessFactor = aRough;');

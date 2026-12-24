@@ -63,13 +63,17 @@ export function buildFleet({ placeAt, P }) {
     for (const k of [-0.2, 0.2]) H.solid(S(0.55), q(0.07, 0.36, 0.5).map((p) => [p[0] + k * z, p[1]]), S(1.9), q(0.05, 0.38, 0.48).map((p) => [p[0] + k * z, p[1]]), C.steel, { back: null });
   };
   // An engine's bell looking back from s (dir: which way back is), its fire, and its plume, r across.
-  const bell = (H, C, s, x, y, r, dir, long, n, team, list = plumes) => {
+  const cone = (H, C, s, x, y, r, dir, n) => {
     const S = (k) => s + dir * k * r;
     H.rings(x, y, [[S(-0.9), r * 0.72], [S(-0.4), r * 0.92], [S(1.1), r]], C.steel, n);
     H.rings(x, y, [[S(1.1), r], [S(0), r * 0.6]], C.dark, n, true);
+  };
+  const fire = (H, C, s, x, y, r, dir, long, team, list = plumes) => {
+    const S = (k) => s + dir * k * r;
     const f = r * 0.62; H.quad([s, x - f, y - f], [s, x + f, y - f], [s, x + f, y + f], [s, x - f, y + f], C.jet, [S(-1), x, y], [[-1, -1], [1, -1], [1, 1], [-1, 1]]);
     list.push({ from: H.at(S(0.5), x, y), to: H.at(S(0.5) + dir * long, x, y), r: r * 0.74, col: SIDES[team].burn, beat: rnd() });
   };
+  const bell = (H, C, s, x, y, r, dir, long, n, team, list) => { cone(H, C, s, x, y, r, dir, n); fire(H, C, s, x, y, r, dir, long, team, list); };
 
   // A ship that stands off: from s0, len long, its middle at (x, y), w and h its
   // half-width and half-height. turn: its prow is at s0, coming the other way.
@@ -239,8 +243,12 @@ export function buildFleet({ placeAt, P }) {
     const m = new THREE.Mesh(g, plumeMat); m.frustumCulled = false; m.name = 'plumes'; m.renderOrder = 1;
     return m;
   };
-  // An engine on something that is not one of these ships (H, a heap of its own): its plume goes in `list`.
-  const engine = (H, s, x, y, r, long, team, list) => bell(H, engines[team] || (engines[team] = paints(SIDES[team], 1)), s, x, y, r, -1, long, 14, team, list), engines = {};
+  // For what is not one of these ships but is built like them, in a heap (H) of its own, the plume of its engine going in `list`.
+  const yard = {
+    paints: (team, cell) => paints(SIDES[team], cell), turret,
+    cone: (H, C, s, x, y, r) => cone(H, C, s, x, y, r, -1, 14),
+    fire: (H, C, s, x, y, r, long, team, list) => fire(H, C, s, x, y, r, -1, long, team, list),
+  };
 
   // Everything there is, made into meshes; nothing is added after.
   const finish = () => {
@@ -248,5 +256,5 @@ export function buildFleet({ placeAt, P }) {
     group.add(flames(plumes));
     return group;
   };
-  return { ship, liner, engine, flames, finish, frame: (t) => { u.uTime.value = t % 1000; } };
+  return { ship, liner, yard, flames, finish, frame: (t) => { u.uTime.value = t % 1000; } };
 }

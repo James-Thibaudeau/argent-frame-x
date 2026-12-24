@@ -183,7 +183,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   scene.add(fleet.finish());
 
   // --- The cruiser in the wreck, whole and then not (wreck.js).
-  const wreck = buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, ships });
+  const wreck = buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, ships, fleet });
 
   // --- The flagship: its bow and flank, the well at the breach, and the main hull round all that is inside.
   const span = (look) => (spans[look] || [])[0];
