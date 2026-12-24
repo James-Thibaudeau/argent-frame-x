@@ -14,11 +14,12 @@ here is finished, take it out and put what was settled in its own section.
 
 ### To build
 
-- **More for the options menu:** lines in a scene that move on by themselves.
-- **Credits,** and whatever else follows the last picture.
-- **Smaller things:** stage 2's barrage scaled with threat; the sound of stage
-  5's wheels on the rail joints (proposed: in time with the path's tune); a
-  drawn `move` in a cutscene moving the mech's shadow on the ground with it.
+- **Credits:** built (pull request 94), and waiting for how whoever made the
+  game is to be named in them.
+- **Smaller things:** the last two lines of stage 2's barrage come as pairs,
+  and a mech at 0.6x to 0.7x that has just come off a boost can be caught by
+  one with no way out by the throttle, at any threat; the check never runs
+  `src/render.js`, so a name it forgets to import is only seen in a browser.
 - **Performance** on real phones: the picture has a tier for them (`?gfx=low`)
   and draws smaller when frames come late, but it has only been timed on a Mac.
 
@@ -44,10 +45,10 @@ looks like in its own file in `docs/plan/`.
   among its moments is added to them first.
 - It pays its way: the high tier under 10 ms a frame at 1440x810, and the low
   tier under 9 ms on a high-density screen, on the Mac timed so far. Nothing is
-  over that now: the slowest are stage 5's flats and cutting on high (5.5) and
-  the storm ahead of its train on low (4.6). The same frames have measured
-  twice that on the same Mac, so a time is only ever set beside one from the
-  same run. Each new effect says what the low tier does instead.
+  over that now: the slowest is stage 5, the front of its train on high (5.6)
+  and its flats on low (4.4). The same frames have measured twice that on the
+  same Mac, so a time is only ever set beside one from the same run. Each new
+  effect says what the low tier does instead.
 - Big, then middling, then small: a place wants a few large shapes, some
   between, and fine detail only here and there. Most places have the first and
   the last.
@@ -63,16 +64,14 @@ looks like in its own file in `docs/plan/`.
 
 **Small, with whichever comes first**
 
-- The picture still stops twice in stage 3: for about an eighth of a second as
-  the mech comes to the plaza, which is only put in the scene then, so that its
-  shaders are not made behind the launch card; and for up to a quarter of one
-  as the power comes back (seen in the desktop app's browser only).
-- Smoke is olive and flat against stage 6's storm banks, and thin smoke before
-  a bright floor leaves a few light dots on edges (stage 4's breach).
-- Sand streaming over a car right beside the camera is grainy (stage 5).
-- A lancer's falling shields look doubled for a moment, and a spark right by
-  the camera is a big soft lozenge.
-- The camera in the core can back into a rod.
+- Flying low, the mech goes off the bottom of the picture, in a window of any
+  shape: plainest in stage 5 at the slowest throttle. Keeping it in, as is done
+  at the sides, would change how flying low looks.
+- The side-on camera stands still across the path, so where stage 5's tube is
+  widest the mech can fly past it.
+- In an arena the mech's middle slips off the bottom edge for a tenth of a
+  second now and then, as the camera swings over its head (stage 4's hall,
+  stage 6's core).
 
 ### To try by hand
 
@@ -81,12 +80,16 @@ Nearly every number was set by the test pilot, not by a person.
 - **Phones and real devices:** touch and gamepad, the story's box and its
   place and size, stage 2, and the music's `lite` rig.
 - **By ear,** in `jukebox.html` and in the stages: every suite and every sound
-  effect (`docs/MUSIC.md`, Still to do).
+  effect (`docs/MUSIC.md`, Still to do), and how loud stage 5's wheels are, in
+  the storm above all.
+- **The arenas' camera,** now that it comes in close when something is behind
+  the mech: stage 6's core and stage 1's boss, where it does so most.
 - **Progression:** the charged shot's, the lasers' and the blade's numbers,
   prices, and threat.
-- **Stage 2:** the rival's attacks in both phases; the camera as a rush goes
-  by; whether 34 is the right distance for it to keep, since at that range a
-  machine the mech's size is small on the screen.
+- **Stage 2:** the barrage at a high threat, with its second salvo; the rival's
+  attacks in both phases; the camera as a rush goes by; whether 34 is the right
+  distance for it to keep, since at that range a machine the mech's size is
+  small on the screen.
 - **Stage 3:** the run's pace and the blackout's length.
 - **Stage 4:** the numbers in `config.js` (`HALL_`, `FIN_`, `ARC_`, `FIRE_`,
   `ESCORT_`, `PLATE_`, `BROADSIDE_`), and the look of each place.
@@ -259,7 +262,9 @@ Nearly every number was set by the test pilot, not by a person.
 - The play volume is a tube around the level's path. Its cross-section changes
   by section: wide in open sky, tight in a canyon or tunnel. Terrain is solid.
 - Camera sits behind and slightly above the mech, pulling back and widening
-  with speed.
+  with speed. It follows the mech only part of the way across, so that the mech
+  moves on the screen; near the side of a wide tube it goes with it, so that the
+  mech never leaves the side of a window of any shape (`src/camera.js`).
 - A side-on camera is a kept feature, switchable at any time on the path. In
   it the controls follow the screen: left and right are the throttle, and the
   throttle keys move the mech away from and towards the camera. It belongs to
@@ -514,6 +519,12 @@ Settled:
   is stage 6's hangar door, where the level waits and the view does not
   change.
 - The side-on camera has no place in an arena. It is switched off there.
+- The camera is never inside anything solid (`src/camera.js`). Clear of things
+  it stands behind the mech, on the line from the boss. With something behind
+  the mech it comes in along that line and over the mech's head, with a wider
+  lens, so that steering still matches the screen. It does not go round, which
+  would leave the thing between the two, but for the ward of a relay, which it
+  is kept out of as well and the mech can stand in.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
 works through three attacks in turn. A volley of aimed shots, alternately led
