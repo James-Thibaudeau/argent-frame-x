@@ -574,7 +574,7 @@ version. The comment at the top of the file has the rest.
 | `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
-| `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round); no three.js |
+| `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round). On the path, what keeps the mech from leaving the side of the picture; no three.js |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras (the path's is its own) |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |

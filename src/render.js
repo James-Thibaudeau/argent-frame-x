@@ -17,7 +17,7 @@ import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
 import { hullOf, inFootprint, tooFar } from './body.js';
-import { arenaCamera, leaveArena, putOut, watch, within, SHAKEN } from './camera.js';
+import { arenaCamera, keepIn, leaveArena, putOut, watch, within, PATH_LOOK, SHAKEN } from './camera.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, RIVAL_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
@@ -1732,8 +1732,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
 
     // --- Camera ---
     // Chase: behind and above. It follows the mech only part of the way, so
-    // the mech moves on screen; and it falls back as speed rises, so opening
-    // the throttle reads as surging ahead.
+    // the mech moves on screen (but never off it: keepIn()); and it falls back
+    // as speed rises, so opening the throttle reads as surging ahead.
     const k = (p.mult - CFG.THROTTLE_MIN) / (CFG.THROTTLE_MAX - CFG.THROTTLE_MIN);
     cam.k = lerp(cam.k, k, ease(3.2, dt));
     cam.x = lerp(cam.x, p.x * 0.62, ease(9, dt));
@@ -1742,9 +1742,11 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // With the power out it goes down with the mech, all the way: that one is
     // on the floor, which is as low as it can be, and has to be seen to run.
     cam.low = lerp(cam.low || 0, !p.power && !loose ? 1 : 0, ease(3.5, dt));
-    const camS = p.s - (8.5 + 6 * cam.k + 3.5 * cam.low);
+    const back = 8.5 + 6 * cam.k + 3.5 * cam.low, camS = p.s - back;
+    let fov = 58 + 22 * cam.k;
     const top = stage.tubeHH(camS) + FLOOR_MARGIN - 0.7;
-    let camX = lerp(cam.x, p.x * 0.9, cam.low), camY = Math.min(lerp(cam.y + 2.9, p.y + 3.4, cam.low), top);
+    const chaseX = keepIn(p.x, cam.x, back, fov, camera.aspect);
+    let camX = lerp(chaseX, p.x * 0.9, cam.low), camY = Math.min(lerp(cam.y + 2.9, p.y + 3.4, cam.low), top);
     // On foot it goes past the wreckage the way the mech did: under what hangs,
     // and round what is tall. It comes to each a moment after the mech.
     if (sim.blackout) {
@@ -1758,11 +1760,10 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       }
     } else if (went.size) went.clear();
     spot(camS, camX, camY, cPos);
-    spot(p.s + 60, lerp(cam.x, p.x, 0.6), lerp(lerp(cam.y, p.y, 0.6) + 1.5, p.y + 2.5, cam.low), cLook);
+    spot(p.s + PATH_LOOK.ahead, lerp(chaseX, p.x, PATH_LOOK.turn), lerp(lerp(cam.y, p.y, 0.6) + 1.5, p.y + 2.5, cam.low), cLook);
     placeAt(camS, 0, 0, M);
     cam.roll = lerp(cam.roll, -side * 0.0035, ease(6, dt));
     cUp.setFromMatrixColumn(M, 1).addScaledVector(V1.setFromMatrixColumn(M, 0), cam.roll);
-    let fov = 58 + 22 * cam.k;
     if (cam.side > 0.001) {
       // Side-on: off to the right, looking across the path.
       spot(p.s + 14, 40, 5, sPos);

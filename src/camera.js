@@ -1,6 +1,7 @@
 // camera.js — where the camera stands in an arena: what it watches (watch()),
 // and where it is and what it looks at (arenaCamera()). The path's camera is
-// render.js's own, and a cutscene's is scene.js's. Everything here is in path
+// render.js's own, but for what keeps the mech in the picture (keepIn(), at the
+// end), and a cutscene's is scene.js's. Everything here is in path
 // coordinates (s, x, y); only render.js turns them into world space. It reads
 // the simulation and never changes it. No three.js, so the check can fly it.
 //
@@ -478,4 +479,31 @@ export function tiltOf(cam, sim, f, bd, eye, fov, close) {
 // Out of the arena: it begins anew, straight behind the mech, at the next.
 export function leaveArena(cam) {
   cam.ds = -1; cam.dx = 0; cam.eye = null; cam.round = cam.aside = 0;
+}
+
+// --- On the path: the mech is kept in the picture ------------------------------
+// The path's camera follows the mech part of the way across, so that the mech
+// moves on the screen. Near the side of a wide tube that would take it off the
+// picture, the sooner the slower it flies (the camera is close behind it then)
+// and the narrower the picture is. This says where across the camera is to be
+// instead: where it was, until the mech has gone most of the way to the edge of
+// the picture, and from there further and further along with it, so that the
+// mech goes on outwards on the screen, more and more slowly, and its wing tip
+// never reaches the edge. It keeps nothing from one picture to the next.
+//
+// `x` is the mech's, `camX` where the camera would be, `back` how far behind the
+// mech, `fov` its lens (degrees, up and down) and `aspect` the window's shape.
+export const PATH_LOOK = { ahead: 60, turn: 0.6 };   // the path's camera looks this far past the mech, and this much of the way across to it
+export const WING = 3;            // from the mech's middle to its wing tip
+const EASE = 0.25;                // the last part of the way, in which the camera begins to go with it
+
+export function keepIn(x, camX, back, fov, aspect) {
+  // With the mech `d` out from the camera, the camera is turned to it by the
+  // slope `u * d`. The wing tip is then at the edge where `a d² - b d + c` is 0.
+  const wide = Math.tan(fov * Math.PI / 360) * aspect, u = PATH_LOOK.turn / (PATH_LOOK.ahead + back);
+  const a = wide * u, b = 1 - u * (back + wide * WING), c = Math.max(0, wide * back - WING), q = b * b - 4 * a * c;
+  if (q <= 0) return camX;         // so wide a picture that it never gets there
+  const most = (b - Math.sqrt(q)) / (2 * a), free = most * (1 - EASE), last = most - free;
+  const over = Math.abs(x - camX) - free;
+  return over > 0 ? x - Math.sign(x - camX) * (free + last * over / (over + last)) : camX;
 }
