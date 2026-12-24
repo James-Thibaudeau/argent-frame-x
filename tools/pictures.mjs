@@ -289,6 +289,10 @@ async function photograph(jobs, tier, tell) {
 
 // Each moment on each tier, with nothing else going on: the versions brought to
 // it, then a few frames of each in turn. The first ones after a turn are left out.
+// Being brought there leaves the GPU a tenth of a second behind, so each waits for
+// it (times(0)) before any turn is taken: the first would share it with what the
+// other left, and its frames be the slow ones. No pause after that either: a GPU
+// left idle slows down, and the first turn is slow while it comes back up.
 const TURNS = 4, FRAMES = 25, SETTLE = 4;
 async function clock(moments, versions, tell) {
   const browser = await chrome(), found = new Map(moments.map((m) => [m.name, {}]));
@@ -303,7 +307,7 @@ async function clock(moments, versions, tell) {
           // A page that has the stage already flies on to the next moment of it.
           if (up !== asked(m) || m.scene || m.card) await Promise.all(pages.map((p) => p.page.game(p.url, m, tier)));
           up = m.scene || m.card ? '' : asked(m);
-          await Promise.all(pages.map((p) => p.page.call(`bring(${JSON.stringify(m)})`)));
+          await Promise.all(pages.map((p) => p.page.call(`bring(${JSON.stringify(m)}).then(() => times(0))`)));
           for (let t = 0; t < TURNS; t++) for (const i of t % 2 ? pages.keys() : [...pages.keys()].reverse()) all[i].push(...(await pages[i].page.call(`times(${FRAMES})`)).slice(SETTLE));
           found.get(m.name)[tier] = Object.fromEntries(pages.map((p, i) => [p.name, { ms: +middle(all[i]).toFixed(2), slow: +middle(all[i], 0.95).toFixed(2) }]));
         } catch (err) { found.get(m.name).wrong = err.message; up = ''; }
