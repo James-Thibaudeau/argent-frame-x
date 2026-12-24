@@ -308,7 +308,10 @@ const STAGE_2 = {
 
     // --- Open water: big waves off the carrier, picket boats, floating mines,
     // and the barrage. The first lines leave a gap at one side; then they span
-    // the tube; the last come as a pair that brackets the mech.
+    // the tube; the last come as a pair that brackets the mech. With threat
+    // the guns fire again after the two that have the most room before the
+    // next line: with less, one way of dodging the second could be a trap (the
+    // check works the throttle every way through them).
     say(6100, 'horizon');
     say(7300, 'deck-to-helm');
     flyerWave(6120, 5, 0);
@@ -316,18 +319,18 @@ const STAGE_2 = {
     turret(6420, 'floor', -0.4);
     mines(6480, [[-14, -11], [-3, -13], [8, -10], [18, -13]], 12);
     flyerWave(6560, 5, 3);
-    barrage(6700, { gap: 1 });
+    barrage(6700, { gap: 1, narrows: true });
     turret(6900, 'floor', 0.5);
-    barrage(7000, { gap: -1 });
+    barrage(7000, { gap: -1, narrows: true, again: 2 });
     flyerWave(7100, 6, -2);
     mines(7240, [[16, -12], [4, -10], [-9, -13]], 10);
-    barrage(7350);
+    barrage(7350, { again: 1 });
     turret(7520, 'floor', -0.2);
     turret(7580, 'floor', 0.6);
     flyerWave(7640, 5, 2);
     barrage(7700);
     gunship(7850, 6, 0, 'repair');
-    barrage(7960, { gap: 1 });
+    barrage(7960, { gap: 1, narrows: true });
     flyerWave(8080, 6, 0);
     barrage(8180, { pair: true });
     turret(8290, 'floor', 0.3);
@@ -1858,9 +1861,11 @@ export function makeStage(number = 1, opts = {}) {
 
   // A line of shells laid across the tube once the mech passes `at` (sim.js
   // has the rules). gap: 1 or -1 leaves that side of the tube clear; pair:
-  // two lines, one short of where the mech will be and one beyond it.
+  // two lines, one short of where the mech will be and one beyond it. With
+  // threat: narrows, its gap does; again: 1 or 2, the guns fire a second time
+  // after it, 1 for the first line that gets this as threat grows.
   const barrages = [];
-  const barrage = (at, o = {}) => barrages.push({ at, gap: o.gap || 0, pair: !!o.pair });
+  const barrage = (at, o = {}) => barrages.push({ at, gap: o.gap || 0, pair: !!o.pair, narrows: !!o.narrows, again: o.again || 0 });
 
   // What stands in the street of a section on foot (lancer.js), from the moment
   // the power goes: a lancer, or a roadblock of them from wall to wall.

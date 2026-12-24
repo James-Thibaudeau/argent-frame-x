@@ -59,8 +59,20 @@ everything else, so a fast run sees the same sunset as a slow one.
   The water stands for 0.6 s, and flying into it is a crash that knocks the
   throttle down. A gap line leaves 15 clear at one side. A pair lands 40
   short and 64 beyond, so holding any speed is safe. Seven are laid: three
-  with a gap, two across the tube, two pairs. They are not scaled by
-  threat yet.
+  with a gap, two across the tube, two pairs.
+- **It grows with threat** (`BARRAGE_THREAT_*`), by the points over the 4 a
+  new mech has here. The guns fire again after the line at 7350 from threat
+  8, and after the one at 7000 as well from 12: a line of its own, 2.2 s
+  after the first is laid and so just after it lands, aimed at the speed
+  the mech has by then. After a line with a gap it leaves the other side
+  clear. A gap is half a unit narrower for each point, down to 11. It stops
+  at threat 12; the shop goes to 17. The warning, the depth, the water and
+  the pairs never change, and at threat 4 it is as it always was.
+- **There is always a way out of it with the throttle alone.** The check
+  works the lever every way through each line and the next, and wherever a
+  line is laid there has to be a way out. That is what settled where the guns
+  fire again and when: at 2.6 s, with the water down, there were ways of
+  dodging the second that the next line caught.
 - **The land is one function of where a point is** (`src/art/coast.js`):
   how far it is from a straight shoreline decides sea, sand, scrub or
   forest, so the sea is one flat sheet. The tube is cut into that, which is
