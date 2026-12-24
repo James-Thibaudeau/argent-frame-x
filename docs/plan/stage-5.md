@@ -172,9 +172,11 @@ the end of the line is its dust, hanging high over the canyon behind it.
 The light goes from morning to noon by the train, dims from 1500 before the
 storm, whose front is a wall of dust across the whole horizon as the train
 runs at it (a curtain far wider than the arena, below), and is
-the storm's own from just inside it, with its wind. A car between the camera and the mech is drawn
-see-through, as the walker's leg is. All of it is `src/art/desert.js`, and
-the cars `src/art/cars.js`, which the storm's arena uses too.
+the storm's own from just inside it, with its wind. A car between the camera
+and the mech is cut away about the mech, with a clean edge and no wider than
+that however near the camera it is: the rest of it stays whole. All of it is
+`src/art/desert.js`, and the cars `src/art/cars.js`, which the storm's arena
+uses too.
 
 The cars are flown over, so it is their tops that are worth looking at. No two
 near each other are the same: which of its kind a car is comes from its place
