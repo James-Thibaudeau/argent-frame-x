@@ -303,6 +303,39 @@ the way up the climb. It lights itself, so it is the same in both places.
   with shadows; what is left of the sun is the rim. The two are not turned from
   one to the other: the sun's goes down, and then the asteroid's comes up.
 
+## The cloud, the stones and the snow
+
+What the way goes through, and how each is told for what it is. All of it is
+drawing: each thing fills the box the rules give it, and stands out past it
+only where the mech cannot be.
+
+- **A bank of cloud** (`src/art/stormbank.js`) is met as a solid thing, so it
+  is one: a skin swollen into billows of three sizes, with two more in its
+  shading. Only its edge is cloud: a thin torn veil, nothing at its own rim, so
+  that the outline is soft and what is behind it is still plainly there. The
+  low sun comes through where it is thin, its creases are dark, and lightning
+  lights it from inside.
+- **A stone** (`src/art/stones.js`) burns as the asteroid does, and the same
+  way round: red hot in front, with seams that glow wider and whiter there, and
+  plain rock behind. It is broken at two sizes, big flats and the plates
+  between them, and the plates again finer the nearer the eye is, so that it
+  holds close by. Its fire is a sheet of torn tongues drawn off its back, never
+  a cone, with small pieces of it coming away. The line it sends ahead of it is
+  not part of its fire, and stays as it was.
+- **The plateau** has snow on it as the wind left it (`src/art/snow.js`): combed
+  across the open ground, heaped against each building and running out down the
+  wind, and lying on whatever faces up. More goes by over the ground, thin
+  enough to read a shot through. A drift is not cover, so none is high enough
+  to look like it.
+- **The mountains** (`src/art/peaks.js`) come to edges, with spurs down from
+  them, warm on the sun's side and blue in their own shade. The ridges under
+  the pull-out and the plateau's own cliff are the same rock, in ribs with snow
+  between, and go down into the cloud over a ragged height: neither stops at a
+  line, nor in the air at its ends. A ridge that ends in the way ends in a
+  buttress, which spreads only from below the mech's floor.
+- The low tier has all of it, with less in each: finer plates only on a stone
+  close by, one height of blown snow, and tears of one size in the cloud's veil.
+
 ## The hangar door
 
 The stage's last set piece, and the one about the two of them. It is a fight
@@ -602,6 +635,9 @@ the rules work out whether the lens can see the mech there), the rods burning
 and falling, and its end down the well. A rod that falls drops through its
 socket into the floor, so that nothing is left lying that looks like cover.
 The mites are drawn as the crab's own shell, small, not the drone repainted.
+A rod's lamps are let into its sides, and are seen from outside only, so that
+the camera, when it is backed into one, looks out through it.
+The light in the roof is a groove round a collar at the shaft's mouth.
 The test pilot beats it with the rifle in about two minutes, at no threat and
 at full, and at a quarter and two fifths of a second's reactions; doing
 nothing loses. It is in the gallery (`?show=crab`).
@@ -680,13 +716,14 @@ its seas, its cities on the night side, the air thickening and the sun going
 down ahead. Over it are the shield's cells, lit in a ring where the mech goes
 through, with the dish's column of light rising out of the storm to them. The
 burn is a sheath of fire and embers, the flak frames closing on their line, the
-storm its own walls with lightning inside. The dish's place draws the
-pull-out's ridges, the murk thinning out of the cloud's floor, and on the
-lift-off the asteroid growing in the sky with its tail (The asteroid, above).
-Past that the climb draws the same rock at the same size (`rockAngle` in
-`src/art/asteroid.js`), coming on all the way, its underside burning and the
-ship built into it showing. The stones burn underneath and trail fire. Under it
-the asteroid is all there is: from 1340 short of the seam the body swells
+storm its own walls with lightning inside. What the banks, the stones and the
+ridges are made of is told above (The cloud, the stones and the snow). The
+dish's place draws the pull-out's ridges, the murk thinning out of the cloud's
+floor, and on the lift-off the asteroid growing in the sky with its tail (The
+asteroid, above). Past that the climb draws the same rock at the same size
+(`rockAngle` in `src/art/asteroid.js`), coming on all the way, its underside
+burning and the ship built into it showing. The stones burn as it does. Under
+it the asteroid is all there is: from 1340 short of the seam the body swells
 faster than the sky's (`bodyAngle`), until its edge is past the picture's and
 rock, plating and red lamps go from side to side, darkening to the cliff's own
 tones. Then the smoke off the rock closes in, the body is lost in it, and only

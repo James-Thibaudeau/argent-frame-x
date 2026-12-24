@@ -12,7 +12,9 @@
 //     overhead, and the asteroid is there (asteroid.js), growing. From then
 //     on it is the key light, and what is left of the sun the rim.
 //   The plateau: plating round the dish and rock beyond, its edge dropping to a
-//     sea of cloud, and the peaks standing out of that.
+//     sea of cloud, and the peaks standing out of that (art/peaks.js). Snow lies
+//     on it as the wind has left it, combed across the open ground and drifted
+//     against what stands there, and more blows over it (art/snow.js).
 //   The dome: the station's shield, faint cells, out once the dish is down.
 //   The dish: its mount (the lower part of which is left as a stump), the bowl
 //     of panels on top, tipped back, the feed arm over it, and the column of
@@ -37,6 +39,8 @@ import { dress } from './surface.js';
 import { buildEnding } from './ending.js';
 import { buildAsteroid, rockAngle, ROCK_DIR, ROCK_SEEN } from './asteroid.js';
 import { STARS_GL } from './stars.js';
+import { snowy, buildDrifts, buildBlown } from './snow.js';
+import { buildPeaks, noise } from './peaks.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -187,6 +191,52 @@ const BEAM_FRAG = `
     gl_FragColor = vec4(vec3(0.3, 0.5, 0.8) * soft * run * foot * uOn, 1.0);
   }`;
 
+// The sea of cloud under the plateau, from above: its colour at a point of it.
+const SEA_GL = `uniform vec3 uSun, uFlash; uniform float uTime, uDim, uNight;
+  float seaHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float seaNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(seaHash(i), seaHash(i + vec2(1, 0)), f.x), mix(seaHash(i + vec2(0, 1)), seaHash(i + vec2(1, 1)), f.x), f.y); }
+  float seaFbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * seaNoise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+  vec3 seaOf(vec2 at) {
+    vec2 p = at * 0.004 + vec2(uTime * 0.003, 0.0);
+    float n = seaFbm(p + 0.8 * seaFbm(p * 1.8)), r = length(at);
+    float toSun = max(dot(at / max(r, 1.0), normalize(uSun.xz)), 0.0);
+    vec3 col = mix(vec3(0.09, 0.06, 0.12), vec3(0.42, 0.2, 0.2), smoothstep(0.35, 0.8, n));
+    col += vec3(0.7, 0.3, 0.1) * pow(toSun, 3.0) * smoothstep(0.4, 0.85, n);
+    vec3 far = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
+    col = mix(col, far, smoothstep(900.0, 4200.0, r));
+    // By night: the tops in starlight, the cities under it showing warm
+    // where it is thin, and a fireball's flash on it.
+    if (uNight > 0.001) {
+      vec3 dark = mix(vec3(0.01, 0.013, 0.026), vec3(0.04, 0.05, 0.08), smoothstep(0.35, 0.8, n));
+      float town = smoothstep(0.5, 0.8, seaFbm(at * 0.0011 + 3.0)) * (1.0 - smoothstep(0.3, 0.65, n));
+      dark += vec3(0.5, 0.25, 0.08) * town * (0.6 + 0.4 * seaNoise(at * 0.05)) * 0.3;
+      dark += uFlash * (0.25 + 0.75 * smoothstep(0.3, 0.8, n));
+      dark = mix(dark, vec3(0.03, 0.042, 0.078), smoothstep(900.0, 4200.0, r));
+      col = mix(col, dark, uNight);
+    }
+    return col * uDim;
+  }`;
+
+// Rock that goes down into that cloud: lost in it by the time it is at y, the
+// cloud standing higher up it in some places than in others. uniforms: SEA_GL's.
+function sunk(material, y, uniforms) {
+  const was = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.onBeforeCompile = (sh, renderer) => {
+    was.call(material, sh, renderer);
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${SEA_GL}`)
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+        float over = vLie.y - (${y.toFixed(1)});
+        if (over < 90.0) {
+          vec2 at = vec2(vLie.x + vLie.z, vLie.y * 1.6 - uTime * 0.6);
+          float wisp = seaFbm(at * 0.03) * 0.65 + seaFbm(vLie.xz * 0.05 + at.yy * 0.03) * 0.35;
+          gl_FragColor.rgb = mix(seaOf(vLie.xz), gl_FragColor.rgb, smoothstep(2.0, 36.0, over - 95.0 * max(wisp - 0.36, 0.0)));
+        }`);
+  };
+  material.customProgramCacheKey = () => `sunk ${y}|${key.call(material)}`;
+  return material;
+}
+
 export function buildDish({ scene, stage, renderer, lights, tools }) {
   const A = stage.arena, Y = A.floorY, R = A.radius;
   const B = CFG.DISH_BOWL, M = CFG.DISH_MOUNT;
@@ -212,7 +262,8 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   const night = { uNight: { value: 0 }, uFlash: { value: new THREE.Color(0, 0, 0) } };
 
   // Materials. What is built is painted in code: dark plating, pale dish.
-  const metal = dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.5 }), { scale: 0.09, bump: 0.8, tint: 0.35, rough: 0.4, wear: 0.15, bare: 0x8a8d96 });
+  const plate = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.5 }), { scale: 0.09, bump: 0.8, tint: 0.35, rough: 0.4, wear: 0.15, bare: 0x8a8d96 });
+  const metal = plate();
   const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const coloured = (geo, col) => {
     const n = geo.attributes.position.count, c = new Float32Array(n * 3);
@@ -255,174 +306,118 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   const PLATE = 104, EDGE = 560, DROP = 320;
   const plating = new THREE.MeshStandardMaterial({ map: texture(platePicture(rnd), 1), color: 0xb8bcc6, metalness: 0.5, roughness: 0.62 });
   plating.userData.finish = { kind: 'metal', scale: 0.14, bump: 0.16 };      // worn flat; the light is low, and comes along it
+  // Kept clear in the middle, where the fight is.
+  snowy(plating, { bare: `mix(0.68, 0.48, smoothstep(30.0, ${PLATE.toFixed(1)}, length(p.xz)))` });
   const plateGeo = new THREE.CircleGeometry(PLATE, 96).rotateX(-Math.PI / 2);
   { const uv = plateGeo.attributes.uv, pos = plateGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 14, pos.getZ(i) / 14); }
   add(new THREE.Mesh(plateGeo.translate(0, Y, 0), plating));
   const rock = new THREE.MeshStandardMaterial({ map: texture(rockPicture(rnd), 1), color: 0x9a8e88, metalness: 0.05, roughness: 0.95 });
   rock.userData.finish = { kind: 'rock', scale: 0.045, bump: 0.2 };      // the light is low, and comes along it
+  snowy(rock, { bare: '0.44' });
   const ringGeo = new THREE.RingGeometry(PLATE, EDGE, 128, 8).rotateX(-Math.PI / 2);
   { const uv = ringGeo.attributes.uv, pos = ringGeo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 40, pos.getZ(i) / 40); }
   add(new THREE.Mesh(ringGeo.translate(0, Y, 0), rock));
-  // The plateau's edge: a ragged cliff down into the cloud.
+  const CLOUD_Y = Y - DROP + 30;
+  // The sea of cloud, lit from the sun's side, out to the horizon.
+  const seaU = { ...shared, ...night, uSun: { value: sun }, uDim: skyU.uDim };
+  add(new THREE.Mesh(new THREE.CircleGeometry(4800, 96).rotateX(-Math.PI / 2).translate(0, CLOUD_Y, 0), new THREE.ShaderMaterial({
+    uniforms: seaU, fog: false,
+    vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vAt; ${SEA_GL} void main() { gl_FragColor = vec4(seaOf(vAt.xz), 1.0); }`,
+  })));
+  // The peaks: two ranges of them round the horizon, out of the cloud (art/peaks.js).
+  root.add(buildPeaks({ foot: CLOUD_Y, sun, uniforms: { ...night, uDim: skyU.uDim } }));
+
+  // --- The high country: the plateau's own edge, a cliff down into the cloud,
+  // and, under the pull-out (stage 6's path), the ridges laid
+  // across the way (look 'ridge'), each a crest as high as its box and as long,
+  // reaching out past the way where the box does and ending in a buttress
+  // where it does not. Its sides run down into the cloud in ribs, each coming
+  // to an edge, that stand further out the lower they are; none starts near
+  // the crest, so that what is met there is the box. Built in the world and
+  // brought into this place's own space.
   {
-    const SEG = 160, pos = [], uv = [];
-    const lip = (a) => EDGE + 14 * Math.sin(a * 7) + 9 * Math.sin(a * 17 + 1);
-    for (let i = 0; i < SEG; i++) {
-      const a0 = i / SEG * TAU, a1 = (i + 1) / SEG * TAU, r0 = lip(a0), r1 = lip(a1);
-      const p = (r, a, y) => [r * Math.sin(a), y, -r * Math.cos(a)];
-      const q = [p(r0, a0, Y), p(r1, a1, Y), p(r1 + 40, a1, Y - DROP), p(r0 + 40, a0, Y - DROP)];
-      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push((k === 1 || k === 2 ? i + 1 : i) * 0.6, k >= 2 ? 8 : 0); }
-      // and a skirt of rock from the ring's edge out to the lip
-      const s = [p(EDGE, a0, Y + 0.01), p(EDGE, a1, Y + 0.01), p(r1, a1, Y + 0.01), p(r0, a0, Y + 0.01)];
-      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...s[k]); uv.push(s[k][0] / 40, s[k][2] / 40); }
+    const pos = [], uv = [], index = [], ROWS = 26;
+    const r2 = seeded(4242);
+    // A sheet of points, n + 1 by m + 1.
+    const sheet = (n, m, at) => {
+      const base = pos.length / 3, q = new THREE.Vector3();
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { at(i, j, q); pos.push(q.x, q.y, q.z); uv.push((q.x + q.z) / 40, (q.y + q.z * 0.5) / 40); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const b = base + i * (m + 1) + j; index.push(b, b + 1, b + m + 2, b, b + m + 2, b + m + 1); }
+    };
+    // Ribs: 1 along the edge of one, 0 between two.
+    const rib = (a, b, seed) => { const f = 1 - Math.min(1, Math.abs(noise(a, b, seed)) * 2.1); return f * f; };
+    // The plateau's edge, all the way round: a skirt of ground out to a ragged lip, and the cliff under it.
+    {
+      const N = 420, DOWN = 14, ribs = (u, y, n, seed) => { const f = 1 - Math.min(1, Math.abs(noise(u * n, y, seed, n)) * 2.1); return f * f; };
+      sheet(N, DOWN + 2, (i, j, q) => {
+        const u = (i % N) / N, a = u * TAU, t = Math.max(0, j - 2) / DOWN, fall = DROP * t ** 1.5;
+        const lip = EDGE + 14 * Math.sin(a * 7) + 9 * Math.sin(a * 17 + 1) + 10 * ribs(u, 0.5, 150, 71);
+        const out = fall * 0.2 + Math.min(1, t * 5) * (0.6 + fall / 200) * (22 * ribs(u, fall / 210, 62, 72) + 9 * ribs(u, fall / 70, 170, 73) - 8);
+        const at = j === 0 ? EDGE : j === 1 ? lip - 3 : lip + out;
+        q.set(at * Math.sin(a), Y + 0.01 - fall - (j === 2 ? 1.2 : 0), -at * Math.cos(a));
+      });
+    }
+    for (const o of stage.obstacles.filter((q) => q.look === 'ridge')) {
+      const wide = 34, out = 430, HIGH = 130, seed = Math.floor(r2() * 9000);
+      const xa = o.x0 < -wide ? -out : o.x0, xb = o.x1 > wide ? out : o.x1;
+      // The crest at x: the box's top over the box; where it reaches out, jagged,
+      // rising off the way as far as HIGH, and from there down into the cloud.
+      const top = (x) => {
+        const off = x < o.x0 ? o.x0 - x : x > o.x1 ? x - o.x1 : 0;
+        return o.y1 + Math.min(off, HIGH) * 0.32 - (o.y1 + 72 - CLOUD_Y) * Math.max(0, (off - HIGH) / (out - 38 - HIGH)) ** 1.3 + (off ? Math.min(1, off / 22) * (17 * rib(x / 52, 0.5, seed) + 6 * rib(x / 17, 0.5, seed + 1) - 3) : 0) - 0.4 * rib(x / 5, 0.5, seed + 2);
+      };
+      const at = [xa];                                    // closer together by the way
+      while (at[at.length - 1] < xb) { const x = at[at.length - 1], next = x + (Math.abs(x) < 120 ? 2.6 : 5); at.push(xb - next < 1.3 ? xb : next); }
+      const N = at.length - 1, xs = (i) => at[i];
+      // A point of one side (way: -1 back along the path, 1 on along it), t from
+      // the crest to the cloud. The snow on the crest hangs over a little (lip).
+      const fallAt = (x, y, t, lip) => Math.max(40, y - (CLOUD_Y - 30)) * t ** 1.7 * (1 - (1 - 0.6 * lip) * (1 - t) ** 20);
+      // Where it ends in the way: how far out past the box that end stands, so
+      // far down. Not at all as far as the mech can be, and then in steps.
+      const ends = [[xa, -1], [xb, 1]].filter(([x]) => Math.abs(x) < out);
+      const butt = (fall) => { const d = Math.max(0, fall - 5.5); return d * 0.2 + Math.min(1, d / 12) * (9 * rib(d / 46, 0.3, seed + 10) + 4 * rib(d / 15, 0.7, seed + 11) + 1.6 * rib(d / 5, 0.2, seed + 12)); };
+      const side = (x, t, way, q) => {
+        const y = top(x), lip = 0.4 + 1.5 * rib(x / 9, 0.5, seed + 8) + 1.2 * rib(x / 3.7, 0.5, seed + 9), fall = fallAt(x, y, t, lip), grow = Math.min(1, fall / 26);
+        const ribs = 11 * rib(x / 34 + fall * 0.004 * way, fall / 190, seed + 3) + 4.5 * rib(x / 11 + fall * 0.018, fall / 60, seed + 4) + 1.6 * rib(x / 4.2 - fall * 0.07, fall / 13, seed + 5);
+        q.fromArray(tools.P(way < 0 ? o.s0 : o.s1, x, y)).applyMatrix4(inverse);
+        for (const [xe, dir] of ends) { const near = Math.max(0, 1 - Math.abs(x - xe) / 44); if (near) q.x += dir * near ** 3 * butt(fall); }
+        q.y = y - fall; q.z -= way * (fall * 0.3 + grow * ribs * (0.6 + fall / 120) + (t ? 0.7 * lip * Math.exp(-fall / 11) : 0));
+        return q;
+      };
+      sheet(N, ROWS, (i, j, q) => side(xs(i), 1 - j / ROWS, -1, q));
+      sheet(N, ROWS, (i, j, q) => side(xs(i), j / ROWS, 1, q));
+      const a = new THREE.Vector3(), b = new THREE.Vector3();
+      sheet(N, 4, (i, j, q) => {
+        side(xs(i), 0, -1, a); side(xs(i), 0, 1, b); q.lerpVectors(a, b, j / 4);
+        if (j % 4) q.y += -0.5 + (Math.abs(xs(i)) > wide + 8 ? 3 : 0.4) * rib(xs(i) / 9, j * 0.7, seed + 6);
+      });
+      // The end's own face, from the one side round to the other.
+      for (const [x, dir] of ends) {
+        sheet(16, ROWS, (i, j, q) => {
+          const u = i / 16, t = j / ROWS;
+          side(x, t, -1, a); side(x, t, 1, b); q.lerpVectors(a, b, dir < 0 ? u : 1 - u);
+          const d = Math.max(0, top(x) - q.y - 5.5);
+          q.x += dir * 4 * u * (1 - u) * Math.min(1, d / 14) * (3 + d * 0.12 + 10 * rib(u * 2.3, d / 60, seed + 7) + 5 * rib(u * 6.1, d / 24, seed + 13));
+        });
+      }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    const m = add(new THREE.Mesh(g, rock));
+    g.setIndex(index); g.computeVertexNormals();
+    const m = add(new THREE.Mesh(g, sunk(snowy(rock.clone(), { bare: '0.3', crags: 0.9 }), CLOUD_Y, seaU)));
     m.material.side = THREE.DoubleSide;
-  }
-  // The sea of cloud, lit from the sun's side, out to the horizon.
-  const CLOUD_Y = Y - DROP + 30;
-  add(new THREE.Mesh(new THREE.CircleGeometry(4800, 96).rotateX(-Math.PI / 2).translate(0, CLOUD_Y, 0), new THREE.ShaderMaterial({
-    uniforms: { ...shared, ...night, uSun: { value: sun }, uDim: skyU.uDim }, fog: false,
-    vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 uSun, uFlash; uniform float uTime, uDim, uNight; varying vec3 vAt;
-      float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-      void main() {
-        vec2 p = vAt.xz * 0.004 + vec2(uTime * 0.003, 0.0);
-        float n = fbm(p + 0.8 * fbm(p * 1.8));
-        vec3 d = normalize(vec3(vAt.x, 0.0, vAt.z));
-        float toSun = max(dot(d, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0), r = length(vAt.xz);
-        vec3 col = mix(vec3(0.09, 0.06, 0.12), vec3(0.42, 0.2, 0.2), smoothstep(0.35, 0.8, n));
-        col += vec3(0.7, 0.3, 0.1) * pow(toSun, 3.0) * smoothstep(0.4, 0.85, n);
-        vec3 far = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
-        col = mix(col, far, smoothstep(900.0, 4200.0, r));
-        // By night: the tops in starlight, the cities under it showing warm
-        // where it is thin, and a fireball's flash on it.
-        if (uNight > 0.001) {
-          vec3 dark = mix(vec3(0.01, 0.013, 0.026), vec3(0.04, 0.05, 0.08), smoothstep(0.35, 0.8, n));
-          float town = smoothstep(0.5, 0.8, fbm(vAt.xz * 0.0011 + 3.0)) * (1.0 - smoothstep(0.3, 0.65, n));
-          dark += vec3(0.5, 0.25, 0.08) * town * (0.6 + 0.4 * noise(vAt.xz * 0.05)) * 0.3;
-          dark += uFlash * (0.25 + 0.75 * smoothstep(0.3, 0.8, n));
-          dark = mix(dark, vec3(0.03, 0.042, 0.078), smoothstep(900.0, 4200.0, r));
-          col = mix(col, dark, uNight);
-        }
-        gl_FragColor = vec4(col * uDim, 1.0);
-      }`,
-  })));
-  // The peaks: two ranges of them round the horizon, out of the cloud, each a
-  // band whose top is the ridgeline. Dark rock; snow streaked down from the
-  // ridges, pink in the last light away from the sun, and towards it the
-  // ridges lit from behind. The far range is hazier.
-  const RIDGE_FRAG = `
-    uniform vec3 uSun, uFlash; uniform float uFar, uDim, uNight; varying vec3 vAt; varying float vUp;
-    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-    void main() {
-      vec3 d = normalize(vec3(vAt.x, 0.0, vAt.z));
-      float toSun = max(dot(d, normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0), a = atan(vAt.x, vAt.z);
-      float streak = noise(vec2(a * 90.0, vUp * 5.0)) * 0.6 + noise(vec2(a * 340.0, vUp * 14.0)) * 0.4;
-      float snow = smoothstep(0.7, 0.85, streak * 0.55 + vUp * 0.75);
-      vec3 rock = mix(vec3(0.035, 0.03, 0.05), vec3(0.075, 0.05, 0.08), vUp);
-      vec3 glow = mix(vec3(0.6, 0.34, 0.4), vec3(0.2, 0.18, 0.28), toSun);
-      vec3 col = mix(rock, glow * (0.3 + 0.7 * vUp), snow * 0.8);
-      col += vec3(1.3, 0.55, 0.2) * pow(toSun, 6.0) * smoothstep(0.9, 1.0, vUp) * 0.8;
-      vec3 haze = mix(vec3(0.2, 0.11, 0.16), vec3(0.62, 0.25, 0.13), pow(toSun, 4.0));
-      col = mix(col, haze, uFar * (1.0 - 0.5 * vUp) + (1.0 - uFar) * (1.0 - smoothstep(0.0, 0.35, vUp)) * 0.7);
-      // By night: dark against the stars, the snow faint in their light and
-      // lit up by a fireball's flash; the far range lost in the dark.
-      if (uNight > 0.001) {
-        vec3 dark = mix(vec3(0.006, 0.007, 0.012), vec3(0.03, 0.036, 0.06) + uFlash * 0.6, snow * (0.4 + 0.6 * vUp));
-        dark = mix(dark, vec3(0.02, 0.03, 0.058), uFar * (1.0 - 0.6 * vUp) + (1.0 - uFar) * (1.0 - smoothstep(0.0, 0.35, vUp)) * 0.7);
-        col = mix(col, dark, uNight);
-      }
-      gl_FragColor = vec4(col * uDim, 1.0);
-    }`;
-  const ridge = (dist, low, high, far, seed) => {
-    const N = 720, pos = [], up = [];
-    const r2 = seeded(seed), ph = Array.from({ length: 8 }, () => r2() * TAU);
-    const tall = (a) => {
-      let v = 0, amp = 1, k = 3;
-      for (let i = 0; i < 8; i++) { v += amp * Math.abs(Math.sin(a * k + ph[i])); amp *= 0.55; k *= 2.1; }
-      return low + (high - low) * Math.pow(v / 2.1, 1.6);
-    };
-    for (let i = 0; i < N; i++) {
-      const a0 = i / N * TAU, a1 = (i + 1) / N * TAU, h0 = tall(a0), h1 = tall(a1);
-      const p = (a, y) => [dist * Math.sin(a), y, -dist * Math.cos(a)];
-      const q = [p(a0, CLOUD_Y - 40), p(a1, CLOUD_Y - 40), p(a1, CLOUD_Y + h1), p(a0, CLOUD_Y + h0)], u = [0, 0, 1, 1];
-      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); up.push(u[k]); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('up', new THREE.Float32BufferAttribute(up, 1));
-    return add(new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...night, uSun: { value: sun }, uFar: { value: far }, uDim: skyU.uDim }, side: THREE.DoubleSide, fog: false,
-      vertexShader: 'attribute float up; varying vec3 vAt; varying float vUp; void main() { vAt = position; vUp = up; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: RIDGE_FRAG,
-    })), -6);
-  };
-  ridge(3600, 120, 900, 0.55, 71);
-  ridge(2100, 40, 620, 0.12, 29);
-
-  // --- The high country under the pull-out (stage 6's path): the ridges laid
-  // across the way (look 'ridge'), each a crest as high as its box and as long,
-  // reaching out past the way where the box does and ending in a sheer face
-  // where it does not, its sides running down into the cloud. Built in the
-  // world and brought into this place's own space.
-  {
-    const pos = [], uv = [];
-    const local = (s, x, y) => new THREE.Vector3().fromArray(tools.P(s, x, y)).applyMatrix4(inverse);
-    const quad = (a, b, c, d) => {
-      for (const q of [a, b, c, a, c, d]) { pos.push(q.x, q.y, q.z); uv.push((q.x + q.z) / 40, q.y / 40); }
-    };
-    const r2 = seeded(4242);
-    for (const o of stage.obstacles.filter((q) => q.look === 'ridge')) {
-      const wide = 34, out = 240;
-      const xa = o.x0 < -wide ? -out : o.x0, xb = o.x1 > wide ? out : o.x1;
-      const ph = r2() * TAU;
-      // The crest at x: the box's top over the box, rising off the way where it reaches out.
-      const top = (x) => o.y1 + (x < o.x0 ? (o.x0 - x) * 0.35 : x > o.x1 ? (x - o.x1) * 0.35 : 0) + (x < o.x0 || x > o.x1 ? 6 * Math.abs(Math.sin(x * 0.05 + ph)) : -0.4 * Math.abs(Math.sin(x * 0.4 + ph)));
-      const N = Math.ceil((xb - xa) / 6), sec = [];
-      for (let i = 0; i <= N; i++) {
-        const x = xa + (xb - xa) * i / N, y = top(x);
-        const f = local(o.s0, x, y), b = local(o.s1, x, y);
-        const fall = Math.max(40, y - (CLOUD_Y - 30)), spread = 0.38 + 0.12 * Math.sin(x * 0.11 + ph);
-        // its two sides down into the cloud, out along the way and back
-        const fb = f.clone(), bb = b.clone();
-        fb.y = CLOUD_Y - 30; fb.z += fall * spread; bb.y = CLOUD_Y - 30; bb.z -= fall * spread;
-        sec.push([fb, f, b, bb]);
-      }
-      for (let i = 0; i < N; i++) {
-        const [a0, a1, a2, a3] = sec[i], [b0, b1, b2, b3] = sec[i + 1];
-        quad(a0, b0, b1, a1); quad(a1, b1, b2, a2); quad(a2, b2, b3, a3);
-      }
-      // A sheer face where it ends in the way.
-      for (const [k, x] of [[0, xa], [N, xb]]) {
-        if (Math.abs(x) >= out) continue;
-        const [q0, q1, q2, q3] = sec[k];
-        quad(q0, q1, q2, q3);
-      }
-    }
-    if (pos.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.computeVertexNormals();
-      const m = add(new THREE.Mesh(g, rock.clone()));
-      m.material.side = THREE.DoubleSide; m.material.flatShading = true;
-    }
   }
 
   // --- The dome --------------------------------------------------------------------------
   const domeU = { ...shared, uOn: { value: 1 }, uR: { value: R } };
-  add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 32, 0, TAU, 0, Math.PI / 2).translate(0, Y, 0), new THREE.ShaderMaterial({
+  const domeMat = new THREE.ShaderMaterial({
     uniforms: domeU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: DOME_VERT.replace('vAt = position;', `vAt = position - vec3(0.0, ${Y.toFixed(2)}, 0.0);`), fragmentShader: DOME_FRAG,
-  })), 2);
+  });
+  domeMat.userData.behind = true;         // what goes up in smoke does it inside, or far in front
+  add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 32, 0, TAU, 0, Math.PI / 2).translate(0, Y, 0), domeMat), 2);
 
   // --- The station's cover --------------------------------------------------------------
   const geos = [], lamps = [];
@@ -467,6 +462,19 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     geos.push(head);
     lampBox(cs - 0.2, cs + 0.2, cx - 0.2, cx + 0.2, Y + d.h + 1.3, Y + d.h + 1.8, RED_LAMP);
   }
+  // The snow: heaped against all of that, lying in the open, and blown across it.
+  {
+    const way = [];
+    for (let s = (stage.sections.find((q) => q.look === 'dish') || { from: A.entryS }).from; s < A.exitS + 700; s += 20) way.push(new THREE.Vector3().fromArray(tools.P(s, 0, 0)).applyMatrix4(inverse));
+    const crags = rock.clone(); crags.flatShading = true;
+    add(buildDrifts({
+      Y, dome: R, edge: EDGE, rnd: seeded(515), rock: snowy(crags, { bare: '0.42', crags: 0.6 }),
+      blocks: ['mount', 'generator', 'bunker'].flatMap(coverOf),
+      clear: (x, z) => way.reduce((m, q) => Math.min(m, Math.hypot(x - q.x, z - q.z)), 1e9),
+    }));
+  }
+  const blown = buildBlown({ Y, dome: R, edge: EDGE, sun, uniforms: { ...shared, ...night, uDim: skyU.uDim } });
+  add(blown.mesh, 1);
   // Paint on the plating: a ring round the mount, and lines out to the station's blocks.
   const paint = (s0, s1, x0, x1, col) => lamps.push(block(s0, s1, x0, x1, Y + 0.02, Y + 0.05, col));
   for (let i = 0; i < 64; i++) {
@@ -505,7 +513,7 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
   geos.push(...mountPiece(0, STUMP));
   geos.push(block(ms0 - 0.5, ms0, M.x - 2.2, M.x + 2.2, Y, Y + 5.5, DARK));                  // a door, on the gate's side
   lampBox(ms0 - 0.6, ms0 - 0.5, M.x - 2.2, M.x + 2.2, Y + 5.5, Y + 5.8, AMBER_LAMP);
-  add(new THREE.Mesh(merge(geos), metal));
+  add(new THREE.Mesh(merge(geos), snowy(plate(), { bare: '0.4' })));      // snow on their roofs
   add(new THREE.Mesh(merge(lamps), lampMat));
 
   // The upper mount turns about the middle of its foot, where it gives.
@@ -757,6 +765,8 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
     night.uNight.value = end ? 1 : 0;
 
     // The dome goes out with the dish, flickering.
+    blown.uniforms.uEye.value.copy(camera.position).applyMatrix4(inverse);
+    blown.uniforms.uCalm.value = since < 0 ? 0.35 : lerp(0.35, 0.9, Math.min(1, since / 6));
     domeU.uOn.value = since < 0 ? 1 : since < 1.2 ? (Math.floor(clock * 24) % 3 ? 1 : 0.2) * (1 - since / 1.2) : 0;
     footMat.color.setRGB(0.35, 1.2, 1.9).multiplyScalar(domeU.uOn.value);
 

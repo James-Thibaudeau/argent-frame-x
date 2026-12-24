@@ -53,32 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-1. **Hits and explosions.** A kill is a glow, a ring and sparks, gone in half a
-   second, and by day hardly that: every particle in `fx.js` is light added to
-   the picture, so none of it can be dark.
-   - A second kind of particle, lit by the place, that covers what is behind it
-     and is soft where it meets things: fire that turns to smoke, and hangs.
-   - Pieces: a few plates of the thing itself, tumbling, with shadows.
-   - Light: a blast, a muzzle and a passing shot light what is near them, eight
-     at most, worked out from the solid pass, so that no material is touched.
-   - Three sizes: a flyer, a gunship, a boss. Marks burnt where it hits a wall
-     or the ground.
-2. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
-   cubes, near ones in pale patchwork and far ones plain black, and its floor
-   is small plates all of one size. Give it shapes that say what it is (docks,
-   tanks, masts, cranes, a spine), large plain plates between the busy ones,
-   and lamps and the planet's light on the far towers.
-4. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
-   soft at the edge, lit through by the key light and the lightning, and still
-   plainly solid. The stones' fire is a plain cone and their heat a smear: rock
-   of two sizes, glowing at the front, shedding pieces, with a ragged tail, as
-   the asteroid has now (`src/art/asteroid.js`). The dish's plateau is bare and
-   its mountains soft: snow blown across it, drifts against the buildings,
-   sharper ridges.
-5. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
-   coasts and roads, thick to thin. The fleet is boxes with two white squares:
-   prows, decks, and plumes behind the engines. The flank is one flat wall:
-   deep trenches, gun decks and overhangs, and cheaper than now.
 6. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders
@@ -93,12 +67,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 9. **The scenes and the hangar.** What is not looked at out of focus, in scenes
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
-
-**Small, with whichever comes first:** the core's roof light, which is plain
-white from below; and the first time some things are drawn, when the picture
-stops for up to half a second on the Mac timed so far while the driver makes
-their shaders ready (stage 6's climb, stage 5's start): draw each of them once
-behind the launch card.
 
 ### To try by hand
 
@@ -686,6 +654,35 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   never on the player's mech, the shots or the reticle.
 - Effects: lens flares, long thruster ribbons, curving laser
   swarms, translucent shields and blades.
+- A thing blown up (`explosion()` in `src/art/fx.js`): a white flash and a
+  ring, then a knot of fire with a few arms thrown out of it, unlike on every
+  side, which goes dark from the outside in and hangs as smoke for a second or
+  two. The smoke (`src/art/smoke.js`) covers what is behind it, so that a kill
+  shows on sky and sand as well as at night, and is lit by the place and by the
+  fire. It is billows with an edge to them to the last: it is eaten away from
+  its hollows out and never fades to a blur. A bigger blast has more billows,
+  not bigger ones.
+- Three sizes of it: a flyer (over in a second or so), a gunship (more fire,
+  more plates, a shake), and a boss, whose hull goes up in a string of blasts
+  and then one that fills the arena's middle.
+- What is thrown out of it (`src/art/debris.js`) is cut from the model of the
+  thing itself: a few of its own plates, tumbling, with shadows, some of them
+  burning and trailing smoke. They bounce and lie, or go into the sea.
+- Smoke never hides what has to be read. Shots, marks, locks and the reticle
+  are drawn over it, and it thins out to nothing before the camera and the
+  mech.
+- A blast, a muzzle and a passing shot light what is near them
+  (`src/art/lamps.js`): the eight strongest at once, on whatever is solid, its
+  colour and roughness kept. They cast no shadows.
+- A blast close to a wall or the ground, and a shot that hits one, leaves it
+  burnt (`src/art/marks.js`): soot with a hot middle that cools, gone in some
+  seconds. Never on water.
+- The low tier has all of it, with less of each: fewer and slightly bigger
+  puffs, half the plates, four lights, sixteen marks.
+- Nothing is drawn for the first time in play: all a stage has is drawn once
+  behind its launch card, so that a first kill never stops the picture. It
+  makes the card stand up to two seconds longer the first time a stage is
+  opened on the low tier.
 - The thrusters' light (`src/art/trail.js`): a ribbon from each nozzle of the
   calves and the back, never beads. It is white hot at the nozzle and blue
   behind, longer and wider in a boost, and bursts on a dash, and a turn is a
@@ -717,6 +714,20 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   on its side, the wide one.
 - The world is panelled hull: plating, vents, hatches and lamp strips drawn
   into tiling textures, with lines of light that make speed visible.
+- Stage 1 is a working port, and each thing on its skyline says what it is
+  from its outline: a spine down either side with towers on it, docks with
+  ships in them, tanks, hammerhead cranes, lattice masts, and great ribs over
+  the path. Nothing there is a plain box. Its surface is not a tiling texture:
+  plates in three sizes are worked out in the shader (`src/art/station.js`),
+  most of them large and plain, with patches of middling and small ones
+  between. Only what can be hit keeps the busy panelling and the orange lines,
+  so that it stands out at speed. Lamps and lit windows are few and warm, and
+  go on into the distance. A line of light along an edge is a strip at least
+  two pixels wide (`src/art/edges.js`), never the graphics card's own line,
+  which comes out as saw teeth. Green is the way through and is seen first:
+  its strip is wider than any orange, near and far, and no orange lies on it
+  or just inside it. A small picture, as on the low tier, has no smallest
+  plates, and its rungs, pipes and lamps are drawn less far off.
 
 ## Music
 

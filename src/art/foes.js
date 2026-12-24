@@ -194,7 +194,23 @@ function buildBoss(models) {
     return eyeMat.uniforms.uColor.value;
   }
 
-  return { root, update, fired, eyeAt: eye.position.clone().multiplyScalar(BOSS_SCALE) };
+  // All of its hull in one, as it stands, for debris.js to break up.
+  function whole() {
+    const found = [];
+    update({ ai: '', flash: 0 }, 0);
+    root.updateMatrixWorld(true);
+    inner.traverse((o) => { if (o.material === hullMat) found.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); });
+    const geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) {
+      const all = new Float32Array(found.reduce((n, g) => n + g.attributes[name].array.length, 0));
+      let at = 0;
+      for (const g of found) { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
+      geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    return geo;
+  }
+
+  return { root, update, fired, whole, eyeAt: eye.position.clone().multiplyScalar(BOSS_SCALE) };
 }
 
 // --- Pickups ----------------------------------------------------------------

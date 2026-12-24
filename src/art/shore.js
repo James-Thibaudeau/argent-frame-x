@@ -27,15 +27,22 @@ export const NOISE_GLSL = `
 const BENDS = [[3.2, 0.021, 1], [1.7, 0.057, 0.4], [0.7, 0.143, 2.1]];
 export const waterline = (a) => BENDS.reduce((sum, [far, often, from]) => sum + far * Math.sin(a * often + from), 0);
 
-const FLAT = 46;                                         // how far out the waves begin
-const SHORE_GLSL = `
-  uniform vec3 uDeep, uShallow, uTop, uHor, uFog, uSun, uSunCol, uFoam; uniform float uTime, uWas, uNear, uFar; uniform vec4 uShore; uniform vec2 uBeach;
-  ${NOISE_GLSL}
+// Where the water's edge is, for whatever else must know water from sand (a
+// burnt mark: marks.js). With no shore, uShore is nothing and it is all sand.
+export const EDGE = { uShore: { value: new THREE.Vector4() } };
+export const EDGE_GLSL = `
+  uniform vec4 uShore;
   // A point in the world: how far along the shore, and how far out from the water's edge.
   vec2 ashore(vec2 p) {
     vec2 d = p - uShore.xy; float a = dot(d, vec2(-uShore.w, uShore.z));
     return vec2(a, dot(d, uShore.zw) - (${BENDS.map(([far, often, from]) => `${far.toFixed(2)} * sin(a * ${often.toFixed(3)} + ${from.toFixed(2)})`).join(' + ')}));
-  }
+  }`;
+
+const FLAT = 46;                                         // how far out the waves begin
+const SHORE_GLSL = `
+  uniform vec3 uDeep, uShallow, uTop, uHor, uFog, uSun, uSunCol, uFoam; uniform float uTime, uWas, uNear, uFar; uniform vec2 uBeach;
+  ${NOISE_GLSL}
+  ${EDGE_GLSL}
   const float LONG = 14.0, EVERY = 4.6, CREST = 0.13;
   // How many waves have come by a point: a whole number as each begins. They
   // do not reach the sand all along it at once.
@@ -78,12 +85,14 @@ const WATER_GLSL = `
 // how high the sand is, so far along and so far up. wake: where the carrier's
 // stern is; its wake runs back along +z.
 export function buildShore({ scene, level, shore, from, to, sandAt, wake, scatter, rock }) {
+  EDGE.uShore.value.set(shore.x, shore.z, shore.nx, shore.nz);
   const uniforms = {
+    ...EDGE,
     uTime: { value: 0 }, uWas: { value: 0 }, uDeep: { value: new THREE.Color() }, uShallow: { value: new THREE.Color() },
     uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
     uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
     uNear: { value: 100 }, uFar: { value: 1000 },
-    uShore: { value: new THREE.Vector4(shore.x, shore.z, shore.nx, shore.nz) }, uBeach: { value: new THREE.Vector2(from, to) },
+    uBeach: { value: new THREE.Vector2(from, to) },
     uWake: { value: new THREE.Vector2(wake.x, wake.z) },
   };
   // --- The open sea: one flat sheet that follows the camera ------------------------

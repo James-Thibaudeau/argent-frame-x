@@ -1,23 +1,25 @@
 ---
 paths:
   - "src/{companion,rockfall,burn,door}.js"
-  - "src/art/{starfall,asteroid,rock,dropship,door}.js"
+  - "src/art/{starfall,stormbank,stones,asteroid,rock,dropship,door}.js"
   - "tools/check/{stage6,door}.mjs"
   - "docs/plan/stage-6.md"
 ---
 
 # Stage 6: the drop, the climb and the hangar door
 
-- Stage 6 is the last stage (`STAGE_6` in `src/stage.js`): the
-  dish in the middle of the path, the hangar door held on it and the core at
-  the end. The pull-out and the lift-off are drawn by the dish's place
-  (sections with `look: 'dish'`), the rest of the drop and the climb by
+- Stage 6 is the last stage (`STAGE_6` in `src/stage.js`): the dish in the
+  middle of the path, the hangar door held on it and the core at the end. The
+  pull-out and the lift-off are drawn by the dish's place (sections with
+  `look: 'dish'`), the rest of the drop and the climb by
   `src/art/starfall.js`, the asteroid in the sky of both by
-  `src/art/asteroid.js`, the seam by `src/art/rock.js` from its first
-  section with `look: 'seam'`. The drop begins in the drop ship's launch
-  chute (`src/art/dropship.js`, built by starfall.js), laid along the path
-  from where the mech is let go: it must stay bigger than the tube there,
-  with nothing laid in it, and the check holds it to that.
+  `src/art/asteroid.js`, the storm's banks by `src/art/stormbank.js` and the
+  rockfall's stones by `src/art/stones.js` (both built by starfall.js), the
+  seam by `src/art/rock.js` from its first section with `look: 'seam'`. The
+  drop begins in the drop ship's launch chute (`src/art/dropship.js`, built by
+  starfall.js), laid along the path from where the mech is let go: it must
+  stay bigger than the tube there, with nothing laid in it, and the check
+  holds it to that.
 - The rival flies beside the mech from `stage.companion` (the lift-off; on
   `?path=door`, from the start), and fights there: `src/companion.js`, by
   where the mech is (`stage.acts`). Its shots are `sim.pShots` with `rival`
@@ -41,7 +43,7 @@ paths:
   times an obstacle by the mech's speed must use the closing speed
   (`p.speed - o.vs`); the autopilot sees them where it will meet them
   (`metAt()`). A small stone is an enemy of `type` `'stone'`, drawn by
-  `src/art/starfall.js`, not `render.js`. `sim.rockfall.off` is how far they
+  `src/art/stones.js`, not `render.js`. `sim.rockfall.off` is how far they
   have come, which is how the big ones are drawn. `stoneWarning()` is what the
   HUD's box says.
 - Stage 6's burn is `src/burn.js`, over `stage.burn` (from..to). In it speed

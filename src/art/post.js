@@ -8,7 +8,10 @@
 //   mirror     reflections: rays on the screen, and where they leave it the
 //              surroundings as the probe has them (probe.js)
 //   air        light scattered on its way here, shadowed: haze, and shafts of light
-//   join       all of that put together
+//   join       all of that put together, and the light of what flares up for a
+//              moment, a blast or a shot going by, on what is near it (lamps.js)
+//   under      burnt marks and smoke (marks.js, smoke.js): laid over the solids,
+//              and under all that is light
 //   light      shots, flames, glass, the reticle: drawn apart, so that nothing
 //              below smears or drags what has to be read at speed
 //   settle     temporal anti-aliasing: the last frames, followed back to where
@@ -42,12 +45,14 @@
 // little on whatever is turned nearly edge on. On every tier.
 
 import * as THREE from 'three';
-import { FRAME, LAYER, createGBuffer } from './gbuffer.js';
+import { FRAME, LAYER, UNFOLD_GL, createGBuffer } from './gbuffer.js';
 import { makePass, makeTarget } from './screen.js';
 import { createProbe } from './probe.js';
 import { createShadows } from './shadows.js';
 import { createMood } from './mood.js';
 import { HEAT } from './trail.js';
+import { LAMPS, LAMP_GL } from './lamps.js';
+import { PLACE, UNDER } from './smoke.js';
 import { createPace, fixedQuality, pickQuality } from './quality.js';
 
 const SHUTTER = 1 / 120;               // seconds the shutter is open: half of a frame at 60 a second
@@ -64,7 +69,7 @@ const VIEW = `
   uniform vec4 uEye;                   // 1 / the projection's scale, and the jitter
   vec3 placeOf(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0 - uEye.zw) * uEye.xy * z, -z); }
   vec2 onScreen(vec3 p) { return (p.xy / (-p.z * uEye.xy) + uEye.zw) * 0.5 + 0.5; }
-  vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }
+  ${UNFOLD_GL}
 `;
 // Noise that is even over neighbours and over frames, so that averaging them clears it.
 const NOISE = `
@@ -241,7 +246,7 @@ const JOIN = (q) => `
   uniform sampler2D tColour, tSurface, tMotion, tFar, tCorners, tMirror, tAir, tNear, tWide; uniform samplerCube tEnv;
   uniform mat4 uToNear, uToWide; uniform vec4 uSize, uMaps; uniform vec3 uKey; uniform mat3 uWorld;
   uniform float uShade, uCorner, uMirror, uEnv, uEnvTop, uRim;
-  ${VIEW}${NOISE}${LUMA}
+  ${VIEW}${NOISE}${LUMA}${LAMP_GL}
   // How much of the key light gets to q, in a map's own space. texel, deep: a
   // texel's size there, and how many units from its front to its back.
   float reaches(sampler2D map, vec3 q, float texel, float deep, float across, float turn) {
@@ -326,6 +331,20 @@ const JOIN = (q) => `
       float up = clamp(side.y * 0.55 + 0.45, 0.0, 1.0), lit = edge * up * up * (0.55 + 0.9 * turned) + turned * turned * (0.3 + 0.3 * face.y);
       col += textureLod(tEnv, normalize(from), uEnvTop * 0.6).rgb * uEnv * uRim * lit * (0.4 + 0.6 * clamp(corner.x, 0.0, 1.0));
     }
+    if (uLampN > 0) {
+      // What flares up near here. How light a thing is by itself nobody has kept:
+      // it is guessed at from how it looks, as part grey and part its own colour.
+      float rough = surface.z > 1.5 ? surface.z - 2.0 : surface.z, a2 = max(rough * rough * rough * rough, 0.004), high = max(col.r, max(col.g, col.b));
+      vec3 skin = mix(vec3(0.16), 0.42 * col / (high + 0.03), 0.6), on = vec3(0.0), off = vec3(0.0);
+      for (int i = 0; i < uLampN; i++) {
+        vec3 d = uLamp[i].xyz - p; float q = dot(d, d) / (uLamp[i].w * uLamp[i].w);
+        if (q >= 1.0) continue;
+        d = normalize(d); vec3 l = uLampOf[i] * lampFall(q); float nl = dot(n, d), nh = max(dot(n, normalize(d + v)), 0.0), e = nh * nh * (a2 - 1.0) + 1.0;
+        on += l * max(nl * 0.85 + 0.15, 0.0); off += l * min(a2 / (12.57 * e * e), 6.0) * clamp(nl * 4.0, 0.0, 1.0);
+      }
+      vec3 more = (on * skin + off * max(surface.w, 0.04)) * (0.35 + 0.65 * clamp(corner.x, 0.0, 1.0));
+      col += more / (1.0 + max(more.r, max(more.g, more.b)) * 0.4);     // right beside it a wall is bright, not white
+    }
     ${q.air ? 'col = col * air.a + air.rgb;' : ''}
     pic = vec4(any(isnan(col)) ? vec3(0.0) : clamp(col, 0.0, 400.0), 1.0);
   }`;
@@ -353,19 +372,19 @@ const SETTLE = `
   void main() {
     vec2 at = vUv * uIn.xy + uJitter;
     ivec2 c = ivec2(floor(at)), top = ivec2(uIn.xy) - 1, near = c;
-    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); vec4 glow = vec4(0.0), low = vec4(1e4), high = vec4(0.0); float all = 0.0, z = 1e9, y9[9];
+    vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); vec4 glow = vec4(0.0), low = vec4(1e4), high = vec4(0.0); float all = 0.0, bare = 0.0, z = 1e9, y9[9];
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       ivec2 p = clamp(c + ivec2(x, y), ivec2(0), top);
       vec2 d = (vec2(c + ivec2(x, y)) + 0.5 - at) * uZoom;
       float w = exp(-2.29 * dot(d, d));
       vec3 s = apart(squash(texelFetch(tLit, p, 0).rgb));
       vec4 g = texelFetch(tLight, p, 0); g.rgb = squash(g.rgb);
-      sum += s * w; glow += g * w; all += w; y9[(y + 1) * 3 + x + 1] = s.x;
+      sum += s * w; glow += g * w; all += w; bare += (s.x + 0.002) * (1.0 - g.a) * w; y9[(y + 1) * 3 + x + 1] = s.x;
       m1 += s; m2 += s * s; low = min(low, g); high = max(high, g);
       float q = texelFetch(tFar, p, 0).x;
       if (q < z) { z = q; near = p; }
     }
-    sum /= all; glow /= all; m1 /= 9.0; m2 /= 9.0;
+    sum /= all; glow /= all; bare /= all; m1 /= 9.0; m2 /= 9.0;
     vec2 move = texelFetch(tSwift, near, 0).xy, from = vUv - move;
     float gone = any(lessThan(from, vec2(0.0))) || any(greaterThan(from, vec2(1.0))) ? 1.0 : uFresh, rush = length(move * uOut.xy);
     vec3 was = apart(squash(before(from)));
@@ -385,7 +404,11 @@ const SETTLE = `
     if (out_ > 1.0) was = mix(m1 + off / out_, was, hold * 0.7);
     float k = max(gone, clamp(all, 0.25, 1.0) * mix(0.07, 0.11, clamp(rush * 0.02, 0.0, 1.0)));
     if (last.y < z * 0.92 - 2.0) k = max(k, 0.55);           // something has just gone from in front of this
-    pic = vec4(unsquash(clamp(whole(mix(was, sum, k)), 0.0, 2.84)), 1.0);
+    was = mix(was, sum, k);
+    pic = vec4(unsquash(clamp(whole(was), 0.0, 2.84)), 1.0);
+    // Smoke is to cover what is bright behind it, not a plain share of the pixel:
+    // or a white floor behind smoke is a line round whatever stands before both.
+    glow.a = clamp(1.0 - bare / (was.x + 0.002), low.a, high.a);
     // The light over it is either on the screen or on what it lies over, whichever
     // it is more like, and is hardly held on to.
     vec4 lit = textureLod(tWasLight, vUv, 0.0), going = textureLod(tWasLight, from, 0.0); lit.rgb = squash(lit.rgb); going.rgb = squash(going.rgb);
@@ -645,12 +668,13 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     [near, wide] = shadows.maps;
     NEAR.value = near.target.depthTexture; WIDE.value = wide.target.depthTexture;
     ENV.value = probe.env.texture; ENV_TOP.value = probe.env.texture.mipmaps.length - 1;
+    UNDER.puffs = q.puffs; UNDER.lamps = q.lamps; UNDER.marks = q.marks;
     Object.assign(passes, made[q.name] ||= {
       corners: makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tMotion: T.motion, uSize: IN, uKey: K, uClip: CLIP, uEye: E, uTick: tick }, CORNERS(q)),
       mirror: q.ssr ? makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tSwift: T.swift, tSeen: T.seen, uSize: IN, uEye: E, uTick: tick, uSharp: 1 }, MIRROR(q)) : null,
       air: q.air ? makePass({ tFar: T.far, tWide: WIDE, uSize: IN, uToWide: TO_WIDE, uKey: K, uMist: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector3() }, uThick: { value: new THREE.Vector2() }, uUp: { value: new THREE.Vector4() }, uEye: E, uTick: tick }, AIR(q)) : null,
       join: makePass({ tColour: T.colour, tSurface: T.surface, tMotion: T.motion, tFar: T.far, tCorners: T.corners, tMirror: T.mirror, tAir: T.air, tNear: NEAR, tWide: WIDE, tEnv: ENV, uToNear: TO_NEAR, uToWide: TO_WIDE,
-        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uRim: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick }, JOIN(q)),
+        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uRim: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick, ...LAMPS }, JOIN(q)),
       blur: makePass({ tPic: null, tLight: null, tRound: null, tSwift: T.swift, tFar: T.far, uIn: IN, uOut: OUT, uOpen: 0, uMost: 20, uTick: tick }, BLUR(q)),
     });
   }
@@ -741,6 +765,15 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     renderer.state.buffers.color.setMask(true); renderer.state.buffers.depth.setMask(true);
     colours.forEach((c, i) => { clear.set(c); gl.clearBufferfv(gl.COLOR, i, clear); });
   }
+  // What smoke and marks have to know of the place, to be lit by it.
+  function tellPlace(m, at) {
+    const l = lights.key, fog = scene.fog;
+    PLACE.tFar.value = T.far.value; PLACE.tSurface.value = T.surface.value; PLACE.tWide.value = WIDE.value; PLACE.tEnv.value = ENV.value;
+    PLACE.uEye.value.copy(eye); PLACE.uSize.value.copy(inSize); PLACE.uWorld.value.copy(world); PLACE.uAt.value.copy(camera.position); PLACE.uToWide.value.copy(toWide);
+    PLACE.uKey.value.copy(key); PLACE.uSun.value.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
+    PLACE.uShade.value = m.shade * m.lift; PLACE.uEnv.value = scene.environmentIntensity; PLACE.uEnvTop.value = ENV_TOP.value;
+    if (fog) { PLACE.uFog.value.copy(fog.color); PLACE.uFogged.value.set(fog.near, fog.far); } else PLACE.uFogged.value.set(1e6, 2e6);
+  }
   const setStep = (pass, from) => { pass.u.tFrom.value = from.texture; pass.u.uStep.value.set(1 / from.width, 1 / from.height); };
 
   // dt: seconds since the last picture. at: where the mech is in the world.
@@ -766,7 +799,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     eye.set(sx, sy, 2 * jx / w, 2 * jy / h);
     turn.setFromMatrix4(M4.multiplyMatrices(wasView, camera.matrixWorld)); world.setFromMatrix4(camera.matrixWorld);
     gbuffer.look(camera, wasView);
-    gbuffer.gather({ scenery, open: m.open });
+    gbuffer.gather({ scenery, open: m.open, smoke: UNDER.any });
 
     // The surroundings, and the shadows. Both are drawn as they are, unjittered.
     probe.update(at, cut);
@@ -804,8 +837,10 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     j.uShade.value = m.shade * m.lift; j.uCorner.value = m.corner; j.uMirror.value = m.mirror * seen; j.uEnv.value = scene.environmentIntensity; j.uRim.value = m.rim;
     passes.join.draw(renderer, S.lit);
 
-    // Light and glass, over the same depth.
+    // Light and glass, over the same depth; and first what is to be under it.
     wipe(S.light, [0, 0, 0, 0]);
+    tellPlace(m, at);
+    if (UNDER.any) draw(LAYER.UNDER, S.light);
     draw(LAYER.LIGHT, S.light);
     camera.layers.set(0);
     pe[8] = pe[9] = 0;

@@ -94,6 +94,7 @@ export function createSmoke(scene, columns) {
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 1;
+  mesh.material.userData.behind = true;       // far off beside the way: a kill's smoke is in front of it (gbuffer.js)
   scene.add(mesh);
   return uniforms;
 }

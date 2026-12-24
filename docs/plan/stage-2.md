@@ -90,9 +90,12 @@ everything else, so a fast run sees the same sunset as a slow one.
   the straight shoreline. Waves come in, break and run up the sand and back,
   leaving it wet and dark; above that are ripples, a line of what the sea left,
   and stones. The waves are one formula of place and time, for the shape and
-  the colour both.
+  the colour both. They stand up out of the sea, so what must know water from
+  sand (a burnt mark) asks where the water's edge is (`EDGE_GLSL`), not how
+  high a point is.
 - **The beachhead's smoke** (`src/art/plumes.js`) is columns of puffs that rise,
   swell and lean with the wind, lit on the sun's side and by the fire below.
+  They are always behind a kill's smoke, and say so (`userData.behind`).
 - **The light is a list of moments by distance** (`DAY` in the same file):
   afternoon, shade with shafts of sun, gloom, sundown, dusk, night, and at
   the gate the lamps every arena is lit by, so the deck looks the same

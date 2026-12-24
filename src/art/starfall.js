@@ -17,8 +17,8 @@
 // through it (the cue 'shieldskin'). Rising out of the cloud ahead is the dish's
 // column of light. In the burn the mech wears a sheath of fire and throws off
 // embers. In the storm the walls of the way are its own cloud, dark and lit from
-// inside; the banks across it (look 'cloudbank') are denser cloud, and the gun
-// platforms (look 'platform') hang in it on their lamps. The flak over the
+// inside; the banks across it (look 'cloudbank') are denser cloud, art/stormbank.js,
+// and the gun platforms (look 'platform') hang in it on their lamps. The flak over the
 // shield is drawn from sim.barrages.
 //
 // The drop begins in the drop ship's launch chute (art/dropship.js), built here
@@ -28,8 +28,8 @@
 // The climb's sky is the dish's own (art/dish.js), its shield gone, with the
 // same asteroid in it (art/asteroid.js), the same size (rockAngle),
 // coming nearer all the way, its underside burning and the ship built into it
-// showing as it comes. The stones in the way (look 'stone') burn on their
-// undersides and trail fire up behind them.
+// showing as it comes. The stones in the way (looks 'stone' and 'split', and
+// the small ones that break) are art/stones.js.
 //
 // Coming up under it the asteroid is all there is: from CLOSE short of the seam
 // the body swells past the picture's edges (bodyAngle), rock and plating and
@@ -43,11 +43,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CFG } from '../config.js';
-import { gapHalfWidth } from '../sim.js';
 import { buildRock } from './rock.js';
 import { buildDropship } from './dropship.js';
 import { SKY_VERT, SKY_FRAG } from './dish.js';
 import { STARS_GL } from './stars.js';
+import { buildBanks } from './stormbank.js';
+import { buildStones, LINE_VERT, LINE_FRAG } from './stones.js';
 import { buildAsteroid, rockAngle, ROCK_DIR } from './asteroid.js';
 
 const TAU = Math.PI * 2;
@@ -236,37 +237,22 @@ const SHEATH_FRAG = `
     float a = (pow(edge, 1.6) * 0.8 + pow(along, 8.0) * 0.5) * pow(along, 0.6) * streak * uHeat;
     gl_FragColor = vec4(hot * a, 1.0);
   }`;
-const TAIL_VERT = 'attribute float along; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed; void main() { vA = along; vSeed = position.x * 0.31 + position.z * 0.17; vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
-// The same, one of many drawn at once (the small stones).
-const TAIL_VERT_I = TAIL_VERT.replace('vec4 w = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal);',
-  'vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);');
-// A stone's line down the tube ahead of it: brightest at the stone, with
-// dashes running along it the way the stone is coming.
-// Where it runs by the eye it fades, or it would be a bar across the picture.
-const LINE_VERT = 'attribute float fade; varying float vA; varying float vF; varying float vD; void main() { vA = position.z; vF = fade; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vD = -w.z; gl_Position = projectionMatrix * w; }';
-const LINE_FRAG = `
-  uniform float uTime; varying float vA; varying float vF; varying float vD;
-  void main() {
-    float dash = smoothstep(0.3, 0.55, fract(vA * 24.0 - uTime * 3.0));
-    float a = pow(clamp(1.0 - vA, 0.0, 1.0), 1.2) * smoothstep(0.0, 0.02, vA) * (0.3 + 0.7 * dash) * vF * smoothstep(8.0, 45.0, vD);
-    gl_FragColor = vec4(vec3(2.4, 0.75, 0.2) * a * 0.7, 1.0);
-  }`;
-const TAIL_FRAG = `
-  uniform float uTime, uOn; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed;
-  void main() {
-    float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.3);
-    float lick = 0.65 + 0.35 * sin(vA * 18.0 - uTime * 11.0 + vSeed);
-    float a = pow(clamp(1.0 - vA, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.08, vA) * soft * lick;
-    gl_FragColor = vec4(mix(vec3(2.0, 0.95, 0.3), vec3(0.8, 0.14, 0.04), clamp(vA, 0.0, 1.0)) * a * 0.55 * uOn, 1.0);
-  }`;
-// The sheath and the tail again, many drawn at once, each as hot as its own
-// `heat` (the flyers burning in).
+// The sheath again, many drawn at once, each as hot as its own `heat` (the
+// flyers burning in).
 const EDGE_VERT_I = 'attribute float heat; varying float vHeat; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vHeat = heat; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
 // (Seen from behind, at a distance, its rings would make a moiré: softer on them.)
 const SHEATH_FRAG_I = SHEATH_FRAG.replace('uniform float uTime, uHeat;', 'uniform float uTime; varying float vHeat;').replace('* uHeat;', '* vHeat;')
   .replace('float streak = 0.55 + 0.45 *', 'float streak = 0.8 + 0.2 *');
-const TAIL_VERT_H = TAIL_VERT_I.replace('attribute float along;', 'attribute float along; attribute float heat; varying float vHeat;').replace('vA = along;', 'vA = along; vHeat = heat;');
-const TAIL_FRAG_H = TAIL_FRAG.replace('uniform float uTime, uOn;', 'uniform float uTime; varying float vHeat;').replace('* uOn,', '* vHeat,');
+// The streak behind one: a cone with its light at the point, thin where it is seen across.
+const TAIL_VERT_I = 'attribute float along; attribute float heat; varying float vHeat; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed; void main() { vA = along; vHeat = heat; vSeed = position.x * 0.31 + position.z * 0.17; vec4 w = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * mat3(instanceMatrix) * normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix * w; }';
+const TAIL_FRAG_I = `
+  uniform float uTime; varying float vHeat; varying float vA; varying vec3 vN; varying vec3 vV; varying float vSeed;
+  void main() {
+    float soft = pow(abs(dot(normalize(vN), normalize(vV))), 1.3);
+    float lick = 0.65 + 0.35 * sin(vA * 18.0 - uTime * 11.0 + vSeed);
+    float a = pow(clamp(1.0 - vA, 0.0, 1.0), 1.7) * smoothstep(0.0, 0.08, vA) * soft * lick;
+    gl_FragColor = vec4(mix(vec3(2.0, 0.95, 0.3), vec3(0.8, 0.14, 0.04), clamp(vA, 0.0, 1.0)) * a * 0.55 * vHeat, 1.0);
+  }`;
 
 export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, floorY, roofY, wallX, solidMat, glowMat }) {
   const { P, placeAt, world } = tools;
@@ -359,7 +345,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   streakG.setAttribute('along', new THREE.Float32BufferAttribute(Array.from({ length: streakG.attributes.position.count }, (_, i) => streakG.attributes.position.getY(i) / STREAK + 0.5), 1));
   streakG.translate(0, STREAK / 2 + 1.5, 0).rotateX(Math.PI / 2);
   streakG.setAttribute('heat', flameHeat);
-  const streaks = new THREE.InstancedMesh(streakG, additive(shared, TAIL_VERT_H, TAIL_FRAG_H), FLAMES);
+  const streaks = new THREE.InstancedMesh(streakG, additive(shared, TAIL_VERT_I, TAIL_FRAG_I), FLAMES);
   for (const m of [flames, streaks]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 4; own.add(m); }
 
   // --- The wreckage coming down the burn behind the mech (burn.js) ----------------------------
@@ -449,33 +435,12 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, wallMat); m.frustumCulled = false; m.renderOrder = 1;
+    wallMat.userData.behind = true;       // it goes round the way: smoke is inside it (gbuffer.js)
     storm.add(m);
   }
-  // The banks: cloud as thick as stone, puff on puff, filling each box.
-  const puffMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.27, 0.3), roughness: 1, metalness: 0, emissive: new THREE.Color(0, 0, 0) });
-  puffMat.userData.finish = false;                   // cloud: nothing to feel
-  {
-    const banks = stage.obstacles.filter((o) => o.look === 'cloudbank'), list = [];
-    let seed = 17; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (const o of banks) {
-      const ms = (o.s0 + o.s1) / 2, ls = o.s1 - o.s0, h = o.y1 - o.y0, r = Math.min(5, h / 2 + 1.2);
-      const rows = Math.max(1, Math.round(h / (r * 1.3)));
-      for (let j = 0; j < rows; j++) {
-        const y = rows === 1 ? (o.y0 + o.y1) / 2 : o.y0 + r * 0.8 + (h - r * 1.6) * j / (rows - 1);
-        for (let x = o.x0 + r * 0.6; x < o.x1 - r * 0.3; x += r * (1.1 + rnd() * 0.5)) {
-          list.push({ s: ms + (rnd() - 0.5) * ls * 0.3, x, y: y + (rnd() - 0.5) * r * 0.3, rx: r * (1 + rnd() * 0.4), ry: r * (0.8 + rnd() * 0.3), rs: ls * (0.55 + rnd() * 0.25), a: rnd() * TAU });
-        }
-      }
-    }
-    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), puffMat, Math.max(1, list.length));
-    const M = new THREE.Matrix4(), R = new THREE.Matrix4(), S = new THREE.Matrix4();
-    list.forEach((q, i) => {
-      placeAt(q.s, q.x, q.y, M).multiply(R.makeRotationZ(q.a)).multiply(S.makeScale(q.rx, q.ry, q.rs));
-      mesh.setMatrixAt(i, M);
-    });
-    mesh.count = list.length; mesh.frustumCulled = false;
-    storm.add(mesh);
-  }
+  // The banks across the way (stormbank.js).
+  const bankBoxes = stage.obstacles.filter((o) => o.look === 'cloudbank'), banks = buildBanks({ banks: bankBoxes, P, wall: (s) => wallX(s) + 2 }), struck = new THREE.Vector3();
+  storm.add(banks.root);
   // The platforms: decks of plate hung in the cloud, lamps at their corners and under them.
   const METAL = [0.15, 0.15, 0.17], METAL_DARK = [0.08, 0.08, 0.09], AMBER = [1.6, 0.7, 0.14], RED = [2.2, 0.25, 0.12];
   const deck = new Mass(97), deckLamps = new Mass(101);
@@ -515,189 +480,11 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
   }
   const burst = new Set();
 
-  // --- The stones in the way, burning on their undersides --------------------------------
-  // They come down the climb all together (rockfall.js), so the big ones are
-  // made as one heap, in `field`, and that is moved down the climb by how far
-  // they have come (sim.rockfall.off): the climb is straight where they are.
-  // The small ones, which break, are drawn each where it is. Each stone has its
-  // line running on ahead of it down the tube, along its way, brighter where
-  // the mech is in that way.
-  const burnU = { uBurn: { value: 1 } };
-  const both = new THREE.Group();          // drawn on the lift-off too, in the dish's place (world.js)
-  both.userData.both = true;
-  scene.add(both);
-  const field = new THREE.Group();         // what comes down with the rockfall
-  both.add(field);
-  const DOWN = (() => { const a = P(ROCKFALL + 1, 0, 0), b = P(ROCKFALL + 2, 0, 0); return new THREE.Vector3(a[0] - b[0], a[1] - b[1], a[2] - b[2]); })();
-  const stoneMat = heated(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.25, 0.22), roughness: 0.95, metalness: 0.05, flatShading: true }), [1.5, 0.36, 0.07], burnU);
-  const tailU = { ...shared, uOn: { value: 1 } };
-  // The big ones, a heap of them: lumps that fill their boxes, and a tail of fire straight up from each.
-  const heap = (list) => {
-    const pos = [], heat = [], tpos = [], tnorm = [], talong = [], tailIdx = [];
-    const M = new THREE.Matrix4(), V = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
-    let k = 0;
-    for (const o of list) {
-      const ms = (o.s0 + o.s1) / 2, mx = (o.x0 + o.x1) / 2, my = (o.y0 + o.y1) / 2, r = (o.x1 - o.x0) / 2, rs = (o.s1 - o.s0) / 2, ry = (o.y1 - o.y0) / 2;
-      placeAt(ms, mx, my, M); C.setFromMatrixPosition(M);
-      const g = new THREE.IcosahedronGeometry(1, 3), a = g.attributes.position;
-      k++;
-      for (let i = 0; i < a.count; i++) {
-        V.fromBufferAttribute(a, i);
-        // Between a ball and the box it fills, lumped.
-        const m = Math.max(Math.abs(V.x), Math.abs(V.y), Math.abs(V.z)), j = 1 + 0.22 * fbm3(V.x * 2.2 + k * 7, V.y * 2.2, V.z * 2.2 + k, 3);
-        V.lerp(N.copy(V).divideScalar(m), 0.5).multiplyScalar(j);
-        V.set(V.x * r, V.y * ry, V.z * rs).applyMatrix4(M);
-        pos.push(V.x, V.y, V.z);
-        const low = -(V.y - C.y) / Math.max(r, ry), crack = smooth((vnoise(V.x * 0.9, V.y * 0.9, V.z * 0.9) - 0.45) / 0.3);
-        heat.push(smooth((low - 0.35) / 0.6) * (0.45 + 0.55 * crack));
-      }
-      // Its tail of fire, straight up.
-      const len = r * 6, tg = new THREE.CylinderGeometry(r * 0.3, r * 0.95, len, 14, 6, true), ta = tg.attributes.position, tn = tg.attributes.normal;
-      for (let i = 0; i < ta.count; i++) {
-        V.fromBufferAttribute(ta, i);
-        talong.push(V.y / len + 0.5);
-        tpos.push(C.x + V.x, C.y + V.y + len / 2 + r * 0.2, C.z + V.z);
-        N.fromBufferAttribute(tn, i); tnorm.push(N.x, N.y, N.z);
-      }
-      const ti = tg.index.array, base = tpos.length / 3 - ta.count;
-      tailIdx.push(...Array.from(ti, (q) => q + base));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
-    g.computeVertexNormals();
-    const stones = new THREE.Mesh(g, stoneMat); stones.frustumCulled = false;
-    const tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.Float32BufferAttribute(tpos, 3));
-    tg.setAttribute('normal', new THREE.Float32BufferAttribute(tnorm, 3));
-    tg.setAttribute('along', new THREE.Float32BufferAttribute(talong, 1));
-    tg.setIndex(tailIdx);
-    const tails = new THREE.Mesh(tg, additive(tailU, TAIL_VERT, TAIL_FRAG)); tails.frustumCulled = false; tails.renderOrder = 2;
-    return [stones, tails];
-  };
-  const bigs = stage.obstacles.filter((q) => q.look === 'stone');
-  if (bigs.some((o) => o.rockfall)) field.add(...heap(bigs.filter((o) => o.rockfall)));
-  if (bigs.some((o) => !o.rockfall)) both.add(...heap(bigs.filter((o) => !o.rockfall)));
-
-  // The small ones (enemies of type 'stone'): a few shapes, each instanced,
-  // burning on the side that is down in the world, with their tails.
-  const SHAPES = 4, smallMax = stage.rockfall ? stage.rockfall.spawns.filter((q) => q.type === 'stone').length : 0;
-  const smalls = [];
-  let smallTails = null;
-  if (smallMax) {
-    const M = new THREE.Matrix4(), V = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
-    placeAt(ROCKFALL + 1, 0, 0, M);
-    const down = new THREE.Vector3(0, -1, 0).applyMatrix4(M.extractRotation(M).invert());   // the world's down, in a stone's own frame
-    for (let k = 0; k < SHAPES; k++) {
-      const g = new THREE.IcosahedronGeometry(1, 2), a = g.attributes.position, heat = [];
-      const squash = new THREE.Vector3(1 + 0.18 * Math.sin(k * 2.1), 1 - 0.15 * Math.cos(k * 1.3), 1 + 0.2 * Math.sin(k * 3.7 + 1));
-      for (let i = 0; i < a.count; i++) {
-        V.fromBufferAttribute(a, i);
-        V.multiplyScalar(1 + 0.3 * fbm3(V.x * 1.8 + k * 13, V.y * 1.8 + k * 3, V.z * 1.8, 3)).multiply(squash);
-        a.setXYZ(i, V.x, V.y, V.z);
-        const crack = smooth((vnoise(V.x * 2.5 + k * 5, V.y * 2.5, V.z * 2.5) - 0.45) / 0.3);
-        heat.push(smooth((V.dot(down) - 0.3) / 0.6) * (0.5 + 0.5 * crack));
-      }
-      g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
-      g.computeVertexNormals();
-      const m = new THREE.InstancedMesh(g, stoneMat, smallMax);
-      m.count = 0; m.frustumCulled = false;
-      both.add(m); smalls.push(m);
-    }
-    const len = 6, tg = new THREE.CylinderGeometry(0.3, 0.95, len, 10, 4, true), ta = tg.attributes.position, along = [];
-    for (let i = 0; i < ta.count; i++) along.push(ta.getY(i) / len + 0.5);
-    tg.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
-    tg.translate(0, len / 2 + 0.2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, down.clone().negate()));
-    smallTails = new THREE.InstancedMesh(tg, additive(tailU, TAIL_VERT_I, TAIL_FRAG), smallMax);
-    smallTails.count = 0; smallTails.frustumCulled = false; smallTails.renderOrder = 2;
-    both.add(smallTails);
-  }
-
-  // Their lines: a thin streak down the tube from the front of each, dashes
-  // running along it towards the mech.
-  const LINES = bigs.length + smallMax;
-  const lineG = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-  const fadeA = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, LINES)), 1);
-  lineG.setAttribute('fade', fadeA);
-  const lines = new THREE.InstancedMesh(lineG, additive(shared, LINE_VERT, LINE_FRAG), Math.max(1, LINES));
-  lines.count = 0; lines.frustumCulled = false; lines.renderOrder = 2;
-  both.add(lines);
-  let fieldOf = null, fieldBigs = [];
-  const FM = new THREE.Matrix4(), FS = new THREE.Vector3(), MOVE_FAR = 900;
-  function fieldFrame(sim) {
-    const F = sim.rockfall, p = sim.player, r = CFG.PLAYER_RADIUS + 0.4;
-    field.position.copy(DOWN).multiplyScalar(F ? F.off : 0);
-    if (fieldOf !== sim) { fieldOf = sim; fieldBigs = F ? F.list.filter((o) => o.look === 'stone') : []; }
-    let n = 0;
-    const line = (s0, x, y, w, on) => {
-      const ds = s0 - p.s;
-      if (!F || !F.on || n >= LINES || ds < -10 || ds > MOVE_FAR) return;
-      placeAt(s0, x, y, FM).scale(FS.set(w, w, CFG.STONE_LINE));
-      lines.setMatrixAt(n, FM);
-      fadeA.setX(n, smooth((MOVE_FAR - ds) / 300) * (on ? 1 : 0.35));
-      n++;
-    };
-    for (const o of fieldBigs) line(o.s0, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, 0.22, p.x > o.x0 - r && p.x < o.x1 + r && p.y > o.y0 - r && p.y < o.y1 + r);
-    for (const m of smalls) m.count = 0;
-    if (smallTails) smallTails.count = 0;
-    for (const e of sim.enemies) {
-      if (e.type !== 'stone') continue;
-      const m = smalls[e.id % SHAPES];
-      placeAt(e.s, e.x, e.y, FM).scale(FS.setScalar(e.radius));
-      if (m.count < smallMax) m.setMatrixAt(m.count++, FM);
-      if (smallTails.count < smallMax) smallTails.setMatrixAt(smallTails.count++, FM);
-      line(e.s - e.radius, e.x, e.y, 0.14, Math.hypot(p.x - e.x, p.y - e.y) < e.radius + r);
-    }
-    for (const m of smalls) m.instanceMatrix.needsUpdate = true;
-    if (smallTails) smallTails.instanceMatrix.needsUpdate = true;
-    lines.count = n; lines.instanceMatrix.needsUpdate = true; fadeA.needsUpdate = true;
-  }
-
-  // --- The stone that fills the tube (look 'split'), and the rival's cut through it ----------
-  // Two halves of one stone, each its side of the cut's plane: what lies over
-  // the line is pressed flat onto it, and that face is white-hot. Until it is
-  // cut they meet, and are one stone; then they part as wide as the gap is
-  // (gapHalfWidth: the rules' own), and turn a little as they go.
-  const splits = stage.obstacles.flatMap((o, index) => (o.look === 'split' ? [{ o, index }] : [])).map(({ o, index }) => {
-    const group = new THREE.Group(), c = Math.cos(o.tilt || 0), n = Math.sin(o.tilt || 0);
-    group.matrixAutoUpdate = false;
-    placeAt((o.s0 + o.s1) / 2, 0, 0, group.matrix);
-    // Far wider than the tube: there is no way round it.
-    const RX = 78, RY = 46, RS = (o.s1 - o.s0) / 2 + 8, V = new THREE.Vector3(), N = new THREE.Vector3();
-    const halves = [1, -1].map((side) => {
-      const g = new THREE.IcosahedronGeometry(1, 5), a = g.attributes.position, heat = [];
-      for (let i = 0; i < a.count; i++) {
-        V.fromBufferAttribute(a, i);
-        const m = Math.max(Math.abs(V.x), Math.abs(V.y), Math.abs(V.z)), j = 1 + 0.16 * fbm3(V.x * 2.4 + 11, V.y * 2.4, V.z * 2.4, 4);
-        V.lerp(N.copy(V).divideScalar(m), 0.45).multiplyScalar(j);
-        V.set(V.x * RX, V.y * RY, V.z * RS);
-        const low = -V.y / RY, crack = smooth((vnoise(V.x * 0.15, V.y * 0.15, V.z * 0.15) - 0.45) / 0.3);
-        let h = smooth((low - 0.3) / 0.6) * (0.45 + 0.55 * crack);
-        // Over the cut's line, onto it.
-        const over = ((V.x - o.gx) * c + (V.y - o.gy) * n) * side;
-        if (over < 0) { V.x -= c * over * side; V.y -= n * over * side; h = 0.75 + 0.25 * crack; }
-        a.setXYZ(i, V.x, V.y, V.z);
-        heat.push(h);
-      }
-      g.setAttribute('heat', new THREE.Float32BufferAttribute(heat, 1));
-      g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, stoneMat); mesh.frustumCulled = false;
-      group.add(mesh);
-      return { mesh, side };
-    });
-    (o.rockfall ? field : both).add(group);
-    return { index, c, n, halves, live: null, of: null };
-  });
-  function splitFrame(sim) {
-    for (const q of splits) {
-      if (q.of !== sim) { q.of = sim; q.live = sim.obstacles.find((o) => o.index === q.index) || null; }
-      const o = q.live, k = o && o.cut ? o.cut.k : 0, w = o ? gapHalfWidth(o) + (k > 0 ? 0.4 : 0) : 0;
-      for (const h of q.halves) {
-        h.mesh.position.set(q.c * w * h.side, q.n * w * h.side, 0);
-        h.mesh.rotation.set(0, 0.05 * k * h.side, -0.06 * k * h.side);
-      }
-    }
-  }
+  // --- The stones in the way (stones.js) -------------------------------------------------
+  const stones = buildStones({ stage, tools, from: ROCKFALL });
+  stones.root.userData.both = true;        // drawn on the lift-off too, in the dish's place (world.js)
+  scene.add(stones.root);
+  const FM = new THREE.Matrix4(), FS = new THREE.Vector3();
 
   // --- The asteroid, in the climb's sky, the size it is seen at (rockAngle) ----------------
   const asteroid = buildAsteroid(), AIR = new THREE.Color(0.05, 0.045, 0.1);
@@ -745,8 +532,8 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     const near = inCore || (!arena && s > SHOWN);
     rock.root.visible = near;
     veilU.uVeil.value = arena ? 0 : THICK * (1 - smooth((s - SHOWN) / VEIL));
-    both.visible = climb && s < SEAM;
-    if (both.visible) { splitFrame(sim); fieldFrame(sim); }
+    stones.root.visible = climb && s < SEAM;
+    if (stones.root.visible) stones.frame(sim, dt);
     if (inCore) {
       // The core lights itself: only the seam's sky, behind it.
       dropSky.visible = climbSky.visible = asteroid.root.visible = false; rock.sky.visible = true;
@@ -865,10 +652,16 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
 
     // The storm: lightning inside it, lighting the cloud.
     const look = stage.sections[stage.sectionIndex(s)].look, stormy = look === 'cloud';
-    if (stormy && Math.random() < dt * 0.7) bolt = 0.6 + Math.random() * 0.6;
+    if (stormy && Math.random() < dt * 0.7) {
+      bolt = 0.6 + Math.random() * 0.6;
+      // Inside the next bank there is, or deep in the cloud if there is none.
+      const o = bankBoxes.find((q) => q.s1 > s + 12);
+      world(o ? (o.s0 + o.s1) / 2 : s + 60, (Math.random() - 0.5) * 24, o ? (o.y0 + o.y1) / 2 : -14, struck);
+    }
     bolt = Math.max(0, bolt - dt * (bolt > 0.5 ? 9 : 4));
     const lit = stormy ? bolt * (0.6 + 0.4 * Math.sin(clock * 90)) : 0;
-    wallMat.emissive.setRGB(0.35 * lit, 0.35 * lit, 0.5 * lit); puffMat.emissive.copy(wallMat.emissive);
+    wallMat.emissive.setRGB(0.35 * lit, 0.35 * lit, 0.5 * lit);
+    if (storm.visible) banks.frame(clock, lit, struck);
     if (lit > 0) { scene.fog.color.offsetHSL(0, 0, 0.06 * lit); if (scene.background) scene.background.copy(scene.fog.color); lights.hemi.intensity += lit; }
     foe.lamp = stormy ? 1.4 : 1;
 
@@ -916,13 +709,11 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     climbU.uSmoke.value = smoke; climbU.uSmokeCol.value.copy(scene.fog.color);
     // Dimmed by its smoke, then lost in it; and close to, as dark as the cliff that comes out of that.
     const close = smooth((s - CLOSE) / (FILLS - CLOSE));
-    burnU.uBurn.value = 0.8 + 0.2 * Math.sin(clock * 1.7);
     asteroid.frame({
       eye: camera.position, dt, angle: bodyAngle(s), air: C.copy(AIR).lerp(scene.fog.color, Math.min(1, smoke * 3)),
       haze: Math.max(0.12 * (1 - close), 0.92 * smoke), dark: 1 - 0.45 * close, burn: (1 - smoke) ** 2,
       fade: climb && s > ROCKFALL - 30 ? 1 - between(s, LOST) : 0,
     });
-    tailU.uOn.value = 1;
   }
 
   // The mech going through the shield: a ring of light runs out from it.
