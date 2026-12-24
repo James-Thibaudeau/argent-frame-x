@@ -1,11 +1,12 @@
 // core.js — stage 6's last room, the core: the room that drives the asteroid,
 // where the crab is fought (src/crab.js). A drum of white plating seamed with
 // violet, a roof over it with a dark shaft in the middle that the crab's
-// cables come down from, and the well in the floor: grating 50 across with
-// the core's light coming up through it. Six rods stand in a ring round it,
-// pillars of white plating with violet lamps, the room's only cover; a rod the
-// great laser burnt glows white, and drops through its socket into the floor
-// as the beam ends. Its socket stays, a square of light.
+// cables come down from, a lamp in a collar round its mouth, and the well in the
+// floor: grating 50 across with the core's light coming up through it. Six rods
+// stand in a ring round it, pillars of white plating with violet lamps, the
+// room's only cover; a rod the great laser burnt glows white, and drops through
+// its socket into the floor as the beam ends. Its socket stays, a square of
+// light.
 //
 // While the lens gathers and burns the room's lamps go down and the floor is
 // lit from the lens, with a band of light running from the face to the mech;
@@ -73,6 +74,17 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
     ring(solid, 0, OUT, a0, a1, Y1 + 4, PALE.map((c) => c * 0.6), above);
     solid.quad(AP(32, a0, Y1), AP(32, a1, Y1), AP(32, a1, Y1 + 40), AP(32, a0, Y1 + 40), DARK, centre);
     ring(solid, 0, 33, a0, a1, Y1 + 40, DARK, below);
+    // The shaft's lamp: a collar standing down from the roof round its mouth,
+    // the light let into a groove in the underside, with fins across it.
+    const far = AP(1e4, am, Y1), side = (rr, y0, y1, col, toward) => solid.quad(AP(rr, a0, y0), AP(rr, a1, y0), AP(rr, a1, y1), AP(rr, a0, y1), col, toward);
+    ring(solid, 31, 32.6, a0, a1, Y1 - 3, RIB, below); ring(solid, 34.4, 36, a0, a1, Y1 - 3, RIB, below);
+    side(31, Y1 - 3, Y1, SEAM, centre); side(36, Y1 - 3, Y1, RIB, far);
+    side(32.6, Y1 - 3, Y1 - 2.1, PALE, far); side(34.4, Y1 - 3, Y1 - 2.1, PALE, centre);
+    ring(lamps, 32.6, 34.4, a0, a1, Y1 - 2.1, LAMP, below);
+    if (i % 2 === 0) {
+      const b = a0 + 0.006, y = Y1 - 2.9;
+      solid.box([AP(32.6, a0, y), AP(34.4, a0, y), AP(32.6, b, y), AP(34.4, b, y), AP(32.6, a0, Y1 - 2.1), AP(34.4, a0, Y1 - 2.1), AP(32.6, b, Y1 - 2.1), AP(34.4, b, Y1 - 2.1)], PALE.map((c) => c * 0.6));
+    }
     // The hull outside, as far as the path's own deck reaches.
     const reach = (a) => (Math.cos(a) < -0.001 ? Math.min(640, (A.cs - A.entryS) / -Math.cos(a)) : 640);
     if (reach(a0) > OUT + 1 && reach(a1) > OUT + 1) {
@@ -85,7 +97,7 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
       if (y > lo) lamps.quad(AP(R - 0.1, a0, y - h), AP(R - 0.1, a1, y - h), AP(R - 0.1, a1, y + h), AP(R - 0.1, a0, y + h), col, centre);
     }
     for (const r of [60, 110, R - 0.6]) ring(lamps, r - 0.14, r + 0.14, a0, a1, Y0 + 0.05, r > 140 ? VIOLET : VIOLET.map((c) => c * 0.5));
-    for (const r of [33, 100]) ring(lamps, r - 0.3, r + 0.3, a0, a1, Y1 - 0.05, LAMP, below);
+    ring(lamps, 99.7, 100.3, a0, a1, Y1 - 0.05, LAMP, below);
     for (let k = 0; k < 4; k++) {
       const y = Y1 + 8 + k * 8;
       well.quad(AP(31.9, a0, y), AP(31.9, a1, y), AP(31.9, a1, y + 0.3), AP(31.9, a0, y + 0.3), VIOLET, centre);
@@ -167,23 +179,28 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
   // --- The rods ------------------------------------------------------------------
   // A ring of eight corners: a square `half` across, its edges taken off.
   const eight = (half, cut) => [[half, half - cut], [half - cut, half], [cut - half, half], [-half, half - cut], [-half, cut - half], [cut - half, -half], [half - cut, -half], [half, cut - half]];
-  function prism(heap, half, cut, y0, y1, col) {
-    const p = eight(half, cut), mid = [0, (y0 + y1) / 2, 0];
+  // Its sides alone, and what is asked of its ends: `top` a lid, `lip` how far
+  // in a ledge goes, above and below. Nothing is laid across the inside: the
+  // camera can be in a rod, and must then see out of it.
+  function prism(heap, half, cut, y0, y1, col, { top = false, lip = 0 } = {}) {
+    const p = eight(half, cut), mid = [0, (y0 + y1) / 2, 0], q = eight(half - lip, cut - lip * 0.6);
     for (let i = 0; i < 8; i++) {
       const a = p[i], b = p[(i + 1) % 8];
       heap.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], col, mid, true);
     }
-    for (const [y, toward] of [[y1, [0, 1e4, 0]], [y0, [0, -1e4, 0]]]) {
-      for (const [i, j, k, l] of [[0, 1, 2, 3], [3, 4, 7, 0], [4, 5, 6, 7]]) heap.quad([p[i][0], y, p[i][1]], [p[j][0], y, p[j][1]], [p[k][0], y, p[k][1]], [p[l][0], y, p[l][1]], col, toward);
+    const flat = (y, a, b, c, e, toward) => heap.quad([a[0], y, a[1]], [b[0], y, b[1]], [c[0], y, c[1]], [e[0], y, e[1]], col, [0, toward, 0]);
+    if (top) for (const [i, j, k, l] of [[0, 1, 2, 3], [3, 4, 7, 0], [4, 5, 6, 7]]) flat(y1, p[i], p[j], p[k], p[l], 1e4);
+    if (lip) for (let i = 0; i < 8; i++) for (const [y, toward] of [[y1, 1e4], [y0, -1e4]]) {
+      if (y === y0 || !top) flat(y, p[i], p[(i + 1) % 8], q[(i + 1) % 8], q[i], toward);
     }
   }
   const heatGeo = new THREE.BoxGeometry(12.6, 33, 12.6).translate(0, 17.5, 0);
   const rods = A.cover.filter((o) => o.rod !== undefined).map((o) => {
     const h = o.y1 - o.y0, body = new Mass(40 + o.rod), light = new Mass(50 + o.rod);
-    prism(body, 6.3, 2, 0, 2.4, SEAM);
+    prism(body, 6.3, 2, 0, 2.4, SEAM, { lip: 0.4 });
     prism(body, 6, 1.6, 2.4, h - 2, WHITE);
-    for (const y of [11, 22]) prism(body, 6.15, 1.7, y, y + 1.4, SEAM);
-    prism(body, 6.3, 2, h - 2, h, SEAM);
+    for (const y of [11, 22]) prism(body, 6.15, 1.7, y, y + 1.4, SEAM, { lip: 0.2 });
+    prism(body, 6.3, 2, h - 2, h, SEAM, { top: true, lip: 0.4 });
     // Lamps: a strip up the middle of each face between the bands, and a line
     // round each band.
     for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -193,7 +210,7 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
       }
     }
     for (const y of [12.4, 23.4]) prism(light, 6.18, 1.72, y - 0.12, y + 0.06, LAMP);
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });      // lit outwards only
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
     const solidMesh = body.mesh(paint), lampMesh = light.mesh(mat);
