@@ -27,13 +27,17 @@
 //
 // gather() also sorts what is drawn into layers: solid things, light and glass
 // (all that is see-through, drawn over the finished solids), what casts a
-// shadow, and what the reflections' probe sees (probe.js).
+// shadow, and what the reflections' probe sees (probe.js). Smoke is drawn before
+// the light; what a place has that is see-through and always behind any smoke
+// says userData.behind, and goes before it for as long as there is some.
 
 import * as THREE from 'three';
 import { finish } from './surface.js';
 
-export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3 };
+export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3, UNDER: 4 };
 const bit = (n) => 1 << n;
+// Which way a surface faces, in view space, from the two numbers it is folded into.
+export const UNFOLD_GL = 'vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }';
 const STEP_AT = 12, R_AT = 13;                 // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
 const JUMP = 9;                                // an instance that moved further than this in a frame is another one in its slot
@@ -191,15 +195,16 @@ export function createGBuffer(renderer, scene) {
   // Over everything that is to be drawn. scenery: the scene's children that are
   // the place itself; open: whether the place casts shadows as well as what is
   // in it (a closed room would be all shadow: its light is its lamps'). What has
-  // userData.sharp, and all under it, is left sharp by the motion blur.
-  function gather({ scenery, open }) {
+  // userData.sharp, and all under it, is left sharp by the motion blur. smoke:
+  // whether there is any now.
+  function gather({ scenery, open, smoke }) {
     frame++;
     const visit = (o, place, crisp) => {
       if (!o.visible) return;
       crisp = crisp || o.userData.sharp === true;
       if (o.isMesh || o.isLine || o.isPoints || o.isSprite) {
         const m = Array.isArray(o.material) ? o.material[0] : o.material, light = m.transparent || m.userData.late === true;
-        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(LAYER.LIGHT); }
+        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(m.userData.under === true || (smoke && m.userData.behind === true) ? LAYER.UNDER : LAYER.LIGHT); }
         else {
           if (!m[ADOPTED]) adopt(m);
           const casts = o.isMesh && m.isMeshStandardMaterial && !m.alphaTest && !m.userData.flat && (!place || open);
