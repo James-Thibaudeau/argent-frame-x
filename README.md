@@ -499,7 +499,10 @@ and harmless from behind, its lines, scissors and snap and what saves the mech
 from each, a claw thrown clear and lying as cover, the mites, the face, and
 the great laser over the whole floor (three hull anywhere it can see, nothing
 behind a rod or a claw, a rod gone after one beam), and that the test pilots
-beat it and doing nothing does not. It also checks the progression: what each
+beat it and doing nothing does not. It flies the camera through every arena
+as well: never inside anything solid or a relay's ward, never jumping, never
+left behind, the mech in the picture, and exactly where it always stood when
+nothing is near. It also checks the progression: what each
 part costs and does, the energy shield, what a run pays, that a save survives
 rubbish and old versions, which stages are open, what threat brings, and that the stage can still be
 cleared with everything fitted at full threat. And the story
@@ -571,7 +574,8 @@ version. The comment at the top of the file has the rest.
 | `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
-| `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
+| `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round); no three.js |
+| `src/render.js` | Puts each frame together from the simulation, and runs the cameras (the path's is its own) |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
 | `src/art/asteroid.js` | Stage 6's asteroid, wherever it is in the sky (over the dish, in its scene, up the climb): the broken rock burnt through at the front, the ship built into it, its fire, smoke and pieces, and the thin cloud before it over the dish |
