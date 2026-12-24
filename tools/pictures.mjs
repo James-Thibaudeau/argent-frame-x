@@ -52,7 +52,7 @@ const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, se
 
 export const MOMENTS = [
   { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 },
-  fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-conduit', 1, 4200, 3),
+  fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
   fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }),
   beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }),
   fly('s2-canopy', 2, 300, 2.5), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-sea', 2, 6300, 3),
@@ -67,9 +67,9 @@ export const MOMENTS = [
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3),
   fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-dash', 5, 300, 2, { held: DASH }),
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
-  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-dish', 6, 3680, 7),
+  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
-  fly('s6-rocks', 6, 5200, 3), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
+  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
   fly('s6-boost', 6, 5200, 2, { held: BOOST }), fly('s6-dash', 6, 8680, 8, { held: DASH }),
 ];
 

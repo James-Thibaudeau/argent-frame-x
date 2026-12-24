@@ -39,9 +39,9 @@ const SUN = new THREE.Vector3(0.78, -0.03, -0.62).normalize();
 const ACROSS = new THREE.Vector3().crossVectors(ROCK_DIR, new THREE.Vector3(0, 1, 0)).normalize();
 const UP = new THREE.Vector3().crossVectors(ACROSS, ROCK_DIR);
 const LEAN = -0.3;
-const TAIL = new THREE.Vector3().addScaledVector(ACROSS, Math.sin(LEAN)).addScaledVector(UP, Math.cos(LEAN));
+export const TAIL = new THREE.Vector3().addScaledVector(ACROSS, Math.sin(LEAN)).addScaledVector(UP, Math.cos(LEAN));
 const SIDE = new THREE.Vector3().addScaledVector(ACROSS, Math.cos(LEAN)).addScaledVector(UP, -Math.sin(LEAN));
-const GOING = new THREE.Vector3().addScaledVector(TAIL, -0.86).addScaledVector(ROCK_DIR, -0.5).normalize();
+export const GOING = new THREE.Vector3().addScaledVector(TAIL, -0.86).addScaledVector(ROCK_DIR, -0.5).normalize();
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -184,7 +184,7 @@ function bodyShape() {
 }
 
 // --- The shaders ----------------------------------------------------------------------
-const RAMP_GL = `
+export const EMBER_GL = `
   // The colour of what is that hot: 0 nothing, 0.4 a dull red, 1 orange, 2 white.
   vec3 ember(float t) { t = max(t, 0.0); return vec3(1.9, 0.44, 0.07) * t * t / (0.35 + t) * 1.35 + vec3(1.2, 1.5, 1.35) * pow(max(t - 0.75, 0.0), 2.0); }
 `;
@@ -204,7 +204,7 @@ const BODY_FRAG = `
     return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
       du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
   }
-  ${RAMP_GL}
+  ${EMBER_GL}
   // A crack where the noise crosses its middle: as wide all along, and no finer than a pixel.
   float crack(vec4 n, float f, float wide, float px) {
     float off = abs(n.x - 0.5) / (length(n.yzw) * f + 0.35 * f), w = max(wide, px * 0.8);
@@ -291,7 +291,7 @@ const FIRE_FRAG = `
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= 0.5; } return v / 0.9375; }
-  ${RAMP_GL}
+  ${EMBER_GL}
   void main() {
     vec2 at = vAt;
     float Y = at.y + 0.72, r = length(vec2(at.x, Y));

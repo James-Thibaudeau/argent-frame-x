@@ -53,11 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-2. **Stage 1's hull,** the first thing anyone sees. Its skyline is stacks of
-   cubes, near ones in pale patchwork and far ones plain black, and its floor
-   is small plates all of one size. Give it shapes that say what it is (docks,
-   tanks, masts, cranes, a spine), large plain plates between the busy ones,
-   and lamps and the planet's light on the far towers.
 3. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
    nearly three times any other place, and is the slowest, for smooth green
    lumps on bare dark ground. Leaves on the near crowns and simpler far ones,
@@ -65,13 +60,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
    light in the deep wood. On the beach the sand ends in a ruled line and
    smears into brown: a wet strip, ripples, stones, and waves that break and
    run up it. The beachhead's smoke stands over it as flat tan strips.
-4. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
-   soft at the edge, lit through by the key light and the lightning, and still
-   plainly solid. The stones' fire is a plain cone and their heat a smear: rock
-   of two sizes, glowing at the front, shedding pieces, with a ragged tail, as
-   the asteroid has now (`src/art/asteroid.js`). The dish's plateau is bare and
-   its mountains soft: snow blown across it, drifts against the buildings,
-   sharper ridges.
 5. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
    coasts and roads, thick to thin. The fleet is boxes with two white squares:
    prows, decks, and plumes behind the engines. The flank is one flat wall:
@@ -90,10 +78,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 9. **The scenes and the hangar.** What is not looked at out of focus, in scenes
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
-
-**Small, with whichever comes first:** the core's roof light, which is plain
-white from below; and the light up the core's well, which shows through the
-smoke of the crab's end as a violet box.
 
 ### To try by hand
 
@@ -741,6 +725,20 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   on its side, the wide one.
 - The world is panelled hull: plating, vents, hatches and lamp strips drawn
   into tiling textures, with lines of light that make speed visible.
+- Stage 1 is a working port, and each thing on its skyline says what it is
+  from its outline: a spine down either side with towers on it, docks with
+  ships in them, tanks, hammerhead cranes, lattice masts, and great ribs over
+  the path. Nothing there is a plain box. Its surface is not a tiling texture:
+  plates in three sizes are worked out in the shader (`src/art/station.js`),
+  most of them large and plain, with patches of middling and small ones
+  between. Only what can be hit keeps the busy panelling and the orange lines,
+  so that it stands out at speed. Lamps and lit windows are few and warm, and
+  go on into the distance. A line of light along an edge is a strip at least
+  two pixels wide (`src/art/edges.js`), never the graphics card's own line,
+  which comes out as saw teeth. Green is the way through and is seen first:
+  its strip is wider than any orange, near and far, and no orange lies on it
+  or just inside it. A small picture, as on the low tier, has no smallest
+  plates, and its rungs, pipes and lamps are drawn less far off.
 
 ## Music
 
