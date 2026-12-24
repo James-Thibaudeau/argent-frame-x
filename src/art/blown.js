@@ -51,6 +51,7 @@ export function buildBlown({ dunes, slid, line, cars, spot }) {
   };
   const add = (geo, order, more) => {
     const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, ...more, uniforms: { ...shared, ...more.uniforms } }));
+    m.material.userData.behind = true;       // it lies along the cars and the sand: a kill's smoke stands over it (gbuffer.js)
     m.frustumCulled = false; m.renderOrder = order; group.add(m);
     return m;
   };

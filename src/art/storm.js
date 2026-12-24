@@ -152,6 +152,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMa
   const wallGeo = (r) => new THREE.CylinderGeometry(r, r, TOP - Y + 3, 96, 6, true).translate(0, (TOP + Y) / 2 - 1, 0);
   mesh(wallGeo(R + 6), wallMat(false), -2);
   const inner = mesh(wallGeo(R - 14), wallMat(true), 2);       // torn cloud before it, going round faster
+  inner.material.userData.behind = true;                       // smoke is on the near side of it (gbuffer.js)
 
   // --- The lid: the storm's roof, hanging down in lobes, and the sun behind it
   // where it is thin. Over it, its top: a sea of brown cloud in the sun, going

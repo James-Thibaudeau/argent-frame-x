@@ -125,6 +125,7 @@ export function buildFront({ at, ahead, across, sun }) {
         gl_FragColor = vec4(col, there * uFade * seen);
       }`,
   }));
+  wall.material.userData.behind = true;      // nothing is ever past it: smoke is in front (gbuffer.js)
   wall.matrixAutoUpdate = false; wall.frustumCulled = false; wall.renderOrder = -4;
   const to = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), back = ahead.clone().negate(), size = new THREE.Vector3();
   // left: how far short of the storm the mech is. fog: the haze's colour.

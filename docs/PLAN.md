@@ -53,11 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-6. **Stage 5's train and storm.** The dunes are the best ground in the game.
-   The freight cars' tops are dark and blank, the storm ahead shows its tile,
-   and the train's plume of dust over the mesa is a flat disc. Loads, ladders
-   and worn paint on the cars; sand streaming off their edges and the dunes'
-   crests; a storm wall that rolls, with lightning in it.
 7. **Stage 3,** the best of them, and so late: rooms behind the lit windows,
    the signs' colours on the wet road, ripples and splashes in the puddles,
    steam from the grates, cloth and cables that move.
