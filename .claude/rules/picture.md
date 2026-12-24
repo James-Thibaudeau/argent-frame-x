@@ -53,7 +53,11 @@ paths:
   (`LAYER.UNDER`), so shots, marks and the reticle show through it. So does the
   transparent light of a place's own, even from behind it. That pass is drawn
   only while there is smoke or a mark (`UNDER.any` in `src/art/smoke.js`), so
-  nothing else can count on it.
+  nothing else can count on it. What a place has that is see-through, covers,
+  and always stands behind any smoke (cloud, blown snow, the dish's shield) has
+  `userData.behind = true`: while that pass is drawn it goes there, before the
+  smoke, and it is with the light the rest of the time. Without it, it is drawn
+  over the smoke and cuts it off.
 - A blast is one call, `fx.explosion()` in `src/art/fx.js`: its flash, ring,
   sparks, smoke, light and mark, all by its size. By part:
   - Smoke (`src/art/smoke.js`) is cards turned to the camera, each standing at
