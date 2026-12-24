@@ -22,9 +22,11 @@
 // attributes (three rows, R_AT and up), which can change from one object to
 // the next without touching the material. The many small things drawn at once
 // (InstancedMesh) have a step each as well (gStep), and a turn (gTurn), or the
-// top of what tumbles is smeared the way its foot went. Ground whose picture slides
-// over it, or stays in the world while the mesh follows the eye (the sea), says
-// in userData.slide how far that has gone, in the world, since the last frame.
+// top of what tumbles is smeared the way its foot went. One that is filled
+// afresh each frame, so that who has which slot changes when one of them goes,
+// says so in userData.afresh. Ground whose picture slides over it, or stays in
+// the world while the mesh follows the eye (the sea), says in userData.slide how
+// far that has gone, in the world, since the last frame.
 // A shader that itself moves what it draws from frame to frame (leaves in the
 // wind, waves) sets gSway to how far that was, in the world.
 //
@@ -44,8 +46,7 @@ export const UNFOLD_GL = 'vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) 
 const TURN_AT = 11, STEP_AT = 12, R_AT = 13;   // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
 const JUMP = 9;                                // an instance that moved further than this in a frame is another one in its slot
-const SPIN = 0.8;                              // so is one that turned further, in radians
-const FEW = 64;                                // so many at most are looked through for the one that was where this one is
+const SPIN = 0.8;                              // one that turned further than this, in radians, has no turn to show
 
 // Shared by every material: how the picture is projected, now and a frame ago.
 export const FRAME = {
@@ -196,18 +197,20 @@ export function createGBuffer(renderer, scene) {
       g.setAttribute('gStep', t.step); g.setAttribute('gTurn', t.turn);
       o.geometry = g;
     }
-    const s = t.step.array, w = t.turn.array, at = t.at;
+    const s = t.step.array, w = t.turn.array, at = t.at, afresh = o.userData.afresh;
     for (let i = 0; i < n; i++) {
       const j = i * 3, k = i * 16;
       let x = 0, y = 0, z = 0, u = 0, v = 0, q = 0;
       if (i < t.had) {
         const X = a[k + 12], Y = a[k + 13], Z = a[k + 14];
         let b = k, far = (X - at[k + 12]) ** 2 + (Y - at[k + 13]) ** 2 + (Z - at[k + 14]) ** 2;
-        // When one of a row is gone, each of the rest has the next one's slot:
-        // what seems to have gone far is the one that was nearest to where it is.
-        if (far > 1 && n <= FEW) for (let o = 0; o < t.had * 16; o += 16) {
-          const d = (X - at[o + 12]) ** 2 + (Y - at[o + 13]) ** 2 + (Z - at[o + 14]) ** 2;
-          if (d < far) { far = d; b = o; }
+        // Another one had its slot: it is the one that was much the nearest.
+        if (afresh && far > 1) {
+          let near = far * 0.25;
+          for (let o = 0; o < t.had * 16; o += 16) {
+            const d = (X - at[o + 12]) ** 2 + (Y - at[o + 13]) ** 2 + (Z - at[o + 14]) ** 2;
+            if (d < near) { near = far = d; b = o; }
+          }
         }
         x = X - at[b + 12]; y = Y - at[b + 13]; z = Z - at[b + 14];
         // Each of its three axes, from where it was to where it is.
@@ -216,7 +219,8 @@ export function createGBuffer(renderer, scene) {
           const l = 0.5 / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1);
           u += (ay * bz - az * by) * l; v += (az * bx - ax * bz) * l; q += (ax * by - ay * bx) * l;
         }
-        if (far > JUMP * JUMP || u * u + v * v + q * q > SPIN * SPIN) x = y = z = u = v = q = 0;
+        if (far > JUMP * JUMP) x = y = z = u = v = q = 0;
+        else if (u * u + v * v + q * q > SPIN * SPIN) u = v = q = 0;
       }
       s[j] = x; s[j + 1] = y; s[j + 2] = z; w[j] = u; w[j + 1] = v; w[j + 2] = q;
     }

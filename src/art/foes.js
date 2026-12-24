@@ -34,7 +34,7 @@ export function createFoes(scene, models) {
   const pool = (key, name, max) => {
     const make = (geo, mat) => {
       const m = new THREE.InstancedMesh(geo, mat, max);
-      m.count = 0; m.frustumCulled = false;
+      m.count = 0; m.frustumCulled = false; m.userData.afresh = true;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, WHITE);
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
