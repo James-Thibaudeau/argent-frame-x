@@ -107,6 +107,12 @@ ground as it goes by, so that nothing swims.
   3's rail line does in the avenue. Its cars are of several heights. A low
   one is flown over. A tall one leaves only a slot above it, so a side is
   picked. The sand either side is the tube's floor.
+- **Its wheels are heard on the rail joints,** in time with the tune: a double
+  clack on the hats' own accents. They come up over the run-in, are louder the
+  nearer the mech is to the cars and on the side they are on, go on beside
+  the battle car and in the storm, dulled, and run down with the wreck. They
+  are never over the music or a warning. How they keep time is in
+  `docs/MUSIC.md`.
 - **In the side-on camera** a mech on the far side of a tall car would be
   hidden, so a car that comes between the camera and the mech is drawn
   faint, as the walker's leg is.
@@ -546,5 +552,5 @@ stage is when the rival has.
   and then goes by itself, for the two or three seconds it takes.
 - It is not a way out, as stage 4's is: nothing chases the mech and nothing
   can be lost in it.
-- **Music:** only the drone once the gun is gone, as after any boss, and
-  the wind dropping away as the mech comes out on top of the storm.
+- **Music:** only the drone once the gun is gone, as after any boss, the
+  wheels slowing until the wreck has stopped, and the wind dropping away as the mech comes out on top of the storm.

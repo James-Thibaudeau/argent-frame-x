@@ -27,3 +27,8 @@ paths:
   it sounds (`SOUND.VOICES` is the most at once). Left wired in, ended sounds
   pile up on a busy page until the audio cannot keep up; the check holds
   every sound to it.
+- Stage 5's wheels are the one effect the sequencer times: `joint` is handed
+  over by `score.js` with the notes (`JOINTS`, on the hats' accents) and
+  played by `sfx.js`. `rails()` in `score.js` says how near and on which side.
+  `LATE` in `src/music.js` is how long the music's compressors hold it back:
+  add or take one away and it changes with it (the check counts them).

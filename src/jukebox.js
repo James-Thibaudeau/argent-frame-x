@@ -5,12 +5,13 @@
 // in); the buttons are what the game sends (a boss's second phase, the power
 // out, the boss down, the way out, a cutscene up). Helm and Radio play the
 // sounds of the story's lines. Under the music, every sound of the game has a
-// button (sfx.js's SAMPLES), and the two that last a slider each. The address
-// can set it all: ?suite=dawn&track=boss&throttle=1.2&locks=0.5&scene
+// button (sfx.js's SAMPLES), and the two that last a slider each. So have
+// stage 5's wheels, in time with the track that is playing, or on their own.
+// The address can set it all: ?suite=dawn&track=boss&throttle=1.2&locks=0.5&scene
 // window.jukebox has the music, the sounds and a meter, for the console.
 
 import { CFG } from './config.js';
-import { SUITES, trackOf } from './score.js';
+import { SUITES, createScore, trackOf } from './score.js';
 import { createMusic } from './music.js';
 import { createMaster, helmVoice, radioClick } from './audio.js';
 import { createSfx, SAMPLES, sampleName } from './sfx.js';
@@ -25,6 +26,7 @@ const set = {
   locks: Number(query.get('locks')) || 0,
   running: false, dark: false, chase: false, show: query.has('scene'),
 };
+const timer = createScore();                     // the wheels' time while no music plays, as audio.js keeps it
 let ctx = null, music = null, analyser = null, buf = null, master = null, sfx = null, band = null;
 
 const $ = (id) => document.getElementById(id);
@@ -69,7 +71,7 @@ async function start() {
   $('status').textContent = 'Loading Tone.js…';
   const Tone = await import('tone');
   Tone.setContext(ctx);
-  music = await createMusic(Tone, band, { lite: query.has('lite') });
+  music = await createMusic(Tone, band, { lite: query.has('lite'), joint: (n) => sfx.joint(n) });
   window.jukebox.music = music;
   $('status').textContent = '';
 }
@@ -84,9 +86,13 @@ function meter() {
 }
 
 function tick() {
+  if (!sfx) return;
+  const near = Number($('wheels').value), train = near > 0 ? { near, pan: 0, roll: 1 } : null;
+  sfx.wheels(near, 0, Number($('wind').value));
+  timer.update(ctx.currentTime, { running: !!train && !(music && set.running), suite: 'sorrel', track: 'path', train }, (n) => { if (n.part === 'joint') sfx.joint(n); });
   if (!music) return;
   music.setIntensity(set.locks);
-  music.update({ running: set.running, suite: set.suite, track: set.track, chase: set.chase, dark: set.dark && set.track !== 'boss' && set.track !== 'mid', show: set.show, drive: set.throttle });
+  music.update({ running: set.running, suite: set.suite, track: set.track, chase: set.chase, dark: set.dark && set.track !== 'boss' && set.track !== 'mid', show: set.show, train, drive: set.throttle });
   const s = music.state, m = meter();
   $('readout').textContent = `bar ${s.bar}   drive ${s.drive.toFixed(2)}   intensity ${s.level.toFixed(2)}${s.phase2 ? '   second phase' : ''}${s.under ? '   under a scene' : ''}   peak ${m.peak.toFixed(2)}   rms ${m.rms.toFixed(3)}`;
 }
@@ -124,6 +130,7 @@ $('sounds').replaceChildren(...Object.entries(SAMPLES).map(([group, list]) => {
   row.append(label, buttons);
   return row;
 }));
+$('wheels').addEventListener('input', () => { start(); });      // tick() plays them
 for (const id of ['fire', 'wind']) $(id).addEventListener('input', () => { start(); sfx[id](Number($(id).value)); });
 show();
 draw();

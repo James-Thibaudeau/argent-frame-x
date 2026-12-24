@@ -286,10 +286,10 @@ fight.
 
 - Path, G harmonic minor (D major is its fifth, with F♯), 140. Chords: Gm,
   Gm, E♭, E♭, Cm, Cm, D, D. The wheels: the hats in one figure all through,
-  accented as rail joints go by, which the plan already proposes for the
-  wheels' own sound; a galloping kick (1, the last sixteenth of 2, 3); the
-  bass in a gallop (root, root, octave). A little grit (distortion) on the
-  pad, for the heat.
+  accented as rail joints go by, which is the figure the wheels' own sound
+  keeps (The train's wheels, below); a galloping kick (1, the last sixteenth
+  of 2, 3); the bass in a gallop (root, root, octave). A little grit
+  (distortion) on the pad, for the heat.
 - Mid-boss, the battle car: the same key and tempo, so it comes in on the
   next bar with nothing to change but the parts. The drums full, stabs in
   threes, a motif of its own.
@@ -327,7 +327,7 @@ there as the table says.
 | boss | an arena with its boss up | the suite's boss track | two bars of lead-in (a heartbeat kick, a snare build, the tempo ramping from the path's to the boss's), then the drop |
 | phase 2 | the boss's second phase | the boss track's second arrangement | on the next bar |
 | chase | stage 4's way out (`chase`, as `main.js` works it out now) | the boss track at its busiest, with the ride | no break |
-| rest | `bossdown` (not the hall's), `daylight`, the fly-off | only the drone, for `MUSIC.REST`; nothing more until the card | at once, fading over half a second |
+| rest | `bossdown` (not the hall's), `daylight`, the fly-off | only the drone, for `MUSIC.REST`, and for as long as stage 5's wreck is still slowing; nothing more until the card | at once, fading over half a second |
 | after a mid-boss | the hold won (`bossdown` with `held`) | a bar of the drone, then the path track | from the top of the loop, on a crash |
 
 Which event is each boss's second phase: `phase` for the warden and the
@@ -457,10 +457,10 @@ so it is not used.
 // In audio.js, on the first key press:
 const Tone = await import('tone');
 Tone.setContext(ctx);                                // the AudioContext audio.js made
-const music = await createMusic(Tone, master, { lite });   // once the reverb is made
+const music = await createMusic(Tone, master, { lite, joint });   // once the reverb is made; joint(n) plays a wheel
 
 music.setIntensity(x);      // the locks' share, 0 to 1: intensity(sim)
-music.update(frame);        // each frame: { running, suite, track, chase, dark, show, drive }
+music.update(frame);        // each frame: { running, suite, track, chase, dark, show, train, drive }
 music.consume(events);      // ducking, arena, hold, phase, bossdown, daylight, dead, clear
 music.state                 // what it is playing: suite, track, bar, bpm, level, drive
 ```
@@ -483,6 +483,33 @@ what is playing, for the console.
 - With the page hidden, `audio.js` suspends the context as before.
 - `score.js` uses no `Math.random`, so the check sees the same notes every
   run.
+
+### The train's wheels
+
+Stage 5's wheels on the rail joints are a sound effect (`joint` in
+`src/sfx.js`), but the sequencer says when.
+
+- The figure is `JOINTS` in `score.js`: a clack and then a double one, twice
+  a bar, on the hats' own accents in all three of Sorrel's tracks. Each is
+  handed over with the notes of its sixteenth, at the same time on the same
+  clock, so the two cannot drift, whatever the throttle, the frame rate or a
+  stall does.
+- The music comes out 12 ms after its time (its compressor and its limiter
+  each look 6 ms ahead) and a sound effect does not, so `music.js` holds a
+  wheel back by that much (`LATE`). Another compressor in the rig is 6 more.
+- It does not hang on what the music plays: it goes on with the power out,
+  under a cutscene, and through the rest after a boss. With the music off, or
+  Tone not loaded, `audio.js` runs a sequencer of its own for it.
+- How loud, and on which side, is `rails()` in `score.js` (`HEARD`): by the
+  nearest of the train's wheels. It is none on the flats, comes up over the
+  run-in, and in the storm is by the cars and the engine. As the wreck slows
+  the wheels slow with it, off the tempo, and stop.
+- `WHEELS` in `sfx.js` is the rest: they are duller far off and in the storm,
+  louder in it, or the wind would cover them, and stand back under every
+  sound but the small constant ones (the rifle, a hit).
+- Measured, not heard: a clack is some 16 dB under the path's tune on average,
+  and is heard because it sits where the tune has least, between 250 and
+  2000 Hz. The two sound within about 1 ms of each other.
 
 ### Loading Tone
 
@@ -533,6 +560,12 @@ The check's music section runs `score.js`. It holds:
   a pause in a cutscene keeps it under.
 - Helm's voice is low, about a second, beats, and is in no key; the radio's
   click is far under a rifle shot.
+- Stage 5's wheels: on the hats' accents in all three tracks and at every
+  speed, held back as the music is; steady on a 90 ms frame, no burst after a
+  gap, none when paused or with no train; on through a scene, the dark and
+  the rest, and slowing with the wreck, with no tune before it has stopped;
+  louder nearer, on the train's side, in no other stage; under every warning,
+  and nothing left on the bus.
 
 ## Still to do
 
@@ -543,6 +576,9 @@ The check's music section runs `score.js`. It holds:
 - Phones: `lite`, judged on a real one.
 - Helm's voice and the radio's click, judged by ear against the music, in
   `jukebox.html` (Scene, Helm, Radio) and in the stages.
+- Stage 5's wheels, judged by ear: how loud they are against the tune and in
+  the storm, and whether they tire. The Wheels slider in `jukebox.html`, with
+  Sorrel's tracks and without.
 
 ## Original work
 

@@ -22,7 +22,8 @@
     #sounds .row { margin: 0; }
     #sounds .label { padding-top: 4px; }
     #sounds button { padding: 2px 8px; }
-  </style>
+    .pair { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+</style>
   <script type="importmap">
   {
     "imports": {
@@ -47,8 +48,8 @@
     <div id="readout"></div>
     <h1 style="margin-top:28px">Sounds</h1>
     <div id="sounds"></div>
-    <div class="row"><span class="label">Lasting</span>Fire <input id="fire" type="range" min="0" max="1" step="0.05" value="0"> Wind <input id="wind" type="range" min="0" max="1" step="0.05" value="0"></div>
-    <p>Throttle is drive: drums and bass come in with speed. Locks are intensity: the filters open and the arpeggio lead comes in; a fight puts a floor under it. A fight's track starts with its lead-in and drop. The power out cuts a path's track dead and builds it back over two bars. Scene is a cutscene up: the track down to its drone and pad, and when it is let go what is chosen comes in afresh, a fight's with its lead-in. Helm is the voice of the machine's lines, the same in every stage; Radio the click of a line on the radio. Sounds are every one-shot sound of the game, by where it is heard, played into the same master with the music standing back for the biggest; Fire and Wind are the two that last, by how near the fire is and how hard the storm blows.</p>
+    <div class="row"><span class="label">Lasting</span><label class="pair">Fire <input id="fire" type="range" min="0" max="1" step="0.05" value="0"></label> <label class="pair">Wind <input id="wind" type="range" min="0" max="1" step="0.05" value="0"></label> <label class="pair">Wheels <input id="wheels" type="range" min="0" max="1" step="0.05" value="0"></label></div>
+    <p>Throttle is drive: drums and bass come in with speed. Locks are intensity: the filters open and the arpeggio lead comes in; a fight puts a floor under it. A fight's track starts with its lead-in and drop. The power out cuts a path's track dead and builds it back over two bars. Scene is a cutscene up: the track down to its drone and pad, and when it is let go what is chosen comes in afresh, a fight's with its lead-in. Helm is the voice of the machine's lines, the same in every stage; Radio the click of a line on the radio. Sounds are every one-shot sound of the game, by where it is heard, played into the same master with the music standing back for the biggest; Fire and Wind are the two that last, by how near the fire is and how hard the storm blows. Wheels are stage 5's train on the rail joints, by how near it is: in time with the track that is playing, and on their own at Sorrel's path tempo with none; Wind dulls them.</p>
   </main>
   <script type="module" src="src/jukebox.js"></script>
 </body>
