@@ -53,11 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-6. **Stage 5's train and storm.** The dunes are the best ground in the game.
-   The freight cars' tops are dark and blank, the storm ahead shows its tile,
-   and the train's plume of dust over the mesa is a flat disc. Loads, ladders
-   and worn paint on the cars; sand streaming off their edges and the dunes'
-   crests; a storm wall that rolls, with lightning in it.
 8. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.

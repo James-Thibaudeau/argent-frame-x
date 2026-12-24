@@ -23,11 +23,13 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar, WHEEL } from './cars.js';
+import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
+import { buildGrains, LOBES_GL, STRIKES, stormUniforms, strikes } from './stormfront.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const f = (v) => v.toFixed(2);
 
 const SAND = '#7a4127', SAND_DARK = '#4b2416', SAND_LIGHT = '#9a5a36';
 const TRACK_HW = 3.4;          // half the width of the track's bed
@@ -63,7 +65,7 @@ function trackPicture(rnd) {
   return g.canvas;
 }
 
-export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat }) {
+export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMat }) {
   const A = stage.arena, Y = A.floorY, R = A.radius, TOP = A.topY;
   const root = new THREE.Group();
   root.matrixAutoUpdate = false;
@@ -74,7 +76,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   // uIn: how far the storm's lid and wall have come out of the sand in the air
   // since the mech came in (the colour of that, uDust), so that from the path,
   // where they are not drawn, they do not come all at once.
-  const shared = { uTime: { value: 0 }, uSand: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() },
+  const shared = { ...stormUniforms(), uTime: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() },
     uIn: { value: 1 }, uDust: { value: new THREE.Color(0.11, 0.065, 0.058) } };
   const texture = (c, repeat = 1) => {
     const t = new THREE.CanvasTexture(c);
@@ -113,68 +115,75 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     new THREE.MeshBasicMaterial({ map: streakMap, transparent: true, depthWrite: false, opacity: 0.8 }), 1));
 
   // --- The wall: the storm, going round --------------------------------------------
-  const noise = `
-    float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-    float noise(vec3 x) {
-      vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-                 mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-    }
-    float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }`;
-  const wallMat = (alpha, speed, scale) => new THREE.ShaderMaterial({
-    uniforms: { ...shared, uAlpha: { value: alpha } },
-    transparent: alpha < 1, depthWrite: alpha >= 1, side: THREE.BackSide,
-    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uSun; uniform float uIn; uniform vec3 uDust; varying vec3 vP; ${noise}
+  // The cloud of the front (stormfront.js), from inside. Round the wall each size
+  // of lobe comes a whole number of times (i, j), so there is no seam in it.
+  const TALL = f(TOP - Y), ROUND = f(TAU * R), round = (i, j, x, y) => `vec2(${f(i)} * p.x - ${f(j)} * p.y, ${f(j)} * p.x + ${f(i)} * p.y) + vec2(${x}, ${y}) * uTime`;
+  const VERTEX = 'varying vec3 vP; varying vec2 vU; void main() { vP = position; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  // What wall and lid both are: dark, brown low down and purple up high, a
+  // little lighter where the sun is behind it, and lit by the lightning in it.
+  // They go into one haze where they meet.
+  const INSIDE = `uniform float uTime; uniform vec3 uSun; uniform float uIn; uniform vec3 uDust; varying vec3 vP; varying vec2 vU; ${LOBES_GL}
+      vec3 cloud(vec4 c, float bank, vec3 col, float lit, float sunny, float join) {
+        col *= (0.45 + 0.75 * lit) * mix(0.46, 1.42, smoothstep(0.32, 0.68, bank)) * (0.62 + 0.5 * smoothstep(0.12, 0.6, c.z));
+        col += vec3(0.1, 0.056, 0.03) * sunny * (0.35 + 0.65 * lit);
+        col = mix(col, vec3(0.078, 0.047, 0.06) + vec3(0.04, 0.024, 0.014) * sunny, join * smoothstep(0.75, 0.4, bank));
+        for (int i = 0; i < ${STRIKES}; i++) if (uStrike[i].w > 0.0) col += lightning(uStrike[i].w, distance(vP, uStrike[i].xyz) / 210.0, c.z) * 0.8;
+        return mix(uDust, col, uIn);
+      }`;
+  const wallMat = (torn) => new THREE.ShaderMaterial({
+    uniforms: shared, transparent: torn, depthWrite: !torn, side: THREE.BackSide, vertexShader: VERTEX,
+    fragmentShader: `${INSIDE}
       void main() {
-        float a = atan(vP.x, -vP.z), h = (vP.y - (${Y.toFixed(2)})) / ${(TOP - Y).toFixed(2)};
-        // Going round, and the train's way through it: it streams from front to back on both sides.
-        vec3 q = vec3(a * ${(scale * 6).toFixed(2)} + uTime * ${speed.toFixed(3)}, vP.y * ${(scale * 0.05).toFixed(3)} - uTime * 0.05, uTime * 0.07);
-        float n = fbm(q) * 0.7 + fbm(q * 2.7 + 9.0) * 0.3;
-        vec3 low = vec3(0.13, 0.065, 0.035), high = vec3(0.075, 0.045, 0.09);
-        vec3 col = mix(low, high, smoothstep(0.1, 1.0, h)) * (0.55 + 0.9 * n);
-        // Where the sun is, the storm is a little lighter.
-        float sun = max(dot(normalize(vec3(vP.x, 0.0, vP.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-        col += vec3(0.09, 0.05, 0.025) * pow(sun, 3.0) * smoothstep(0.2, 1.0, h);
-        col = mix(uDust, col, uIn);
-        gl_FragColor = vec4(col, uAlpha * (${alpha < 1 ? 'smoothstep(0.42, 0.72, n) * uIn' : '1.0'}));
+        float h = (vP.y - (${f(Y)})) / ${TALL};
+        // Round it and up it, as parts of the way round; the wind draws the lobes out along it.
+        vec2 p = vec2(vU.x, 1.8 * vP.y / ${ROUND});
+        ${torn ? `vec4 c = lobes(${round(5, -2, 0.034, 0.012)}, ${round(13, 6, 0.09, -0.03)}, ${round(31, -17, 0.2, 0.05)}, p, vec4(-0.381, 0.432, -0.502, 0.0), 0.0);
+        float a = smoothstep(0.5, 0.72, c.w + 0.25 * (c.z - 0.5)) * 0.5 * uIn * smoothstep(1.0, 0.6, h);
+        if (a < 0.004) discard;` : `vec4 c = lobes(${round(4, 1, 0.02, 0.006)}, ${round(9, -5, 0.055, 0.02)}, ${round(23, 13, 0.15, -0.02)}, ${round(61, -34, 0.42, 0.1)}, vec4(0.245, -0.507, 0.514, -0.508), 0.45); float a = 1.0;`}
+        vec3 n = normalize(vec3(c.xy * vec2(1.4, 2.2), 0.8));
+        float lit = clamp(dot(n, normalize(vec3(0.25, 0.8, 0.4))), 0.0, 1.0);
+        float sun = max(dot(normalize(vP.xz), normalize(uSun.xz)), 0.0);
+        vec3 col = mix(vec3(0.17, 0.085, 0.045), vec3(0.092, 0.054, 0.082), smoothstep(0.05, 0.85, h));
+        gl_FragColor = vec4(cloud(c, texture2D(uRoll, ${round(3, 1, 0.026, 0.009)}, 2.5).r, col, lit, pow(sun, 3.0) * smoothstep(0.1, 0.9, h), smoothstep(0.6, 0.95, h)), a);
       }`,
   });
   // From under the sand up to the lid, and no higher: from over the top of the
   // storm the lid is all there is of it.
   const wallGeo = (r) => new THREE.CylinderGeometry(r, r, TOP - Y + 3, 96, 6, true).translate(0, (TOP + Y) / 2 - 1, 0);
-  mesh(wallGeo(R + 6), wallMat(1, 0.18, 1), -2);
-  const inner = [mesh(wallGeo(R - 4), wallMat(0.45, 0.34, 1.6), 2), mesh(wallGeo(R - 22), wallMat(0.22, 0.5, 2.2), 2)];
+  mesh(wallGeo(R + 6), wallMat(false), -2);
+  const inner = mesh(wallGeo(R - 14), wallMat(true), 2);       // torn cloud before it, going round faster
+  inner.material.userData.behind = true;                       // smoke is on the near side of it (gbuffer.js)
 
-  // --- The lid: the storm's roof, the sun a dull disc in it. Over it, its top:
-  // a sea of brown cloud in the sun, going off into haze.
+  // --- The lid: the storm's roof, hanging down in lobes, and the sun behind it
+  // where it is thin. Over it, its top: a sea of brown cloud in the sun, going
+  // off into haze.
+  const over = (size, x, y, turn) => `turned(vP.xz * vec2(1.0, 0.6) - vec2(${f(x)}, ${f(y)}) * uTime, ${turn}) / ${f(size)}`;     // drawn out along the train's way
   const lidMat = new THREE.ShaderMaterial({
-    uniforms: shared, side: THREE.BackSide,
-    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; uniform float uIn; uniform vec3 uDust; varying vec3 vP; ${noise}
+    uniforms: shared, side: THREE.BackSide, vertexShader: VERTEX,
+    fragmentShader: `${INSIDE}
       void main() {
-        vec3 q = vec3(vP.x * 0.012 + uTime * 0.02, vP.z * 0.012 + uTime * 0.06, uTime * 0.03);
-        float n = fbm(q) * 0.7 + fbm(q * 3.1) * 0.3;
-        vec3 col = vec3(0.07, 0.045, 0.06) * (0.6 + 0.8 * n);
-        vec2 sunAt = uSun.xz / max(uSun.y, 0.2) * ${(TOP - Y).toFixed(1)};
-        float d = length(vP.xz - sunAt);
-        col += vec3(0.55, 0.36, 0.2) * smoothstep(26.0, 18.0, d) * (0.75 + 0.25 * n) + vec3(0.18, 0.1, 0.06) * smoothstep(110.0, 10.0, d);
-        gl_FragColor = vec4(mix(uDust, col, uIn), 1.0);
+        vec4 c = lobes(${over(430, 2, 9, 0.4)}, ${over(187, -3, 13, 1.3)}, ${over(71, 3, 19, 2.2)}, ${over(26, -2, 24, 0.9)}, vec4(0.4, 1.3, 2.2, 0.9), 1.0);
+        vec2 sunAt = uSun.xz / max(uSun.y, 0.2) * ${TALL}, to = sunAt - vP.xz;
+        float d = length(to), glow = exp(-d * d / 9000.0);
+        vec3 n = normalize(vec3(c.xy * 2.4, 0.8));
+        float lit = clamp(0.35 + 0.65 * dot(n.xy, to / max(d, 1.0)) + 0.2 * n.z, 0.0, 1.0);
+        vec3 col = cloud(c, texture2D(uRoll, ${over(640, 2, 12, 1.9)}, 2.5).r, vec3(0.092, 0.056, 0.072), lit, glow * 0.7, smoothstep(${f(R * 0.6)}, ${f(R * 0.97)}, length(vP.xz)));
+        col += vec3(0.75, 0.5, 0.29) * exp(-d * d / 900.0) * smoothstep(0.72, 0.3, c.z) * uIn;
+        gl_FragColor = vec4(col, 1.0);
       }`,
   });
   mesh(new THREE.CircleGeometry(R + 8, 96).rotateX(-Math.PI / 2).translate(0, TOP, 0), lidMat);
   const topMat = new THREE.ShaderMaterial({
-    uniforms: shared,
-    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vP; ${noise}
+    uniforms: shared, vertexShader: VERTEX,
+    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vP; ${LOBES_GL}
       void main() {
-        vec3 q = vec3(vP.x * 0.007 + uTime * 0.01, vP.z * 0.007 + uTime * 0.04, uTime * 0.02);
-        float n = fbm(q) * 0.6 + fbm(q * 3.3 + 4.0) * 0.4;
-        float billow = smoothstep(0.3, 0.72, n);
+        float far = length(vP.xz);
+        vec4 c = lobes(${over(1130, 1, 5, 0.4)}, ${over(410, -2, 8, 1.3)}, ${over(149, 2, 11, 2.2)}, ${over(47, -1, 14, 0.9)}, vec4(0.4, 1.3, 2.2, 0.9), 1.0 - smoothstep(200.0, 700.0, far));
         // Lit on the sun's side of each billow, dark in the troughs.
-        float lit = clamp(0.5 + 6.0 * (fbm(q + vec3(uSun.x, uSun.z, 0.0) * 0.02) - n) + 0.5 * billow, 0.0, 1.0);
-        vec3 col = mix(vec3(0.16, 0.085, 0.05), vec3(0.62, 0.42, 0.26), billow) * (0.65 + 0.55 * lit);
-        col = mix(col, vec3(0.5, 0.48, 0.5), smoothstep(250.0, 2600.0, length(vP.xz)));
+        float lit = clamp(dot(normalize(vec3(c.xy * 3.2, 0.7)), uSun.xzy) * 1.7 - 0.62, 0.0, 1.0), deep = smoothstep(0.2, 0.62, c.z);
+        float bank = smoothstep(0.3, 0.7, texture2D(uRoll, ${over(2300, 1, 4, 1.9)}, 2.0).r);
+        vec3 col = mix(vec3(0.13, 0.072, 0.05), vec3(0.66, 0.42, 0.24), lit * (0.2 + 0.8 * deep)) * (0.6 + 0.5 * bank);
+        col = mix(col, vec3(0.5, 0.48, 0.5), smoothstep(250.0, 2600.0, far));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -195,33 +204,10 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   sky.visible = false;
 
   // --- The sand in the air, streaming back past the engine ---------------------------
-  const COUNT = 4200, pos = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    const r = Math.sqrt(rnd()) * R, a = rnd() * TAU;
-    pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = Y + Math.pow(rnd(), 1.6) * (TOP - Y); pos[i * 3 + 2] = Math.cos(a) * r;
-    seed[i] = rnd();
-  }
-  const airGeo = new THREE.BufferGeometry();
-  airGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  airGeo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  const air = new THREE.Points(airGeo, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uSand; uniform float uTime; attribute float seed; varying float vA;
-      void main() {
-        vec3 p = position;
-        // Back along the track at the train's speed and more, whirling a little as it goes.
-        p.z = mod(p.z + uSand * (1.1 + 0.8 * seed) + ${R.toFixed(1)}, ${(2 * R).toFixed(1)}) - ${R.toFixed(1)};
-        p.x += 6.0 * sin(uTime * (0.5 + seed) + seed * 40.0);
-        p.y += 3.0 * sin(uTime * (0.7 + seed * 0.6) + seed * 17.0);
-        vA = smoothstep(${R.toFixed(1)}, ${(R - 30).toFixed(1)}, length(p.xz));
-        vec4 v = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(260.0 * (0.5 + seed) / -v.z, 1.0, 9.0);
-        gl_Position = projectionMatrix * v;
-      }`,
-    fragmentShader: `varying float vA;
-      void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(0.52, 0.32, 0.2, 0.55 * vA * (1.0 - 4.0 * d)); }`,
-  }));
-  air.frustumCulled = false; air.renderOrder = 4;
+  const grains = buildGrains({
+    count: 4200, reach: R, fade: R - 30, rnd,
+    place: () => { const r = Math.sqrt(rnd()) * R, a = rnd() * TAU; return [Math.sin(a) * r, Y + Math.pow(rnd(), 1.6) * (TOP - Y), Math.cos(a) * r]; },
+  }), air = grains.points;
   root.add(air);
 
   // --- The wreck's smoke: once the engine has gone up, a column of it climbs
@@ -276,14 +262,12 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   // --- The train: its cars behind the engine (art/cars.js) ----------------------------
   // Each car is a group of its own, about its middle, so that it can drop back.
   const cars = [], wheelSpots = [];
-  // The world's panelled plating, without the station's lights in it.
-  const carMat = solidMat.clone();
-  carMat.emissiveIntensity = 0;
-  for (const c of A.train) {
+  const carMat = carPaint();
+  for (const c of numbered(A.train)) {
     const solid = new Mass(60 + c.car), glow = new Mass(70 + c.car);
     for (const w of buildCar(c, solid, glow)) wheelSpots.push({ car: cars.length, s: w.s, x: w.x });
     const g = new THREE.Group();
-    g.add(solid.mesh(carMat), glow.mesh(glowMat));
+    g.add(carMesh(solid, carMat, c.no), glow.mesh(glowMat));
     g.position.set(0, Y, -((c.s0 + c.s1) / 2 - A.cs));
     root.add(g);
     cars.push({ g, c, at: g.position.z });
@@ -337,7 +321,8 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     const v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     slid += v * dt;
     slide.set(0, 0, v * dt); if (v * dt) slide.transformDirection(root.matrixWorld).multiplyScalar(v * dt);
-    shared.uTime.value = clock % 1000; shared.uSand.value = slid; shared.uGo.value = go;
+    shared.uTime.value = clock % 3600; shared.uGo.value = go;
+    grains.uniforms.uTime.value = clock % 1000; grains.uniforms.uSlid.value = slid; grains.uniforms.uSwift.value = v;
     sandMap.offset.y = (slid / SAND_TILE) % 1;
     trackMap.offset.y = (slid / SLEEPER) % 1;
     streakMap.offset.y = ((slid * 1.4 + clock * 20) / 90) % 1;
@@ -355,12 +340,14 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
     const p = sim.player;
     above = lerp(above, p.y > TOP + 2 ? 1 : 0, 1 - Math.exp(-2.5 * dt));
     sky.visible = above > 0.01;
-    for (const m of inner) m.visible = above < 0.99;
+    inner.visible = above < 0.99 && shared.uFine.value > -0.8;
+    // Lightning: in the wall, or up where it meets the lid; the sand shows a little of it.
+    const flash = strikes(clock, shared.uStrike.value, (v, a, b, c) => v.set(Math.sin(a * TAU) * R * (0.7 + 0.3 * c), Y + (TOP - Y) * (0.4 + 0.6 * b), Math.cos(a * TAU) * R * (0.7 + 0.3 * c), 0));
     scene.fog.color.copy(FOG).lerp(CLEAR, above); scene.fog.near = lerp(30, 400, above); scene.fog.far = lerp(330, 3800, above);
     scene.background.copy(scene.fog.color);
     scene.environmentIntensity = lerp(0.28, 0.8, above);
     renderer.toneMappingExposure = lerp(1.15, 1.0, above);
-    lights.hemi.intensity = lerp(0.75, 1.1, above); lights.key.intensity = lerp(0.55, 2.2, above); lights.rim.intensity = lerp(0.7, 0.5, above); lights.fill.intensity = lerp(0.18, 0.3, above);
+    lights.hemi.intensity = lerp(0.75 + 0.3 * Math.min(1, flash), 1.1, above); lights.key.intensity = lerp(0.55, 2.2, above); lights.rim.intensity = lerp(0.7, 0.5, above); lights.fill.intensity = lerp(0.18, 0.3, above);
 
     // Low over the sand the mech throws up a plume behind it.
     const over = p.y - Y;
