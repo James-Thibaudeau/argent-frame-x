@@ -14,6 +14,11 @@ import { createTally, isMoment, note } from './comms.js';
 export const LETTERS = 60;       // letters a second, as a line comes up
 export const SKIP_HOLD = 0.5;    // seconds the dash control is held to skip a scene
 export const HOLD = 1.5;         // seconds a beat with no line lasts, unless it says
+// Where lines move on by themselves: seconds a line stays up once all of it is
+// there, and seconds more for each of its letters. It is for a slow reader, and
+// longer than the radio gives the same line (LINE_TIME in story.js).
+export const READ = [2.2, 0.08];
+export const readTime = (text) => READ[0] + READ[1] * text.length;
 export const SHOT_TIME = 6;      // seconds a camera takes over its move, unless it says
 export const FOV = 50;
 export const CLEAR = 0.8;        // how far a camera is kept from cover, and inside an arena's wall
@@ -59,12 +64,13 @@ export function createShow(scene, { seen = false, first = [] } = {}) {
     id: scene.id, scene, seen,
     lead: first.length,          // how many of its beats are the radio's lines, said first
     i: -1, t: 0, bt: 0,          // the beat that is up; seconds since the scene began, and since the beat did
-    line: null,                  // its line: { who, heading, tone, text, machine, shown (letters up), full }
+    line: null,                  // its line: { who, heading, tone, text, machine, shown (letters up), full, up (seconds it has been, moving on by itself) }
     caption: scene.caption || '',
     pose: {}, move: {}, fx: {},  // what the beats so far have asked of the actors and the place
     shot: null, shotT: 0,        // the shot that is up, and how long it has been
     prev: null, prevT: 0,        // the one before it, where it was left: a `play` shot goes on from there
     skip: 0,                     // the ring that fills as the dash control is held
+    auto: false,                 // its lines move on by themselves, as they were last stepped
     fresh: false,                // a line has just begun, and nobody has been told
     held: { fire: true, dash: true },   // a control held as the scene begins is not a press,
     let: false,                         // nor is the dash control a hold, until it has been let go
@@ -83,22 +89,24 @@ function enter(show, i) {
   if (beat.fx) Object.assign(show.fx, beat.fx);
   if (beat.say) {
     const [who, text] = beat.say, cast = CAST[who];
-    show.line = { who, heading: cast.heading, tone: cast.tone, text, machine: !!cast.machine, shown: 0, full: false };
+    show.line = { who, heading: cast.heading, tone: cast.tone, text, machine: !!cast.machine, shown: 0, full: false, up: 0 };
     show.fresh = true;
   } else show.line = null;
 }
 
 // dt seconds on (the clock's, not the simulation's). fire, dash: those
 // controls, held or not. The fire control finishes the line, and then takes
-// the next; nothing moves on by itself but a beat with no line. The dash
-// control, held, skips the scene. Returns what happened: { type: 'line' |
-// 'beat' | 'end' }.
+// the next. A beat with no line moves on by itself; one with a line waits for
+// that control, or, with auto (an option: `lines` in save.js, which may change
+// while a scene is paused), moves on by itself too, once there has been time
+// to read it. The dash control, held, skips the scene. Returns what happened:
+// { type: 'line' | 'beat' | 'end' }.
 const happened = [];
-export function stepShow(show, { fire = false, dash = false } = {}, dt) {
+export function stepShow(show, { fire = false, dash = false, auto = false } = {}, dt) {
   happened.length = 0;
   if (show.done) return happened;
   const firePress = fire && !show.held.fire, dashPress = dash && !show.held.dash;
-  show.held.fire = fire; show.held.dash = dash;
+  show.held.fire = fire; show.held.dash = dash; show.auto = auto;
   if (!dash) show.let = true;
   dash = dash && show.let;
   show.t += dt; show.bt += dt; show.shotT += dt;
@@ -112,8 +120,10 @@ export function stepShow(show, { fire = false, dash = false } = {}, dt) {
   if (line && !line.full) {
     line.shown = Math.min(line.text.length, line.shown + LETTERS * dt);
     if (firePress || line.shown >= line.text.length) { line.shown = line.text.length; line.full = true; }
-  } else if (line) on = firePress;
-  else on = firePress || show.bt >= (beat.hold ?? HOLD);
+  } else if (line) {
+    line.up = auto ? line.up + dt : 0;
+    on = firePress || (auto && line.up >= readTime(line.text));
+  } else on = firePress || show.bt >= (beat.hold ?? HOLD);
   if (!on) return happened;
   if (show.i + 1 >= show.scene.beats.length) return end(show);
   enter(show, show.i + 1);
