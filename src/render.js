@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { CFG } from './config.js';
 import { FLOOR_MARGIN } from './stage.js';
 import { crossing } from './sim.js';
+import { trainSpeed } from './track.js';
 import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
@@ -32,6 +33,8 @@ import { DECK } from './art/rock.js';
 import { createFoes, LOOKS } from './art/foes.js';
 import { createWorld } from './art/world.js';
 import { createFx } from './art/fx.js';
+import { PLACE, UNDER } from './art/smoke.js';
+import { createDebris } from './art/debris.js';
 import { createTrail } from './art/trail.js';
 import { createDrift, driftAt, DRIFTS } from './art/drift.js';
 import { createGuns } from './art/guns.js';
@@ -138,7 +141,13 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
-  const fx = createFx(scene);
+  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke);
+  for (const name of foeModels(stage.foes)) if (models[name] && name !== 'foe_post') debris.stock(name.slice(4), models[name].hull, 6);
+  // A boss's end throws plates of the boss itself: the biggest thing it is made
+  // of, broken up. (What is no boss's, as a relay, goes by the warden's blades.)
+  debris.stock('plates', (models.walker_hull || models.loco_hull || models.crab_shell || models.boss_blade).hull, 8);
+  if (stage.arenas.some((a) => a.boss === 'warden')) debris.stock('warden', foes.boss.whole(), 14);
+  const plates = (at, many, r, e, vel = null) => debris.scatter('plates', at, vel, Math.ceil(many * post.quality.pieces), r, { ...underfoot(e), speed: 16 + r * 5, smokes: 1 + (many >> 2) });
   // The arena the run is at: the stage's first, until the mech goes on to the next.
   let A = stage.arena;
 
@@ -298,6 +307,18 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // last. A trail outlives its laser and fades.
   const trails = new Map();                          // shot -> { pts: [{ s, x, y, age }], live }
   const lockedAt = new Map();                        // enemy -> when its last lock was taken, for the wedges to close in
+  // The enemies as the last picture had them, for what is left of one: { type, s, x, y, look, m, tint }
+  const drawn = [];
+  let drew = 0;
+  function remember(e, look, matrix, tint) {
+    const q = drawn[drew] || (drawn[drew] = { m: new THREE.Matrix4() }); drew++;
+    q.type = e.type; q.s = e.s; q.x = e.x; q.y = e.y; q.look = look; q.tint = tint; q.m.copy(matrix);
+  }
+  function lastSeen(e) {
+    let best = null, near = 100;
+    for (let i = 0; i < drew; i++) { const q = drawn[i], d = (q.s - e.s) ** 2 + (q.x - e.x) ** 2 + (q.y - e.y) ** 2; if (q.type === e.enemy && d < near) { near = d; best = q; } }
+    return best;
+  }
   const later = [];                                  // effects still to come: { t, run }
   const went = new Map();                            // on foot, which side of each wreck the mech has gone by: 1 or -1
   const slashes = [];                                // the blade's cuts still in the air: { age, side }
@@ -343,6 +364,15 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     return ahead;
   }
 
+  // What pieces thrown from there fall to: up, how fast they fall, and how high
+  // along it the ground is (none over water, or where there is none).
+  function underfoot(e) {
+    const arena = Math.abs(e.s - A.cs) < A.radius * 1.5, y = arena ? A.floorY : floorY(e.s), u = arena ? upV : pathUp;
+    return { up: u, fall: stage.look === 'space' ? 0 : 18, floor: stage.sea !== undefined && y <= stage.sea ? null : spot(e.s, e.x, y, S3).dot(u) };
+  }
+
+  let going = null;             // the warden as it was last drawn, from its end until it goes to pieces
+
   // Events from the simulation that have something to show.
   function consume(events, sim) {
     const p = sim.player, arena = sim.mode === 'arena', held = sim.mode === 'held';
@@ -353,7 +383,13 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     for (const e of events) {
       if (doorArt && !arena) doorArt.consume(e, fx, camera.position);
       if (e.type === 'outside' && cam.arena > 0.5) cam.out = 1;      // on out of an arena: the camera goes over to the path's (render)
-      if (e.type === 'fire') mech.kick();
+      if (e.type === 'fire') {
+        // The rifle kicks, and for a moment lights the arm that holds it and
+        // what it is near.
+        mech.kick();
+        const vel = arena ? null : along(p.s, p.x, p.y, p.speed);
+        for (const hand of hands(p)) fx.lamps.flare(mech.muzzle(hand, V1), vel, COL.shot, 1.1, 11, 0.09);
+      }
       else if (e.type === 'chargefire') {
         // The charged shot leaves: the rifle kicks, and the gathered light bursts.
         mech.kick();
@@ -398,10 +434,11 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
           const f = (Math.random() - 0.5) * 1.7 * f0, r = (Math.random() - 0.5) * 1.7 * r0;
           spot(h.s + h.hs * f - h.hx * r, h.x + h.hx * f + h.hs * r, h.y + CFG.WALKER_HULL[2] * (0.2 + 0.9 * Math.random()), V1);
           fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.ember : PAL.emberHot);
+          if (i % 2) plates(V1, 2, 1.3, e);
           jolt(e, 0.6, 90);
         } });
         later.push({ t: 1.6, run: () => {
-          fx.explosion(at, null, 17, PAL.emberHot); fx.ring(at, null, 70, PAL.ember, 1.1, 1.4);
+          fx.explosion(at, null, 17, PAL.emberHot); fx.ring(at, null, 70, PAL.ember, 0.9, 0.6); plates(at, 9, 2.4, e);
           spot(h.s, h.x, A.floorY + 0.6, V1); fx.dust(V1, upV, 50, COL.dust, 80, 3.4);
           flash = 0.8; jolt(e, 1.3, 120);
         } });
@@ -416,7 +453,9 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       } else if (e.type === 'kill' && e.enemy === 'boss') {
         // It goes up in stages.
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
+        if (foes.boss.root.visible) going = foes.boss.root.matrix.clone();
         fx.explosion(at, null, 9, PAL.violet);
+        plates(at, 4, 1.4, e);
         for (let i = 0; i < 7; i++) {
           later.push({ t: 0.12 + i * 0.16, run: () => {
             V1.copy(at).add(V2.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16));
@@ -424,7 +463,11 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
             cam.shake = Math.max(cam.shake, 0.6);
           } });
         }
-        later.push({ t: 1.3, run: () => { fx.explosion(at, null, 16, PAL.white); fx.ring(at, null, 60, PAL.violet, 1.1, 1.5); flash = 1; cam.shake = 1.2; } });
+        later.push({ t: 1.3, run: () => {
+          fx.explosion(at, null, 16, PAL.emberHot); fx.ring(at, null, 60, PAL.violet, 0.9, 0.5); flash = 1; cam.shake = 1.2;
+          if (going) debris.shatter('warden', going, null, { size: 9, share: post.quality.pieces, tint: 1, smokes: 5, ...underfoot(e) });
+          going = null;
+        } });
         cam.shake = 1;
       } else if ((e.type === 'kill' && e.enemy === 'stone') || e.type === 'stonebreak') {
         // A small stone of the rockfall breaking (rockfall.js), shot or flown
@@ -445,11 +488,14 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
           fx.flash(V1, null, e.wall ? 1.6 : 2.6, PAL.ember, 0.3, 1.1); fx.sparks(V1, along(e.s, e.x, e.y, p.speed * 0.6), e.wall ? 14 : 26, PAL.ember, 24, 0.14, 0.6); fx.dust(V1, pathUp, 6, COL.wet, 12, 0.7);
           continue;
         }
-        fx.explosion(V1, vel, (KILL_SIZE[e.enemy] || 2.4) * (e.variant ? 1.3 : 1), KILL_COLOR[e.enemy] || PAL.ember);
+        const size = (KILL_SIZE[e.enemy] || 2.4) * (e.variant ? 1.3 : 1), was = lastSeen(e);
+        fx.explosion(V1, vel, size, KILL_COLOR[e.enemy] || PAL.ember, Math.abs(e.x) > CFG.CAR_HALF);
+        // What it was, in pieces, from where it was last seen.
+        if (was) debris.shatter(was.look, was.m.setPosition(V1), vel, { size, tint: was.tint, share: post.quality.pieces, smokes: e.enemy === 'gunship' ? 3 : 1, ...underfoot(e) });
         if (e.variant) fx.ring(V1, vel, 7, e.variant === 'elite' ? PAL.amber : PAL.white, 0.4, 1.1);
         if (e.blade) fx.ring(V1, vel, 11, COL.blade, 0.45, 1.3);
         if (e.enemy === 'gunship') cam.shake = Math.max(cam.shake, 0.4);
-        if (e.enemy === 'leg') { fx.ring(V1, null, 26, PAL.emberHot, 0.5, 1.2); jolt(e, 0.8, 60); }
+        if (e.enemy === 'leg') { plates(V1, 4, 1.3, e); fx.ring(V1, null, 26, PAL.emberHot, 0.5, 0.8); jolt(e, 0.8, 60); }
       } else if (e.type === 'deflect' || (e.type === 'hit' && e.weak)) {
         // The walker's hull, or a part of it too far off: a shot glances away,
         // with a spark and no flash of a hit.
@@ -481,6 +527,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         spot(e.s, e.x, e.y, V1);
         fx.flash(V1, null, 0.7, COL.shot, 0.1, 1);
         fx.sparks(V1, null, 3, COL.shot, 10, 0.08, 0.2);
+        fx.marks.mark(V1, 0.9 + 0.5 * Math.random(), { hot: 1, life: 6 });
       } else if (e.type === 'hurt') {
         cam.shake = e.kind === 'shot' || e.kind === 'laser' || e.kind === 'missile' ? 0.6 : 1;
         hurt = 1;
@@ -514,7 +561,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       // another down its length, and the wreck burning (art/battlecar.js).
       else if (e.type === 'partdown') {
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
-        fx.explosion(at, null, 7, PAL.emberHot); fx.ring(at, null, 18, PAL.ember, 0.5, 1.3);
+        fx.explosion(at, null, 7, PAL.emberHot); fx.ring(at, null, 18, PAL.ember, 0.5, 0.8); plates(at, 4, 1.2, e);
         later.push({ t: 0.2, run: () => { fx.explosion(V1.copy(at).addScaledVector(pathUp, -3), null, 5, PAL.ember); } });
         jolt(e, 0.9, 60); flash = Math.max(flash, 0.25);
       } else if (e.type === 'carblows') {
@@ -523,9 +570,10 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         for (let i = 0; i < 8; i++) later.push({ t: 0.1 + i * 0.13, run: () => {
           spot(at0 + (i + 0.5) / 8 * CFG.CAR_LONG, (Math.random() - 0.5) * 2 * CFG.CAR_HALF, e.y + 1 + Math.random() * 3, V1);
           fx.explosion(V1, null, 6 + Math.random() * 5, i % 2 ? PAL.ember : PAL.emberHot);
+          if (i % 2) plates(V1, 2, 1.4, e);
           cam.shake = Math.max(cam.shake, 0.7);
         } });
-        later.push({ t: 1.2, run: () => { const at = spot(e.s, 0, e.y + 3, new THREE.Vector3()); fx.explosion(at, null, 16, PAL.emberHot); fx.ring(at, null, 60, PAL.ember, 1, 1.4); flash = 0.7; cam.shake = Math.max(cam.shake, 1.2); } });
+        later.push({ t: 1.2, run: () => { const at = spot(e.s, 0, e.y + 3, new THREE.Vector3()); fx.explosion(at, null, 16, PAL.emberHot); fx.ring(at, null, 60, PAL.ember, 0.9, 0.6); plates(at, 8, 2, e); flash = 0.7; cam.shake = Math.max(cam.shake, 1.2); } });
       } else if (e.type === 'ram') cam.shake = Math.max(cam.shake, 0.3);
       else if (e.type === 'rammed') { cam.shake = Math.max(cam.shake, 1.1); flash = Math.max(flash, 0.3); }
       // --- The engine: its gun, its drones, its vents, its couplings, its end.
@@ -562,7 +610,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       } else if (e.type === 'kill' && e.enemy === 'gun') {
         // The main gun goes up; the engine under it goes after (enginegoes).
         spot(e.s, e.x, e.y, V1);
-        fx.explosion(V1, null, 9, PAL.emberHot); fx.ring(V1, null, 30, PAL.ember, 0.6, 1.4);
+        fx.explosion(V1, null, 9, PAL.emberHot); fx.ring(V1, null, 30, PAL.ember, 0.6, 0.9); plates(V1, 5, 1.6, e);
         fx.sparks(V1, null, 40, PAL.amber, 40, 0.2, 0.9);
         jolt(e, 1, 90); flash = Math.max(flash, 0.45);
       } else if (e.type === 'enginegoes') {
@@ -572,11 +620,12 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
           const f = f0 * (0.9 - 1.8 * i / 11), r = (Math.random() - 0.5) * 1.6 * r0;
           spot(h.s + h.hs * f - h.hx * r, h.x + h.hx * f + h.hs * r, h.y + u0 * (0.2 + 0.8 * Math.random()), V1);
           fx.explosion(V1, null, 5 + Math.random() * 5, i % 2 ? PAL.ember : PAL.emberHot);
+          if (i % 3 === 1) plates(V1, 2, 1.5, e);
           jolt(e, 0.7, 90);
         } });
         later.push({ t: 1.5, run: () => {
           spot(h.s, h.x, h.y + u0, V1);
-          fx.explosion(V1, null, 22, PAL.emberHot); fx.ring(V1, null, 80, PAL.ember, 1.2, 1.4);
+          fx.explosion(V1, null, 20, PAL.emberHot); fx.ring(V1, null, 80, PAL.ember, 1, 0.6); plates(V1, 10, 2.8, e);
           fx.dust(V1, upV, 60, COL.sandSmoke, 70, 3.4);
           flash = 0.8; jolt(e, 1.4, 140);
         } });
@@ -811,7 +860,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       } else if (e.type === 'relay') {
         // A relay goes up: it and all it held, and the hall shakes.
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
-        fx.explosion(at, null, 11, PAL.cyan); fx.ring(at, null, 40, PAL.cyan, 0.8, 1.4);
+        fx.explosion(at, null, 11, PAL.cyan); fx.ring(at, null, 40, PAL.cyan, 0.8, 0.9); plates(at, 6, 1.4, e);
         for (let i = 0; i < 6; i++) later.push({ t: 0.08 + i * 0.12, run: () => {
           V1.copy(at).addScaledVector(upV, (Math.random() - 0.3) * 24).add(V2.set((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8));
           fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.ember : PAL.cyan);
@@ -980,7 +1029,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       else if (e.type === 'crabdown') {
         // The lens goes dark.
         const at = spot(e.s, e.x, e.y, new THREE.Vector3());
-        fx.explosion(at, null, 14, PAL.white); fx.ring(at, null, 46, PAL.violet, 0.9, 1.4);
+        fx.explosion(at, null, 14, PAL.white); fx.ring(at, null, 46, PAL.violet, 0.8, 0.6); plates(at, 7, 1.8, e);
         for (let i = 0; i < 6; i++) later.push({ t: 0.1 + i * 0.15, run: () => {
           V1.copy(at).add(V2.set((Math.random() - 0.5) * 30, (Math.random() - 0.3) * 12, (Math.random() - 0.5) * 30));
           fx.explosion(V1, null, 4 + Math.random() * 4, i % 2 ? PAL.violet : PAL.white);
@@ -1011,6 +1060,38 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // still under one; the camera is the scene's, the mech's and the rival's
   // rigs take the poses it names and are drawn moved as it says, and shots,
   // marks and the reticle are not drawn. Drawing only, as all of this is.
+  // The first time a thing is drawn the driver stops to make its shader ready
+  // and to take in its textures: so everything there is, a kill's fire and
+  // pieces and the stage's later places included, is drawn once, behind the
+  // launch card, into a picture that is thrown away. Lamps that are out stay
+  // out, since how many are lit is part of every shader. Another tier has
+  // shaders of its own, and is made ready in the same way.
+  let warmed = null;
+  function warm() {
+    const back = [], set = (o, k, v) => { const was = o[k]; if (was !== v) { back.push(() => { o[k] = was; }); o[k] = v; } };
+    const visit = (o, shown) => {
+      if (o.isLight) { if (!shown) set(o, 'visible', false); return; }
+      const on = shown && o.visible;
+      set(o, 'visible', true);
+      if (o.geometry) {
+        const g = o.geometry, { start, count } = g.drawRange;
+        set(o, 'frustumCulled', false);
+        if (o.isInstancedMesh && !o.count) set(o, 'count', 1);
+        if (g.isInstancedBufferGeometry && !g.instanceCount) set(g, 'instanceCount', 1);
+        if (!count) { g.setDrawRange(start, 3); back.push(() => g.setDrawRange(start, count)); }
+      }
+      for (const c of o.children) visit(c, on);
+    };
+    for (const o of scene.children) visit(o, true);
+    const any = UNDER.any;
+    UNDER.any = true;
+    post.render(0, 0, picture);
+    UNDER.any = any;
+    for (const undo of back.reverse()) undo();
+    post.cut();
+    warmed = post.quality;
+  }
+
   function render(sim, dt, sideOn, front, free = 0, show = null) {
     const title = !!front, hangar = front === 'hangar';
     const p = sim.player;
@@ -1161,7 +1242,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     }
 
     // --- Enemies ---
-    foes.begin();
+    foes.begin(); drew = 0;
     spot(p.s, p.x, p.y, V2);
     for (const e of sim.enemies) {
       if (e.of === 'battlecar') continue;            // the battle car's weapons: art/battlecar.js
@@ -1183,7 +1264,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         M.identity().lookAt(V1, V2, up).setPosition(V1);
         M.multiply(M2.makeRotationZ(clamp(e.vx * 0.04, -0.7, 0.7))).scale(SC.set(k, k, k));
         TMP.setScalar((ready ? 2.6 : 1) * lamp);
-        foes.put(look, M, tint, TMP);
+        foes.put(look, M, tint, TMP); remember(e, look, M, world.foe.tint);
         fx.glow(V1, e.radius * (ready ? 2.6 : 2), PAL.ember, ready ? 0.55 : 0.16);
       } else if (e.type === 'mine') {
         const armed = e.fuse >= 0, blink = armed ? (Math.floor(clock * 18) % 2 ? 4 : 0.5) : 0.8 + 0.3 * Math.sin(clock * 3 + e.id);
@@ -1193,7 +1274,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         if (look === 'buoy') M.multiply(M2.makeRotationX(0.12 * Math.sin(clock * 1.3 + e.id))); else M.multiply(M2.makeRotationX(clock * 0.31 + e.id * 2));
         M.scale(SC.set(size, size, size));
         TMP.setScalar(blink);
-        foes.put(look, M, tint, TMP);
+        foes.put(look, M, tint, TMP); remember(e, look, M, world.foe.tint);
         fx.glow(V1, armed ? 5 : 3, PAL.red, armed ? (blink > 1 ? 0.8 : 0.15) : 0.12);
       } else if (e.type === 'turret') {
         // The base is bolted to whichever surface it sits on; the head tracks the mech.
@@ -1209,7 +1290,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         // One whose power is out hangs its head, wherever it was looking.
         if (e.dead) { placeAt(e.s, e.x, e.y, M).multiply(M2.makeRotationY(Math.PI + 1.7 * Math.sin(e.s * 12.9))).multiply(M2.makeRotationX(-0.45)).scale(SC.set(size, size, size)); foes.put(look, M, tint, TMP); continue; }
         M.identity().lookAt(V1, V2, V3).setPosition(V1).scale(SC.set(size, size, size));
-        foes.put(look, M, tint, TMP);
+        foes.put(look, M, tint, TMP); remember(e, look, M, world.foe.tint);
         fx.glow(V1, ready ? 4.5 : 3.2, PAL.violet, ready ? 0.6 : 0.14);
       }
     }
@@ -1389,7 +1470,13 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
 
     // --- The warden turns to face the mech; its eye and blades show what is coming.
     const ward = !!boss && boss.kind === 'warden';
-    foes.boss.root.visible = ward;
+    foes.boss.root.visible = ward || !!going;
+    if (going && !ward) {
+      // Done for, and still there: it shakes, and sinks, until the last blast.
+      going.elements[13] -= 2.4 * dt;
+      foes.boss.root.matrix.copy(going); foes.boss.root.matrix.elements[12] += 0.35 * Math.sin(clock * 71); foes.boss.root.matrix.elements[14] += 0.35 * Math.sin(clock * 57);
+      foes.boss.root.matrixWorldNeedsUpdate = true;
+    }
     if (ward) {
       spot(boss.s, boss.x, boss.y, V1);
       const root = foes.boss.root;
@@ -1486,6 +1573,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         pShots.setMatrixAt(n, M); pShots.setColorAt(n, c);
         n++;
         fx.glow(V1, big ? 1.6 + 2.6 * sh.power : lance || theirs ? 1.6 : 0.8, c, big ? 0.6 : 0.3);
+        // It lights what it goes by.
+        if (big) fx.lamps.shine(V1, c, 1.4 + 1.4 * sh.power, 14 + 8 * sh.power); else if (!hand || hand === hands(p)[0]) fx.lamps.shine(V1, c, 0.55, 9);
       }
     }
     done(pShots, n);
@@ -1506,6 +1595,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       if (dt > 0) t.pts.push({ s: sh.s, x: sh.x, y: sh.y, age: 0 });
       spot(sh.s, sh.x, sh.y, V1);
       // The engine's shell: a big hot slug, flickering.
+      fx.lamps.shine(V1, shell || missile ? PAL.emberHot : t.color, shell ? 3 : 1, shell ? 22 : 11);
       if (shell) { fx.glow(V1, 3.2 + 0.4 * Math.sin(clock * 50), PAL.emberHot, 0.9); fx.glow(V1, 1.4, COL.white, 0.6); continue; }
       if (missile && n < 64) {
         // The thing itself, with its flame behind it.
@@ -1530,6 +1620,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // A charge gathering at the muzzle. Full, it flickers.
     const charge = sim.state === 'play' && !title && !show ? p.charge : 0;
     if (charge > 0) for (const hand of hands(p)) fx.glow(mech.muzzle(hand, V1), share(p) * (0.35 + 0.95 * charge) * (charge >= 1 ? 1 + 0.18 * Math.sin(clock * 50) : 1), COL.charged, 0.35 + 0.5 * charge);
+    if (charge > 0) fx.lamps.shine(mech.muzzle(hands(p)[0], V1), COL.charged, 0.9 * charge, 9);
     n = 0;
     let nr = 0;
     for (const sh of show ? NO_SHOTS : sim.eShots) {
@@ -1540,6 +1631,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         eShots.setMatrixAt(n, M); eShots.setColorAt(n, COL.enemyShot);
         n++;
         fx.glow(spot(sh.s, sh.x, sh.y, V1), 1.7 * pulse, COL.enemyHalo, 1);
+        fx.lamps.shine(V1, COL.enemyShot, 0.5, 9);
       }
       // Danger ring. It tightens and brightens as the shot arrives.
       if (nr >= 96) continue;
@@ -1868,18 +1960,25 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
 
     // --- The picture as a whole: speed blurs the edges, a hit flushes them red.
     hurt = Math.max(0, hurt - dt * 2.2);
-    flash = Math.max(0, flash - dt * 1.6);
+    flash = Math.max(0, flash - dt * 2.4);
     const rush = arena ? clamp(p.speed / (CFG.ARENA_SPEED * CFG.ARENA_BOOST) - 0.6, 0, 1) * 0.8 : Math.max(0, cam.k - 0.3) * 0.6 + (p.boosting ? 0.4 : 0);
     post.grade.uBlur.value = lerp(post.grade.uBlur.value, title || last || show ? 0 : rush, ease(last ? 20 : 5, dt));
     post.grade.uHurt.value = hurt * hurt;
-    post.grade.uFlash.value = flash * flash * 0.5;
+    post.grade.uFlash.value = flash * flash * 0.09;        // the blast itself is seen now: this is only the glare of it
     // Into the last picture: the way out of the core fades to black as the
     // mech goes, and the plateau by night comes up out of it.
     let fade = 1;
     if (last) fade = smooth(clamp(world.ending.t / END_FADE, 0, 1));
     else if (world.ending && arena && sim.leaving && sim.leaving.kind === 'crab' && sim.leaving.away) fade = smooth(clamp((p.s - (A.cs - A.radius - CFG.CRAB_OUT) + 30) / 45, 0, 1));
     post.grade.uFade.value = fade;
-    fx.update(dt);
+    debris.update(dt);
+    // Smoke thins out this side of the mech and round it, so that it is always
+    // seen, and what is just beyond it. Where a train is under it all, the air
+    // and the ground go back past at its speed.
+    const off = camera.position.distanceTo(mech.root.getWorldPosition(V1));
+    PLACE.uClear.value.set(off * lerp(0.85, 0.6, cam.side), off * lerp(1.5, 0.9, cam.side) + lerp(5, 0, cam.side));
+    fx.update(dt, camera, stage.ground ? along(p.s, p.x, p.y, -trainSpeed(stage, p.s)) : null);
+    if (warmed !== post.quality) { Object.assign(picture, world.where(sim)); warm(); }
     // In the last picture only the dish's place is drawn, and the lights: the
     // rest of the stage's places and all that is in them are put out for it.
     if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }

@@ -608,7 +608,11 @@ version. The comment at the top of the file has the rest.
 | `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
 | `src/art/circles.js` | A circle on the ground where something is about to come down |
 | `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay; at the dish, the circles and strip of what comes down off it |
-| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the ribbons, which are the lasers' trails and the thrusters' |
+| `src/art/fx.js` | Particles of light: flashes, sparks, rings, dust, halos; what an explosion is made of; and the ribbons, which are the lasers' trails and the thrusters' |
+| `src/art/smoke.js` | Fire and smoke: puffs that cover what is behind them, lit by the place and by the blast, soft where they meet things; and how a thing blown up is made of them |
+| `src/art/debris.js` | The pieces of what is blown up: plates cut from its own model, tumbling, bouncing and burning |
+| `src/art/lamps.js` | The light of blasts, muzzles and shots on what is near them: the eight strongest, worked out from the solid pass |
+| `src/art/marks.js` | What is left burnt on a wall or the ground |
 | `src/art/trail.js` | The light the mech's thrusters leave: a ribbon from each nozzle with its hot core, the boost, the burst on a dash, and where the air behind wavers |
 | `src/art/drift.js` | What is in the air of each place and streams past with speed: leaves, spray, rain, sand, embers, cloud, snow, dust, motes; and which place has which (`DRIFTS`) |
 | `src/art/lighting.js` | Lights and the reflection environment |

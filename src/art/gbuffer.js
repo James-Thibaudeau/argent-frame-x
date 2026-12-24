@@ -32,7 +32,7 @@
 import * as THREE from 'three';
 import { finish } from './surface.js';
 
-export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3 };
+export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3, UNDER: 4 };
 const bit = (n) => 1 << n;
 const STEP_AT = 12, R_AT = 13;                 // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
@@ -199,7 +199,7 @@ export function createGBuffer(renderer, scene) {
       crisp = crisp || o.userData.sharp === true;
       if (o.isMesh || o.isLine || o.isPoints || o.isSprite) {
         const m = Array.isArray(o.material) ? o.material[0] : o.material, light = m.transparent || m.userData.late === true;
-        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(LAYER.LIGHT); }
+        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(m.userData.under === true ? LAYER.UNDER : LAYER.LIGHT); }
         else {
           if (!m[ADOPTED]) adopt(m);
           const casts = o.isMesh && m.isMeshStandardMaterial && !m.alphaTest && !m.userData.flat && (!place || open);
