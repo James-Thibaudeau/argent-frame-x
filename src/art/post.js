@@ -45,7 +45,7 @@
 // little on whatever is turned nearly edge on. On every tier.
 
 import * as THREE from 'three';
-import { FRAME, LAYER, createGBuffer } from './gbuffer.js';
+import { FRAME, LAYER, UNFOLD_GL, createGBuffer } from './gbuffer.js';
 import { makePass, makeTarget } from './screen.js';
 import { createProbe } from './probe.js';
 import { createShadows } from './shadows.js';
@@ -69,7 +69,7 @@ const VIEW = `
   uniform vec4 uEye;                   // 1 / the projection's scale, and the jitter
   vec3 placeOf(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0 - uEye.zw) * uEye.xy * z, -z); }
   vec2 onScreen(vec3 p) { return (p.xy / (-p.z * uEye.xy) + uEye.zw) * 0.5 + 0.5; }
-  vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }
+  ${UNFOLD_GL}
 `;
 // Noise that is even over neighbours and over frames, so that averaging them clears it.
 const NOISE = `

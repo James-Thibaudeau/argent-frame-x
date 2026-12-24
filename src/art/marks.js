@@ -11,6 +11,7 @@
 // The low tier keeps a third as many (`marks` in quality.js).
 
 import * as THREE from 'three';
+import { UNFOLD_GL } from './gbuffer.js';
 import { BILLOWS, FIRE_GL, PLACE, UNDER } from './smoke.js';
 
 const MAX = 48;
@@ -29,16 +30,24 @@ const FRAG = `
   flat in vec4 vAt; flat in vec3 vHow;
   out highp vec4 pic;
   ${FIRE_GL}
+  ${UNFOLD_GL}
   void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float far = texelFetch(tFar, px, 0).x;
     vec3 w = uWorld * vec3((gl_FragCoord.xy * uSize.zw * 2.0 - 1.0 - uEye.zw) * uEye.xy * far, -far) + uAt, d = (w - vAt.xyz) / vAt.w;
+    float off = length(d);
+    vec4 surface = texelFetch(tSurface, px, 0);
+    if (off >= 1.0 || w.y < uSea || surface.z > 1.5) discard;
+    // How far out it is, along the surface more than off it: so a wall some way
+    // from the blast has the middle of the mark and its rays, not a dim edge.
+    vec3 n = uWorld * unfold(surface.xy);
+    float up = dot(d, n);
+    d -= n * up * 0.8;
     float r = length(d);
-    if (r >= 1.0 || w.y < uSea || texelFetch(tSurface, px, 0).z > 1.5) discard;
     // Rays: the same noise all the way out along each. Specks: its own, close to.
     vec3 seed = vec3(vHow.z, vHow.z * 5.3, vHow.z * 11.9);
     float ray = textureLod(tNoise, d / max(r, 0.05) * 0.21 + seed, 0.0).x, speck = textureLod(tNoise, w * 0.45 / sqrt(vAt.w) + seed, 0.0).x;
-    float burnt = smoothstep(0.0, 0.42, (0.35 + ray * 0.85) - r + (speck - 0.5) * 0.3) * (1.0 - r * r);
+    float burnt = smoothstep(0.0, 0.42, (0.35 + ray * 0.85) - r + (speck - 0.5) * 0.3) * (1.0 - off * off);
     float hot = vHow.y * (1.0 - smoothstep(0.0, 0.5, r + (speck - 0.4) * 0.35));
     float cover = burnt * 0.86 * vHow.x;
     if (cover < 0.004) discard;

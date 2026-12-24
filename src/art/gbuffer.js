@@ -36,6 +36,8 @@ import { finish } from './surface.js';
 
 export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3, UNDER: 4 };
 const bit = (n) => 1 << n;
+// Which way a surface faces, in view space, from the two numbers it is folded into.
+export const UNFOLD_GL = 'vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }';
 const STEP_AT = 12, R_AT = 13;                 // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
 const JUMP = 9;                                // an instance that moved further than this in a frame is another one in its slot
