@@ -35,6 +35,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { RINGS, makeSplashes } from './puddles.js';
+import { Cables, Cloth, ENEMY, cableMaterial, clothMaterial } from './cloth.js';
 import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
 import { makeSteam } from './steam.js';
 import { Towers, windowMaterial, GLASS, PUNCHED, BANDS, FLATS } from './towers.js';
@@ -45,7 +46,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 // Colours, linear: stone and metal well under 1, lights over it.
 const STONE = [0.2, 0.2, 0.22], DARK = [0.07, 0.075, 0.09], STEEL = [0.2, 0.21, 0.24], COPING = [0.3, 0.3, 0.32];
-const LIVERY = [0.1, 0.24, 0.27], CREAM = [0.42, 0.4, 0.35], BANNER = [0.15, 0.02, 0.02];
+const LIVERY = [0.1, 0.24, 0.27], CREAM = [0.42, 0.4, 0.35];
 const SODIUM = [2.3, 1.35, 0.6], COOL = [0.35, 1.0, 1.25], WARM = [1.35, 0.85, 0.42], RED = [2.0, 0.22, 0.12], TOWER = [0.7, 1.25, 1.7];
 
 export const FRONT = 162;            // how far off the fronts stand, in the middle of each
@@ -275,7 +276,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   scene.add(root);
   const inverse = root.matrix.clone().invert();
 
-  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() } };
+  const shared = { uGrid: { value: 1 }, uTime: { value: 0 }, uStep: { value: 0 }, uEye: { value: new THREE.Vector3() } };
   const texture = (c, srgb = true) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -298,6 +299,14 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     const q = [];
     for (const y of [y0, y1]) for (const k of [-half, half]) for (const r of [r0, r1]) { const c = Math.cos(a), n = Math.sin(a); q.push([r * n + k * c, y, -r * c + k * n]); }
     heap.box(q, col);
+  };
+
+  // What hangs in the wind (cloth.js). A banner of the enemy's faces the middle,
+  // held along its top and blown a little out from the wall behind it.
+  const cloth = new Cloth(), cables = new Cables(), airy = seeded(6161);
+  const banner = (a, r, half, top, long, tail) => {
+    const c = AP(r, a, top), t = [Math.cos(a) * half, 0, Math.sin(a) * half];
+    cloth.hang(c.map((v, i) => v - t[i]), c.map((v, i) => v + t[i]), long, { part: ENEMY, tail, bias: 1.2, loose: 1.5, own: airy() });
   };
 
   // --- The fronts ---------------------------------------------------------------
@@ -328,6 +337,8 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
       bar(-wide, wide, 1.1, Y + 8.3, Y + 9.1, tone);
       bar(-wide, wide, 0.6, Y + 44, Y + 44.7, tone);
       if (lot.style === 3) for (let k = -wide + 8; k < wide - 6; k += 8.4) bar(k - 0.4, k + 0.4, 0.5, Y + 9, Y + TALL, tone);
+      // The enemy's banners, from the high ledge of some.
+      if (lot.style % 2 === 0) for (const k of [-0.34, 0.34]) banner(mid + k * wide / face, Math.hypot(face, k * wide) - 1.2, 1.7, Y + 43.9, 17, 1.4);
       // A sign hung out over the pavement, edge on to the wall.
       if (rnd() < 0.7) {
         const k = (rnd() - 0.5) * 1.5 * wide, y = Y + 13 + rnd() * 10, h = 7 + rnd() * 9, col = [[0.25, 1.1, 1.3], [1.5, 0.3, 0.7], [1.6, 0.9, 0.2], [0.35, 1.4, 0.7], [1.0, 0.55, 1.5]][Math.floor(rnd() * 5)];
@@ -377,7 +388,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     facing(a, face - 7.1, face - 7, half * 0.72, Y + 12.4, Y + 12.75, TOWER, glow);
     for (let i = 0; i < 3; i++) facing(a, face - 4 + i, face, half * (0.8 - i * 0.04), Y + i * 0.35, Y + 0.35 + i * 0.35, COPING);
     // The enemy's banners, either side of it.
-    for (const k of [-1, 1]) { facing(k * 0.16, face - 2.5, face - 2.35, 2.6, Y + 16, Y + 52, BANNER); facing(k * 0.16, face - 2.56, face - 2.5, 0.5, Y + 30, Y + 40, [0.5, 0.42, 0.36]); facing(k * 0.16, face - 2.9, face - 2.4, 2.8, Y + 52, Y + 52.5, STEEL); }
+    for (const k of [-1, 1]) { facing(k * 0.16, face - 3.1, face - 2.2, 2.8, Y + 52, Y + 52.5, STEEL); banner(k * 0.16, face - 2.8, 2.6, Y + 52, 34, 2.2); }
   }
 
   // --- The ground: paving, rails, kerbs. Its shader is below.
@@ -409,13 +420,17 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
   }
 
   // --- Street lamps: posts round the edge, each with a pool of light under it.
+  // Cables run from each to the next.
   const posts = [], pool = { pos: [], col: [] };
+  let prior = null;
   for (let i = 0; i < 26; i++) {
     const a = (i + 0.5) / 26 * TAU, off = (b, w) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < w;
     if (off(Math.PI, GATE + 0.03) || off(Math.PI / 4, 0.2) || off(Math.PI * 1.25, 0.2) || off(0, 0.1)) continue;
     facing(a, 152, 152.35, 0.18, Y, Y + 12, DARK); facing(a, 148, 152.2, 0.12, Y + 11.7, Y + 12, DARK);
     facing(a, 147.2, 149.6, 0.45, Y + 11.5, Y + 11.75, SODIUM, glow);
     posts.push(new THREE.Vector3(...AP(148.4, a, Y + 11.4)).applyMatrix4(root.matrix));
+    if (prior !== null && a - prior < 0.3) for (const k of [0, 1]) cables.string(AP(152.1 + k * 0.2, prior, Y + 12), AP(152.1 + k * 0.2, a, Y + 12), 1.3 + k * 0.4 + airy() * 0.3, { own: airy(), spare: k > 0, n: 16 });
+    prior = a;
     const c = AP(147, a, Y + 0.08);
     for (let k = 0; k < 28; k++) {
       const b0 = k / 28 * TAU, b1 = (k + 1) / 28 * TAU, R = 17;
@@ -579,7 +594,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     q.setAttribute('position', new THREE.Float32BufferAttribute(pool.pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(pool.col, 3));
     mesh(q, poolMat, 1);
   }
-  root.add(stone.mesh(stoneMat), glow.mesh(glowMat));
+  root.add(stone.mesh(stoneMat), glow.mesh(glowMat), cloth.mesh(clothMaterial(shared)), cables.mesh(cableMaterial(shared)));
   const fence = own.mesh(ownMat);
   fence.renderOrder = 2;
   root.add(fence);
@@ -762,7 +777,7 @@ export function buildPlaza({ scene, stage, renderer, lights, tools, Mass, approa
     rain.visible = over < 0.5;
     tellFine();
     const on = grid * (grid > 0.02 && grid < 0.98 ? 0.75 + 0.25 * Math.sin(clock * 60) : 1);
-    shared.uGrid.value = grid; shared.uTime.value = clock % 1000;
+    shared.uGrid.value = grid; shared.uTime.value = clock % 1000; shared.uStep.value = dt;
     shared.uEye.value.copy(camera.position).applyMatrix4(inverse);
     splashes.visible = shared.uEye.value.y < Y + 40;
     if (splashes.visible) {
