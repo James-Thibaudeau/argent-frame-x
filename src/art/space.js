@@ -27,12 +27,15 @@
 // Everything is placed in path coordinates, and made once.
 
 import * as THREE from 'three';
-import { STARS_GL } from './stars.js';
 
 import { CFG } from '../config.js';
 import { gapHalfWidth, gapHalfHeight, gapMidY } from '../sim.js';
 import { batteryAt } from '../broadside.js';
 import { fireBehind } from '../escape.js';
+import { SUNRISE } from './armour.js';
+import { buildFlagship } from './flagship.js';
+import { buildFleet } from './fleet.js';
+import { buildPlanet } from './planet.js';
 import { buildWreck, WRECK_LOOKS } from './wreck.js';
 
 const TAU = Math.PI * 2;
@@ -42,7 +45,7 @@ const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const smooth = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 // Colours, linear: hulls well under 1, lights over it.
-const OURS = [0.24, 0.26, 0.3], THEIRS = [0.15, 0.12, 0.13], FLAG = [0.13, 0.115, 0.125], WRECK = [0.12, 0.115, 0.115], CHAR = [0.05, 0.045, 0.045];
+const FLAG = [0.13, 0.115, 0.125], WRECK = [0.12, 0.115, 0.115], CHAR = [0.05, 0.045, 0.045];
 const STEEL = [0.28, 0.28, 0.32], RIB = [0.2, 0.2, 0.24], DECK = [0.16, 0.16, 0.19], HAZARD = [0.5, 0.36, 0.06];
 const COOL = [0.3, 1.1, 1.6], RED = [2.2, 0.25, 0.12], AMBER = [2.0, 0.95, 0.22], HOT = [2.6, 0.8, 0.15], WHITE = [1.8, 1.8, 1.9], ENGINE = [0.5, 1.2, 2.6], FOE_ENGINE = [2.4, 0.5, 0.2];
 
@@ -89,50 +92,37 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   // Something long along the path, in pieces short enough to follow it round
   // its curves: one box from end to end would cut across the way where it bends.
   const along = (s0, s1, fn, ds = 16) => { for (let s = s0; s < s1 - 1e-6; s += ds) fn(s, Math.min(s + ds, s1)); };
-  // A long ship lying along the path: hull, stepped prow (three steps, each
-  // `prow` long), a tower, guns and engines; its lamps in its side's colour.
-  // team: 'ours' | 'theirs'.
-  const ship = (s0, len, x, y, w, h, team, prow = len * 0.07) => {
-    const col = team === 'ours' ? OURS : THEIRS, lit = team === 'ours' ? COOL : RED, burn = team === 'ours' ? ENGINE : FOE_ENGINE;
-    along(s0, s0 + len, (a, b) => block(a, b, x - w, x + w, y - h, y + h, col));
-    for (let k = 1; k <= 3; k++) {
-      const f = 1 - k * 0.22;
-      block(s0 + len + (k - 1) * prow, s0 + len + k * prow, x - w * f, x + w * f, y - h * f, y + h * f * 0.9, col);
+  // --- The battle line: our ships round the start, going up into it, theirs
+  // coming the other way far ahead, and both fleets standing off along the way,
+  // under and over it (fleet.js). No two of them where they would touch.
+  const fleet = buildFleet(tools), ships = [], cruiser = (stage.cues || []).find((c) => c.type === 'cruiser');
+  const stand = (s, side, off, deep, low, high, big, team) => {
+    const len = big ? 220 + rnd() * 160 : 90 + rnd() * 70, w = len * 0.075, h = len * 0.06;
+    for (let tries = 0; tries < 8; tries++) {
+      const x = side * (off + (big ? 40 : 0) + rnd() * deep), y = low + rnd() * (high - low);
+      if (ships.some((q) => Math.abs(q.s - s - len / 2) < (q.len + len) / 2 + 30 && Math.abs(q.x - x) < (q.w + w) * 1.8 && Math.abs(q.y - y) < (q.h + h) * 2.2)) continue;
+      const far = Math.abs(x) / len; ships.push(fleet.ship(s, len, x, y, w, h, team, { turn: team === 'theirs', detail: far < 1.6 ? 2 : far < 4 ? 1 : 0 }));
+      return;
     }
-    along(s0 + len * 0.18, s0 + len * 0.42, (a, b) => block(a, b, x - w * 0.35, x + w * 0.35, y + h, y + h * 2.1, col.map((v) => v * 1.15)));
-    lamp(s0 + len * 0.36, s0 + len * 0.42, x - w * 0.36, x + w * 0.36, y + h * 1.8, y + h * 1.9, lit);
-    for (let s = s0 + len * 0.5; s < s0 + len * 0.95; s += len * 0.12) block(s, s + len * 0.05, x - w * 0.25, x + w * 0.25, y + h, y + h * 1.4, STEEL);
-    for (const side of [-1, 1]) {
-      along(s0 + len * 0.05, s0 + len * 0.95, (a, b) => lamp(a, b, x + side * (w + 0.05) - 0.03, x + side * (w + 0.05) + 0.03, y + h * 0.3, y + h * 0.34, lit.map((v) => v * 0.6)));
-      for (let s = s0 + 4; s < s0 + len - 4; s += 7) if (rnd() < 0.6) lamp(s, s + 2.2, x + side * (w + 0.02) - 0.02, x + side * (w + 0.02) + 0.02, y - h * 0.3, y - h * 0.2, [1.0, 0.8, 0.5]);
-      glow.box(corners(s0 - 1.2, s0, x + side * w * 0.45 - w * 0.25, x + side * w * 0.45 + w * 0.25, y - h * 0.45, y + h * 0.45), burn);
-    }
-    return { s: s0 + len / 2, x, y, len, w, h, team };
   };
-
-  // --- The battle line: our ships round the start, theirs far ahead, and both
-  // fleets standing off along the way, under and over it.
-  const ships = [], cruiser = (stage.cues || []).find((c) => c.type === 'cruiser');
+  // The biggest of either side, far out: one of ours abreast, one of theirs ahead.
+  each('line', (a, b) => {
+    fleet.ship(a + 260, 1050, -980, 60, 70, 58, 'ours', { detail: 1 });
+    fleet.ship(b - 150, 1200, 1150, 40, 88, 62, 'theirs', { turn: true, detail: 1 });
+  });
   each('line', (a, b) => {
     for (let s = a - 200; s < b + 400; s += 140 + rnd() * 120) {
       for (const side of [-1, 1]) {
         if (rnd() < 0.3) continue;
-        const big = rnd() < 0.3, len = big ? 160 + rnd() * 80 : 60 + rnd() * 50, w = len * 0.08, h = len * 0.06;
         // Alongside the cruiser, out past where its sides drift to.
-        const off = cruiser && s + len > cruiser.s - 40 ? 360 : 110;
-        ships.push(ship(s, len, side * (off + rnd() * 260), -70 + rnd() * 150, w, h, s < 700 ? 'ours' : rnd() < 0.5 ? 'ours' : 'theirs'));
+        const big = rnd() < 0.36, off = cruiser && s + (big ? 380 : 160) > cruiser.s - 40 ? 360 : 110;
+        stand(s, side, off, 260, -70, 80, big, s < 700 ? 'ours' : rnd() < 0.5 ? 'ours' : 'theirs');
       }
     }
   });
   // Both fleets round the wreck too, standing well off: its sides drift out a long way.
   each('wreck', (a, b) => {
-    for (let s = a; s < b + 200; s += 150 + rnd() * 130) {
-      for (const side of [-1, 1]) {
-        if (rnd() < 0.35) continue;
-        const big = rnd() < 0.25, len = big ? 160 + rnd() * 80 : 60 + rnd() * 50;
-        ships.push(ship(s, len, side * (360 + rnd() * 240), -80 + rnd() * 170, len * 0.08, len * 0.06, rnd() < 0.55 ? 'ours' : 'theirs'));
-      }
-    }
+    for (let s = a; s < b + 200; s += 150 + rnd() * 130) for (const side of [-1, 1]) if (rnd() > 0.35) stand(s, side, 360, 240, -80, 90, rnd() < 0.3, rnd() < 0.55 ? 'ours' : 'theirs');
   });
   // --- Crossfire: two lines of battle either side of the way, ours on the
   // left and theirs on the right, ship after ship, trading broadsides across
@@ -156,7 +146,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
   const sideGun = (s, side, y, size, col = STEEL) => {
     const face = side * (XF.x - XF.w), out = -side, X = (k) => face + out * k * size;
     const box = (s0, s1, xa, xb, y0, y1, c) => block(s0, s1, Math.min(xa, xb), Math.max(xa, xb), y0, y1, c);
-    box(s - size * 1.5, s + size * 1.5, X(0), X(1.7), y - size * 0.95, y + size * 0.95, col.map((v) => v * 0.8));
+    box(s - size * 1.5, s + size * 1.5, X(-4), X(1.7), y - size * 0.95, y + size * 0.95, col.map((v) => v * 0.8));   // from inside the hull, whose side is not flat
     box(s - size * 1.1, s + size * 1.1, X(1.7), X(2.1), y - size * 0.7, y + size * 0.7, col);
     box(s - size * 0.42, s + size * 0.42, X(2.1), X(4.3), y - size * 0.42, y + size * 0.42, col.map((v) => v * 1.2));
     box(s - size * 0.55, s + size * 0.55, X(4.0), X(4.6), y - size * 0.55, y + size * 0.55, col.map((v) => v * 0.7));
@@ -172,7 +162,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
         let e = Math.min(end, s + 360 + rnd() * 200);
         while (e < end && !open(e)) e += 10;
         e = Math.min(e, end);
-        ships.push(ship(s, e - s, X, XF.y, XF.w, XF.h, team, prow));
+        ships.push(fleet.liner(s, e, X, XF.y, XF.w, XF.h, team, 3 * prow, side > 0, side));
         // Its broadside: guns down its inner face, two rows, clear of the batteries'.
         for (let g = s + 20; g < e - 12; g += 34 + rnd() * 10) {
           if (B.some((q) => Math.abs(q.s - g) < 24)) continue;
@@ -187,284 +177,18 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       // The mounting the column stands on.
       if (g.n > 1) block(q.s - g.size * 1.9, q.s + g.size * 1.9, Math.min(g.face, g.face - g.from * 0.8), Math.max(g.face, g.face - g.from * 0.8), g.y0 - 2, g.y1 + 2, STEEL.map((v) => v * 0.6));
     });
-    for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) ships.push(ship(s, 50 + rnd() * 60, side * (360 + rnd() * 300), -90 + rnd() * 200, 4, 3, side < 0 ? 'ours' : 'theirs'));
+    for (let s = a; s < b; s += 200 + rnd() * 160) for (const side of [-1, 1]) if (rnd() < 0.6) stand(s, side, 400, 300, -90, 110, false, side < 0 ? 'ours' : 'theirs');
   });
+
+  scene.add(fleet.finish());
 
   // --- The cruiser in the wreck, whole and then not (wreck.js).
   const wreck = buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowMat, ships });
 
-  // --- The flagship, from its bow to its stern. All of it but its face looks
-  // back down the way, so what is drawn is what faces the mech: fronts,
-  // slopes, and what stands up against the sky.
-  //
-  // Its bow, along the flank: a wall of armour down the left of the way and
-  // far above and below it, its bays lit, gun mounts along its shoulder, its
-  // top sweeping down at the end into the well over the ship's back. That well
-  // is the breach, and the main hull rises at the end of it: the face, with
-  // the hole the mech blows in it, and behind that tiers stepping back and up
-  // to the bridge, wings either side with the engines at their ends, and the
-  // keel under it all. The decks, the hall and the spine are in a channel
-  // through the main hull; the launch bay's mouth is its stern. Its running
-  // lights take no fog, so the ship is lit from a long way off.
-  const FLAGSHIP = { port: -280, low: -260, top: 240 };         // the bow's port side, keel and top
-  const CORE = { x: 280, lo: -220, hi: 150 }, CHANNEL = { x: 130, lo: -25, hi: 75 };
-  const marks = new Mass(4401), strobes = [new Mass(4402), new Mass(4403)], dots = [[], [], []];   // dots: steady, and each strobe's beat
-  // Its top edges, where the light of the sun coming up behind it catches them.
-  const edges = [];
-  const edge = (s0, x0, y0, s1, x1, y1) => edges.push(...P(s0, x0, y0), ...P(s1, x1, y1));
-  const MARK = [2.2, 0.22, 0.1], STROBE = [2.6, 2.6, 2.8], BRIDGE = [1.0, 0.82, 0.55], PORT = [1.0, 0.7, 0.4], PORT_COLD = [0.45, 0.62, 1.0];
-  // A solid between two cross-sections along the path, at s0 and at s1: each
-  // is four [x, y] corners, low left, low right, high left, high right.
-  const shape = (s0, q0, s1, q1, col) => solid.box([P(s0, ...q0[0]), P(s1, ...q1[0]), P(s0, ...q0[1]), P(s1, ...q1[1]), P(s0, ...q0[2]), P(s1, ...q1[2]), P(s0, ...q0[3]), P(s1, ...q1[3])], col);
-  const rect = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
-  // As wide as x0 to x1, in by `top` at y1 and by `bottom` at y0.
-  const trap = (x0, x1, y0, y1, top = 0, bottom = 0) => [[x0 + bottom, y0], [x1 - bottom, y0], [x0 + top, y1], [x1 - top, y1]];
-  const prism = (s0, s1, q, col) => shape(s0, q, s1, q, col);
-  // A running light, a cube of side z; a strobe flashes, on one of two beats.
-  const dot = (list, s, x, y, z, col) => list.push(P(s, x, y), col, z);
-  const mark = (s, x, y, z = 4, col = MARK) => { marks.box(corners(s - z / 2, s + z / 2, x - z / 2, x + z / 2, y - z / 2, y + z / 2), col); dot(dots[0], s, x, y, z * 2.2, col); };
-  const strobe = (s, x, y, beat, z = 5) => { strobes[beat].box(corners(s - z / 2, s + z / 2, x - z / 2, x + z / 2, y - z / 2, y + z / 2), STROBE); dot(dots[1 + beat], s, x, y, z * 3, STROBE); };
-  // A gun turret on a deck at height y, its three barrels laid down the way. z: its size.
-  const gun = (s, x, y, z) => {
-    block(s - 0.5 * z, s + 0.5 * z, x - 0.5 * z, x + 0.5 * z, y, y + 0.16 * z, STEEL.map((v) => v * 0.45));
-    shape(s - 0.5 * z, rect(x - 0.34 * z, x + 0.34 * z, y + 0.16 * z, y + 0.42 * z), s + 0.62 * z, rect(x - 0.48 * z, x + 0.48 * z, y + 0.16 * z, y + 0.6 * z), FLAG.map((v) => v * 1.5));
-    for (const k of [-1, 0, 1]) block(s - 2.2 * z, s - 0.48 * z, x + k * 0.2 * z - 0.045 * z, x + k * 0.2 * z + 0.045 * z, y + 0.27 * z, y + 0.36 * z, STEEL.map((v) => v * 0.55));
-    lamp(s - 0.51 * z, s - 0.5 * z, x - 0.3 * z, x + 0.3 * z, y + 0.4 * z, y + 0.41 * z, RED.map((v) => v * 0.35));
-  };
-  // A mast from y0 to y1, with yards across it and a light at its tip.
-  const mast = (s, x, y0, y1, beat) => {
-    block(s - 0.9, s + 0.9, x - 0.9, x + 0.9, y0, y1, STEEL.map((v) => v * 0.6));
-    for (let k = 1; k <= 3; k++) { const y = y0 + (y1 - y0) * (0.25 + k * 0.17), w = 12 - k * 3; block(s - 0.5, s + 0.5, x - w, x + w, y, y + 0.8, STEEL.map((v) => v * 0.6)); mark(s, x - w, y, 2.4); mark(s, x + w, y, 2.4); }
-    if (beat === undefined) mark(s, x, y1 + 2, 4.5); else strobe(s, x, y1 + 2, beat);
-  };
-  // A plate standing d off a front that is at(x, y) along the path there, so
-  // that the front can lean back, or be cut back at an angle.
-  const slab = (heap, at, x0, x1, y0, y1, d, col) => heap.box([
-    P(at(x0, y0) - d, x0, y0), P(at(x0, y0), x0, y0), P(at(x1, y0) - d, x1, y0), P(at(x1, y0), x1, y0),
-    P(at(x0, y1) - d, x0, y1), P(at(x0, y1), x0, y1), P(at(x1, y1) - d, x1, y1), P(at(x1, y1), x1, y1)], col);
-  const flat = (s) => () => s, leans = (s0, back, y0, y1) => (x, y) => s0 + (back * (y - y0)) / (y1 - y0);
-  // The front of a part of the flagship, facing the mech: plates of armour
-  // standing off it, and lines of lit ports along its decks (heights in
-  // `decks`), with a bay lit inside now and then. keep(x0, x1, y0, y1): false
-  // for a plate that must not be there; red(x): where it is painted.
-  const face = (at, x0, x1, y0, y1, { keep = () => true, decks = [], red = () => false } = {}) => {
-    for (let y = y0; y < y1 - 4;) {
-      const h = Math.min(y1 - y, 20 + rnd() * 18);
-      for (let x = x0; x < x1 - 4;) {
-        const w = Math.min(x1 - x, 26 + rnd() * 44), d = 0.6 + rnd() * 2.4;
-        if (keep(x, x + w, y, y + h)) {
-          slab(solid, at, x + 0.35, x + w - 0.35, y + 0.35, y + h - 0.35, d, red(x + w / 2) ? [0.2, 0.045, 0.04] : FLAG.map((v) => v * (0.85 + rnd() * 0.5)));
-          const deck = decks.find((q) => q > y + 2 && q < y + h - 3);
-          if (deck !== undefined) {
-            const col = rnd() < 0.15 ? PORT_COLD : PORT, gain = 0.35 + 0.3 * rnd();
-            for (let px = x + 2.5; px + 2.4 < x + w - 2; px += 4.2) if (rnd() < 0.85) slab(glow, at, px, px + 2.4, deck, deck + 1.3, d + 0.1, col.map((v) => v * gain));
-          } else if (rnd() < 0.06 && w > 24 && h > 22) {
-            slab(glow, at, x + 4, x + w - 4, y + 4.4, y + h - 6, d + 0.05, [0.4, 0.3, 0.2]);
-            slab(glow, at, x + 4, x + w - 4, y + 4, y + 4.4, d + 0.08, AMBER.map((v) => v * 0.6));
-          }
-        }
-        x += w;
-      }
-      y += h;
-    }
-  };
-
-  // The bow: its point, then its side all along the flank.
-  each('flank', (a, b) => {
-    // Its point comes in between the way and our own ship of the line, whose prow ends at a - 206 out past it
-    // (crossfire, above), and after the last battery fires across (stage.js).
-    const x0 = (s) => -wallX(s), point = a - 320, mid = a - 140, full = a + 100, end = b + 20;
-    const top = (s) => FLAGSHIP.top - 200 * smooth((s - (end - 320)) / 320);
-    shape(point, rect(-180, -120, -50, 50), mid, rect(-250, -90, -190, 170), FLAG.map((v) => v * 1.15));
-    shape(mid, rect(-250, -90, -190, 170), full, rect(FLAGSHIP.port, x0(full), FLAGSHIP.low, FLAGSHIP.top), FLAG);
-    mark(point - 2, -120, 50, 5); mark(point - 2, -120, -50, 5); strobe(point - 2, -180, 50, 0);
-    for (const [s, x, y] of [[mid, -90, 170], [mid, -90, -190], [full, x0(full), FLAGSHIP.low]]) mark(s, x + 2, y, 4.5);
-    strip(solid, full, end, (s) => [x0(s), FLAGSHIP.low], (s) => [x0(s), top(s)], [0, 0], FLAG, 12);
-    edge(point, -120, 50, mid, -90, 170); edge(mid, -90, 170, full, x0(full), FLAGSHIP.top);
-    edge(point, -120, -50, mid, -90, -190); edge(mid, -90, -190, full, x0(full), FLAGSHIP.low);
-    for (let s = full; s < end; s += 12) edge(s, x0(s) + 0.2, top(s), s + 12, x0(s + 12) + 0.2, top(s + 12));
-    for (let s = full; s < b; s += 30) {
-      // Belts of armour, each standing a little off the one under it.
-      for (let y = FLAGSHIP.low + 10; y + 36 < Math.min(top(s), top(s + 28)); y += 40) {
-        const d = 0.8 + rnd() * 2.4;
-        block(s, s + 28, x0(s), x0(s) + d * 0.6, y, y + 36, FLAG.map((v) => v * (0.9 + rnd() * 0.3)));
-        if (rnd() < 0.08) { // a bay, lit inside
-          lamp(s + 4, s + 22, x0(s) + d * 0.6, x0(s) + d * 0.6 + 0.05, y + 6, y + 30, [0.6, 0.45, 0.3]);
-          lamp(s + 4, s + 22, x0(s) + d * 0.6, x0(s) + d * 0.6 + 0.06, y + 5.6, y + 6, AMBER);
-        } else if (rnd() < 0.3) for (let k = 0; k < 6; k++) lamp(s + 3 + k * 4, s + 4.6 + k * 4, x0(s) + d * 0.6, x0(s) + d * 0.6 + 0.05, y + 20, y + 21, [1.0, 0.75, 0.45]);
-      }
-      if (Math.round(s / 30) % 5 === 0) lamp(s, s + 28, x0(s) + 0.1, x0(s) + 0.15, -0.2, 0.2, RED.map((v) => v * 0.7));
-      if (Math.round(s / 30) % 4 === 0) mark(s, x0(s) + 1.5, top(s) - 3, 3.5);
-    }
-    // Along its shoulder, standing out over the edge so they show from below:
-    // gun mounts, and masts with lights at their tips.
-    for (let s = full + 150, i = 0; s < end - 420; s += 230 + rnd() * 120, i++) {
-      const x = x0(s), y = top(s);
-      block(s - 13, s + 13, x - 10, x + 6, y - 16, y, FLAG.map((v) => v * 1.3));
-      gun(s, x - 2, y, 20);
-      if (i % 2) mast(s + 40, x + 1.5, y, y + 70 + rnd() * 40, i % 4 === 1 ? 1 : undefined);
-    }
-  });
-
-  // The well over its back, at the breach: the back under the way, the hull
-  // under that, and the main hull's face across the end of it.
-  const breach = (spans.breach || [])[0], bay = (spans.bay || [])[0];
-  if (breach) {
-    const [a, b] = breach, dip = (s) => floorY(s) - (s - a) * 0.02;
-    // The face comes to a point round the hole, and its sides are cut back to
-    // its corners; the rest of the hull begins where they end.
-    const f = b, m = bay ? bay[1] : f + 2700, POINT = 44, CUT = 170, F0 = f - 2, F1 = F0 + CUT + 8;
-    const vAt = (x) => F0 + CUT * clamp((Math.abs(x) - POINT) / (CORE.x - POINT), 0, 1);
-    strip(solid, a, F1, (s) => [-CORE.x, dip(s)], (s) => [CORE.x, dip(s)], [0, 1e4], FLAG.map((v) => v * 1.2), 10);
-    const top = dip(a) - 0.6, OUT = 150, low = a - OUT;
-    solid.box([P(low, -CORE.x, CORE.lo), P(F1, -CORE.x, CORE.lo), P(low, CORE.x, CORE.lo), P(F1, CORE.x, CORE.lo), P(a, -CORE.x, top), P(F1, -CORE.x, dip(F1) - 0.6), P(a, CORE.x, top), P(F1, CORE.x, dip(F1) - 0.6)], FLAG);
-    prism(low, F1, trap(-CORE.x, CORE.x, FLAGSHIP.low, CORE.lo, 0, 40), FLAG.map((v) => v * 0.9));
-    face(leans(low, OUT, CORE.lo, top), -CORE.x, CORE.x, CORE.lo, top - 0.4, { keep: (x0) => x0 > -wallX(a) - 4, decks: [-196, -150, -104, -58] });
-    for (const side of [-1, 1]) { mark(a - 2, side * CORE.x, top - 2); mark(low - 2, side * CORE.x, CORE.lo); mark(low - 2, side * (CORE.x - 40), FLAGSHIP.low + 2); edge(a, side * CORE.x, top, low, side * CORE.x, CORE.lo); }
-    edge(a, -CORE.x, top, a, -wallX(a), top); edge(a, wallX(a), top, a, CORE.x, top);
-    for (let s = a; s < b; s += 40) for (let x = -240; x < 240; x += 40) {
-      if (Math.abs(x) < wallX(s) + 4) continue;
-      block(s + 2, s + 30 + rnd() * 6, x + 2, x + 34, floorY(s), floorY(s) + 1 + rnd() * 5, FLAG.map((v) => v * (1 + rnd() * 0.4)));
-      if (rnd() < 0.3) lamp(s + 4, s + 6, x + 10, x + 12, floorY(s) + 6.2, floorY(s) + 6.6, rnd() < 0.5 ? RED : WHITE);
-    }
-    for (let s = a; s < b; s += 16) for (const side of [-1, 1]) lamp(s, s + 6, side * (wallX(s) + 1) - 0.2, side * (wallX(s) + 1) + 0.2, floorY(s) + 0.05, floorY(s) + 0.12, AMBER.map((v) => v * 0.6));
-    for (const [s, x] of [[a + 220, -170], [a + 220, 170], [a + 430, -120], [a + 430, 190]]) gun(s, x, floorY(s) + 4, 22);
-
-    // The main hull, from its face to the launch bay's mouth at its stern.
-    const hw = wallX(f) + 0.5, hh = roofY(f) + 0.5, lo = floorY(f) - 0.5, clear = (x0, x1, y0, y1) => x1 < -hw - 3 || x0 > hw + 3 || y1 < lo - 3 || y0 > hh + 3;
-    for (const [x0, x1, y0, y1] of [[-POINT, -hw, CORE.lo, CORE.hi], [hw, POINT, CORE.lo, CORE.hi], [-hw, hw, hh, CORE.hi], [-hw, hw, CORE.lo, lo]]) block(F0, F1, x0, x1, y0, y1, FLAG);
-    for (const side of [-1, 1]) {
-      const [j0, j1] = side > 0 ? [POINT, CORE.x] : [-CORE.x, -POINT];
-      solid.box([P(vAt(j0), j0, CORE.lo), P(F1, j0, CORE.lo), P(vAt(j1), j1, CORE.lo), P(F1, j1, CORE.lo), P(vAt(j0), j0, CORE.hi), P(F1, j0, CORE.hi), P(vAt(j1), j1, CORE.hi), P(F1, j1, CORE.hi)], FLAG);
-    }
-    // Behind it, the hull round the channel the decks, the hall and the spine are in.
-    for (const [x0, x1, y0, y1] of [[-CORE.x, -CHANNEL.x, CHANNEL.lo, CHANNEL.hi], [CHANNEL.x, CORE.x, CHANNEL.lo, CHANNEL.hi], [-CORE.x, CORE.x, CHANNEL.hi, CORE.hi], [-CORE.x, CORE.x, CORE.lo, CHANNEL.lo]]) block(F1, m - 4, x0, x1, y0, y1, FLAG);
-    const decks = [-196, -150, -104, -58, -12, 34, 80, 126], stripe = (x) => Math.abs(Math.abs(x) - 214) < 14;
-    face(vAt, -CORE.x, -POINT, CORE.lo, CORE.hi, { decks, red: stripe });
-    face(vAt, -POINT, POINT, CORE.lo, CORE.hi, { keep: clear, decks });
-    face(vAt, POINT, CORE.x, CORE.lo, CORE.hi, { decks, red: stripe });
-    edge(vAt(CORE.x), -CORE.x, CORE.hi, F0, -POINT, CORE.hi); edge(F0, -POINT, CORE.hi, F0, POINT, CORE.hi); edge(F0, POINT, CORE.hi, vAt(CORE.x), CORE.x, CORE.hi);
-    for (const side of [-1, 1]) { edge(vAt(CORE.x), side * CORE.x, CORE.lo, vAt(CORE.x), side * CORE.x, CORE.hi); edge(F0, side * POINT, CORE.lo, F0, side * POINT, CORE.hi); edge(F1, side * CORE.x, CORE.hi, F1, side * (CORE.x - 40), 190); }
-    edge(F1, -CORE.x + 40, 190, F1, CORE.x - 40, 190);
-    // Its edges cut off above and below, and the keel.
-    prism(F1, m - 60, trap(-CORE.x, CORE.x, CORE.hi, 190, 40), FLAG.map((v) => v * 1.1));
-    prism(F1, m - 60, trap(-CORE.x, CORE.x, FLAGSHIP.low, CORE.lo, 0, 40), FLAG.map((v) => v * 0.9));
-    face(flat(F1), -CORE.x + 40, CORE.x - 40, CORE.hi, 186, { decks: [168] });
-    shape(F1, rect(-60, 60, -272, FLAGSHIP.low), F1 + 180, rect(-110, 110, -300, FLAGSHIP.low), FLAG.map((v) => v * 0.8));
-    prism(F1 + 180, m - 400, rect(-110, 110, -300, FLAGSHIP.low), FLAG.map((v) => v * 0.8));
-    // The hole: a lit frame, the way in.
-    for (const [x0, x1, y0, y1] of [[-hw - 2, hw + 2, hh, hh + 1.2], [-hw - 2, hw + 2, lo - 1.2, lo], [-hw - 2, -hw - 0.8, lo, hh], [hw + 0.8, hw + 2, lo, hh]]) lamp(F0 - 0.2, F0, x0, x1, y0, y1, AMBER.map((v) => v * 0.45));
-    for (const x of [-hw - 1.4, hw + 1.4]) for (const y of [lo - 0.6, hh + 0.6]) mark(F0 - 1, x, y, 2.4);
-    // Lights along its top edge, down its point, and at its corners.
-    for (let x = -CORE.x + 24; x <= CORE.x - 24 + 1e-6; x += 46) mark(vAt(x) - 1.5, x, CORE.hi, 3.5);
-    for (let y = CORE.lo + 20; y < CORE.hi; y += 60) for (const x of [-POINT, POINT]) mark(F0 - 1.5, x, y, 3);
-    for (const side of [-1, 1]) {
-      for (const y of [CORE.hi, CORE.lo, 190]) mark(vAt(CORE.x) - 2, side * (y === 190 ? CORE.x - 40 : CORE.x), y, 5);
-      strobe(F1 - 2, side * (CORE.x - 40), 190, side > 0 ? 0 : 1);
-    }
-
-    // Tiers, stepping back and up to the bridge: each narrower at its top
-    // than at its foot, its front leaning well back.
-    // tier(s0, back, s1, w0, w1, y0, y1): from s0 (its foot) to s1, half as
-    // wide as w0 at its foot and w1 at its top; its top edge `back` behind its foot.
-    const tier = (s0, back, s1, w0, w1, y0, y1, col) => solid.box([P(s0, -w0, y0), P(s1, -w0, y0), P(s0, w0, y0), P(s1, w0, y0), P(s0 + back, -w1, y1), P(s1, -w1, y1), P(s0 + back, w1, y1), P(s1, w1, y1)], col);
-    const within = (w0, w1, y0, y1) => (x0, x1, ya, yb) => Math.max(Math.abs(x0), Math.abs(x1)) <= w0 + (w1 - w0) * ((Math.max(ya, yb) - y0) / (y1 - y0)) + 0.5;
-    const T2 = F1 + 30, T3 = T2 + 150, TOWER = f + 640;
-    tier(T2, 64, m - 300, 214, 168, 190, 270, FLAG.map((v) => v * 1.05));
-    face(leans(T2, 64, 190, 270), -214, 214, 190, 270, { keep: within(214, 168, 190, 270), decks: [206, 232, 256], red: (x) => Math.abs(x) < 16 });
-    tier(T3, 44, m - 560, 140, 104, 270, 330, FLAG);
-    face(leans(T3, 44, 270, 330), -140, 140, 270, 330, { keep: within(140, 104, 270, 330), decks: [288, 312] });
-    for (const side of [-1, 1]) {
-      mark(T2 + 62, side * 168, 270, 4.5); mark(T2 - 1, side * 214, 190, 3.5); mark(T3 + 42, side * 104, 330, 4.5); mark(T3 - 1, side * 140, 270, 3.5);
-      edge(T2, side * 214, 190, T2 + 64, side * 168, 270); edge(T3, side * 140, 270, T3 + 44, side * 104, 330);
-    }
-    edge(T2 + 64, -168, 270, T2 + 64, 168, 270); edge(T3 + 44, -104, 330, T3 + 44, 104, 330);
-    // The bridge: low and wide, with a band of light across its front and its
-    // wings out either side; masts behind.
-    tier(TOWER, 56, TOWER + 360, 86, 62, 330, 440, FLAG.map((v) => v * 1.1));
-    tier(TOWER + 70, 30, TOWER + 320, 62, 40, 440, 462, FLAG.map((v) => v * 1.2));
-    const tAt = leans(TOWER, 56, 330, 440);
-    face(tAt, -86, 86, 330, 408, { keep: within(86, 62, 330, 440), decks: [350, 372, 394] });
-    slab(marks, tAt, -64, 64, 418, 426, 0.3, BRIDGE);
-    for (let x = -60; x <= 60; x += 6) slab(solid, tAt, x - 0.5, x + 0.5, 417.5, 426.5, 0.8, STEEL.map((v) => v * 0.4));
-    slab(solid, tAt, -70, 70, 427, 430, 5, FLAG.map((v) => v * 1.4));
-    block(TOWER + 46, TOWER + 96, -130, 130, 410, 424, FLAG.map((v) => v * 1.3));
-    for (const side of [-1, 1]) {
-      mark(TOWER + 46, side * 130, 424, 4.5); mark(TOWER - 1, side * 86, 330, 3.5); mark(TOWER + 55, side * 62, 440, 4);
-      lamp(TOWER + 45.8, TOWER + 46, side * 130 - (side > 0 ? 40 : -40) - 18, side * 130 - (side > 0 ? 40 : -40) + 18, 416, 420, BRIDGE.map((v) => v * 0.6));
-      edge(TOWER, side * 86, 330, TOWER + 56, side * 62, 440); edge(TOWER + 46, side * 86, 424, TOWER + 46, side * 130, 424);
-    }
-    edge(TOWER + 56, -62, 440, TOWER + 56, 62, 440); edge(TOWER + 100, -40, 462, TOWER + 100, 40, 462);
-    mast(TOWER + 150, -26, 462, 590, 0);
-    mast(TOWER + 190, 24, 462, 560);
-    mast(TOWER + 250, 0, 462, 520);
-    for (const x of [-46, 46]) mast(TOWER + 300, x, 462, 500);
-
-    // Its guns: on each deck, laid down the way.
-    gun(f + 60, 0, CORE.hi, 30);
-    for (const x of [-120, 120]) gun(f + 86, x, CORE.hi, 28);
-    for (const x of [-222, 222]) gun(F1 + 20, x, 190, 16);
-    for (const x of [-90, 90]) gun(T2 + 110, x, 270, 28);
-    gun(T3 + 110, 0, 330, 30);
-    for (const x of [-60, 60]) gun(T3 + 190, x, 330, 26);
-    gun(TOWER + 460, 0, 330, 26);
-
-    // Wings either side of it, with engines at their ends; on the stern,
-    // round the bay's mouth, the main engines.
-    for (const side of [-1, 1]) {
-      const sx = (x) => side * x, xs = (x0, x1) => (side > 0 ? [x0, x1] : [-x1, -x0]);
-      const [i0, i1] = xs(CORE.x, CORE.x + 20), [w0, w1] = xs(CORE.x, CORE.x + 140);
-      shape(f + 320, rect(i0, i1, -110, 20), f + 480, rect(w0, w1, -170, 60), FLAG.map((v) => v * 1.1));
-      prism(f + 480, m - 40, rect(w0, w1, -170, 60), FLAG);
-      strobe(f + 318, sx(CORE.x + 10), 20, side > 0 ? 1 : 0);
-      edge(f + 320, sx(CORE.x + 20), 20, f + 480, sx(CORE.x + 140), 60); edge(f + 480, sx(CORE.x + 140), 60, m - 40, sx(CORE.x + 140), 60);
-      for (let s = f + 600; s < m - 100; s += 300) { mark(s, sx(CORE.x + 140), 60, 4); mark(s, sx(CORE.x + 140), -170, 4); }
-      for (let s = f + 640; s < m - 300; s += 500) gun(s, sx(CORE.x + 70), 60, 20);
-      for (const y of [-140, -40]) lamp(m - 40, m - 39, sx(CORE.x + 70) - 50, sx(CORE.x + 70) + 50, y + 6, y + 82, FOE_ENGINE.map((v) => v * 0.7));
-      for (const y of [-150, 60]) {
-        const [e0, e1] = xs(90, 200);
-        block(m, m + 24, e0, e1, y, y + 70, STEEL.map((v) => v * 0.35));
-        lamp(m + 24, m + 24.6, e0 + 8, e1 - 8, y + 8, y + 62, FOE_ENGINE);
-      }
-    }
-    // The stern: round the bay's mouth.
-    if (bay) {
-      const bw = wallX(m), btop = roofY(m) + 22, blo = floorY(m);
-      for (const [x0, x1, y0, y1] of [[-CORE.x, -bw, CORE.lo, CORE.hi], [bw, CORE.x, CORE.lo, CORE.hi], [-bw, bw, btop, CORE.hi], [-bw, bw, CORE.lo, blo]]) block(m - 4, m, x0, x1, y0, y1, FLAG);
-      for (const side of [-1, 1]) for (let y = blo; y < btop; y += 3) lamp(m - 0.4, m, side * bw - 0.3, side * bw + 0.3, y, y + 1.4, Math.round(y / 3) % 2 ? HAZARD : [0.05, 0.05, 0.05]);
-    }
-  }
-  const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-  const strobeMats = [0, 1].map(() => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  // Each light's glow: a dot as big as the light, but never smaller than a
-  // few pixels, so that the ship's lights show from a long way off.
-  const dotU = { uScale: { value: 500 }, uMin: { value: 3 } };
-  const dotMat = new THREE.ShaderMaterial({
-    uniforms: dotU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    vertexShader: `attribute vec3 tint; attribute float spread; uniform float uScale, uMin; varying vec3 vTint;
-      void main() { vTint = tint; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(spread * uScale / max(1.0, -mv.z), uMin, 40.0); }`,
-    fragmentShader: `varying vec3 vTint;
-      void main() { float r = length(gl_PointCoord - 0.5) * 2.0, k = max(0.0, 1.0 - r); gl_FragColor = vec4(vTint * (0.25 * k + 0.75 * k * k * k) * 1.1, 1.0); }`,
-  });
-  const points = (list) => {
-    const pos = [], tint = [], spread = [];
-    for (let i = 0; i < list.length; i += 3) { pos.push(...list[i]); tint.push(...list[i + 1]); spread.push(list[i + 2]); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3));
-    g.setAttribute('spread', new THREE.Float32BufferAttribute(spread, 1));
-    const q = new THREE.Points(g, dotMat);
-    q.frustumCulled = false;
-    return q;
-  };
-  const eg = new THREE.BufferGeometry();
-  eg.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
-  const sunlit = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x000000, fog: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  sunlit.frustumCulled = false;
-  scene.add(sunlit);
-  const runningLights = new THREE.Group(), strobeLights = strobes.map((q, i) => { const g = new THREE.Group(); g.add(q.mesh(strobeMats[i]), points(dots[1 + i])); return g; });
-  runningLights.add(marks.mesh(lightMat), points(dots[0]));
-  scene.add(runningLights, ...strobeLights);
+  // --- The flagship: its bow and flank, the well at the breach, and the main hull round all that is inside.
+  const span = (look) => (spans[look] || [])[0];
+  const flagship = buildFlagship({ tools, Mass, corners, fleet, flank: span('flank'), breach: span('breach'), bay: span('bay'), wallX, floorY, roofY });
+  scene.add(flagship.group);
 
   // --- Inside: the decks and the spine, corridors of ribbed plating; the bay,
   // a hangar, its roof high over the way.
@@ -684,52 +408,8 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     return { q, g, team, group, beams, sights, sightMat, mouthMat, core, halo, was: false };
   });
 
-  // --- The sky: stars, the planet's dark limb below with cities lit on it, and
-  // the sun coming up over the limb ahead.
-  const skyU = { uDawn: { value: 0 }, uSun: { value: new THREE.Vector3(0, 0, -1) }, uFlash: { value: 0 }, uInside: { value: 0 } };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 48, 32), new THREE.ShaderMaterial({
-    uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
-    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float uDawn, uFlash, uInside; uniform vec3 uSun; varying vec3 vDir;
-      float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-      ${STARS_GL}
-      void main() {
-        vec3 d = normalize(vDir);
-        // The limb: the planet fills everything below a horizon a little under level.
-        float horizon = -0.2 + 0.03 * sin(atan(d.x, -d.z) * 2.0);
-        float above = d.y - horizon;
-        vec3 sunDir = normalize(uSun);
-        float toward = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0);
-        vec3 col = vec3(0.002, 0.003, 0.008);
-        col += vec3(0.85, 0.9, 1.0) * stars(d, 260.0, 0.9965) * smoothstep(0.0, 0.05, above) * (1.0 - 0.8 * uDawn * toward);
-        col += vec3(1.0, 0.85, 0.7) * stars(d, 90.0, 0.9975) * 1.5 * smoothstep(0.0, 0.05, above);
-        // A faint band of the galaxy.
-        float bandY = (d.y - 0.35 - 0.3 * d.x) * 2.4, band = exp(-bandY * bandY);
-        col += vec3(0.04, 0.05, 0.08) * band * (0.5 + n2(d.xz * 9.0 + d.y * 4.0));
-        if (above < 0.0) {
-          // The night side: dark ocean and cloud, with cities' lights; lit at
-          // its rim towards the sun, more as the sun comes up.
-          vec2 q = d.xz / max(0.08, -d.y) * 3.0;
-          float land = smoothstep(0.45, 0.6, n2(q * 0.35) * 0.7 + n2(q * 1.3) * 0.3);
-          float city = smoothstep(0.82, 0.98, n2(q * 9.0)) * land * smoothstep(-0.02, -0.25, above);
-          col = vec3(0.004, 0.006, 0.012) + vec3(0.003, 0.004, 0.006) * land;
-          col += vec3(1.2, 0.7, 0.3) * city * 0.5 * (1.0 - 0.7 * uDawn);
-          float rim = exp(above * 26.0);
-          col += mix(vec3(0.02, 0.06, 0.16), vec3(0.9, 0.45, 0.2), toward * toward) * rim * (0.15 + 1.4 * uDawn * toward);
-        } else {
-          // The air over the limb: thin blue, and towards the sun gold, brighter as it comes up.
-          float air = exp(-above * 22.0);
-          col += mix(vec3(0.03, 0.08, 0.2), vec3(1.2, 0.6, 0.25), pow(toward, 6.0)) * air * (0.12 + 1.8 * uDawn * pow(toward, 3.0));
-          // The sun.
-          float sd = max(dot(d, sunDir), 0.0);
-          col += vec3(1.6, 1.25, 0.9) * (pow(sd, 2400.0) * 60.0 + pow(sd, 120.0) * 0.6 + pow(sd, 10.0) * 0.12) * smoothstep(-0.01, 0.02, above) * uDawn;
-        }
-        col += vec3(1.4, 1.0, 0.7) * uFlash;
-        gl_FragColor = vec4(col * (1.0 - uInside), 1.0);
-      }`,
-  }));
-  sky.renderOrder = -10; sky.frustumCulled = false;
+  // --- The sky, with the planet's night side below (planet.js).
+  const planet = buildPlanet({ renderer }), { sky, u: skyU } = planet;
 
   // --- Things in the distance that move: beams between ships, flak, fighters.
   const beams = [];
@@ -822,16 +502,12 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
     placeAt(Math.min(p.s, A.entryS - 1), 0, 0, M); M.extractBasis(X, Y, Z);
     dawn = lerp(dawn, dawnAt(p.s), ease(dt > 0 ? 2 : 1e3, dt || 1));
     SUN.copy(Z).negate().multiplyScalar(1).addScaledVector(Y, lerp(-0.25, 0.05, dawn)).normalize();
-    skyU.uSun.value.copy(SUN); skyU.uDawn.value = dawn;
+    skyU.uSun.value.copy(SUN); skyU.uDawn.value = dawn; SUNRISE.at.value.copy(SUN); SUNRISE.up.value = dawn;
     // The flagship going up behind; until then its running lights, and its
     // strobes, each pair on its own beat.
     flash = Math.max(0, flash - dt * 0.7);
     const lit = !(sim.fire && sim.fire.blast);
-    dotU.uScale.value = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    dotU.uMin.value = 4.5 * renderer.getPixelRatio();
-    runningLights.visible = sunlit.visible = lit;
-    sunlit.material.color.setRGB(0.95, 0.58, 0.32).multiplyScalar(0.18 + 0.55 * dawn);
-    strobeLights.forEach((m, i) => { const t = (clock + i * 0.6) % 1.2; m.visible = lit && t < 0.09; });
+    flagship.frame(clock, lit, renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)), renderer.getPixelRatio());
     // Gone up: fire bursting out all over its stern, most of it about the
     // way out, for as long as the scene there lasts, and then its glow dying
     // away (seen behind the mech, and in the scenes there).
@@ -848,6 +524,7 @@ export function buildSpace({ scene, stage, renderer, lights, tools, Mass, solid,
       }
     } else blastT = 0;
     skyU.uFlash.value = flash * flash * 0.6 + glare * 0.06;
+    planet.frame(); fleet.frame(clock);
 
     // Batteries: their mouths hotter through the count, and the sights; then
     // the fire across, a flash at the mouth and where it strikes.
