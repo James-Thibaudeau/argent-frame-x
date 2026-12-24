@@ -27,7 +27,9 @@
 //
 // gather() also sorts what is drawn into layers: solid things, light and glass
 // (all that is see-through, drawn over the finished solids), what casts a
-// shadow, and what the reflections' probe sees (probe.js).
+// shadow, and what the reflections' probe sees (probe.js). Smoke is drawn before
+// the light; what a place has that is see-through and always behind any smoke
+// says userData.behind, and goes before it for as long as there is some.
 
 import * as THREE from 'three';
 import { finish } from './surface.js';
@@ -191,15 +193,16 @@ export function createGBuffer(renderer, scene) {
   // Over everything that is to be drawn. scenery: the scene's children that are
   // the place itself; open: whether the place casts shadows as well as what is
   // in it (a closed room would be all shadow: its light is its lamps'). What has
-  // userData.sharp, and all under it, is left sharp by the motion blur.
-  function gather({ scenery, open }) {
+  // userData.sharp, and all under it, is left sharp by the motion blur. smoke:
+  // whether there is any now.
+  function gather({ scenery, open, smoke }) {
     frame++;
     const visit = (o, place, crisp) => {
       if (!o.visible) return;
       crisp = crisp || o.userData.sharp === true;
       if (o.isMesh || o.isLine || o.isPoints || o.isSprite) {
         const m = Array.isArray(o.material) ? o.material[0] : o.material, light = m.transparent || m.userData.late === true;
-        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(m.userData.under === true ? LAYER.UNDER : LAYER.LIGHT); }
+        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(m.userData.under === true || (smoke && m.userData.behind === true) ? LAYER.UNDER : LAYER.LIGHT); }
         else {
           if (!m[ADOPTED]) adopt(m);
           const casts = o.isMesh && m.isMeshStandardMaterial && !m.alphaTest && !m.userData.flat && (!place || open);

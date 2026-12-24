@@ -195,6 +195,7 @@ export function buildBanks({ banks, P, wall }) {
     // Thick where it goes into the storm's wall, whose sheets would cut it off straight.
     float in_ = smoothstep(-5.0, -0.5, vCrown.y);
     diffuseColor.a = max(diffuseColor.a, in_ * smoothstep(0.05, 0.4, face)) * smoothstep(6.5, 0.5, vCrown.y + (0.5 - torn) * 9.0) * smoothstep(1.5, 6.0, vViewPosition.z);`);
+  veil.userData.behind = true;           // a kill is on the near side of a bank, or hidden by it
   banks.forEach((o, i) => {
     const g = skin(o, P, i + 1, wall((o.s0 + o.s1) / 2)), a = new THREE.Mesh(g, solid), b = new THREE.Mesh(g, veil);
     b.renderOrder = 2;

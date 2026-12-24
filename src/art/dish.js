@@ -412,10 +412,12 @@ export function buildDish({ scene, stage, renderer, lights, tools }) {
 
   // --- The dome --------------------------------------------------------------------------
   const domeU = { ...shared, uOn: { value: 1 }, uR: { value: R } };
-  add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 32, 0, TAU, 0, Math.PI / 2).translate(0, Y, 0), new THREE.ShaderMaterial({
+  const domeMat = new THREE.ShaderMaterial({
     uniforms: domeU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: DOME_VERT.replace('vAt = position;', `vAt = position - vec3(0.0, ${Y.toFixed(2)}, 0.0);`), fragmentShader: DOME_FRAG,
-  })), 2);
+  });
+  domeMat.userData.behind = true;         // what goes up in smoke does it inside, or far in front
+  add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 32, 0, TAU, 0, Math.PI / 2).translate(0, Y, 0), domeMat), 2);
 
   // --- The station's cover --------------------------------------------------------------
   const geos = [], lamps = [];

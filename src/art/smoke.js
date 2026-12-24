@@ -160,7 +160,7 @@ export function createSmoke(scene) {
   });
   material.userData.under = true;
   const mesh = new THREE.Mesh(geo, material);
-  mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = 'smoke';
+  mesh.frustumCulled = false; mesh.renderOrder = 9; mesh.name = 'smoke';      // after all else in its layer
   scene.add(mesh);
 
   const live = [];

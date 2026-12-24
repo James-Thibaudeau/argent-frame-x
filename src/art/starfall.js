@@ -435,6 +435,7 @@ export function buildStarfall({ scene, stage, renderer, lights, tools, Mass, flo
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, wallMat); m.frustumCulled = false; m.renderOrder = 1;
+    wallMat.userData.behind = true;       // it goes round the way: smoke is inside it (gbuffer.js)
     storm.add(m);
   }
   // The banks across the way (stormbank.js).

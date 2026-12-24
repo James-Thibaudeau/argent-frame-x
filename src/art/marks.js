@@ -59,7 +59,7 @@ export function createMarks(scene, sea) {
   });
   material.userData.under = true;
   const mesh = new THREE.Mesh(geo, material);
-  mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.name = 'marks'; mesh.visible = false;
+  mesh.frustumCulled = false; mesh.renderOrder = -1; mesh.name = 'marks'; mesh.visible = false;
   scene.add(mesh);
 
   const live = [];

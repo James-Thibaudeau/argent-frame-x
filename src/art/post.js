@@ -795,7 +795,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     eye.set(sx, sy, 2 * jx / w, 2 * jy / h);
     turn.setFromMatrix4(M4.multiplyMatrices(wasView, camera.matrixWorld)); world.setFromMatrix4(camera.matrixWorld);
     gbuffer.look(camera, wasView);
-    gbuffer.gather({ scenery, open: m.open });
+    gbuffer.gather({ scenery, open: m.open, smoke: UNDER.any });
 
     // The surroundings, and the shadows. Both are drawn as they are, unjittered.
     probe.update(at, cut);

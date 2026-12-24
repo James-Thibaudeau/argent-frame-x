@@ -115,7 +115,7 @@ export function createDebris(scene, smoke) {
   function piece(kind, o) {
     const i = kind.next; kind.next = (i + 1) % SLOTS;
     if (kind.held[i]) kind.held[i].kind = null;           // the oldest gives way
-    const q = { kind, i, age: 0, trail: 0, p: new THREE.Vector3().copy(o.p), v: new THREE.Vector3().copy(o.v), q: new THREE.Quaternion().copy(o.q), axis: new THREE.Vector3().copy(o.axis), spin: o.spin, scale: o.scale, r: kind.r * o.scale, life: o.life, fall: o.fall, up: o.up || UP, floor: o.floor === undefined ? null : o.floor, smokes: o.smokes || 0, tint: o.tint, char: o.char };
+    const q = { kind, i, age: 0, trail: 0, gone: new THREE.Vector3().copy(o.p), p: new THREE.Vector3().copy(o.p), v: new THREE.Vector3().copy(o.v), q: new THREE.Quaternion().copy(o.q), axis: new THREE.Vector3().copy(o.axis), spin: o.spin, scale: o.scale, r: kind.r * o.scale, life: o.life, fall: o.fall, up: o.up || UP, floor: o.floor === undefined ? null : o.floor, smokes: o.smokes || 0, tint: o.tint, char: o.char };
     kind.held[i] = q; live.push(q);
   }
 
@@ -153,7 +153,7 @@ export function createDebris(scene, smoke) {
     }
   }
 
-  const VS = new THREE.Vector3(), touched = new Set();
+  const VS = new THREE.Vector3(), AT = new THREE.Vector3(), touched = new Set();
   function update(dt) {
     touched.clear();
     for (let n = live.length - 1; n >= 0; n--) {
@@ -175,12 +175,15 @@ export function createDebris(scene, smoke) {
       mesh.setMatrixAt(q.i, M.compose(q.p, q.q, S.setScalar(q.scale * k)));
       // Scorched by the fire it came out of.
       mesh.setColorAt(q.i, T.setScalar(q.tint * (q.char + (1 - q.char) * Math.exp(-q.age * 9))));
-      // Some burn as they go.
+      // Some burn as they go. The faster, the more puffs, each gone the sooner:
+      // the trail is one thing, and never a row of balls.
       if (q.smokes && q.age < 0.9 && smoke) {
         q.trail -= dt;
         if (q.trail <= 0) {
           q.trail += 0.035;
-          smoke.puff({ p: q.p, v: VS.copy(q.v).multiplyScalar(0.45), size: Math.min(q.r * 0.8, 2.4) * (0.7 + 0.5 * Math.random()), grow: 1.9, life: 0.5 + 0.35 * Math.random(), heat: 0.95 * (1 - q.age), cool: 0.22, drag: 5, cover: 0.85 });
+          const size = Math.min(q.r * 0.8, 2.4), many = clamp(Math.ceil(q.gone.distanceTo(q.p) / (size * 1.3)), 1, 5);
+          for (let j = 1; j <= many; j++) smoke.puff({ p: AT.lerpVectors(q.gone, q.p, j / many), v: VS.copy(q.v).multiplyScalar(0.45), size: size * (0.7 + 0.5 * Math.random()), grow: 1.9, life: (0.5 + 0.35 * Math.random()) / (0.6 + 0.4 * many), heat: 0.95 * (1 - q.age), cool: 0.22 / (0.8 + 0.2 * many), drag: 5, cover: 0.85 });
+          q.gone.copy(q.p);
         }
       }
     }
