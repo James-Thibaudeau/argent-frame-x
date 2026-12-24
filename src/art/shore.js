@@ -37,6 +37,11 @@ export const EDGE_GLSL = `
     vec2 d = p - uShore.xy; float a = dot(d, vec2(-uShore.w, uShore.z));
     return vec2(a, dot(d, uShore.zw) - (${BENDS.map(([far, often, from]) => `${far.toFixed(2)} * sin(a * ${often.toFixed(3)} + ${from.toFixed(2)})`).join(' + ')}));
   }`;
+// The same here: how far out from the water's edge a point is (less than nothing: on land).
+export function offshore(x, z) {
+  const { x: x0, y: z0, z: nx, w: nz } = EDGE.uShore.value, dx = x - x0, dz = z - z0;
+  return dx * nx + dz * nz - waterline(dz * nx - dx * nz);
+}
 
 const FLAT = 46;                                         // how far out the waves begin
 const SHORE_GLSL = `
