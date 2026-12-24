@@ -37,7 +37,7 @@ export const RAY_VERT = `{
 export const glazed = (sh) => {
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, ctGlass);')
-    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.85 * ctGlass;')      // a lamp's own glint in it would be a white hole
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - ctGlass;')      // the moon's own glint in it would pass for a lit window, in the blackout too
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, ctGlass));');
 };
 

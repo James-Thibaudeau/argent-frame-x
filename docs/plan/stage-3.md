@@ -363,3 +363,24 @@ And the city:
   walker, and it now crashes less on stages 1 and 2 as well.
 - **The practice street** is drawn the same way, so it now starts in a whole
   tunnel rather than at the end of one.
+- **There are rooms behind the lit windows** (`src/art/rooms.js`), worked out in
+  the shader from where the eye is, with nothing modelled: an office, a flat or
+  a shop, with its lamp, its back wall, furniture, blinds and now and then
+  somebody standing. A window only a few pixels across is the plain patch of
+  light it always was, so that far towers do not shimmer. A room is lit by the
+  same rule as its window, so it goes out and comes back with its floor.
+- **The road takes the signs' colours** (`src/art/puddles.js`): a table along the
+  path says which signs hang where and whether they are lit, and each point of
+  the road works out which of them it shows. The water in the hollows has the
+  rain's rings in it, which bend what it shows, and drops splash round the mech.
+  Neither shows by a light that is out: in the blackout the road is dark.
+- **Steam stands over the grates** in the pavement (`src/art/steam.js`), all of
+  them outside what the mech can fly in, so that it never comes between the
+  camera and a lancer, a mark or the way.
+- **Cloth and cables move in the wind** (`src/art/cloth.js`): flags and poles on
+  the roofs, the enemy's banners down the avenue and round the plaza, awnings,
+  and cables from lamp to lamp and across the street. They are drawing only and
+  hang clear of the way. They say how they moved in `gSway`, or they smear.
+- **The low tier** has the windows as plain patches of light with a shape or two
+  in them, one set of rings, fewer cables, and none of the furniture. It is told
+  by the size of the picture (`tellFine()` in `src/art/rooms.js`).
