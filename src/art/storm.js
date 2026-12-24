@@ -23,7 +23,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar, WHEEL } from './cars.js';
+import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -63,7 +63,7 @@ function trackPicture(rnd) {
   return g.canvas;
 }
 
-export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat }) {
+export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMat }) {
   const A = stage.arena, Y = A.floorY, R = A.radius, TOP = A.topY;
   const root = new THREE.Group();
   root.matrixAutoUpdate = false;
@@ -276,14 +276,12 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, solidM
   // --- The train: its cars behind the engine (art/cars.js) ----------------------------
   // Each car is a group of its own, about its middle, so that it can drop back.
   const cars = [], wheelSpots = [];
-  // The world's panelled plating, without the station's lights in it.
-  const carMat = solidMat.clone();
-  carMat.emissiveIntensity = 0;
-  for (const c of A.train) {
+  const carMat = carPaint();
+  for (const c of numbered(A.train)) {
     const solid = new Mass(60 + c.car), glow = new Mass(70 + c.car);
     for (const w of buildCar(c, solid, glow)) wheelSpots.push({ car: cars.length, s: w.s, x: w.x });
     const g = new THREE.Group();
-    g.add(solid.mesh(carMat), glow.mesh(glowMat));
+    g.add(carMesh(solid, carMat, c.no), glow.mesh(glowMat));
     g.position.set(0, Y, -((c.s0 + c.s1) / 2 - A.cs));
     root.add(g);
     cars.push({ g, c, at: g.position.z });

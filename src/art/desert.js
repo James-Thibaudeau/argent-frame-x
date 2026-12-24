@@ -31,7 +31,7 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { buildCar, WHEEL } from './cars.js';
+import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
 import { buildTrackside } from './trackside.js';
 import { partsOf } from '../track.js';
 
@@ -205,7 +205,7 @@ function lightAlong(sections) {
   };
 }
 
-export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solidMat, glowMat, floorY, wallX }) {
+export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowMat, floorY, wallX }) {
   const rnd = seeded(7331), A = stage.arena;
   const ground = stage.ground || (() => 1), lag = stage.lag || (() => 0), cars = stage.cars || [];
   const { sky, uniforms: skyU } = buildSky();
@@ -522,10 +522,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   // as many of each as the stage lays. Each stands level on the sand, heading
   // along the line; on the approach, short of its place by stage.lag. Seen
   // through near the line from the camera to the mech.
-  const carMat = solidMat.clone();
-  carMat.emissiveIntensity = 0;
+  const carMat = carPaint(), painted = carMat.onBeforeCompile;
   const see = { uCam: { value: new THREE.Vector3() }, uMech: { value: new THREE.Vector3() } };
   carMat.onBeforeCompile = (sh) => {
+    painted(sh);
     Object.assign(sh.uniforms, see);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -549,17 +549,18 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const lampMat = glowMat.clone();
   lampMat.fog = false;
   const kinds = new Map(), placed = [], meshes = [], wheelSpots = [];
-  for (const c of cars) {
+  for (const c of numbered(cars.slice().reverse())) {
     if (c.name === 'battle') continue;
-    const key = `${c.name}|${c.len}|${c.h}|${c.guns || 0}|${c.side || 0}|${c.name === 'stack' ? c.car % 4 : 0}`;
+    const key = `${c.name}|${c.len}|${c.h}|${c.guns || 0}|${c.side || 0}|${c.look}`;
     if (!kinds.has(key)) {
       const solid = new Mass(90 + kinds.size), glow = new Mass(190 + kinds.size), wheels = buildCar(c, solid, glow);
-      kinds.set(key, { solid: solid.mesh(carMat).geometry, glow: glow.pos.length ? glow.mesh(lampMat).geometry : null, wheels, list: [] });
+      kinds.set(key, { solid: carMesh(solid, carMat).geometry, glow: glow.pos.length ? glow.mesh(lampMat).geometry : null, wheels, list: [] });
     }
     kinds.get(key).list.push(c);
   }
   for (const k of kinds.values()) {
     const body = new THREE.InstancedMesh(k.solid, carMat, k.list.length), lamps = k.glow ? new THREE.InstancedMesh(k.glow, lampMat, k.list.length) : null;
+    k.solid.setAttribute('aNo', new THREE.InstancedBufferAttribute(new Float32Array(k.list.map((c) => c.no)), 1));
     body.frustumCulled = false; group.add(body); meshes.push(body);
     if (lamps) { lamps.frustumCulled = false; group.add(lamps); meshes.push(lamps); }
     k.list.forEach((c, i) => {
@@ -621,7 +622,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, solid
   const byTrack = (stage.track || []).map((t, i) => {
     const solid = new Mass(300 + i), glow = new Mass(400 + i), rough = new Mass(500 + i);
     buildTrackside(t, solid, glow, rough);
-    const body = solid.mesh(carMat), lamps = glow.pos.length ? glow.mesh(lampMat) : null;
+    const body = carMesh(solid, carMat, 40), lamps = glow.pos.length ? glow.mesh(lampMat) : null;
     if (rough.pos.length) body.add(rough.mesh(stoneMat));
     const line = new THREE.Mesh(flat, paint(LINE, 0.9)), lane = new THREE.Mesh(flat, paint(new THREE.Color(0.25, 0.02, 0.01), 0.22));
     const sheet = new THREE.Mesh(upright, glowOn({ map: fadeUp }));
