@@ -55,7 +55,7 @@ export const MOMENTS = [
   fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
   fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }),
   beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }),
-  fly('s2-canopy', 2, 300, 2.5), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-sea', 2, 6300, 3),
+  fly('s2-canopy', 2, 300, 2.5), fly('s2-trench', 2, 1600, 3), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-shore', 2, 5100, 3), fly('s2-sea', 2, 6300, 3),
   fly('s2-kill', 2, 6300, 0.5, { kill: true }), fly('s2-boost', 2, 6300, 2, { held: BOOST }), fly('s2-dash', 2, 300, 2, { held: DASH }),
   beat('s2-scene', 2, 'deck-meet', 1, 5), fly('s2-arena', 2, 9580, 7),
   fly('s3-roofs', 3, 300, 2.5), fly('s3-avenue', 3, 1700, 3), fly('s3-street', 3, 4100, 3), fly('s3-dark', 3, 4500, 4),

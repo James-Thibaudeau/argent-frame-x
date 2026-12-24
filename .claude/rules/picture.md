@@ -16,7 +16,9 @@ paths:
   - Any material that is opaque goes in the solid pass by itself, with its
     depth, normal, roughness and motion (`src/art/gbuffer.js`): light,
     shadow, reflection and blur come from that, so a shader of a place's own
-    needs none of its own. What is transparent is drawn after, as light; so is
+    needs none of its own. A shader that moves what it draws from frame to
+    frame (leaves in the wind, waves) says how far in the world in `gSway`, or
+    it is smeared. What is transparent is drawn after, as light; so is
     an opaque material with `userData.late` (shots: they are never smeared).
   - `userData.sharp` on an object keeps it and all in it out of the motion
     blur (the player's mech). `userData.slide`, a vector, is how far a mesh's

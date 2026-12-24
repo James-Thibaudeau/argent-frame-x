@@ -5,10 +5,13 @@
 // the path, and the few things here that move: the felled tree, the barrage
 // and the spray off the water.
 //
-// Trees are a few shapes drawn many at a time (scatter): crowns heaped from
-// rounded lobes, trunks with buttress roots, limbs, palms. Their leaves and
-// bark are painted here on canvases. `foe` says how enemies should be drawn
-// against the sky of the moment, which render.js reads through world.js.
+// Trees are a few shapes drawn many at a time (scatter): trunks with buttress
+// roots, limbs, palms, whose bark is painted here on a canvas. Where the crowns
+// and the undergrowth stand is said here; how they are drawn is forest.js's, from
+// the leaves in leaves.js. The water, its waves and the sand they run up are
+// shore.js's, and the smoke over the beachhead plumes.js's. `foe` says how
+// enemies should be drawn against the sky of the moment, which render.js reads
+// through world.js.
 //
 // The land is one function of where a point is in the world (topAt): how far
 // it is from a straight shoreline decides sand, scrub or forest, so the sea
@@ -19,7 +22,11 @@
 import * as THREE from 'three';
 import { STARS_GL } from './stars.js';
 import { CFG } from '../config.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOISE_GLSL, buildShore, waterline } from './shore.js';
+import { createSmoke } from './plumes.js';
+import { dice, leafPictures } from './leaves.js';
+import { forestKit, createForest } from './forest.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gapHalfHeight, gapMidY } from '../sim.js';
 
 const TAU = Math.PI * 2;
@@ -45,7 +52,7 @@ const fbm = (x, z) => 0.5 * noise(x, z) + 0.25 * noise(x * 2.03 + 7.1, z * 2.03 
 // --- Colours, linear. Paint, not light: all well under 1 so daylight does not bloom.
 const LEAVES = [[0.05, 0.17, 0.05], [0.07, 0.21, 0.06], [0.1, 0.24, 0.05], [0.035, 0.12, 0.05], [0.13, 0.23, 0.07]];
 const BLOOM = [0.3, 0.27, 0.09], FLUSH = [0.17, 0.27, 0.05];     // a crown in flower, and one in new leaf
-const BARK = [0.2, 0.15, 0.1], MOSS = [0.08, 0.14, 0.05], SOIL = [0.11, 0.085, 0.05], SHADE = [0.012, 0.024, 0.012];
+const BARK = [0.2, 0.15, 0.1], MOSS = [0.08, 0.14, 0.05], SOIL = [0.11, 0.085, 0.05];
 const SAND = [0.56, 0.46, 0.3], WET = [0.3, 0.25, 0.17], SCRUBBY = [0.18, 0.24, 0.09], ROCK = [0.17, 0.16, 0.15];
 const CHAR = [0.3, 0.31, 0.35], RUST = [0.32, 0.1, 0.09], STEEL = [0.26, 0.27, 0.32], HULL = [0.1, 0.11, 0.14];
 // Light.
@@ -62,18 +69,18 @@ const DAY = [
   { s: 0, az: 0.9, el: 0.8, sun: [1, 0.93, 0.8], laz: 0.9, lel: 0.8, lcol: [1, 0.95, 0.86], key: 1.25, rim: 0.7,
     top: [0.045, 0.16, 0.42], hor: [0.36, 0.52, 0.68], fog: [0.33, 0.47, 0.6], near: 240, far: 2700,
     sky: [0.5, 0.66, 0.9], ground: [0.09, 0.15, 0.05], hemi: 0.6, env: 0.5, stars: 0, cloud: [0.82, 0.86, 0.9], clouds: 0.75,
-    deep: [0.015, 0.075, 0.13], shallow: [0.05, 0.27, 0.27], shaft: 0, expo: 1.0, foe: 1, lamp: 1 },
+    deep: [0.015, 0.075, 0.13], shallow: [0.05, 0.27, 0.27], shaft: 0, gloom: 0, expo: 1.0, foe: 1, lamp: 1 },
   { s: 850 },
   // Under the trees: the sun comes down in shafts, and the rest is green shade.
   { s: 1350, key: 0.62, sky: [0.3, 0.5, 0.26], ground: [0.05, 0.09, 0.03], hemi: 0.52, fog: [0.1, 0.2, 0.11], near: 110, far: 1000, shaft: 1, env: 0.42 },
   { s: 2780 },
   // Deep wood: gloom, green and then amber as the sun gets low outside.
-  { s: 3050, key: 0.1, rim: 0.45, sky: [0.14, 0.4, 0.2], ground: [0.03, 0.07, 0.03], hemi: 0.62, fog: [0.016, 0.05, 0.026], near: 60, far: 600, shaft: 0, env: 0.3,
+  { s: 3050, key: 0.1, rim: 0.45, sky: [0.14, 0.4, 0.2], ground: [0.03, 0.07, 0.03], hemi: 0.62, fog: [0.016, 0.05, 0.026], near: 60, far: 600, shaft: 0, gloom: 1, env: 0.3,
     az: 0.3, el: 0.16, laz: 0.3, lel: 0.2, sun: [1, 0.62, 0.28], lcol: [1, 0.7, 0.4], top: [0.09, 0.13, 0.34], hor: [0.8, 0.47, 0.24], cloud: [0.9, 0.55, 0.38], clouds: 0.85 },
   { s: 3900, sky: [0.44, 0.31, 0.1], ground: [0.07, 0.05, 0.016], fog: [0.07, 0.048, 0.018], far: 640 },
   { s: 4200 },
   // Out onto the beach at sundown.
-  { s: 4480, key: 1.2, rim: 0.8, sky: [0.6, 0.48, 0.46], ground: [0.22, 0.15, 0.08], hemi: 0.5, fog: [0.58, 0.38, 0.24], near: 300, far: 3600, env: 0.5,
+  { s: 4480, gloom: 0, key: 1.2, rim: 0.8, sky: [0.6, 0.48, 0.46], ground: [0.22, 0.15, 0.08], hemi: 0.5, fog: [0.58, 0.38, 0.24], near: 300, far: 3600, env: 0.5,
     deep: [0.03, 0.06, 0.11], shallow: [0.12, 0.2, 0.2], foe: 0.55, lamp: 1.6 },
   { s: 5700, az: 0.2, el: 0.09, laz: 0.2, lel: 0.14 },
   // The crossing: the sun on the horizon, a little to one side of the way
@@ -135,7 +142,7 @@ class Heap {
 // the lots out of sight are not drawn. With a plainer shape given as well,
 // a lot is drawn in full only near the mech (see `near`) and plainly beyond.
 function scatter(scene, geometry, material, lot = 420, plain = null) {
-  const lots = new Map(), built = [];
+  const lots = new Map(), built = [], every = [];
   return {
     add(s, matrix, col) {
       const k = Math.floor(s / lot);
@@ -150,7 +157,7 @@ function scatter(scene, geometry, material, lot = 420, plain = null) {
         mesh.instanceMatrix.array.set(b.m);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.c), 3);
         mesh.computeBoundingSphere();
-        scene.add(mesh);
+        scene.add(mesh); every.push(mesh);
         if (!plain) continue;
         const far = new THREE.InstancedMesh(plain, material, mesh.count);
         far.instanceMatrix = mesh.instanceMatrix; far.instanceColor = mesh.instanceColor;
@@ -161,6 +168,8 @@ function scatter(scene, geometry, material, lot = 420, plain = null) {
     },
     // s: where the mech is. Lots from a little behind it to `ahead` of it are drawn in full.
     near(s, ahead) { for (const b of built) { const full = b.to > s - 40 && b.from < s + ahead; b.mesh.visible = full; b.far.visible = !full; } },
+    // Only the lots so near the eye are drawn at all.
+    within(eye, reach) { for (const m of every) m.visible = m.boundingSphere.center.distanceTo(eye) - m.boundingSphere.radius < reach; },
   };
 }
 
@@ -202,40 +211,6 @@ const painted = (canvas, renderer, wrap = true) => {
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
 };
-const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-
-// Leaves, heaped on each other: the ones underneath dark, the ones on top light.
-function foliage(renderer) {
-  const N = 512, c = document.createElement('canvas'), rnd = dice(4242), COUNT = 2600;
-  c.width = c.height = N;
-  const g = c.getContext('2d');
-  g.fillStyle = '#2c3526'; g.fillRect(0, 0, N, N);
-  for (let i = 0; i < COUNT; i++) {
-    const d = i / COUNT, x = rnd() * N, y = rnd() * N, a = rnd() * TAU, len = 8 + rnd() * 9, wid = len * (0.36 + 0.16 * rnd());
-    const lum = 95 + 160 * Math.pow(d, 0.7) * (0.6 + 0.4 * rnd());
-    const col = `rgb(${Math.round(lum * (0.8 + 0.2 * rnd()))},${Math.round(lum)},${Math.round(lum * (0.6 + 0.3 * rnd()))})`;
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
-      if (x + ox < -22 || x + ox > N + 22 || y + oy < -22 || y + oy > N + 22) continue;
-      g.save(); g.translate(x + ox, y + oy); g.rotate(a);
-      g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, len, wid, 0, 0, TAU); g.fill();
-      // One half of the blade turned from the light, and the rib down the middle.
-      g.fillStyle = 'rgba(0,0,0,0.2)'; g.beginPath(); g.ellipse(0, wid * 0.5, len * 0.94, wid * 0.5, 0, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-len, 0); g.lineTo(len, 0); g.stroke();
-      g.restore();
-    }
-  }
-  // The hollows between one bough's leaves and the next.
-  for (let i = 0; i < 46; i++) {
-    const x = rnd() * N, y = rnd() * N, r = 26 + rnd() * 44;
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
-      if (x + ox < -r || x + ox > N + r || y + oy < -r || y + oy > N + r) continue;
-      const shade = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-      shade.addColorStop(0, 'rgba(6,14,6,0.42)'); shade.addColorStop(1, 'rgba(6,14,6,0)');
-      g.fillStyle = shade; g.fillRect(x + ox - r, y + oy - r, 2 * r, 2 * r);
-    }
-  }
-  return painted(c, renderer);
-}
 
 // Bark: furrows running up the trunk, cracks across them, and patches of lichen.
 function bark(renderer) {
@@ -282,12 +257,6 @@ function frond(renderer) {
   return painted(c, renderer, false);
 }
 
-const NOISE_GLSL = `
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-  float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 11.0; a *= 0.5; } return s; }`;
-
 // --- The sky: a gradient, the sun and its glow, cloud, and stars when it is dark.
 function buildSky() {
   const uniforms = {
@@ -327,64 +296,6 @@ function buildSky() {
   return { sky, uniforms };
 }
 
-// --- The sea: one flat sheet, as far as can be seen, that follows the camera.
-// Its ripples, the surf along the shore and the carrier's wake are drawn in
-// the shader from where each point is in the world.
-function buildSea(level, shore, wake) {
-  const uniforms = {
-    uTime: { value: 0 }, uDeep: { value: new THREE.Color() }, uShallow: { value: new THREE.Color() },
-    uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
-    uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
-    uNear: { value: 100 }, uFar: { value: 1000 },
-    uShore: { value: new THREE.Vector4(shore.x, shore.z, shore.nx, shore.nz) },     // a point on the shoreline, and the way out to sea
-    uWake: { value: new THREE.Vector2(wake.x, wake.z) },                             // the carrier's stern; its wake runs back along +z
-  };
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(13000, 13000).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `
-      uniform vec3 uDeep, uShallow, uTop, uHor, uFog, uSun, uSunCol, uFoam; uniform float uTime, uNear, uFar; uniform vec4 uShore; uniform vec2 uWake;
-      varying vec3 vW;
-      ${NOISE_GLSL}
-      float swell(vec2 p) { return noise(p * 0.11 + uTime * vec2(0.22, 0.09)) + 0.5 * noise(p * 0.29 - uTime * vec2(0.14, 0.3)) + 0.22 * noise(p * 0.83 + uTime * vec2(0.5, -0.36)); }
-      void main() {
-        vec3 toEye = cameraPosition - vW;
-        float dist = length(toEye);
-        vec3 v = toEye / dist;
-        vec2 p = vW.xz;
-        // Ripples, flattening out with distance so that far water does not sparkle to pieces.
-        float e = 0.5, h = swell(p), k = 0.9 / (1.0 + dist * 0.006);
-        vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.0))) * k, 1.0, (h - swell(p + vec2(0.0, e))) * k));
-        float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
-        vec3 r = reflect(-v, n);
-        r.y = abs(r.y);
-        vec3 sky = mix(uHor, uTop, pow(r.y, 0.42));
-        float off = dot(p - uShore.xy, uShore.zw);                    // how far out from the shoreline
-        vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 46.0, off));
-        vec3 col = mix(body, sky, 0.1 + 0.9 * fres);
-        float sd = max(dot(r, uSun), 0.0);
-        col += uSunCol * (pow(sd, 260.0) * 4.0 + pow(sd, 22.0) * 0.24) * smoothstep(-0.12, 0.02, uSun.y);
-        // Surf: lines of foam that run in to the sand.
-        float lines = smoothstep(0.62, 0.95, sin(off * 0.55 + uTime * 1.3 + 3.0 * noise(p * 0.07)) * 0.5 + 0.5) * smoothstep(20.0, 2.0, off) * smoothstep(-1.5, 0.5, off);
-        float edge = smoothstep(2.6, 0.0, abs(off - 0.4 - 0.5 * sin(uTime * 0.9 + p.x * 0.05))) * (0.6 + 0.4 * noise(p * 0.6));
-        // The wake: a band of foam astern of the carrier, widening as it goes.
-        float back = vW.z - uWake.y, across = abs(vW.x - uWake.x);
-        float width = 9.0 + back * 0.034;
-        float churn = fbm(p * vec2(0.4, 0.055) + vec2(0.0, uTime * 0.7));
-        float wake = smoothstep(-6.0, 30.0, back) * smoothstep(1700.0, 150.0, back) * smoothstep(width, width * 0.15, across) * smoothstep(0.28, 0.7, churn);
-        float arms = smoothstep(-6.0, 60.0, back) * smoothstep(1300.0, 150.0, back) * smoothstep(2.6, 0.0, abs(across - (20.0 + back * 0.15))) * smoothstep(0.35, 0.7, noise(p * vec2(0.6, 0.045))) * 0.45;
-        col = mix(col, uFoam, clamp(max(lines * 0.7, edge) + wake * 0.62 + arms, 0.0, 1.0));
-        col = mix(col, uFog, smoothstep(uNear, uFar, dist));
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-    fog: false,
-  }));
-  sea.position.y = level;
-  sea.frustumCulled = false;
-  sea.renderOrder = -5;
-  return { sea, uniforms };
-}
-
 export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow, seg, corners, block, lamp, floorY, roofY, wallX, doors }) {
   const { placeAt, P } = tools, A = stage.arena, SEA = stage.sea || 0, { sectionValue } = stage;
   const S0 = -260, S1 = A.entryS, DS = 8;
@@ -405,6 +316,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const sMid = (first('beach').from + first('sea').from) / 2 + 100;
   const c0 = P(sMid, SHORE, 0), c1 = P(sMid, SHORE + 1, 0);
   const shore = { x: c0[0], z: c0[2], nx: c1[0] - c0[0], nz: c1[2] - c0[2] };
+  // How far along that line the beach is seen close by, and so is a sheet of its
+  // own (shore.js).
+  const alongAt = (s) => { const q = P(s, 0, 0); return (q[2] - shore.z) * shore.nx - (q[0] - shore.x) * shore.nz; };
+  const beach = [alongAt(first('beach').from - 180), alongAt(first('sea').from + 900)].sort((a, b) => a - b);
   const LEAF = 0, SCRUB = 1, SANDY = 2, WATER = 3;
   // What is seen from above at a point in the world: how high it is, and what.
   // far: 0..1, how far from the path this is being asked for; out there the
@@ -412,8 +327,9 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   function topAt(x, z, far, out) {
     const d = (x - shore.x) * shore.nx + (z - shore.z) * shore.nz;
     out.off = d;
-    if (d > 0) { out.h = SEA - Math.min(7, d * 0.22); out.kind = WATER; return out; }
-    if (d > -TREELINE) { out.h = SEA + 0.6 * smooth(-d / 5) + 0.5 * smooth((-d - 30) / 16) * noise(x / 7, z / 7); out.kind = SANDY; return out; }
+    const along = (z - shore.z) * shore.nx - (x - shore.x) * shore.nz, edge = d - waterline(along);
+    if (edge > 0) { out.h = SEA - Math.min(7, edge * 0.22); out.kind = WATER; return out; }
+    if (d > -TREELINE) { out.h = SEA + 0.6 * smooth(-edge / 8) + 0.5 * smooth((-d - 30) / 16) * noise(x / 7, z / 7); out.kind = SANDY; return out; }
     const inl = -d - TREELINE;
     const ground = 0.85 + 4.15 * smooth(inl / 40), grown = smooth((inl - 6) / 26);
     const trees = grown * (20 + 33 * smooth((inl - 30) / 240));
@@ -426,20 +342,8 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const leafAt = (x, z) => { const n = fbm(x / 21, z / 21); return tint(LEAVES[Math.floor(noise(x / 13 + 31, z / 13) * 4.99)], 0.7 + 0.7 * n); };
 
   const grainMap = grain(renderer, false), barkMap = bark(renderer);
-  const landMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, map: grainMap, side: THREE.DoubleSide });
-  const leafMap = foliage(renderer), frondMap = frond(renderer);
-  const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, vertexColors: true, map: leafMap, color: new THREE.Color(2.1, 2.1, 2.1), emissive: new THREE.Color(0.02, 0.045, 0.012) });
-  // The leaves are laid on a crown from three sides at once and mixed by which
-  // way each part of it faces, so that no side of it is smeared.
-  leafMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafP, vLeafN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeafP = position; vLeafN = normal;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafP, vLeafN;')
-      .replace('#include <map_fragment>', `
-        vec3 lw = pow(abs(normalize(vLeafN)), vec3(4.0)); lw /= lw.x + lw.y + lw.z;
-        diffuseColor *= texture2D(map, vLeafP.zy * 1.5) * lw.x + texture2D(map, vLeafP.xz * 1.5 + 0.37) * lw.y + texture2D(map, vLeafP.xy * 1.5 + 0.71) * lw.z;`);
-  };
-  landMat.userData.finish = { kind: 'sand' }; leafMat.userData.finish = { kind: 'leaf' };
+  const frondMap = frond(renderer);
+  const kit = forestKit(leafPictures(renderer), grainMap), woods = createForest(scene, kit), landMat = kit.ground;
   const barkMat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, map: barkMap, bumpMap: barkMap, bumpScale: 2.6, color: new THREE.Color(2.7, 2.7, 2.7) });
   const frondMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, vertexColors: true, map: frondMap, alphaTest: 0.35, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) });
   const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: true, map: grainMap, bumpMap: grainMap, bumpScale: 1.6 });
@@ -456,34 +360,52 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     // Close together as far as the crowns are seen one by one, so that the
     // land is where topAt() says and none of them hangs over it.
     const OUT = [2600, 1700, 1100, 700, 430, 300, 210, 180, 158, 140, 124, 109, 95, 84, 73, 62];
-    const pos = [], col = [], uv = [], index = [];
+    const pos = [], col = [], uv = [], kinds = [];
     const cols = OUT.length * 2 + 13;
     let rows = 0;
-    const push = (p, c) => { pos.push(p[0], p[1], p[2]); col.push(c[0], c[1], c[2]); uv.push(p[0] / 22, p[2] / 22); };
+    // What is on it: leaves, the forest seen from above, or fallen leaves; else sand.
+    const push = (p, c, leaves = 0, above = 0, fallen = 0) => { pos.push(p[0], p[1], p[2]); col.push(c[0], c[1], c[2]); uv.push(p[0] / 22, p[2] / 22); kinds.push(leaves, above, fallen); };
+    // The beach is laid over this (shore.js), so here it lies a little deeper.
+    const under = (T) => (T.kind === SANDY || T.kind === WATER ? 0.4 : 0);
     const landCol = (x, z, kind, h) => (kind === LEAF ? leafAt(x, z) : kind === SCRUB ? mix3(SAND, SCRUBBY, 0.5 + 0.5 * noise(x / 5, z / 5))
       : kind === SANDY ? tint(mix3(WET, SAND, smooth((h - SEA - 0.1) / 0.5)), 0.86 + 0.28 * noise(x / 3, z / 3)) : WET);
     for (let s = S0; s <= S1 + 1e-6; s += DS, rows++) {
       const w = wallX(s), fy = floorY(s), roofed = sectionValue(s, 'roof');
-      const outside = (x) => {
+      // The lines far out are wide apart, so one that falls on the sand with trees on
+      // the next is drawn in to the foot of the trees: else the land between the
+      // two would stand up through the beach.
+      const wooded = (x) => { const q = P(s, x, 0); topAt(q[0], q[2], 0, T); return T.kind === LEAF || T.kind === SCRUB; };
+      const drawnIn = (x, ...beside) => {
+        const trees = wooded(x) ? undefined : beside.find((b) => b && wooded(b));
+        if (!trees) return x;
+        let from = x, to = trees;
+        for (let i = 0; i < 12; i++) { const mid = (from + to) / 2; if (wooded(mid)) to = mid; else from = mid; }
+        return to;
+      };
+      const outside = (x, green = 0) => {
         const q = P(s, x, 0), far = smooth((Math.abs(x) - 320) / 900);
         topAt(q[0], q[2], far, T);
-        q[1] = T.h;
+        q[1] = T.h - (green ? 0.4 : under(T));
         const c = landCol(q[0], q[2], T.kind, T.h);
         // Near the path the crowns stand on this; it is the dark between them.
-        push(q, T.kind === LEAF && Math.abs(x) < 170 ? tint(c, 0.5) : c);
+        // The bank down to the sand greens over as it climbs.
+        const wood = T.kind === LEAF ? 1 : T.kind === SCRUB ? Math.max(green, 0.9 * smooth((-T.off - TREELINE - 1) / 14)) : 0, above = wood * smooth((Math.abs(x) - 130) / 60);
+        push(q, T.kind === LEAF ? tint(c, 0.5 + 0.5 * above) : mix3(c, leafAt(q[0], q[2]), wood), wood, above);
       };
       const side = (sign) => {
         // The wall's foot and its top, in shade, then the first of the land beyond.
         const q = P(s, sign * w, fy);
         topAt(q[0], q[2], 0, T);
+        T.h -= under(T);
         const foot = [q[0], Math.min(q[1], T.h), q[2]], top = [q[0], Math.max(T.h, foot[1]), q[2]];
         const wall = top[1] - foot[1] > 1.5;
-        const shade = wall ? SHADE : landCol(q[0], q[2], T.kind, T.h);
-        return { foot, top, shade };
+        const shade = wall ? tint(LEAVES[3], 0.55) : landCol(q[0], q[2], T.kind, T.h);
+        return { foot, top, shade, leaves: wall || T.kind === LEAF ? 1 : 0 };
       };
       const inside = (x) => {
         const q = P(s, x, fy);
         topAt(q[0], q[2], 0, T);
+        T.h -= under(T);
         const trench = T.h > q[1] + 3;
         let c;
         if (trench) {
@@ -492,43 +414,89 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
           c = tint(mix3(SOIL, MOSS, noise(q[0] / 6, q[2] / 6)), 0.75 + 1.5 * pool);
         } else { c = landCol(q[0], q[2], T.kind, Math.min(T.h, q[1])); if (T.kind === LEAF) c = tint(c, 0.5); }
         q[1] = Math.min(q[1], T.h) - (T.kind === LEAF && !trench ? 1.2 + 2.6 * noise(q[0] / 5, q[2] / 5) : 0.04);
-        push(q, c);
+        push(q, c, !trench && T.kind === LEAF ? 1 : 0, 0, trench ? 1 : 0);
       };
-      for (const x of OUT) outside(-x);
+      const far = (sign, i) => { const x = drawnIn(sign * OUT[i], sign * OUT[i - 1], sign * OUT[i + 1]); outside(x, x !== sign * OUT[i] && OUT[i] > 150 ? 0.8 : 0); };
+      for (let i = 0; i < OUT.length; i++) far(-1, i);
       outside(-(w + 16)); outside(-(w + 6));
       const L = side(-1), R = side(1);
-      push(L.top, L.shade); push(L.foot, L.shade);
+      push(L.top, L.shade, L.leaves); push(L.foot, L.shade, L.leaves);
       for (const k of [-1, -0.5, 0, 0.5, 1]) inside(k * w);
-      push(R.foot, R.shade); push(R.top, R.shade);
+      push(R.foot, R.shade, R.leaves); push(R.top, R.shade, R.leaves);
       outside(w + 6); outside(w + 16);
-      for (let i = OUT.length - 1; i >= 0; i--) outside(OUT[i]);
+      for (let i = OUT.length - 1; i >= 0; i--) far(1, i);
     }
-    for (let r = 0; r < rows - 1; r++) {
-      for (let c = 0; c < cols - 1; c++) {
+    // The land stops at the foot of the trees where the beach is a sheet of its
+    // own: what would lie under that is left out, and what goes over the edge is
+    // cut along it, so that none of it stands up through the sand.
+    const out = (i) => (pos[i * 3] - shore.x) * shore.nx + (pos[i * 3 + 2] - shore.z) * shore.nz + TREELINE;
+    const along = (i) => (pos[i * 3 + 2] - shore.z) * shore.nx - (pos[i * 3] - shore.x) * shore.nz;
+    const cuts = new Map();
+    const cut = (i, j) => {
+      const key = Math.min(i, j) * 1e6 + Math.max(i, j);
+      if (!cuts.has(key)) {
+        const k = out(i) / (out(i) - out(j)), between = (list, n, m) => lerp(list[i * n + m], list[j * n + m], k), dry = out(i) < 0 ? i : j;
+        const x = between(pos, 3, 0), z = between(pos, 3, 2);
+        topAt(x + shore.nx * -0.1, z + shore.nz * -0.1, 0, T);
+        cuts.set(key, pos.length / 3);
+        pos.push(x, Math.min(T.h - 0.1, between(pos, 3, 1)), z);
+        for (let m = 0; m < 3; m++) { col.push(between(col, 3, m)); kinds.push(m ? 0 : 0.6 * kinds[dry * 3]); }
+        uv.push(between(uv, 2, 0), between(uv, 2, 1));
+      }
+      return cuts.get(key);
+    };
+    const lay = (index, ...three) => {
+      const over = three.filter((i) => out(i) > 0).length;
+      if (!over || three.some((i) => along(i) < beach[0] + 6 || along(i) > beach[1] - 6)) { index.push(...three); return; }
+      if (over === 3) return;
+      const kept = [];
+      three.forEach((i, n) => {
+        const j = three[(n + 1) % 3];
+        if (out(i) <= 0) kept.push(i);
+        if (out(i) * out(j) < 0) kept.push(cut(i, j));
+      });
+      for (let n = 2; n < kept.length; n++) index.push(kept[0], kept[n - 1], kept[n]);
+    };
+    const g = new THREE.BufferGeometry(), whole = [];
+    // In pieces, so that what is out of sight is not drawn: so far along, and
+    // the middle of it apart from each side.
+    const LONG = 100, ACROSS = [0, 8, cols - 9, cols - 1], pieces = [];
+    for (let r0 = 0; r0 < rows - 1; r0 += LONG) for (let k = 0; k < 3; k++) {
+      const index = [];
+      for (let r = r0; r < Math.min(rows - 1, r0 + LONG); r++) for (let c = ACROSS[k]; c < ACROSS[k + 1]; c++) {
         const a = r * cols + c, b = a + 1, d = a + cols, e = d + 1;
         // Leave out what is under water for good.
         if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[d * 3 + 1], pos[e * 3 + 1]) < SEA - 0.6) continue;
-        index.push(a, d, b, b, d, e);
+        // Cut across the way that is nearer to level.
+        const level = Math.abs(pos[a * 3 + 1] - pos[e * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[d * 3 + 1]);
+        if (level && k !== 1) { lay(index, a, d, e); lay(index, a, e, b); } else { lay(index, a, d, b); lay(index, b, d, e); }
       }
+      if (index.length) { pieces.push(index); for (const i of index) whole.push(i); }
     }
-    const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(index);
+    g.setAttribute('ground', new THREE.Float32BufferAttribute(kinds, 3));
+    g.setIndex(whole);
     g.computeVertexNormals();
-    const land = new THREE.Mesh(g, landMat);
-    land.frustumCulled = false;
-    scene.add(land);
+    for (const index of pieces) {
+      const piece = new THREE.BufferGeometry(), box = new THREE.Box3();
+      for (const k in g.attributes) piece.setAttribute(k, g.attributes[k]);
+      piece.setIndex(index);
+      for (const i of index) box.expandByPoint(V.fromBufferAttribute(g.attributes.position, i));
+      piece.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      scene.add(new THREE.Mesh(piece, landMat));
+    }
   }
 
   // --- The roof over the deep wood: the canopy closing in from both sides --------
+  const roof = new Heap();
   for (let s = S0; s < S1; s += DS) {
     const n = s + DS, r0 = sectionValue(s, 'roof'), r1 = sectionValue(n, 'roof');
     if (r0 < 0.01 && r1 < 0.01) continue;
     for (const side of [-1, 1]) {
       const c = tint(LEAVES[3], 0.25 + 0.5 * noise(s / 9, side * 3));
-      heap.quad(P(s, side * wallX(s), roofY(s)), P(n, side * wallX(n), roofY(n)), P(n, side * wallX(n) * (1 - r1), roofY(n)), P(s, side * wallX(s) * (1 - r0), roofY(s)), c);
+      roof.quad(P(s, side * wallX(s), roofY(s)), P(n, side * wallX(n), roofY(n)), P(n, side * wallX(n) * (1 - r1), roofY(n)), P(s, side * wallX(s) * (1 - r0), roofY(s)), c);
     }
   }
 
@@ -547,21 +515,14 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     }
     return g;
   };
-  // A crown: swellings set round a middle one. Each is lit from above and dark
-  // where it is under or against another, and the leaves are laid on from
-  // above and a little aslant, so no side of it is smeared.
-  const crownGeo = (lobes) => {
-    const parts = lobes.map(([x, y, z, r, detail], i) => lobe(detail, 1.7 * i + lobes.length).scale(r, r * 0.9, r).translate(x, y, z));
-    const g = parts.length > 1 ? mergeGeometries(parts) : parts[0];
+  // The plain ball of it, lit from above, for a glowing plant; and a rock,
+  // which is the same ball, knocked about harder.
+  const ballGeo = () => {
+    const g = lobe(1, 2.7).scale(1, 0.9, 1);
     g.computeVertexNormals();
     const p = g.attributes.position, c = new Float32Array(p.count * 3), uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      let shade = 0.6 + 0.4 * smooth(y * 0.62 + 0.5);
-      for (const [lx, ly, lz, r] of lobes) {
-        const d = Math.hypot(x - lx, y - ly, z - lz) / r;
-        if (d < 0.86) shade *= 0.35 + 0.65 * smooth((d - 0.5) / 0.36);       // inside another: the dark between them
-      }
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), shade = 0.6 + 0.4 * smooth(y * 0.62 + 0.5);
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = shade;
       uv[i * 2] = (x + 0.5 * y) * 1.5; uv[i * 2 + 1] = (z + 0.37 * y) * 1.5;
     }
@@ -569,16 +530,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     return g;
   };
-  const ROUND = [[0, 0.3, 0, 0.62, 1]];
-  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4; ROUND.push([Math.cos(a) * 0.56, 0.02 + 0.16 * Math.sin(i * 2.3), Math.sin(a) * 0.56, 0.46 + 0.08 * Math.sin(i * 1.7 + 1), 1]); }
-  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 1.3; ROUND.push([Math.cos(a) * 0.3, 0.52 + 0.06 * i, Math.sin(a) * 0.3, 0.36, 1]); }
-  const crownBigGeo = crownGeo(ROUND.map(([x, y, z, r]) => [x, y, z, r, 2]));
-  const crownHiGeo = crownGeo(ROUND);
-  // The plain one, for those far off. It is whole, under side and all: from the
-  // beach the ones up the bank are seen from below.
-  const crownLoGeo = crownGeo([[0, 0, 0, 1, 1]]);
-  // A rock: the same ball, knocked about harder.
-  const rockGeo = crownGeo([[0, 0, 0, 1, 1]]);
+  const rockGeo = ballGeo();
   {
     const p = rockGeo.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.4 * hash2(Math.round(p.getX(i) * 91 + p.getZ(i) * 37), Math.round(p.getY(i) * 53)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, p.getZ(i) * k); }
@@ -652,16 +604,22 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     palmGeo.computeVertexNormals();
   }
 
-  const crowns = scatter(scene, crownHiGeo, leafMat, 130, crownLoGeo), crownsFar = scatter(scene, crownLoGeo, leafMat), crownsBig = scatter(scene, crownBigGeo, leafMat);
   const trunks = scatter(scene, postGeo, barkMat, 140, postFarGeo), logs = scatter(scene, logGeo, barkMat), stems = scatter(scene, stemGeo, barkMat);
   const palms = scatter(scene, palmGeo, frondMat), rocks = scatter(scene, rockGeo, rockMat);
-  const plants = scatter(scene, crownLoGeo, plantMat);
+  const plants = scatter(scene, ballGeo(), plantMat);
 
-  // A crown at a point in the world. near: one that is looked at closely;
-  // 2 for one that is flown right past.
-  const crown = (s, x, y, z, r, ry, col, near = true) => {
+  // A crown at a point in the world.
+  const standing = new Map();
+  const crown = (s, x, y, z, r, ry, col) => {
     M.compose(V.set(x, y, z), Q.setFromEuler(E.set((rnd() - 0.5) * 0.3, rnd() * TAU, (rnd() - 0.5) * 0.3)), SC.set(r, ry, r));
-    (near === 2 ? crownsBig : near ? crowns : crownsFar).add(s, M, col);
+    woods.crown(M, col);
+    const k = Math.floor(x / 16) + ':' + Math.floor(z / 16);
+    if (r < 15) { if (!standing.has(k)) standing.set(k, []); standing.get(k).push([x, z, r * 0.8]); }
+  };
+  // Whether there is a crown over a point of the ground.
+  const under = (x, z) => {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of standing.get((Math.floor(x / 16) + i) + ':' + (Math.floor(z / 16) + j)) || []) if ((c[0] - x) ** 2 + (c[1] - z) ** 2 < c[2] * c[2]) return true;
+    return false;
   };
   // A trunk standing at (x, z), from y0 up to y1.
   const trunk = (s, x, z, y0, y1, r, col = tint(BARK, 0.7 + 0.6 * rnd()), lean = 0.05) => {
@@ -691,10 +649,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       const end = [x + Math.cos(a) * out, top + spread * (0.1 + 0.3 * rnd()), z + Math.sin(a) * out];
       limb(s, [x, from, z], end, r * (0.32 + 0.14 * rnd()), bark);
       const cr = spread * (0.55 + 0.3 * rnd());
-      crown(s, end[0], end[1] + cr * 0.12, end[2], cr, cr * (0.62 + 0.14 * rnd()), tint(pick(LEAVES), 1.05 + 0.4 * rnd()), straight ? 2 : true);
+      crown(s, end[0], end[1] + cr * 0.12, end[2], cr, cr * (0.62 + 0.14 * rnd()), tint(pick(LEAVES), 1.05 + 0.4 * rnd()));
     }
     const cr = spread * (0.7 + 0.2 * rnd());
-    crown(s, x, top + spread * 0.42, z, cr, cr * 0.7, tint(pick(LEAVES), 1.2 + 0.3 * rnd()), straight ? 2 : true);
+    crown(s, x, top + spread * 0.42, z, cr, cr * 0.7, tint(pick(LEAVES), 1.2 + 0.3 * rnd()));
   };
 
   // --- The canopy: crowns over all the forest, close together near the path,
@@ -712,8 +670,8 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       const ry = r * (0.5 + 0.2 * rnd()), odd = rnd(), col = odd < 0.035 ? tint(BLOOM, 0.8 + 0.5 * rnd()) : odd < 0.07 ? tint(FLUSH, 0.8 + 0.5 * rnd()) : tint(leafAt(q[0], q[2]), 0.9 + 0.7 * rnd());
       if (Math.abs(x) < w + 1.5) {
         if (T.h > q[1] + 3) continue;                       // the trench is open to the sky
-        crown(s, q[0], Math.min(q[1], T.h) - ry - 0.1, q[2], r, ry, col, near);
-      } else crown(s, q[0], T.h - ry * 0.25, q[2], r, ry, col, near);
+        crown(s, q[0], Math.min(q[1], T.h) - ry - 0.1, q[2], r, ry, col);
+      } else crown(s, q[0], T.h - ry * 0.25, q[2], r, ry, col);
     }
   }
 
@@ -736,7 +694,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       }
       if (rnd() < 0.6) {
         const b = P(s + 5 + rnd() * 2, side * (w + 0.6 + rnd() * 1.4), f), br = 1.1 + rnd() * 1.3;
-        crown(s, b[0], b[1] + br * 0.25, b[2], br, br * 0.65, tint(pick(LEAVES), 0.5 + 0.4 * rnd()), false);
+        crown(s, b[0], b[1] + br * 0.25, b[2], br, br * 0.65, tint(pick(LEAVES), 0.5 + 0.4 * rnd()));
       }
     }
   }
@@ -757,66 +715,166 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     // Low down the bank a crown is held up by its trunk; further up it sits on the forest.
     const top = inl < 14 ? ground + up : Math.min(ground + up, T.h);
     if (inl < 24) trunk(s, q[0], q[2], ground - 1, top, 0.35 + rnd() * 0.5, tint(BARK, 0.9 + 0.4 * rnd()), 0.3);
-    crown(s, q[0], top + r * 0.2, q[2], r, r * (0.55 + 0.2 * rnd()), tint(pick(LEAVES), 1.2 + 0.6 * rnd()), inl < 14);
+    crown(s, q[0], top + r * 0.2, q[2], r, r * (0.55 + 0.2 * rnd()), tint(pick(LEAVES), 1.2 + 0.6 * rnd()));
     // Brush under them, down the bank to the sand, so the bank is not bare.
     for (let k = 0; k < 3; k++) {
       const b = P(s + (rnd() - 0.5) * 6, -(SHORE + TREELINE - 3 + rnd() * 27), 0), br = 1.8 + rnd() * 2.4;
       topAt(b[0], b[2], 0, T);
       if (T.kind === SANDY && -T.off < TREELINE - 2) continue;
-      crown(s, b[0], T.h + br * 0.15, b[2], br, br * (0.6 + 0.25 * rnd()), tint(pick(LEAVES), 0.7 + 0.7 * rnd()), false);
+      crown(s, b[0], T.h + br * 0.15, b[2], br, br * (0.6 + 0.25 * rnd()), tint(pick(LEAVES), 0.7 + 0.7 * rnd()));
+    }
+  }
+
+  // --- What grows under and between them, thrown with dice of its own so that
+  // where the trees stand does not hang on it ------------------------------------
+  {
+    const wild = dice(2027), spin = (x, y, z, size, tall, lean = 0.3) => M.compose(V.set(x, y, z), Q.setFromEuler(E.set((wild() - 0.5) * lean, wild() * TAU, (wild() - 0.5) * lean)), SC.set(size, tall, size));
+    const plant = (x, y, z, size, col) => { spin(x, y, z, size, size * (0.8 + 0.4 * wild())); woods.plant(wild() < 0.62 ? 0 : 1, M, col); };
+    const leafy = (low, high) => tint(LEAVES[Math.floor(wild() * LEAVES.length)], low + (high - low) * wild());
+    const bush = (x, y, z, r, ry, col) => { spin(x, y, z, r, ry); woods.crown(M, col); };
+    // A bough on the edge of the deep wood's roof, where it opens to the sky.
+    const atEdge = (s, side) => {
+      const r = 1.5 + 1.6 * wild(), at = s + wild() * 2.5, a = P(at, side * (wallX(at) * (1 - sectionValue(at, 'roof')) + r * 0.25), roofY(at) + 0.1 * r);
+      bush(a[0], a[1], a[2], r, r * 0.6, leafy(0.5, 1.1));
+    };
+    for (let s = S0; s < first('sea').from + 520; s += 2.5) {
+      const w = wallX(s), fy = floorY(s), roofed = sectionValue(s, 'roof'), open = roofed < 0.5;
+      const T0 = P(s, 0, fy);
+      topAt(T0[0], T0[2], 0, T);
+      const deep = T.h > T0[1] + 3 && T.kind === LEAF, wide = deep ? w + 1 : w + 34;
+      // Ferns and broad leaves. On the floor of the trench low in the middle,
+      // where the mech flies, and tall along the walls; in the open wood
+      // wherever no crown stands.
+      for (let n = deep ? 8 : 26; n > 0; n--) {
+        const x = (wild() * 2 - 1) * wide, q = P(s + wild() * 2.5, x, fy), by = Math.min(1, Math.abs(x) / w);
+        topAt(q[0], q[2], 0, T);
+        if (T.kind !== LEAF) continue;
+        if (deep) {
+          if (wild() > 0.34 + 0.66 * by * by) continue;
+          plant(q[0], Math.min(q[1], T.h) - 0.1, q[2], 0.6 + 0.9 * wild() + (1.2 + 2.2 * wild()) * by * by * by, leafy(0.8, 1.5));
+        } else if (!under(q[0], q[2])) {
+          const sunk = Math.abs(x) < w ? Math.min(q[1], T.h) - 1.2 - 2.6 * noise(q[0] / 5, q[2] / 5) : T.h;
+          plant(q[0], sunk - 0.2, q[2], 2 + 2 * wild(), leafy(0.8, 1.4));
+        }
+      }
+      if (!deep) continue;
+      for (const side of [-1, 1]) {
+        // Up the walls between the trunks, and heads for the trunks at the top.
+        const q = P(s + wild() * 2, side * (w + 1.2 + wild()), fy);
+        topAt(q[0], q[2], 0, T);
+        const high = T.h - q[1];
+        if (high < 4) continue;
+        if (wild() < 0.8) { const r = 1.3 + 1.7 * wild(); bush(q[0], q[1] + Math.pow(wild(), 1.3) * (Math.min(high, 34) - 1), q[2], r, r * (0.7 + 0.5 * wild()), leafy(0.55, 1.05)); }
+        if (open && wild() < 0.5) { const r = 4.5 + 2.5 * wild(), a = P(s, side * (w + r * 0.8), fy); bush(a[0], T.h + 1.8, a[2], r, r * 0.62, leafy(0.9, 1.6)); }
+      }
+      // Boughs that hang through the roof of the deep wood.
+      if (roofed > 0.05) for (let n = 0; n < 2; n++) {
+        const x = (wild() * 2 - 1) * w;
+        if (Math.abs(x) < w * (1 - roofed)) continue;
+        const r = 2.6 + 2.2 * wild(), a = P(s + wild() * 2.5, x, roofY(s) + r * lerp(0.2, -0.15, Math.pow(Math.abs(x) / w, 3)));
+        bush(a[0], a[1], a[2], r, r * 0.55, leafy(0.5, 1.1));
+      }
+      if (roofed > 0.03 && roofed < 0.97) for (const side of [-1, 1]) atEdge(s, side);
+    }
+    // Down the bank to the sand.
+    for (let s = first('beach').from - 160; s < first('sea').from + 520; s += 0.35) {
+      const q = P(s, -(SHORE + TREELINE - 7 + 34 * wild()), 0);
+      topAt(q[0], q[2], 0, T);
+      if (T.kind === WATER || (T.kind === SANDY && wild() < 0.6)) continue;
+      plant(q[0], T.h - 0.1, q[2], 1.1 + 1.9 * wild(), leafy(0.8, 1.6));
+    }
+    // The edge of the roof again, until none of it is seen bare; and its outer
+    // one, where the wall that held it up falls away to the beach.
+    for (let s = S0; s < first('sea').from; s += 1.6) {
+      const roofed = sectionValue(s, 'roof');
+      if (roofed <= 0.005) continue;
+      for (const side of [-1, 1]) {
+        if (roofed < 0.995) atEdge(s, side);
+        const r = 1.8 + 1.6 * wild(), a = P(s, side * (wallX(s) + 0.2 * r), roofY(s));
+        topAt(a[0], a[2], 0, T);
+        if (T.h < a[1] + 1) bush(a[0], a[1], a[2], r, r * 0.7, leafy(0.5, 1.1));
+      }
     }
   }
 
   // --- Light through the trees: beams of it standing in the trench. Each is a
   // round column that is bright seen through its middle and nothing at its
   // edge, so it has no side to see; it stops under the leaves it came through,
-  // and where it lands the ground is lit.
-  const shaftMat = new THREE.ShaderMaterial({
-    uniforms: { uGain: { value: 0 } },
-    vertexShader: `attribute vec3 tone; varying vec3 vTone, vN, vV;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = normal; vV = cameraPosition - w.xyz; vTone = tone; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float uGain; varying vec3 vTone, vN, vV;
-      void main() { float f = abs(dot(normalize(vN), normalize(vV))); float d = length(vV); gl_FragColor = vec4(vTone * f * f * f * smoothstep(6.0, 40.0, d) * smoothstep(230.0, 90.0, d) * uGain, 1.0); }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const poolMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-  {
+  // and where it lands the ground is lit. Those of the deep wood come through
+  // gaps in its roof, a few together, and all lean the one way, as the sun does.
+  const beams = () => {
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uGain: { value: 0 }, uTime: clockU },
+      vertexShader: `attribute vec3 tone; varying vec3 vTone, vN, vV, vW;
+        void main() { vec4 w = modelMatrix * vec4(position, 1.0); vN = normal; vW = w.xyz; vV = cameraPosition - w.xyz; vTone = tone; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform float uGain, uTime; varying vec3 vTone, vN, vV, vW;
+        void main() {
+          float f = abs(dot(normalize(vN), normalize(vV))), d = length(vV);
+          float dust = 0.86 + 0.14 * sin(vW.y * 0.9 - uTime * 0.5 + vW.x * 0.7) * sin(vW.z * 0.8 + vW.y * 0.33 + uTime * 0.31);
+          gl_FragColor = vec4(vTone * f * f * f * dust * smoothstep(6.0, 40.0, d) * smoothstep(230.0, 90.0, d) * uGain, 1.0);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const pool = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const pos = [], nor = [], tone = [], ground = [], groundCol = [], N = 14;
-    for (let s = 1180; s < 2900; s += 34 + rnd() * 40) {
-      const w = wallX(s), r = 1.3 + rnd() * 2.2, x = (rnd() * 2 - 1) * (w - r - 4), foot = P(s, x, floorY(s) + 0.1);
-      topAt(foot[0], foot[2], 0, T);
-      const tall = T.h - foot[1] - 2;
-      if (tall < 12) continue;
-      // It leans a little, the way the path runs, and stays between the walls.
-      const a = P(s + (rnd() - 0.5) * 0.5 * tall, x + (rnd() - 0.5) * 3, 0), top = [a[0], foot[1] + tall, a[2]];
-      const axis = V2.set(top[0] - foot[0], tall, top[2] - foot[2]).normalize().clone(), side = new THREE.Vector3(1, 0, 0).cross(axis).normalize(), fwd = axis.clone().cross(side);
-      const gain = 0.04 + rnd() * 0.04, warm = [1.0 * gain, 0.88 * gain, 0.58 * gain];
-      const ring = (end, k, rad, j) => { const an = j / N * TAU, cx = Math.cos(an), sx = Math.sin(an), n = [side.x * cx + fwd.x * sx, side.y * cx + fwd.y * sx, side.z * cx + fwd.z * sx]; return { p: [end[0] + n[0] * rad, end[1] + n[1] * rad, end[2] + n[2] * rad], n, k }; };
-      const at = (t) => [lerp(foot[0], top[0], t), lerp(foot[1], top[1], t), lerp(foot[2], top[2], t)];
-      // Three lengths of it: full at the ground, fading out into the leaves.
-      const cuts = [[0, 0.9, r], [0.3, 1, r * 0.9], [0.6, 0.4, r * 0.8], [0.85, 0, r * 0.72]];
-      for (let c = 0; c < cuts.length - 1; c++) {
-        for (let j = 0; j < N; j++) {
-          const [t0, k0, r0] = cuts[c], [t1, k1, r1] = cuts[c + 1];
-          const q0 = ring(at(t0), k0, r0, j), q1 = ring(at(t0), k0, r0, j + 1), q2 = ring(at(t1), k1, r1, j + 1), q3 = ring(at(t1), k1, r1, j);
-          for (const q of [q0, q1, q2, q0, q2, q3]) { pos.push(q.p[0], q.p[1], q.p[2]); nor.push(q.n[0], q.n[1], q.n[2]); tone.push(warm[0] * q.k, warm[1] * q.k, warm[2] * q.k); }
+    return {
+      // One, from where it lands to where it comes in.
+      add(foot, top, r, warm) {
+        const axis = V2.set(top[0] - foot[0], top[1] - foot[1], top[2] - foot[2]).normalize().clone(), side = new THREE.Vector3(1, 0, 0).cross(axis).normalize(), fwd = axis.clone().cross(side);
+        const ring = (end, k, rad, j) => { const an = j / N * TAU, cx = Math.cos(an), sx = Math.sin(an), n = [side.x * cx + fwd.x * sx, side.y * cx + fwd.y * sx, side.z * cx + fwd.z * sx]; return { p: [end[0] + n[0] * rad, end[1] + n[1] * rad, end[2] + n[2] * rad], n, k }; };
+        const at = (t) => [lerp(foot[0], top[0], t), lerp(foot[1], top[1], t), lerp(foot[2], top[2], t)];
+        // In lengths: soft where it lands, fading out into the leaves.
+        const cuts = [[0, 0.25, r], [0.16, 0.85, r * 0.95], [0.4, 1, r * 0.88], [0.68, 0.45, r * 0.8], [0.95, 0, r * 0.72]];
+        for (let c = 0; c < cuts.length - 1; c++) {
+          for (let j = 0; j < N; j++) {
+            const [t0, k0, r0] = cuts[c], [t1, k1, r1] = cuts[c + 1];
+            const q0 = ring(at(t0), k0, r0, j), q1 = ring(at(t0), k0, r0, j + 1), q2 = ring(at(t1), k1, r1, j + 1), q3 = ring(at(t1), k1, r1, j);
+            for (const q of [q0, q1, q2, q0, q2, q3]) { pos.push(q.p[0], q.p[1], q.p[2]); nor.push(q.n[0], q.n[1], q.n[2]); tone.push(warm[0] * q.k, warm[1] * q.k, warm[2] * q.k); }
+          }
         }
-      }
-      for (let j = 0; j < N; j++) {
-        const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, R = r * 1.5;
-        ground.push(foot[0], foot[1], foot[2], foot[0] + Math.sin(a0) * R, foot[1], foot[2] + Math.cos(a0) * R, foot[0] + Math.sin(a1) * R, foot[1], foot[2] + Math.cos(a1) * R);
-        groundCol.push(warm[0] * 2.4, warm[1] * 2.4, warm[2] * 1.6, 0, 0, 0, 0, 0, 0);
+        // What it lights where it lands: brightest in the middle, and gone well out.
+        const lit = [[0, 1], [0.35, 0.72], [0.65, 0.26], [1, 0]], spot = (a, q) => { ground.push(foot[0] + Math.sin(a) * r * 2 * q[0], foot[1], foot[2] + Math.cos(a) * r * 2 * q[0]); for (let c = 0; c < 3; c++) groundCol.push(warm[c] * q[1]); };
+        for (let j = 0; j < N; j++) for (let k = 0; k < lit.length - 1; k++) {
+          const a0 = j / N * TAU, a1 = (j + 1) / N * TAU, near = lit[k], far = lit[k + 1];
+          spot(a0, near); spot(a0, far); spot(a1, far); spot(a0, near); spot(a1, far); spot(a1, near);
+        }
+      },
+      build() {
+        const g = new THREE.BufferGeometry(), g2 = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
+        g2.setAttribute('position', new THREE.Float32BufferAttribute(ground, 3));
+        g2.setAttribute('color', new THREE.Float32BufferAttribute(groundCol, 3));
+        this.all = [new THREE.Mesh(g, mat), new THREE.Mesh(g2, pool)];
+        for (const m of this.all) { m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
+      },
+      light(gain) { mat.uniforms.uGain.value = gain; pool.color.setScalar(gain); for (const m of this.all) m.visible = gain > 0.002; },
+    };
+  };
+  const clockU = { value: 0 }, sunbeams = beams(), gloomBeams = beams();
+  for (let s = 1180; s < 2900; s += 34 + rnd() * 40) {
+    const w = wallX(s), r = 1.3 + rnd() * 2.2, x = (rnd() * 2 - 1) * (w - r - 4), foot = P(s, x, floorY(s) + 0.1);
+    topAt(foot[0], foot[2], 0, T);
+    const tall = T.h - foot[1] - 2;
+    if (tall < 12) continue;
+    // It leans a little, the way the path runs, and stays between the walls.
+    const a = P(s + (rnd() - 0.5) * 0.5 * tall, x + (rnd() - 0.5) * 3, 0), top = [a[0], foot[1] + tall, a[2]];
+    const gain = 0.04 + rnd() * 0.04, warm = [1.0 * gain, 0.88 * gain, 0.58 * gain];
+    sunbeams.add(foot, top, r, warm);
+  }
+  {
+    const shed = dice(611);
+    for (let s = first('deepwood').from + 40; s < first('beach').from - 10; s += 15 + shed() * 24) {
+      const w = wallX(s), x = (shed() * 2 - 1) * (w - 3), lean = roofY(s) - floorY(s) - 0.4, late = smooth((s - 3300) / 600);
+      for (let n = 2 + Math.floor(shed() * 3); n > 0; n--) {
+        const at = s + (shed() - 0.5) * 7, off = clamp(x + (shed() - 0.5) * 6, 1.5 - w, w - 1.5), foot = P(at, off, floorY(at) + 0.1);
+        const a = P(at + lean * 0.62, clamp(off + lean * 0.3, 1 - w, w - 1), 0), gain = 0.05 + 0.06 * shed();
+        gloomBeams.add(foot, [a[0], foot[1] + lean, a[2]], 0.35 + shed() * 0.8, [gain * lerp(0.75, 1.15, late), gain * lerp(1, 0.72, late), gain * lerp(0.5, 0.26, late)]);
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
-    const g2 = new THREE.BufferGeometry();
-    g2.setAttribute('position', new THREE.Float32BufferAttribute(ground, 3));
-    g2.setAttribute('color', new THREE.Float32BufferAttribute(groundCol, 3));
-    for (const m of [new THREE.Mesh(g, shaftMat), new THREE.Mesh(g2, poolMat)]) { m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
   }
+  sunbeams.build(); gloomBeams.build();
 
   // --- The deep wood: plants that glow, on the floor, the walls and the roof ------
   for (let s = first('deepwood').from - 60; s < first('beach').from - 40; s += 4 + rnd() * 7) {
@@ -911,15 +969,12 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
       log.scale.set(r, 2 * w, r);
       fall.add(log);
       // Its branches and leaves stand over it: nothing gets by above.
+      const boughs = [];
       for (let k = 0; k < 9; k++) {
-        const leaves = new THREE.Mesh(crownHiGeo, leafMat.clone());
-        const c = tint(pick(LEAVES), 1.9);
-        leaves.material.color.setRGB(c[0], c[1], c[2]);
-        const big = 4.5 + rnd() * 3;
-        leaves.position.set((k / 8 * 2 - 1) * (w - 3), r + big * 0.5 + rnd() * 5, (rnd() - 0.5) * 2);
-        leaves.scale.set(big, big * 0.7, big * 0.55);
-        fall.add(leaves);
+        const col = tint(pick(LEAVES), 1.2), big = 4.5 + rnd() * 3;
+        boughs.push({ matrix: new THREE.Matrix4().makeScale(big, big * 0.7, big * 0.55).setPosition((k / 8 * 2 - 1) * (w - 3), r + big * 0.5 + rnd() * 5, (rnd() - 0.5) * 2), col });
       }
+      fall.add(woods.clump(boughs));
       // Marker lamps along its under side.
       for (let x = -w + 4; x < w - 3; x += 5) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(2, 0.25, 0.5), new THREE.MeshBasicMaterial({ color: new THREE.Color(RED[0], RED[1], RED[2]) }));
@@ -1021,15 +1076,25 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     for (const x of [-34, 34]) { fore(250, 280, x - 9, x + 9, top, Y + 6, CHAR); fore(228, 252, x - 1.6, x + 1.6, Y + 3, Y + 5.4, HULL); }
   }
 
-  for (const lot of [crowns, crownsFar, crownsBig, trunks, logs, stems, palms, rocks, plants]) lot.build();
-  scene.add(heap.mesh(landMat));
+  woods.build();
+  for (const lot of [trunks, logs, stems, palms, rocks, plants]) lot.build();
+  scene.add(heap.mesh(landMat), kit.leafed(roof.mesh(landMat)));
 
   // --- The sky and the sea ----------------------------------------------------------
   const { sky, uniforms: skyU } = buildSky();
   const stern = P(A.cs - 212, A.cx, 0);
-  const { sea, uniforms: seaU } = buildSea(SEA, shore, { x: stern[0], z: stern[2] });
-  sea.userData.slide = new THREE.Vector3();          // it goes with the eye, and its waves stay (gbuffer.js)
-  scene.add(sea);
+  // The beach, as far along the shore as it is seen close by. Where the path
+  // runs over it, the sand is no higher than the path's floor.
+  const floors = [];
+  for (let s = first('beach').from; s < first('sea').from + 900; s += 20) floors.push([alongAt(s), P(s, 0, floorY(s))[1]]);
+  const { sea, uniforms: seaU, frame: shoreFrame } = buildShore({
+    scene, level: SEA, shore, from: beach[0], to: beach[1], wake: { x: stern[0], z: stern[2] }, scatter, rock: rockMat,
+    sandAt(a, d) {
+      const off = waterline(a) + d, floor = floors.reduce((best, f) => (Math.abs(f[0] - a) < Math.abs(best[0] - a) ? f : best))[1];
+      const h = topAt(shore.x - shore.nz * a + shore.nx * Math.max(off, 1 - TREELINE), shore.z + shore.nx * a + shore.nz * Math.max(off, 1 - TREELINE), 0, T).h;
+      return Math.min(h, off > -40 && floor > SEA ? floor - 0.02 : h);
+    },
+  });
 
   // --- The barrage: a band on the water where a line of shells will land, two
   // bright lines closing on it, and then the water they throw up.
@@ -1063,61 +1128,13 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
   const SPRAY = new THREE.Color(0.55, 0.7, 0.8), SPRAY_UP = new THREE.Vector3(), SPRAY_V = new THREE.Vector3(), landed = new Set();
 
   // --- Smoke over the beachhead: a few columns standing up out of the trees
-  // behind the beach, leaning in the wind, seen from the canopy as a line of
-  // smoke far off (coast-open's picture). Each is one card turned about its
-  // own upright to face the camera, soft at its edges and stirring as it
-  // rises, and faded into the haze by how far off it is.
-  const smokeU = { uTime: { value: 0 }, uCol: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFar: { value: 3000 } };
-  const smokeMat = new THREE.ShaderMaterial({
-    uniforms: smokeU,
-    vertexShader: `uniform float uTime; attribute vec4 shape; varying vec2 vUv; varying float vDist, vSeed;
-      void main() {
-        vec3 base = position; float v = uv.y, tall = shape.x, wide = shape.y * (0.35 + 0.9 * v + 1.4 * v * v);
-        vec3 c = base + vec3(shape.z * v * v, tall * v, shape.w * v * v);
-        vec3 to = cameraPosition - c; to.y = 0.0;
-        vec3 side = normalize(vec3(to.z, 0.0, -to.x));
-        vec3 w = c + side * (uv.x - 0.5) * wide;
-        vUv = uv; vDist = length(cameraPosition - w); vSeed = fract(base.x * 0.013 + base.z * 0.007);
-        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
-      }`,
-    fragmentShader: `uniform float uTime, uFar; uniform vec3 uCol, uHaze; varying vec2 vUv; varying float vDist, vSeed;
-      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-      void main() {
-        float y = vUv.y, rise = uTime * 0.035 + vSeed * 9.0;
-        float wob = 0.09 * sin(y * 7.0 + uTime * 0.4 + vSeed * 6.0) + 0.05 * (n(vec2(y * 5.0 - rise * 3.0, vSeed * 17.0)) - 0.5);
-        float x = abs(vUv.x - 0.5 - wob) * 2.0;
-        float puff = 0.55 * n(vec2(vUv.x * 4.0, y * 9.0 - rise * 4.0)) + 0.45 * n(vec2(vUv.x * 9.0 + 3.0, y * 21.0 - rise * 9.0));
-        float a = (1.0 - smoothstep(0.25 + 0.4 * puff, 1.0, x)) * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.45, 1.0, y)) * (0.45 + 0.55 * puff);
-        float haze = smoothstep(0.0, uFar * 2.4, vDist);
-        gl_FragColor = vec4(mix(uCol * (0.7 + 0.6 * y), uHaze, 0.12 + 0.38 * haze), min(1.0, a * 1.5) * (0.95 - 0.25 * haze));
-      }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  });
-  {
-    // Inland of the beach, along it: where the path runs by the shore with the land on its left.
-    const pos = [], uv = [], shape = [], index = [], ROWS = 18;
-    for (const [s, x, tall, wide] of [[4720, -230, 560, 120], [4900, -320, 820, 190], [5080, -190, 460, 110], [5260, -280, 700, 160], [5480, -360, 900, 220]]) {
-      const q = P(s, x, 0);
-      topAt(q[0], q[2], 0, T);
-      const first = pos.length / 3;
-      for (let r = 0; r <= ROWS; r++) for (const u of [0, 1]) {
-        pos.push(q[0], T.h - 4, q[2]); uv.push(u, r / ROWS);
-        // It leans away from the sea, the way the wind off it blows.
-        shape.push(tall, wide, 0.12 * tall, 0.22 * tall);
-      }
-      for (let r = 0; r < ROWS; r++) { const a = first + r * 2; index.push(a, a + 1, a + 3, a, a + 3, a + 2); }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setAttribute('shape', new THREE.Float32BufferAttribute(shape, 4));
-    g.setIndex(index);
-    const smoke = new THREE.Mesh(g, smokeMat);
-    smoke.frustumCulled = false; smoke.renderOrder = 2;
-    scene.add(smoke);
-  }
+  // behind the beach, seen from the canopy as a line of smoke far off
+  // (coast-open's picture). They lean away from the sea, the way the wind off it
+  // blows. [s, x, how tall, how wide], the farthest first.
+  const smokeU = createSmoke(scene, [[5480, -360, 900, 220], [5260, -280, 700, 160], [5080, -190, 460, 110], [4900, -320, 820, 190], [4720, -230, 560, 120]].map(([s, x, tall, wide]) => {
+    const q = P(s, x, 0);
+    return { foot: [q[0], topAt(q[0], q[2], 0, T).h - 4, q[2]], tall, wide, lean: [0.12 * tall, 0.22 * tall] };
+  }));
 
   // --- Each picture: the light for where the mech is, and what moves ----------------
   const foe = { tint: 1, lamp: 1 };
@@ -1144,9 +1161,10 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     lights.key.intensity = now.key;
     lights.key.position.copy(keyDir);
     lights.rim.intensity = base.rim * now.rim; lights.fill.intensity = base.fill * now.rim;
-    crowns.near(p.s, 260); trunks.near(p.s, 320);
-    leafMat.emissiveIntensity = Math.max(0, sunDir.y) * 1.3;          // the sun through the leaves
-    shaftMat.uniforms.uGain.value = now.shaft; poolMat.color.setScalar(now.shaft);
+    trunks.near(p.s, 320);
+    woods.frame(camera); shoreFrame(camera.position, now.far);
+    kit.light(clock, dt, now, sunDir);
+    clockU.value = clock; sunbeams.light(now.shaft); gloomBeams.light(now.gloom);
 
     skyU.uTop.value.setRGB(now.top[0], now.top[1], now.top[2]);
     skyU.uHor.value.setRGB(now.hor[0], now.hor[1], now.hor[2]);
@@ -1156,7 +1174,7 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     skyU.uCloud.value.setRGB(now.cloud[0], now.cloud[1], now.cloud[2]);
     skyU.uClouds.value = now.clouds; skyU.uStars.value = now.stars; skyU.uTime.value = clock;
 
-    seaU.uTime.value = clock;
+    seaU.uTime.value = clock; seaU.uWas.value = clock - dt;
     seaU.uDeep.value.setRGB(now.deep[0], now.deep[1], now.deep[2]);
     seaU.uShallow.value.setRGB(now.shallow[0], now.shallow[1], now.shallow[2]);
     seaU.uTop.value.copy(skyU.uTop.value); seaU.uHor.value.copy(skyU.uHor.value); seaU.uFog.value.copy(scene.fog.color);
@@ -1165,11 +1183,14 @@ export function buildCoast({ scene, stage, renderer, lights, tools, solid, glow,
     const lit = 0.25 * now.hemi * (now.sky[0] + now.sky[1] + now.sky[2]) + 0.25 * now.key * Math.max(0, keyDir.y);
     seaU.uFoam.value.setRGB(0.9 * lit + 0.02 + 0.5 * now.hor[0], 0.92 * lit + 0.025 + 0.5 * now.hor[1], 0.95 * lit + 0.03 + 0.5 * now.hor[2]);
     seaU.uNear.value = now.near; seaU.uFar.value = now.far;
-    // The beachhead's smoke: grey, lit by the sky of the moment.
-    // Darker than the sky behind it, and gone into the dark at night.
-    const sunlit = 0.22 * Math.max(0, sunDir.y);
-    smokeU.uTime.value = clock; smokeU.uFar.value = now.far;
-    smokeU.uCol.value.setRGB(0.5 * now.hor[0] + sunlit * now.sun[0], 0.47 * now.hor[1] + sunlit * now.sun[1], 0.44 * now.hor[2] + sunlit * now.sun[2]);
+    // The beachhead's smoke: darker than the sky behind it, bright where the sun
+    // is on it, and gone into the dark at night.
+    const sunlit = 0.17 * smooth(sunDir.y * 6 + 0.4);
+    smokeU.uTime.value = clock; smokeU.uFar.value = now.far; smokeU.uSun.value.copy(sunDir);
+    // Its own colour is grey: it takes the brightness of the sky and little of its colour.
+    const grey = 0.2 * (now.hor[0] + now.hor[1] + now.hor[2]) / 3;
+    smokeU.uCol.value.setRGB(grey + 0.045 * now.hor[0], grey + 0.045 * now.hor[1], grey * 1.06 + 0.05 * now.hor[2]);
+    smokeU.uLit.value.setRGB(sunlit * now.sun[0], sunlit * now.sun[1], sunlit * now.sun[2]);
     smokeU.uHaze.value.copy(skyU.uHor.value).lerp(scene.fog.color, 0.5);
 
     // deck-part: the shell smoke the rival kneels in, drifting low over the
