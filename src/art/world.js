@@ -397,7 +397,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const block = (s0, s1, x0, x1, y0, y1, col) => solid.box(corners(s0, s1, x0, x1, y0, y1), col);
   const lamp = (s0, s1, x0, x1, y0, y1, col) => glow.box(corners(s0, s1, x0, x1, y0, y1), col);
   const edges = new Edges(), edgeMat = edgeMaterial();
-  const outline = (c, col) => edges.box(c, col);
+  const outline = (c, col, how) => edges.box(c, col, how);
 
   // Stage 1's hull, and the station that stands on it.
   const hull = station ? buildStation({ scene, P, floorY, roofY, wallX, wallTop, sectionValue, S0, S1, drum: { A: stage.arenas[0], out: stage.arenas[0].radius + 9 } }) : null;
@@ -458,13 +458,18 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       } });
       return;
     }
-    // A wall with a way through.
-    const slab = (x0, x1, y0, y1) => { if (x1 - x0 > 0.05 && y1 - y0 > 0.05) { const c = corners(o.s0, o.s1, x0, x1, y0, y1); solid.box(c, HAZARD); outline(c, AMBER); } };
+    // A wall with a way through. Only the wall as a whole is edged in orange:
+    // the four slabs it is made of are not, nor the way through, whose frame is
+    // green and is what has to be seen first.
+    const slab = (x0, x1, y0, y1) => { if (x1 - x0 > 0.05 && y1 - y0 > 0.05) block(o.s0, o.s1, x0, x1, y0, y1, HAZARD); };
+    outline(corners(o.s0, o.s1, -w, w, -h, h), AMBER);
     slab(-w, o.gx - o.gw, -h, h); slab(o.gx + o.gw, w, -h, h);
     slab(o.gx - o.gw, o.gx + o.gw, o.gy + o.gh, h); slab(o.gx - o.gw, o.gx + o.gw, -h, o.gy - o.gh);
     const t = 0.22, s = o.s0 - 0.08, x0 = o.gx - o.gw, x1 = o.gx + o.gw, y0 = o.gy - o.gh, y1 = o.gy + o.gh;
     lamp(s, s + 0.3, x0 - t, x1 + t, y0 - t, y0, GREEN); lamp(s, s + 0.3, x0 - t, x1 + t, y1, y1 + t, GREEN);
     lamp(s, s + 0.3, x0 - t, x0, y0, y1, GREEN); lamp(s, s + 0.3, x1, x1 + t, y0, y1, GREEN);
+    // A strip down the frame's middle keeps it wider than any orange far off.
+    outline(corners(s, o.s1, x0 - t / 2, x1 + t / 2, y0 - t / 2, y1 + t / 2), GREEN, { wide: 1.5, front: true });
   });
 
   // --- The arena: a drum sunk into the hull, a gate in its wall, boxes for cover
@@ -528,6 +533,9 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       const gs = A.entryS + 2.2, t = 0.4;
       dlamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); dlamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
       dlamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
+      // Far off it has to stand out from the orange of the pillars behind it.
+      // Its lower edge is under the floor.
+      drum.edges.box(corners(gs, gs + 0.3, -gw, gw, A.floorY - 1, gTop), GREEN, { wide: 2.5, front: true });
       // A ramp of floor from the path's end down into the drum.
       dh.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [[-gw, 0], [gw, 0], [gw, 50], [-gw, 50]], FLOOR, null, { to: above });
       // Cover: boxes of any size. A band of light near the foot, one near the
@@ -648,7 +656,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
             block(ms - 3 + k, ms + 2 + k, o.x0 + 0.15, o.x1 - 0.15, y0 + h * 0.35, y0 + h * 0.6, HULL);
             lamp(o.s0 + n - 0.05, o.s0 + n + 0.25, mx - 0.5, mx + 0.5, y1 - 1.4, y1 - 0.9, k ? RED : AMBER);
           }
-          outline(c, [0.16, 0.2, 0.26]);
+          outline(c, [0.1, 0.13, 0.165], { wide: 0.6 }); // only a hint of how far they reach
         } else {
           solid.box(c, HAZARD);
           outline(c, AMBER);

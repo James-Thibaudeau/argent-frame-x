@@ -15,16 +15,20 @@ const AXES = [1, 2, 4];       // a box's corners are numbered i + 2j + 4k (Mass.
 
 export class Edges {
   constructor() { this.pos = []; this.out = []; this.col = []; this.ix = []; }
-  // c: a box's eight corners, in world space (or its mesh's own).
-  box(c, col) {
+  // c: a box's eight corners, in world space (or its mesh's own). wide: how many
+  // times the usual width, near and far. front: only the four edges round the
+  // end met first.
+  box(c, col, { wide = 1, front = false } = {}) {
     const unit = AXES.map((k) => { const d = [0, 1, 2].map((i) => c[k][i] - c[0][i]), l = Math.hypot(...d) || 1; return d.map((v) => v / l); });
     AXES.forEach((k, e) => {
       const f = (e + 1) % 3, g = (e + 2) % 3;
+      if (front && e === 0) return;
       for (const i of [-1, 1]) for (const j of [-1, 1]) {
+        if (front && (f === 0 ? i : j) > 0) continue;
         const a = (i > 0 ? AXES[f] : 0) + (j > 0 ? AXES[g] : 0), at = this.pos.length / 3;
         for (const end of [-1, 1]) for (const [p, q] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
           this.pos.push(...c[end < 0 ? a : a + k]);
-          for (let n = 0; n < 3; n++) this.out.push(unit[f][n] * i * p + unit[g][n] * j * q + unit[e][n] * end);
+          for (let n = 0; n < 3; n++) this.out.push(wide * (unit[f][n] * i * p + unit[g][n] * j * q + unit[e][n] * end));
           this.col.push(col[0], col[1], col[2]);
         }
         for (let n = 0; n < 4; n++) { const m = (n + 1) % 4; this.ix.push(at + n, at + m, at + 4 + m, at + n, at + 4 + m, at + 4 + n); }

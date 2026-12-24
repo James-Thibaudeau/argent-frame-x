@@ -729,8 +729,10 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   so that it stands out at speed. Lamps and lit windows are few and warm, and
   go on into the distance. A line of light along an edge is a strip at least
   two pixels wide (`src/art/edges.js`), never the graphics card's own line,
-  which comes out as saw teeth. A small picture, as on the low tier, has no
-  smallest plates, and its rungs, pipes and lamps are drawn less far off.
+  which comes out as saw teeth. Green is the way through and is seen first:
+  its strip is wider than any orange, near and far, and no orange lies on it
+  or just inside it. A small picture, as on the low tier, has no smallest
+  plates, and its rungs, pipes and lamps are drawn less far off.
 
 ## Music
 
