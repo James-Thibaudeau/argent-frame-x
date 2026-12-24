@@ -10,7 +10,7 @@
 // small stones, which are enemies of type 'stone', with hit points, that break
 // to the rifle, and a file of which a full charged shot goes through. Each
 // stone has a line that runs STONE_LINE ahead of it down the tube, along its
-// way (drawn by art/starfall.js); stoneWarning() is what the HUD's box says
+// way (drawn by art/stones.js); stoneWarning() is what the HUD's box says
 // once one whose way the mech is in has its line on it.
 //
 // sim.rockfall is { on, off (how far they have come down), v (how fast), list

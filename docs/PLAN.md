@@ -29,8 +29,9 @@ light from the place itself, shadows, reflections, air, anti-aliasing, motion
 blur. What it shows is now what holds it back. This is the order to better it
 in, from every stage looked at and timed on 23 December 2026: what is on the
 screen most and looks weakest first. Each number is a pull request of its own.
-(Two are done: the asteroid's scene, which is The asteroid in
-`docs/plan/stage-6.md`, and the mech in flight, which is in Art direction.)
+What is done of it is written where it belongs: the mech in flight, hits and
+explosions, and stage 1's hull in Art direction, and what each other stage
+looks like in its own file in `docs/plan/`.
 
 **Rules for all of it**
 
@@ -43,22 +44,35 @@ screen most and looks weakest first. Each number is a pull request of its own.
   among its moments is added to them first.
 - It pays its way: the high tier under 10 ms a frame at 1440x810, and the low
   tier under 9 ms on a high-density screen, on the Mac timed so far. Nothing is
-  over that now: the slowest are under stage 6's asteroid on high (5.0) and
-  stage 2's canopy on low (3.8). The same frames have also measured twice that
-  on the same Mac, so a time is only ever set beside one from the same run.
-  Each new effect says what the low tier does instead.
+  over that now: the slowest are stage 5's flats and cutting on high (5.5) and
+  the storm ahead of its train on low (4.6). The same frames have measured
+  twice that on the same Mac, so a time is only ever set beside one from the
+  same run. Each new effect says what the low tier does instead.
 - Big, then middling, then small: a place wants a few large shapes, some
   between, and fine detail only here and there. Most places have the first and
   the last.
 
 **The order**
 
-8. **The bosses close up.** The crab is one flat rust and the walker one flat
+1. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.
-9. **The scenes and the hangar.** What is not looked at out of focus, in scenes
+2. **The scenes and the hangar.** What is not looked at out of focus, in scenes
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
+
+**Small, with whichever comes first**
+
+- The picture still stops twice in stage 3: for about an eighth of a second as
+  the mech comes to the plaza, which is only put in the scene then, so that its
+  shaders are not made behind the launch card; and for up to a quarter of one
+  as the power comes back (seen in the desktop app's browser only).
+- Smoke is olive and flat against stage 6's storm banks, and thin smoke before
+  a bright floor leaves a few light dots on edges (stage 4's breach).
+- Sand streaming over a car right beside the camera is grainy (stage 5).
+- A lancer's falling shields look doubled for a moment, and a spark right by
+  the camera is a big soft lozenge.
+- The camera in the core can back into a rod.
 
 ### To try by hand
 
@@ -103,8 +117,8 @@ Nearly every number was set by the test pilot, not by a person.
 
 - Whether everything stays made in code. Photographed rock, bark and sand, free
   to use, would better stages 2 and 6 soonest, but they are files to load and
-  another look beside the drawn ones. Proposed: stay in code, and look again if
-  the forest falls short.
+  another look beside the drawn ones. Proposed: stay in code: the forest, which
+  was to be the test of it, came out well without.
 - Whether the hangar should be a bay of its own; now the mech hangs over
   stage 1's hull. Proposed: yes, but last.
 - Whether enemy shots should keep their plain pink ball, which reads well.

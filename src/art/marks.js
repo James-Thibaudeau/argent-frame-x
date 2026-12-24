@@ -38,7 +38,10 @@ const FRAG = `
     vec3 w = uWorld * vec3((gl_FragCoord.xy * uSize.zw * 2.0 - 1.0 - uEye.zw) * uEye.xy * far, -far) + uAt, d = (w - vAt.xyz) / vAt.w;
     float off = length(d);
     vec4 surface = texelFetch(tSurface, px, 0);
-    if (off >= 1.0 || w.y < uSea || ashore(w.xz).y > 0.0 || surface.z > 1.5) discard;
+    // Never on water: a sea's level, and stage 2's breaking waves, which stand over
+    // it. Only a place with a shore has said which way it faces.
+    bool wet = w.y < uSea || (dot(uShore.zw, uShore.zw) > 0.0 && ashore(w.xz).y > 0.0);
+    if (off >= 1.0 || wet || surface.z > 1.5) discard;
     // How far out it is, along the surface more than off it: so a wall some way
     // from the blast has the middle of the mark and its rays, not a dim edge.
     vec3 n = uWorld * unfold(surface.xy);
