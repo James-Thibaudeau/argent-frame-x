@@ -44,11 +44,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // the boss left with a hit's worth after `secs`, and the picture `end` after the hit;
 // `held`, the controls taken off the autopilot after that and held so for `held.secs`:
 // FAST is the throttle opened to the full, BOOST a boost under way, DASH a dash to the
-// right in the middle of it.
+// right in the middle of it, ASIDE the mech flown to the right as far as it goes;
+// `wide`, a window of that many points across in place of the usual one, as tall.
 // beat: a scene, `secs` into that beat.
 // (s4-relay and s6-rod are where there is a relay, and a rod, right behind the mech:
 // the camera is not to be in it.)
-const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true };
+const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true }, ASIDE = { secs: 2.5, x: 1 };
 const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...more });
 const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, secs });
 
@@ -69,7 +70,7 @@ export const MOMENTS = [
   fly('s4-boost', 4, 300, 2, { held: BOOST }), fly('s4-dash', 4, 5000, 2, { held: DASH }),
   beat('s4-scene', 4, 'sunrise', 1, 5),
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3), fly('s5-front', 5, 10500, 2.5), fly('s5-dust', 5, 12800, 1.5, { held: FAST }),
-  fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-turret', 5, 5200, 0.5, { kill: 'turret' }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-dash', 5, 300, 2, { held: DASH }),
+  fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-turret', 5, 5200, 0.5, { kill: 'turret' }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-narrow', 5, 5200, 1, { held: ASIDE, wide: 1080 }), fly('s5-dash', 5, 300, 2, { held: DASH }),
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
   fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
@@ -83,7 +84,7 @@ export const LIMITS = {
   high: { ms: 10, dense: 1, says: '1440x810' },
   low: { ms: 9, dense: 2, says: '1440x810, two points to one' },
 };
-const WIDE = 1440, TALL = 810;
+const WIDE = 1440, TALL = 810, across = (m) => m.wide || WIDE;
 // How far apart, of 255, a point of two pictures of the same code may be.
 const STRAY = 3;
 
@@ -167,7 +168,8 @@ function darkroom() {
   let g = null;
   window.sheet = (rows, across) => { const c = document.createElement('canvas'); c.width = W * across; c.height = H * rows; g = c.getContext('2d'); g.fillStyle = '#101216'; g.fillRect(0, 0, c.width, c.height); };
   const put = (im, col, row, label) => {
-    g.drawImage(im, col * W, row * H, W, H);
+    const w = Math.min(W, H * im.width / im.height);
+    g.drawImage(im, col * W + (W - w) / 2, row * H, w, H);
     g.font = '13px system-ui, sans-serif'; g.fillStyle = '#000b'; g.fillRect(col * W, row * H, g.measureText(label).width + 12, 20);
     g.fillStyle = '#fff'; g.fillText(label, col * W + 6, row * H + 14);
   };
@@ -264,7 +266,7 @@ async function tab(port) {
     // The game, loaded afresh for a moment of it.
     async game(url, m, tier) {
       wrong.length = 0;
-      await send('Emulation.setDeviceMetricsOverride', { width: WIDE, height: TALL, deviceScaleFactor: LIMITS[tier].dense, mobile: false });
+      await send('Emulation.setDeviceMetricsOverride', { width: across(m), height: TALL, deviceScaleFactor: LIMITS[tier].dense, mobile: false });
       await send('Page.navigate', { url: `${url}?${asked(m)}&gfx=${tier}` });
       for (let i = 0; ; i++) {
         if (await call(`!!(window.argent && argent.view)`).catch(() => false)) break;
@@ -322,8 +324,8 @@ async function clock(moments, versions, tell) {
         const all = pages.map(() => []);
         try {
           // A page that has the stage already flies on to the next moment of it.
-          if (up !== asked(m) || m.scene || m.card) await Promise.all(pages.map((p) => p.page.game(p.url, m, tier)));
-          up = m.scene || m.card ? '' : asked(m);
+          if (up !== asked(m) + across(m) || m.scene || m.card) await Promise.all(pages.map((p) => p.page.game(p.url, m, tier)));
+          up = m.scene || m.card ? '' : asked(m) + across(m);
           await Promise.all(pages.map((p) => p.page.call(`bring(${JSON.stringify(m)}).then(() => times(0))`)));
           for (let t = 0; t < TURNS; t++) for (const i of t % 2 ? pages.keys() : [...pages.keys()].reverse()) all[i].push(...(await pages[i].page.call(`times(${FRAMES})`)).slice(SETTLE));
           found.get(m.name)[tier] = Object.fromEntries(pages.map((p, i) => [p.name, { ms: +middle(all[i]).toFixed(2), slow: +middle(all[i], 0.95).toFixed(2) }]));
