@@ -771,7 +771,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     PLACE.tFar.value = T.far.value; PLACE.tSurface.value = T.surface.value; PLACE.tWide.value = WIDE.value; PLACE.tEnv.value = ENV.value;
     PLACE.uEye.value.copy(eye); PLACE.uSize.value.copy(inSize); PLACE.uWorld.value.copy(world); PLACE.uAt.value.copy(camera.position); PLACE.uToWide.value.copy(toWide);
     PLACE.uKey.value.copy(key); PLACE.uSun.value.setRGB(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity);
-    PLACE.uShade.value = m.shade * m.lift; PLACE.uEnv.value = scene.environmentIntensity; PLACE.uEnvTop.value = ENV_TOP.value;
+    PLACE.uShade.value = m.shade * m.lift; PLACE.uTint.value.set(...m.smoke, m.ash); PLACE.uEnv.value = scene.environmentIntensity; PLACE.uEnvTop.value = ENV_TOP.value;
     if (fog) { PLACE.uFog.value.copy(fog.color); PLACE.uFogged.value.set(fog.near, fog.far); } else PLACE.uFogged.value.set(1e6, 2e6);
   }
   const setStep = (pass, from) => { pass.u.tFrom.value = from.texture; pass.u.uStep.value.set(1 / from.width, 1 / from.height); };
