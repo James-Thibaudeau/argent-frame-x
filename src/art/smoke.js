@@ -29,7 +29,7 @@ const value = (v = null) => ({ value: v });
 export const PLACE = {
   tFar: value(), tSurface: value(), tWide: value(), tEnv: value(),
   uEye: value(new THREE.Vector4()), uSize: value(new THREE.Vector4()), uWorld: value(new THREE.Matrix3()), uAt: value(new THREE.Vector3()), uToWide: value(new THREE.Matrix4()),
-  uKey: value(new THREE.Vector3()), uSun: value(new THREE.Color()), uShade: value(1), uEnv: value(1), uEnvTop: value(1),
+  uKey: value(new THREE.Vector3()), uSun: value(new THREE.Color()), uShade: value(1), uTint: value(new THREE.Vector4(1, 1, 1, 0)), uEnv: value(1), uEnvTop: value(1),
   uFog: value(new THREE.Color()), uFogged: value(new THREE.Vector2(1e6, 2e6)), uClear: value(new THREE.Vector2(12, 28)),
 };
 // What the tier allows, and whether there is anything to draw at all.
@@ -81,14 +81,14 @@ export const FIRE_GL = `
 
 const VERT = `
   in vec4 aAt, aHow, aFrom; in vec3 aSkin;
-  uniform vec3 uKey, uSun; uniform mat4 uToWide; uniform mat3 uWorld; uniform float uShade; uniform vec2 uFogged, uClear; uniform highp sampler2D tWide;
+  uniform vec3 uKey, uSun; uniform vec4 uTint; uniform mat4 uToWide; uniform mat3 uWorld; uniform float uShade; uniform vec2 uFogged, uClear; uniform highp sampler2D tWide;
   out vec2 vAt; out vec3 vSkin, vSun, vLamp; flat out vec3 vSeed; out float vZ, vFog; flat out vec4 vHow; flat out vec4 vFrom; flat out float vOld, vGlint, vSize;
   ${LAMP_GL}
   void main() {
     vec3 c = (viewMatrix * vec4(aAt.xyz, 1.0)).xyz;
     // Right before the camera there is none of it, nor before the mech.
     float clear = smoothstep(uClear.x, uClear.y, -c.z);
-    vAt = position.xy * 2.0; vZ = -c.z; vHow = aHow; vSkin = aSkin; vFrom = aFrom; vSize = aAt.w;
+    vAt = position.xy * 2.0; vZ = -c.z; vHow = aHow; vSkin = aSkin * uTint.rgb; vFrom = aFrom; vSize = aAt.w;
     vOld = clamp(vHow.x + 0.22, 0.0, 1.0); vHow.x += 1.0 - clear; vGlint = pow(max(dot(normalize(c), uKey), 0.0), 5.0);
     vSeed = fract(vec3(aHow.w, aHow.w * 7.31, aHow.w * 13.7));
     vFog = clamp((vZ - uFogged.x) / (uFogged.y - uFogged.x), 0.0, 1.0);
@@ -108,7 +108,7 @@ const VERT = `
   }`;
 const FRAG = `
   precision highp sampler3D; precision highp samplerCube;
-  uniform highp sampler2D tFar; uniform sampler3D tNoise; uniform samplerCube tEnv; uniform mat3 uWorld; uniform vec3 uKey, uFog; uniform float uEnv, uEnvTop;
+  uniform highp sampler2D tFar; uniform sampler3D tNoise; uniform samplerCube tEnv; uniform mat3 uWorld; uniform vec3 uKey, uFog; uniform vec4 uTint; uniform float uEnv, uEnvTop;
   in vec2 vAt; in vec3 vSkin, vSun, vLamp; flat in vec3 vSeed; in float vZ, vFog; flat in vec4 vHow; flat in vec4 vFrom; flat in float vOld, vGlint, vSize;
   out highp vec4 pic;
   ${FIRE_GL}
@@ -128,13 +128,17 @@ const FRAG = `
     // Soft where it meets what is solid.
     float far = texelFetch(tFar, ivec2(gl_FragCoord.xy), 0).x;
     cover *= clamp((far - vZ + bulge * size * 0.35) / (size * 0.55), 0.0, 1.0);
-    vec3 n = normalize(w + vFrom.xyz * 0.6 - (k.yzw * 2.0 - 1.0) * 0.95);
-    float sun = clamp(dot(n * uWorld, uKey) * 0.62 + 0.38, 0.0, 1.0), hollow = 0.26 + 0.74 * body;
-    vec3 col = vSkin * hollow * (vSun * (0.07 + sun * sun * 0.4 + vGlint * smoothstep(0.5, 0.0, thick) * 0.3) + textureLod(tEnv, n, uEnvTop).rgb * uEnv * 1.5 + vLamp);
+    vec3 n = normalize(w + vFrom.xyz * 0.6 - (k.yzw * 2.0 - 1.0) * 1.2);
+    float sun = clamp(dot(n * uWorld, uKey) * 0.62 + 0.38, 0.0, 1.0), hollow = mix(0.14, 1.1, smoothstep(0.2, 0.85, body));
+    // Turned in towards the middle of its cloud, it is in the shade of the rest.
+    float open = 1.0 - 0.5 * max(0.0, length(vFrom.xyz) * 0.5 - dot(w, vFrom.xyz) * 0.5);
+    vec3 light = vSun * (0.03 + sun * sun * 0.66 + vGlint * smoothstep(0.5, 0.0, thick) * 0.3) + textureLod(tEnv, n, uEnvTop).rgb * uEnv * 1.35 * open;
+    light = mix(light, vec3(dot(light, vec3(0.2126, 0.7152, 0.0722))), uTint.a);
+    vec3 col = vSkin * hollow * (light + vLamp);
     // Hot, it glows; the billows go dark first, and the hollows last.
     float heat = vHow.z;
     if (heat > 0.0) col += fire(heat * (1.25 - 0.35 * r2) - (body - 0.4) * 0.85 * smoothstep(1.05, 0.5, heat));
-    pic = vec4(mix(col, uFog, vFog) * cover, cover);
+    pic = vec4(mix(col, uFog, vFog * 0.7) * cover, cover);
   }`;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
