@@ -24,6 +24,8 @@ paths:
     blur (the player's mech). `userData.slide`, a vector, is how far a mesh's
     picture moved since the last frame where the mesh did not (the desert's
     ground, the sea): without it the anti-aliasing smears it.
+    `userData.afresh` on an `InstancedMesh` says it is filled again each frame,
+    so that when one is gone the rest change slots (the pools of enemies).
   - `material.userData.finish` is the wear a standard material is given
     (`FINISH` in `src/art/surface.js`; false for none), and `flat` keeps it from
     casting a shadow.
@@ -67,6 +69,8 @@ paths:
     softly and never in a straight line: a shader does the meeting (`tFar`), not
     the depth test. A ring of light does the same. What the place gives it (key
     light, sky, haze, shadow, where it thins out before the camera) is `PLACE`.
+    A place whose light would make it the colour of what is behind it has `ash`
+    (how grey that light is made on smoke) and `smoke` (a tint) in its mood.
   - Pieces (`src/art/debris.js`) are cut from a thing's own geometry when the
     stage loads (`stock()`), and are solid like anything else.
   - Lamps (`src/art/lamps.js`) are not three.js lights: `shine()` for a moment
