@@ -280,12 +280,12 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // What a cutscene leaves out of the picture: shots in the air, and what the
   // HUD draws in the world.
   const NOT_IN_SCENES = [pShots, eShots, missiles, rings, lockMarks, nearRing, farRing, lockMark];
-  // And the mech's drop-line and the ring under it, which would stay where
-  // the simulation has the mech while a scene draws it moved.
+  // And the mech's drop-line and the ring under it: they are for flying by.
   NOT_IN_SCENES.push(drop, shadow);
   // ...and the halos of shots in the air, which are not objects to hide: in a
   // scene the shots are walked as none (NO_SHOTS, where they are drawn).
   const NO_SHOTS = [];
+  const MECH = { s: 0, x: 0, y: 0 };   // where the mech is drawn: where it is, but for a scene that moves it
   const MOVE = [0, 0, 0], AT = [0, 0, 0], SHOT = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
 
   const drift = createDrift(scene, spot);
@@ -1120,7 +1120,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // sideways movement; in the arena it also turns to face the boss and
     // stands more upright, tipping forward as it flies at it.
     moveOf(show, 'mech', MOVE);
-    placeAt(p.s + MOVE[2], p.x + MOVE[0], p.y + MOVE[1], mech.root.matrix);
+    MECH.s = p.s + MOVE[2]; MECH.x = p.x + MOVE[0]; MECH.y = p.y + MOVE[1];
+    placeAt(MECH.s, MECH.x, MECH.y, mech.root.matrix);
     mech.root.matrixWorldNeedsUpdate = true;
     const onFloor = p.grounded;                 // on the path only with its power out, when it runs
     const sliding = !p.power && !loose && p.slideT > 0;
@@ -1191,22 +1192,22 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
       }
     }
 
-    // Drop-line, ring and a dark patch on the floor below, or on the piece of
-    // cover the mech is over.
-    let under = arena ? A.floorY : boxed ? DECK : p.power ? floorY(p.s) : Math.max(floorY(p.s), p.groundY);
-    if (arena) for (const o of A.cover) if (p.s > o.s0 && p.s < o.s1 && p.x > o.x0 && p.x < o.x1 && o.y1 < p.y) under = Math.max(under, o.y1);
+    // Drop-line, ring and a dark patch on the floor below the mech as it is
+    // drawn, or on the piece of cover it is over.
+    let under = arena ? A.floorY : boxed ? DECK : p.power ? floorY(MECH.s) : Math.max(floorY(MECH.s), p.groundY);
+    if (arena) for (const o of A.cover) if (MECH.s > o.s0 && MECH.s < o.s1 && MECH.x > o.x0 && MECH.x < o.x1 && o.y1 < MECH.y) under = Math.max(under, o.y1);
     // Held over the car: its roof, or a tower's top, or the sand off its end.
-    if (held) for (const o of sim.hold.boxes) if (p.s > o.s0 && p.s < o.s1 && p.x >= o.x0 && p.x <= o.x1 && o.y1 < p.y + 0.5) under = Math.max(under, o.y1);
+    if (held) for (const o of sim.hold.boxes) if (MECH.s > o.s0 && MECH.s < o.s1 && MECH.x >= o.x0 && MECH.x <= o.x1 && o.y1 < MECH.y + 0.5) under = Math.max(under, o.y1);
     const giantHull = arena ? hullOf(sim) : null;          // or the back of the walker, when it is over that
-    if (giantHull && p.y > giantHull.y && inFootprint(giantHull, p, 0)) under = Math.max(under, giantHull.y + giantHull.half[2]);
+    if (giantHull && MECH.y > giantHull.y && inFootprint(giantHull, MECH, 0)) under = Math.max(under, giantHull.y + giantHull.half[2]);
     const fy = under + 0.1;
     const dp = dropGeo.attributes.position.array;
-    rail.toWorld(p.s, p.x, p.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
-    rail.toWorld(p.s, p.x, fy, W); dp[3] = W[0]; dp[4] = W[1]; dp[5] = W[2];
+    rail.toWorld(MECH.s, MECH.x, MECH.y - 2.2, W); dp[0] = W[0]; dp[1] = W[1]; dp[2] = W[2];
+    rail.toWorld(MECH.s, MECH.x, fy, W); dp[3] = W[0]; dp[4] = W[1]; dp[5] = W[2];
     dropGeo.attributes.position.needsUpdate = true;
-    placeAt(p.s, p.x, fy, shadow.matrix);
-    const height = p.y - fy, patch = clamp(1.5 - height * 0.04, 0.5, 1.5);
-    placeAt(p.s, p.x, fy - 0.03, shade.matrix); shade.matrix.scale(SC.set(patch, 1, patch));
+    placeAt(MECH.s, MECH.x, fy, shadow.matrix);
+    const height = MECH.y - fy, patch = clamp(1.5 - height * 0.04, 0.5, 1.5);
+    placeAt(MECH.s, MECH.x, fy - 0.03, shade.matrix); shade.matrix.scale(SC.set(patch, 1, patch));
     shade.material.opacity = clamp(0.6 - height * 0.02, 0.12, 0.6);
     shadow.matrixWorldNeedsUpdate = shade.matrixWorldNeedsUpdate = true;
     drop.visible = shadow.visible = shade.visible = shown;
@@ -1879,7 +1880,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // What the mech's thrusters leave in the air behind it.
     PUSH.setFromMatrixColumn(M.copy(mech.root.matrix), 0).multiplyScalar(p.vx).addScaledVector(V1.setFromMatrixColumn(M, 1), p.vy).addScaledVector(V1.setFromMatrixColumn(M, 2), loose ? -p.vs : 0);
     trail.frame({
-      dt, on: shown && !onFloor && p.power, at: [p.s + MOVE[2], p.x + MOVE[0], p.y + MOVE[1]], loose, wind: heldAir * CFG.SAND_SPEED * CFG.BASE_SPEED,
+      dt, on: shown && !onFloor && p.power, at: [MECH.s, MECH.x, MECH.y], loose, wind: heldAir * CFG.SAND_SPEED * CFG.BASE_SPEED,
       thrust: push, boosting: p.boosting, vel: PUSH, carry: loose ? null : along(p.s, p.x, p.y, p.speed * 0.74), eye: camera.position,
     });
     // The place's own light and weather, and whatever in it moves.
