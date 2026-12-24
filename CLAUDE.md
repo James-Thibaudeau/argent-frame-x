@@ -120,7 +120,8 @@ about; one that holds everywhere goes below.
   `sim.stage.arena`. A place drawn for an arena (`world.js`) is handed the
   stage as if that arena were its only one, and is in it only while
   `sim.stage.arena` is that one. Its `look` says what draws it: the
-  station is `src/art/world.js`, and any other place is a file of its own in
+  station is `src/art/station.js`, built by `src/art/world.js` itself, and any
+  other place is a file of its own in
   `src/art/` that `world.js` hands over to (`coast.js` for stage 2, `city.js`
   for stage 3, `space.js` for stage 4, whose cruiser blown apart is
   `wreck.js`, `desert.js` for stage 5, `starfall.js` for stage 6's drop and
