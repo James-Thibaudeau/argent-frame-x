@@ -1,15 +1,16 @@
 // camera.mjs — the check's rules for the arena's camera (src/camera.js): it is
 // never in anything solid, nor in the ward of a relay, it goes about it
-// smoothly, and clear of things it stands where it always did.
+// smoothly, and clear of things it stands where it always did. And, at the end,
+// for what keeps the mech in the picture on the path, in a window of any shape.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { CFG } from '../../src/config.js';
-import { ARENAS, makeStage } from '../../src/stage.js';
+import { ARENAS, makeStage, STAGE_LAST } from '../../src/stage.js';
 import { createSim, step } from '../../src/sim.js';
 import { pilot } from '../../src/pilot.js';
-import { aim, arenaCamera, leaveArena, putOut, ROOM, SHAKEN, tiltOf, WARD, watch, within } from '../../src/camera.js';
+import { aim, arenaCamera, keepIn, leaveArena, PATH_LOOK, putOut, ROOM, SHAKEN, tiltOf, WARD, watch, WING, within } from '../../src/camera.js';
 import { ok, root, DT, NONE } from './kit.mjs';
 
 const NEAR = SHAKEN - 0.05;            // more than the near plane of the camera is off (0.4, in render.js)
@@ -176,4 +177,45 @@ const settle = (g, s, x, y, seconds = 2) => {
   ok('camera.js and render.js keep nothing under the same name', !both.length, both.join(', '));
   const plane = view.match(/PerspectiveCamera\([^)]*?,\s*([\d.]+)\s*,\s*[\d.]+\s*\)/);
   ok('the camera is kept further off than its near plane', !!plane && Number(plane[1]) < NEAR && SHAKEN < ROOM, plane ? plane[1] : 'render.js has no such camera');
+}
+
+// --- On the path: the mech stays in the picture, whatever the window's shape -------
+{
+  const SHAPES = { 'a phone on its side': 19.5 / 9, '16:9': 16 / 9, '16:10': 1.6, '3:2': 1.5, '4:3': 4 / 3, 'a square': 1 };
+  // As render.js has it: how far behind it is and its lens, by the speed (0 slowest, 1 full throttle, 1.5 a boost).
+  const lens = (k) => [8.5 + 6 * k, 58 + 22 * k], KEPT = 0.62;
+  // How far across the picture a point is that is `off` to the side of the mech's middle: 1 is its edge.
+  const seen = (x, camX, back, fov, shape, off = 0) => {
+    const turn = PATH_LOOK.turn * (x - camX) / (PATH_LOOK.ahead + back), d = x - camX + off;
+    return (d - back * turn) / (back + d * turn) / Math.tan(fov * Math.PI / 360) / shape;
+  };
+  const stages = Array.from({ length: STAGE_LAST }, (_, i) => makeStage(i + 1));
+  let widest = 0;
+  for (const s of stages) for (let at = 0; at < s.arenas.at(-1).entryS; at += 50) widest = Math.max(widest, s.tubeHW(at) - CFG.PLAYER_RADIUS);
+  const off = [], back = [], wrong = [], lost = [];
+  let was = 0;
+  for (const [name, shape] of Object.entries(SHAPES)) for (const k of [0, 0.2, 0.4, 0.7, 1, 1.5]) {
+    const [behind, fov] = lens(k);
+    let last = 0, lastCam = 0;
+    for (let x = 0; x <= widest; x += 0.1) {
+      const at = x * KEPT, cam = keepIn(x, at, behind, fov, shape), on = seen(x, cam, behind, fov, shape);
+      was = Math.max(was, seen(x, at, behind, fov, shape));
+      if (seen(x, cam, behind, fov, shape, WING) > 1.0001) off.push(`${name}, ${x.toFixed(0)} out`);
+      if (on < last - 1e-9 || cam < lastCam - 1e-9 || cam - lastCam > 0.11) back.push(`${name}, ${x.toFixed(0)} out`);
+      if (cam < at - 1e-9 || cam > x + 1e-9 || Math.abs(keepIn(-x, -at, behind, fov, shape) + cam) > 1e-9) wrong.push(`${name}, ${x.toFixed(0)} out`);
+      // A dash leaves the camera behind for a moment: it is not to go off then either.
+      if (seen(x, keepIn(x, at - 12, behind, fov, shape), behind, fov, shape, WING) > 1.0001) lost.push(`${name}, ${x.toFixed(0)} out`);
+      last = on; lastCam = cam;
+    }
+  }
+  ok('on the path the mech is all in the picture, right out at the side of the widest tube', !off.length && widest > 40 && was > 1.5, off[0] || `${widest.toFixed(1)} out, where it would be at ${was.toFixed(2)}`);
+  ok('...and in a dash, with the camera left behind', !lost.length, lost[0]);
+  ok('...it goes on outwards on the screen as it flies out, and the camera with it, no faster', !back.length, back[0]);
+  ok('...the same to the left, and the camera never on past the mech', !wrong.length, wrong[0]);
+  const [behind, fov] = lens((1 - CFG.THROTTLE_MIN) / (CFG.THROTTLE_MAX - CFG.THROTTLE_MIN));
+  let free = 0;
+  while (keepIn(free, free * KEPT, behind, fov, 16 / 9) === free * KEPT) free += 0.1;
+  ok('...and at 16:9 and the ordinary speed the camera is where it always was, but near the side of a wide tube', free > 24, `${free.toFixed(1)} out`);
+  const view = readFileSync(path.join(root, 'src/render.js'), 'utf8');
+  ok('...with the numbers render.js has', view.includes('back = 8.5 + 6 * cam.k') && view.includes('fov = 58 + 22 * cam.k') && view.includes(`p.x * ${KEPT}, ease(9`) && view.includes('p.s + PATH_LOOK.ahead'));
 }
