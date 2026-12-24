@@ -24,6 +24,8 @@
 // (InstancedMesh) have a step each as well (gStep). Ground whose picture slides
 // over it, or stays in the world while the mesh follows the eye (the sea), says
 // in userData.slide how far that has gone, in the world, since the last frame.
+// A shader that itself moves what it draws from frame to frame (leaves in the
+// wind, waves) sets gSway to how far that was, in the world.
 //
 // gather() also sorts what is drawn into layers: solid things, light and glass
 // (all that is see-through, drawn over the finished solids), what casts a
@@ -55,11 +57,12 @@ const VERT_HEAD = `
   layout(location = ${STEP_AT}) in vec4 gStep;
   layout(location = ${R_AT}) in vec4 gR0; layout(location = ${R_AT + 1}) in vec4 gR1; layout(location = ${R_AT + 2}) in vec4 gR2;
   uniform vec4 gEye, gWasEye; out highp vec3 gWas; flat out float gSharp;
+  vec3 gSway = vec3(0.0);
 `;
 const VERT_TAIL = `
   {
     vec4 gv = vec4((gl_Position.xy + gEye.zw * gl_Position.w) * gEye.xy, -gl_Position.w, 1.0);
-    gv.xyz -= mat3(viewMatrix) * gStep.xyz; gSharp = 1.0 - gStep.w;
+    gv.xyz -= mat3(viewMatrix) * (gStep.xyz + gSway); gSharp = 1.0 - gStep.w;
     vec3 gw = vec3(dot(gR0, gv), dot(gR1, gv), dot(gR2, gv));
     gWas = vec3(gw.xy * gWasEye.xy, -gw.z);
   }

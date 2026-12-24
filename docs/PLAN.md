@@ -53,13 +53,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
 
 **The order**
 
-3. **Stage 2's forest and shore.** The canopy draws 2.7 million triangles,
-   nearly three times any other place, and is the slowest, for smooth green
-   lumps on bare dark ground. Leaves on the near crowns and simpler far ones,
-   so that it costs less than now; undergrowth in the gaps; wind; shafts of
-   light in the deep wood. On the beach the sand ends in a ruled line and
-   smears into brown: a wet strip, ripples, stones, and waves that break and
-   run up it. The beachhead's smoke stands over it as flat tan strips.
 6. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders

@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { UNFOLD_GL } from './gbuffer.js';
+import { EDGE, EDGE_GLSL } from './shore.js';
 import { BILLOWS, FIRE_GL, PLACE, UNDER } from './smoke.js';
 
 const MAX = 48;
@@ -30,14 +31,14 @@ const FRAG = `
   flat in vec4 vAt; flat in vec3 vHow;
   out highp vec4 pic;
   ${FIRE_GL}
-  ${UNFOLD_GL}
+  ${UNFOLD_GL} ${EDGE_GLSL}
   void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     float far = texelFetch(tFar, px, 0).x;
     vec3 w = uWorld * vec3((gl_FragCoord.xy * uSize.zw * 2.0 - 1.0 - uEye.zw) * uEye.xy * far, -far) + uAt, d = (w - vAt.xyz) / vAt.w;
     float off = length(d);
     vec4 surface = texelFetch(tSurface, px, 0);
-    if (off >= 1.0 || w.y < uSea || surface.z > 1.5) discard;
+    if (off >= 1.0 || w.y < uSea || ashore(w.xz).y > 0.0 || surface.z > 1.5) discard;
     // How far out it is, along the surface more than off it: so a wall some way
     // from the blast has the middle of the mark and its rays, not a dim edge.
     vec3 n = uWorld * unfold(surface.xy);
@@ -63,7 +64,7 @@ export function createMarks(scene, sea) {
   // Only the far side of the box, and of that only what lies behind something
   // solid: what is before the box, or has nothing in it, costs nothing.
   const material = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, uniforms: { ...PLACE, tNoise: { value: BILLOWS() }, uSea: { value: sea === undefined ? -1e9 : sea + 0.4 } }, vertexShader: VERT, fragmentShader: FRAG,
+    glslVersion: THREE.GLSL3, uniforms: { ...PLACE, ...EDGE, tNoise: { value: BILLOWS() }, uSea: { value: sea === undefined ? -1e9 : sea + 0.4 } }, vertexShader: VERT, fragmentShader: FRAG,
     transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.BackSide, depthFunc: THREE.GreaterEqualDepth, toneMapped: false, fog: false,
   });
   material.userData.under = true;

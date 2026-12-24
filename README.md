@@ -581,7 +581,11 @@ version. The comment at the top of the file has the rest.
 | `src/art/world.js` | Sky, planet, the path's lines of light, obstacles and their textures, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/station.js` | Stage 1's station: the hull's floor, walls and roof, the spine, docks and ships, towers, tanks, cranes, masts and ribs that stand on it, and the plates in three sizes that its one material draws |
 | `src/art/edges.js` | The lines of light along the edges of a box (obstacles, cover), made of strips that are never thinner than a couple of pixels |
-| `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
+| `src/art/coast.js` | Stage 2's place: where the jungle's trees and undergrowth stand, the trench through it, the beach, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the sun through the trees, the felled tree and the barrage |
+| `src/art/forest.js` | How stage 2's crowns and undergrowth are drawn: a crown's body, the leaf cards over it, chosen for each picture by how far off it is, the plants, and the wind in them |
+| `src/art/leaves.js` | The leaves, painted in code: sprays cut out for the cards, leaves that tile for a crown's body, and the forest from above for land far off |
+| `src/art/shore.js` | Stage 2's sea and its edge: the open water, the waves that break and run up the sand, the foam, the wet strip, the ripples and the stones |
+| `src/art/plumes.js` | The smoke that stands over stage 2's beachhead |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
 | `src/art/space.js` | Stage 4's place: where its ships stand and what flies between them, fighters round the way, the edge shown where the mech nears it, the batteries' guns and fire, the breach's plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
