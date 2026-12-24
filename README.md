@@ -183,7 +183,8 @@ The scene's own bar names the controls of the device in hand.
 - **An options menu** (O, from any card): how good the picture is (Auto, Low,
   Medium, High, Ultra; Auto is what suits the device), how much of the story
   is told, and whether a cutscene's lines wait or move on by themselves. A
-  choice works at once, over whatever is behind the menu, and is kept.
+  choice works at once, over whatever is behind the menu, and is kept. Beside
+  the way back are the credits, once the game has been finished.
   Within a quality the game still draws a little smaller by itself if frames
   come late. `?gfx=low` (or `medium`, `high`, `ultra`) fixes one, at its full
   size, for trying it out.
@@ -385,7 +386,7 @@ The scene's own bar names the controls of the device in hand.
   drops into the floor; a claw stands every beam. Below a third the beam
   comes twice. Destroyed, it drops down the well, and the mech turns and
   flies itself out the way it came in: the stage is clear once it has gone,
-  and the game ends on the last picture.
+  and the game ends on the last picture and the credits.
 - **Stage 6, Starfall,** the last: out of a drop ship's launch chute and
   down at the planet, nose first, on a path stood on end. Through the burn,
   where speed is heat (a gauge fills above 1.0x, and full costs a hull) and
@@ -400,7 +401,13 @@ The scene's own bar names the controls of the device in hand.
   game ends on the last picture: the plateau by night and the whole sky full
   of falling stars, the asteroid burning up, with the mech's light coming
   home among them. After nine seconds (or a press, after two and a half) the
-  result comes up at the side, and the stars go on falling behind it.
+  credits roll at the side of it, and then the result comes up there, and the
+  stars go on falling behind it.
+- **The credits:** the title, the cast, the six stages and what the game is
+  made with, up the side of the last picture in 30 to 60 seconds, whatever the
+  window. They are skipped as a cutscene is, and come up each time the game's
+  end is reached, but not in practice. Once it has been reached they can be
+  seen again from the options.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -516,8 +523,13 @@ player's (next, skip, a control held as a scene begins); that the test
 pilot's clear of each stage makes every scene's and fight line's moment and
 that every line is really said in it; that every camera stands inside the
 arena and out of its cover; that every scene ends on the pose the simulation
-has; and that a run with its scenes played is the same run as one without. It
-cannot see the picture or hear the sound: look at those in the browser.
+has; and that a run with its scenes played is the same run as one without. And
+the credits: that they name the cast, the stages and the libraries the page
+loads, take their 30 to 60 seconds in any window and move evenly in it, and,
+with the page itself run to the game's end (`tools/check/page_kit.mjs`), that
+they come between the last picture and the result, can be skipped, and change
+neither the result nor the save. It cannot see the picture or hear the sound:
+look at those in the browser.
 
 ```bash
 node tools/pictures.mjs
@@ -571,6 +583,7 @@ version. The comment at the top of the file has the rest.
 | `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
+| `src/credits.js` | The credits: what they say, as data (`MAKER` is who the game is by, and nothing is shown while it is empty), and how they roll; no three.js or DOM |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
@@ -648,12 +661,12 @@ version. The comment at the top of the file has the rest.
 | `src/input.js` | Keyboard, gamepad and touch read into one set of controls, and which device is in use |
 | `src/controls.js` | What each control is called on each device, and whose gamepad it is; no DOM |
 | `src/touch.js` | The touch screen's stick and buttons |
-| `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / options / briefing / pause / result / hangar cards, the radio's strip, and a cutscene's bars and box |
+| `src/hud.js` | The HUD, its pop-ups, the start screen, the stage menu / options / briefing / pause / result / hangar cards, the radio's strip, a cutscene's bars and box, and the credits |
 | `src/audio.js` | Synthesised sound: the audio's context, the master everything plays into, with a limiter after it, and the story's lines (Helm's voice, the radio's click) |
 | `src/sfx.js` | Every sound effect, synthesised: a kit of layers (pitched, FM, noise in four kinds, overdrive, two rooms made in code) and of instruments built from them (`boom()`, `thud()`, `clang()`, `shot()`, `zap()`, `whoosh()`, `whine()`...), what each event plays (`SOUNDS`), the two sounds that last, and one of each to be heard by (`SAMPLES`). Levels are `SOUND` in `config.js` |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
 | `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
-| `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, the story's telling (the radio stepped, a scene's mode beside pause), and at the end of the game the last picture before the result |
+| `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, the story's telling (the radio stepped, a scene's mode beside pause), and at the end of the game the last picture and the credits before the result |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own, and a button for every sound effect |
 | `assets/ui/title.jpg` | The start screen's picture. `assets/ui/src/title_original.jpg` is the picture as it was generated, before its baked-in prompt, credit line and version number were painted out |
@@ -672,7 +685,7 @@ version. The comment at the top of the file has the rest.
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), the poses a cutscene gives it (`POSES`, `pose()`), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | Runs the headless checks: the list of areas, all of them or those named, several at a time |
-| `tools/check/` | The checks themselves, a file for each area; `kit.mjs` is what they share, `plaza_kit.mjs` what the walker's three share |
+| `tools/check/` | The checks themselves, a file for each area; `kit.mjs` is what they share, `plaza_kit.mjs` what the walker's three share, `page_kit.mjs` the page itself (`src/main.js`) run without a browser |
 | `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's two areas (`story`, `scenes`), run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
 | `tools/pictures.mjs` | Photographs the same moments of every stage before a change and after it, side by side, and times them |
 | `tools/story.mjs` | Prints the script in the order the game says it |

@@ -27,7 +27,8 @@ paths:
   up the way in, and the stage is clear once it is `CRAB_OUT` past the wall.
 - The game ends with stage 6 (`ending` in its definition): once it is clear,
   the last picture, which is drawing only. `main.js` holds the result back
-  (`mode` `'ending'`, `END_CARD`, `END_SKIP`), `render.js` fades into it and
+  (`mode` `'ending'`, `END_CARD`, `END_SKIP`, and then `'credits'`, which are
+  in `story.md`), `render.js` fades into it and
   draws nothing but the dish's place, which `src/art/dish.js` draws by night,
   and the falling stars, the trains and the mech's light coming home are
   `src/art/ending.js`, which also says where the camera stands (`VIEW`).

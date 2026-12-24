@@ -28,6 +28,7 @@ import { tooFar } from './body.js';
 import { online } from './power.js';
 import { SLOTS, nextMark, rank } from './parts.js';
 import { CAST, ORDERS } from './story.js';
+import { credits } from './credits.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -210,6 +211,7 @@ export function createHud(stage) {
     orders: $('orders'), log: $('log'), comms: $('comms'), commsWho: $('commsWho'), commsText: $('commsText'),
     show: $('show'), showCaption: $('showCaption'), showStage: $('showStage'), showPlace: $('showPlace'), showBox: $('showBox'), showWho: $('showWho'),
     showUp: $('showUp'), showRest: $('showRest'), showNext: $('showNext'), showKeys: $('showKeys'), showSkip: $('showSkip'), showRing: $('showRingFill'), showSkipBtn: $('showSkipBtn'),
+    credits: $('credits'), creditsView: $('creditsView'), creditsText: $('creditsText'), creditsSkip: $('creditsSkip'), creditsRing: $('creditsRingFill'), creditsSkipBtn: $('creditsSkipBtn'),
   };
   // Enough pips for the best frame and shield; the ones not fitted stay hidden.
   for (let i = 0; i < CFG.HULL + Math.max(...CFG.FRAME_HULL); i++) el.hull.appendChild(document.createElement('i'));
@@ -477,6 +479,42 @@ export function createHud(stage) {
     set('showSkip', names ? (show.seen ? names.sceneSkipSeen : names.sceneSkip) : '', (v) => { el.showSkip.textContent = v; });
     set('showRing', show.seen ? 0 : Math.round(show.skip * 100), (v) => { el.showRing.style.strokeDasharray = `${v} 100`; });
   }
+  // The credits, while they roll (credits.js); null: they are not up. Their
+  // words are laid out as they come up, and then only moved.
+  let rolling = null;
+  function creditsRoll(roll) {
+    if (roll && roll !== rolling) creditsList();
+    rolling = roll;
+    set('creditsOn', !!roll, (v) => { el.credits.classList.toggle('on', v); el.comms.classList.toggle('over', v); });
+    if (!roll) return;
+    set('creditsY', roll.y, (v) => { el.creditsText.style.transform = `translate3d(0, ${-v}px, 0)`; });
+    set('creditsSkip', names ? names.sceneSkip : '', (v) => { el.creditsSkip.textContent = v; });
+    set('creditsRing', Math.round(roll.skip * 100), (v) => { el.creditsRing.style.strokeDasharray = `${v} 100`; });
+  }
+  function creditsList() {
+    el.creditsText.textContent = '';
+    delete last.creditsSize;
+    const add = (parent, tag, cls, text = '') => { const node = parent.appendChild(document.createElement(tag)); node.className = cls; node.textContent = text; return node; };
+    for (const part of credits()) {
+      const box = add(el.creditsText, 'section', part.kind);
+      add(box, 'h2', '', part.heading);
+      for (const row of part.rows) {
+        const p = add(box, 'p', row.lead ? 'led' : '');
+        if (row.lead) add(p, 'b', row.tone ? `tone-${row.tone}` : '', row.lead);
+        if (row.name) add(p, 'span', 'name', row.name);
+        if (row.note) add(p, 'span', 'note', row.note);
+      }
+    }
+  }
+  // How high the credits' window and their words are, and the screen's dots to
+  // a pixel, for fitRoll(): measured again only when the page changes size.
+  let creditsAre = null;
+  function creditsSize() {
+    set('creditsSize', `${window.innerWidth} ${window.innerHeight} ${window.devicePixelRatio}`, () => {
+      creditsAre = { view: el.creditsView.clientHeight, text: el.creditsText.offsetHeight, dots: window.devicePixelRatio || 1 };
+    });
+    return creditsAre;
+  }
   // The pause card's log: the last few lines the radio said (comms.log).
   function logList(lines) {
     el.log.textContent = '';
@@ -574,7 +612,7 @@ export function createHud(stage) {
   // The cards' own buttons: { resume, restart, hangar, stages, options } for a
   // touch screen; and pick(i) for a row of the hangar's list, choose(n) for a
   // stage, and setOption(i, choice) and back() for the options, which a mouse can press too.
-  let pick = () => {}, choose = () => {}, setOption = () => {}, back = () => {};
+  let pick = () => {}, choose = () => {}, setOption = () => {}, back = () => {}, openCredits = () => {};
   function actions(handlers) {
     el.resume.addEventListener('click', () => handlers.resume());
     el.restart.addEventListener('click', () => handlers.restart());
@@ -585,9 +623,12 @@ export function createHud(stage) {
     el.toOptions.addEventListener('click', () => handlers.options());
     for (const b of [el.toHangar, el.toStages, el.toOptions]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
     // A cutscene's Skip button, on a touch screen: a touch on it is not a tap for the next line.
-    el.showSkipBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    el.showSkipBtn.addEventListener('click', () => handlers.skip());
-    pick = handlers.pick; choose = handlers.choose; setOption = handlers.setOption; back = handlers.back;
+    // Nor on the credits' own.
+    for (const b of [el.showSkipBtn, el.creditsSkipBtn]) {
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      b.addEventListener('click', () => handlers.skip());
+    }
+    pick = handlers.pick; choose = handlers.choose; setOption = handlers.setOption; back = handlers.back; openCredits = handlers.credits;
   }
 
   // The hangar's list: a row for each slot, then the way out. A row shows the
@@ -652,8 +693,10 @@ export function createHud(stage) {
   }
 
   // The options: a row for each (OPTIONS in save.js) with all it can be side by
-  // side, and the way back. more: { options, save, cursor (the row chosen), drawn
-  // (the tier the picture has now, by name) }.
+  // side, and the way back; beside that the credits, once the game has been
+  // finished. more: { options, save, cursor (the row chosen: the way back comes
+  // after the last, and then the credits), drawn (the tier the picture has now,
+  // by name), credits (whether they are there) }.
   function optionsList(more) {
     el.options.textContent = '';
     const add = (parent, tag, cls, text = '') => { const node = parent.appendChild(document.createElement(tag)); node.className = cls; node.textContent = text; return node; };
@@ -670,17 +713,23 @@ export function createHud(stage) {
       }
       add(li, 'span', 'does', o.does[at] + (o.id === 'graphics' && more.drawn !== at ? ` Now: ${more.drawn}.` : ''));
     });
-    const out = add(add(el.options, 'li', ''), 'button', `part go${more.cursor === more.options.length ? ' sel' : ''}`);
-    out.type = 'button';
-    add(out, 'span', 'slot', 'Back');
-    out.addEventListener('click', () => back());
+    const foot = add(el.options, 'li', 'ways');
+    const way = (i, name, go) => {
+      const b = add(foot, 'button', `part go${more.cursor === more.options.length + i ? ' sel' : ''}`);
+      b.type = 'button';
+      add(b, 'span', 'slot', name);
+      b.addEventListener('click', () => go());
+    };
+    way(0, 'Back', back);
+    if (more.credits) way(1, 'Credits', openCredits);
   }
 
-  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | 'options' | 'ending' | null (hidden)
+  // kind: 'loading' | 'failed' | 'splash' | 'title' | 'pause' | 'dead' | 'clear' | 'hangar' | 'stages' | 'options' | 'ending' | 'credits' | null (hidden)
   // The first three are the start screen: the title picture with a line under
   // it. 'title' is the launch briefing, with the controls, over the level.
   // 'ending' is the last picture by itself, with no card and no HUD; the
   // result that comes up after it is at the side, and the picture goes on.
+  // 'credits' is no card either: creditsRoll() has them.
   // more: for 'title', { threat }; for 'pause', { log } (what the radio last
   // said: comms.js); for a result, { payout, salvage } (what the
   // run paid and what is banked) and opened (the name of the stage that clearing
@@ -690,8 +739,8 @@ export function createHud(stage) {
     shown = kind; shownSim = sim; shownMore = more;
     const splash = kind === 'loading' || kind === 'failed' || kind === 'splash';
     el.splash.classList.toggle('off', !splash);
-    const end = kind === 'ending' || (kind === 'clear' && stage.ending);
-    el.overlay.hidden = !kind || splash || kind === 'ending';
+    const bare = kind === 'ending' || kind === 'credits', end = bare || (kind === 'clear' && stage.ending);
+    el.overlay.hidden = !kind || splash || bare;
     el.hud.classList.toggle('off', splash || end || kind === 'title' || kind === 'hangar' || kind === 'stages' || kind === 'options');
     if (splash) {
       el.splashPrompt.hidden = kind === 'failed';
@@ -701,7 +750,7 @@ export function createHud(stage) {
       el.splashNote.textContent = kind === 'failed' ? 'The models did not load. Run it with python3 tools/serve.py.' : '';
       return;
     }
-    if (!kind || kind === 'ending') return;
+    if (!kind || bare) return;
     foe = foeOf(sim);
     const front = kind === 'title', over = kind === 'dead' || kind === 'clear', hangar = kind === 'hangar', stages = kind === 'stages', options = kind === 'options';
     const threat = more && more.threat ? ` · Threat ${more.threat}` : '';
@@ -787,5 +836,5 @@ export function createHud(stage) {
   // The hangar's camera puts the mech there.
   function clear() { return Math.max(0, $('card').getBoundingClientRect().left / window.innerWidth); }
 
-  return { update, consume, reset, flash, card, controls, actions, clear, stageColumns, refuse, comms, scene, red };
+  return { update, consume, reset, flash, card, controls, actions, clear, stageColumns, refuse, comms, scene, credits: creditsRoll, creditsSize, red };
 }

@@ -10,6 +10,7 @@ import { CFG } from '../src/config.js';
 import { makeStage, PATHS } from '../src/stage.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
 import { CAST, LIMITS, ORDERS, CALLS, SCENES, SEQUENCE, LINE_TIME, lineTime } from '../src/story.js';
+import { credits } from '../src/credits.js';
 import { ok, root } from './check/kit.mjs';
 
 const STAGES = [1, 2, 3, 4, 5, 6];
@@ -144,6 +145,8 @@ function checkStory() {
   const caps = controlCaps().filter((k) => !ORDINARY.includes(k));
   const named = lines.flatMap((l) => caps.filter((k) => names(l.text, k)).map((k) => `${l.id}: '${k}'`));
   ok('story: no line names a control on any device', named.length === 0, named.join(', '));
+  const rolled = credits().flatMap((q) => [q.heading, ...q.rows.flatMap((r) => [r.lead, r.name, r.note])]).filter(Boolean);
+  ok('story: ...nor do the credits', !rolled.some((text) => caps.some((k) => names(text, k))));
   ok("story: ...and the caps let through as ordinary words are caps", ORDINARY.every((k) => controlCaps().includes(k)));
   ok('story: ...the rule sees a cap of each kind', names('Hold Shift.', 'Shift') && names('Press LB', 'LB') && names('tap ▲', '▲') && !names('Shifty', 'Shift') && !names('A line', 'A'));
 

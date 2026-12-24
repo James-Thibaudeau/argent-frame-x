@@ -607,11 +607,11 @@ when the mech has gone. (The mech leaves by the way in, and the last picture
 follows; see In detail.)
 
 - It is not flown. Stage 4 has the escape; this is the ending.
-- The result comes up over the last picture, at the side, and the stars go on
-  falling behind it.
-- What follows it, credits or more, is open, and so is whether the rival
-  is seen again. (Proposed in `docs/plan/story.md`: five lines on the radio
-  over the last picture, the last two the rival's and the pilot's.)
+- The credits roll over the last picture, at the side, then the result comes up
+  there, and the stars go on falling behind it.
+- Whether the rival is seen again is open. (Proposed in `docs/plan/story.md`:
+  five lines on the radio over the last picture, the last two the rival's and
+  the pilot's.)
 
 ## A mech lost
 
@@ -820,5 +820,6 @@ every second or two a fireball, which breaks up, flares, lights the plateau
 and leaves a train hanging. A while in, one light does not burn out: blue,
 slowing as it comes down over the peaks, the mech coming home. It is drawing
 only: the stage is clear when it starts. It is up by itself for nine seconds
-(a press brings the result sooner, after two and a half), and then the result
-comes up at the side over it, and it goes on.
+(a press ends that sooner, after two and a half), and then the credits roll at
+the side over it (`docs/plan/story.md`, The credits), the result comes up
+there, and it goes on.
