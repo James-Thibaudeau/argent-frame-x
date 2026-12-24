@@ -31,6 +31,8 @@ import * as THREE from 'three';
 import { bladePose } from '../blade.js';
 import { FRONT, TALL, NOISE, seeded, canvas, paintFronts, paintPaving, paintStone, makeRain } from './plaza.js';
 import { FINE, RAY_HEAD, RAY_VERT, ROOMS, glazed, frontRooms, frontTables, tellFine } from './rooms.js';
+import { HUNG, RINGS, makeSplashes, signTable } from './puddles.js';
+import { makeSteam } from './steam.js';
 import { Towers, windowMaterial, PUNCHED, GLASS, FLATS, BANDS } from './towers.js';
 
 const TAU = Math.PI * 2;
@@ -73,7 +75,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   const roofed = (s) => stage.sectionValue(s, 'roof') > 0.5;
   const lookOf = (q) => q.look || (q.kind === 'tunnel' ? 'underpass' : 'street');
   const lookAt = (s) => lookOf(stage.sections[stage.sectionIndex(s)]);
-  const rnd = seeded(5150);
+  const rnd = seeded(5150), also = seeded(5151);        // also: for what must not change where the rest stands
   const group = new THREE.Group();
   scene.add(group);
 
@@ -115,6 +117,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
       float cell = floor(s / 31.0 + side * 0.5), mid = (cell + 0.5 - side * 0.5) * 31.0 + (pzHash(vec2(cell, side + 2.0)) - 0.5) * 24.0;
       return min(1.0, step(mid, uCut.x) + step(uCut.y, mid) * step(mid, uCut.z));
     }`;
+  // Whether what hangs at s has: signs, lamps, and the light they throw.
+  const ON = 'float ctOn(float s) { return min(1.0, step(s, uCut.x) + step(uCut.y, s) * step(s, uCut.z)); }';
   const texture = (c, srgb = true) => {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -189,7 +193,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   // --- The fronts: one long picture down each side, the same way up and the same
   // size as round the plaza, so that the wet street can look up in it.
   const uOf = (s, side) => (side > 0 ? 0.37 - s / ROUND : s / ROUND + 0.02);
-  const N0 = [0, 0, 0];
+  const N0 = [0, 0, 0], signs = [], awnings = [], vents = { [-1]: [], 1: [] };
   for (const [a, b] of spans.street) {
     const last = Math.min(b, END);
     for (const side of [-1, 1]) {
@@ -215,8 +219,19 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
           const where = s + 8 + rnd() * 18, h = 7 + rnd() * 9, b0 = y + 12 + rnd() * 12, col = pick(SIGNS);
           stone(side, where - 0.35, where + 0.35, x, x - side * 3.4, b0, b0 + h, DARK);
           for (let j = 0; j < Math.floor(h / 2.6); j++) lamp(side, where - 0.42, where + 0.42, x - side * 0.6, x - side * 3, b0 + 0.6 + j * 2.6, b0 + 2.5 + j * 2.6, col.map((v) => v * (0.35 + 0.4 * rnd())));
+          signs.push({ s: where, side, y0: b0 - y, y1: b0 + h - y, col: col.map((v) => v * 0.55) });
+          disc(at(where).pool, where, x - side * 2.4, 10, col.map((v) => v * 0.075));      // and what it throws on the pavement under it
         }
-        if (rnd() < 0.5) { const where = s + 6 + rnd() * 16; stone(side, where - 4, where + 4, x, x - side * 2.6, y + 5.6, y + 5.9, STEEL); lamp(side, where - 3.9, where + 3.9, x - side * 2.6, x - side * 2.66, y + 5.6, y + 5.85, COOL); }
+        if (rnd() < 0.5) { const where = s + 6 + rnd() * 16; awnings.push([where, side]); stone(side, where - 4, where + 4, x, x - side * 2.6, y + 5.6, y + 5.9, STEEL); lamp(side, where - 3.9, where + 3.9, x - side * 2.6, x - side * 2.66, y + 5.6, y + 5.85, COOL); }
+      }
+      // Grates in the pavement, with steam coming up out of them, in the light of
+      // the shops and of whichever sign is near.
+      for (let s = a + 26 + also() * 20; s < last - 16; s += 38 + also() * 46) {
+        if (awnings.some(([w, of]) => of === side && Math.abs(w - s) < 6.5)) continue;
+        const x = side * (wallX(s) + 2.1), y = street(s), near = signs.find((q) => q.side === side && Math.abs(q.s - s) < 16);
+        stone(side, s - 1.5, s + 1.5, x - 0.75, x + 0.75, y, y + 0.05, DARK);
+        for (let k = -6; k <= 6; k++) stone(side, s + k * 0.22 - 0.05, s + k * 0.22 + 0.05, x - 0.65, x + 0.65, y + 0.05, y + 0.1, STEEL);
+        vents[side].push({ at: P(s, x, y), on: [s, side], col: near ? near.col.map((v, i) => 0.14 * v + [0.075, 0.068, 0.058][i]) : [0.13, 0.12, 0.105] });
       }
       // Over the fronts, the towers behind them: taller and closer together in
       // the avenue, and in their windows the city's light.
@@ -581,28 +596,34 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   seenTex.wrapT = THREE.ClampToEdgeWrapping;
   const paving = paintPaving();
   const roadMat = new THREE.MeshStandardMaterial({ map: texture(paving.map), normalMap: texture(paving.normal, false), normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.45, metalness: 0.05, color: 0x8d929c });
-  const roadU = { uSeen: { value: seenTex }, uFire: { value: new THREE.Vector4() } };
+  const roadU = { ...signTable(signs, R0, END), uFine: FINE, uSeen: { value: seenTex }, uFire: { value: new THREE.Vector4() } };
   roadMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, roadU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aAt; varying vec4 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uSeen; uniform float uTime; uniform vec3 uEye; varying vec4 vAt;
+        uniform sampler2D uSeen; uniform float uTime, uFine; uniform vec3 uEye; varying vec4 vAt;
         ${NOISE}
         ${LIT}
-        float ctWet;`)
+        ${ON}
+        ${RINGS}
+        ${HUNG}
+        float ctWet; vec2 ctLean;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         ctWet = smoothstep(0.4, 0.6, pzFbm(vAt.xy * 0.07));                  // where the water stands
         diffuseColor.rgb *= (1.0 - 0.45 * ctWet) * (0.75 + 0.5 * pzFbm(vAt.xy * 0.02 + 5.0));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.6, 0.34, ctWet);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, ctWet * 0.9));')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, ctWet * 0.9));
+        ctLean = vAt.w > 0.01 ? ctRings(vAt.xy, uTime, length(fwidth(vAt.xy))) * mix(0.02, 0.07, ctWet) * vAt.w : vec2(0.0);      // the rain's rings
+        normal = normalize(normal + (tbn[0] * ctLean.x + tbn[1] * ctLean.y) * 1.5);`)
       // A light low ahead is a sheen on the wet street, not a hole burnt in the picture.
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular /= 1.0 + 5.0 * max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.b);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vAt.w > 0.01) {
           // In the street's own terms: x across it, y up, z along it. The eye is in them too.
           vec3 view = normalize(vec3(vAt.x - uEye.x, -uEye.y, vAt.y - uEye.z));
-          vec2 lean = (vec2(pzNoise(vAt.xy * 1.7), pzNoise(vAt.yx * 1.7 + 9.0)) - 0.5) * mix(0.11, 0.014, ctWet);
+          vec2 lean = (vec2(pzNoise(vAt.xy * 1.7), pzNoise(vAt.yx * 1.7 + 9.0)) - 0.5) * mix(0.11, 0.014, ctWet) + ctLean;
           vec3 off = reflect(view, normalize(vec3(lean.x, 1.0, lean.y)));
           float side = off.x < 0.0 ? -1.0 : 1.0, run = (side * vAt.z - vAt.x) / (abs(off.x) < 0.002 ? side * 0.002 : off.x);
           float high = off.y * run / ${TALL.toFixed(1)}, hit = vAt.y + off.z * run;
@@ -613,6 +634,8 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
           got *= step(high, 1.0) / 4.6;
           float graze = 1.0 - max(-view.y, 0.0), shine = mix(0.05, 1.0, graze * graze * graze) * mix(0.28, 0.95, ctWet);
           totalEmissiveRadiance += got * 1.15 * ctLit(hit, side) * shine * vAt.w;
+          vec2 from; vec3 hung = ctHung(vAt.xy, vAt.z, uEye, lean, ctWet, from);
+          totalEmissiveRadiance += hung * ctOn(from.x) * mix(0.35, 1.0, graze * graze) * mix(0.3, 1.0, ctWet) * vAt.w;
         }`);
   };
 
@@ -652,6 +675,20 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
   const rainU = { uGrid: { value: 1 }, uTime: shared.uTime, uEye: { value: new THREE.Vector3() } };
   const rain = makeRain(rainU, level, rnd), open = rain.material.uniforms.uOpen.value;
   rain.renderOrder = 4; group.add(rain);
+  // What it does where it lands: on the street, round about the mech.
+  let mechAt = 0;
+  const splashes = makeSplashes((v) => {
+    const r = also(), s = mechAt - 5 + 46 * Math.pow(r, 1.2);
+    if (underRoofs(s) || roofed(s) || s > END) return false;
+    world(s, (also() * 2 - 1) * front(s), street(s) + 0.04, v);
+    return true;
+  }, also);
+  group.add(splashes);
+  for (const side of [-1, 1]) {
+    if (!vents[side].length) continue;
+    const m = makeSteam(vents[side], { uTime: shared.uTime, uCut: shared.uCut }, NOISE, `uniform vec3 uCut; ${ON} float steamLit(vec2 on) { return ctOn(on.x); }`);
+    group.add(m); if (side > 0) right.push(m);
+  }
   // None falls in a tunnel: it falls only on the far side of the nearer mouth.
   function shelter(s) {
     const near = spans.tunnel.find(([a, b]) => s > a - 400 && s < b + 400);
@@ -751,6 +788,7 @@ export function buildCity({ scene, stage, renderer, lights, tools, Mass, floorY,
     lit = lerp(lit, (on(p.s + 10) + on(p.s + 60) + on(p.s + 130)) / 3, ease(dt > 0 ? 5 : 1e3, dt || 1));
     rainU.uGrid.value = lit; rainU.uEye.value.copy(camera.position);
     shelter(p.s);
+    mechAt = p.s; splashes.visible = !underRoofs(p.s + 60); if (splashes.visible) splashes.fall(dt, lit);
 
     // The eye, in the street's terms.
     placeAt(p.s, 0, street(p.s), M); M.extractBasis(X, Y, Z);
