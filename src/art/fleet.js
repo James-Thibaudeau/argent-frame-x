@@ -245,11 +245,13 @@ export function buildFleet({ placeAt, P }) {
     const m = new THREE.Mesh(g, plumeMat); m.frustumCulled = false; m.name = 'plumes'; m.renderOrder = 1;
     return m;
   };
-  // For what is not one of these ships but is built like them, in a heap (H) of its own, the plume of its engine going in `list`.
+  // For what is not one of these ships but is built like them, in a heap (H) of
+  // its own: dir is which way along the way its stern looks, and the plumes of
+  // its engines go in `list`.
   const yard = {
     paints: (team, cell) => paints(SIDES[team], cell), turret,
-    cone: (H, C, s, x, y, r) => cone(H, C, s, x, y, r, -1, 14),
-    fire: (H, C, s, x, y, r, long, team, list) => fire(H, C, s, x, y, r, -1, long, team, list),
+    cone: (H, C, s, x, y, r, dir) => cone(H, C, s, x, y, r, dir, r > 30 ? 24 : 14),
+    fire,
   };
 
   // Everything there is, made into meshes; nothing is added after.

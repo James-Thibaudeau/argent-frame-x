@@ -169,8 +169,8 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
       const W = XI * 0.97;
       H.block(a - HOUSE, a + 1, -W, W, -21, 1, C.hull, { front: null, top: C.deck, under: C.low });
       H.block(a - HOUSE - 0.4, a - HOUSE, -W, W, 1.6, 2.4, C.trim); H.block(a - 0.9, a, -W, W, 5, 16.5, C.ports, { front: null }); H.block(a - 1.4, a, -W, W, -29, -22, C.works, { front: null });
-      for (const [x, y, r] of ENGINES) { yard.cone(H, C, a - HOUSE - 2, x, y, r); yard.fire(H, C, a - HOUSE - 2, x, y, r, 150, 'theirs', burning); }
-      for (const sd of [-1, 1]) for (const [x, y, r] of OUT) yard.fire(H, C, a - 5, sd * x, y, r, 70, 'theirs', burning);
+      for (const [x, y, r] of ENGINES) { yard.cone(H, C, a - HOUSE - 2, x, y, r, -1); yard.fire(H, C, a - HOUSE - 2, x, y, r, -1, 150, 'theirs', burning); }
+      for (const sd of [-1, 1]) for (const [x, y, r] of OUT) yard.fire(H, C, a - 5, sd * x, y, r, -1, 70, 'theirs', burning);
       grp.add(fleet.flames(burning));
     }
     const mesh = H.mesh(outer); grp.add(mesh);
@@ -209,7 +209,7 @@ export function buildWreck({ scene, stage, tools, Mass, corners, solidMat, glowM
       const s = lerp(a + 3, b - 3, rnd()), y = DECKS[1 + Math.floor(rnd() * 5)] - 0.3, d = -1 - rnd() * 2, l = 2 + rnd() * 5;
       H.bar(put(s, y, 1), put(s + rnd(), y - 0.4, d), 0.16, C.steel); H.bar(put(s + rnd(), y - 0.4, d), put(s + (rnd() - 0.5) * 3, y - l, d - rnd()), 0.16, C.gun);
     }
-    if (k === 0) for (const [x, y, r] of OUT) yard.cone(H, C, a - 5, X(x), y, r);         // its engines, dead once it has gone
+    if (k === 0) for (const [x, y, r] of OUT) yard.cone(H, C, a - 5, X(x), y, r, -1);         // its engines, dead once it has gone
     for (let i = 0; i < 3; i++) fires.push({ s: a + 6 + rnd() * (L - 12), y: DECKS[1 + Math.floor(rnd() * 4)] + 1.4, size: 0.8 + rnd() * 0.8 });
     for (const f of fires) { const q = put(f.s, f.y, 1.5); f.x = q[1]; f.y = q[2]; }
     const grp = new THREE.Group();

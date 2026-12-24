@@ -24,6 +24,10 @@ How big it all is, settled:
   hold pipes, guns and hangars. Nothing near the way stands out past the belt,
   because the camera is there; and nothing stands on the deck just before the
   hole, whose frame must show whole.
+- The flagship's stern has the same depth as its face, in much darker paint,
+  because the sun rises straight on to it and the two mechs must stand out
+  against it. Nothing of it stands in the bay's mouth, and its engines burn
+  until it goes up.
 - The cruiser blown apart is one of theirs, of the same make: whole, then two
   sides torn open on their decks and rooms. A chunk in the way is a piece of
   its hull with rooms in it, a plate a piece of its armour. Edges just torn

@@ -52,7 +52,7 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
   const { P } = tools, group = new THREE.Group(), near = armourMaterial({ casts: true }), far = armourMaterial();
   let seed = 9173;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const heaps = [], heap = (mat = far) => { const H = new Armour(P); heaps.push([H, mat]); return H; };
+  const heaps = [], heap = (mat = far, at = P) => { const H = new Armour(at); heaps.push([H, mat]); return H; };
   const look = (col, style = PLATE, power = 0, cell = 1.2, n = Math.floor(rnd() * 200)) => ({ col, style, seed: n, cell, power });
   const dim = (col, k) => col.map((v) => v * k);
   const paint = () => ({
@@ -215,10 +215,11 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
   // and machines in them. at(x, y): how far along it is there. keep(x0, x1,
   // y0, y1): false for a plate that must not be there; red(x): where it is
   // painted; piers: [x, half its width, how far it stands out] of what holds it up.
-  // bare: there is a wall behind it already.
+  // bare: there is a wall behind it already. coat: its paint;
+  // shine: how bright its trenches are.
   const face = dim(HULL, 0.68);
-  const front = (H, at, x0, x1, y0, y1, { keep = () => true, decks = [], cuts = [], tall: TALL = 11, long = 52, piers = [], red = () => false, bare = false } = {}) => {
-    const plain = look(face), trim = look(dim(TRIM, 0.8)), rooms = look(face, PORTS, 1.7), back = look(dim(HULL, 0.5)), glow = look(dim(HULL, 0.9), LIT, 7, 0.5), p = (X, Y, k = 0) => [at(X, Y) - k, X, Y];
+  const front = (H, at, x0, x1, y0, y1, { keep = () => true, decks = [], cuts = [], tall: TALL = 11, long = 52, piers = [], red = () => false, bare = false, coat = face, shine = 7 } = {}) => {
+    const plain = look(coat), trim = look(dim(TRIM, 0.8)), rooms = look(coat, PORTS, 1.7), back = look(dim(coat, 0.74)), glow = look(dim(coat, 1.32), LIT, shine, 0.5), p = (X, Y, k = 0) => [at(X, Y) - k, X, Y];
     const IN = 13;
     for (let y = y0; y < y1 - 4;) {
       const cut = cuts.find((q) => q > y - 0.1 && q < y1 - TALL), h = cut !== undefined && cut < y + 0.1 ? TALL : Math.min(y1 - y, 14 + rnd() * 16, cut !== undefined ? cut - y : 99), Y = y + h;
@@ -293,7 +294,7 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
     }
     // Behind it, the hull round the channel the decks, the hall and the spine are in.
     const HULLS = heap(near);
-    for (const [x0, x1, y0, y1] of [[-CORE.x, -CHANNEL.x, CHANNEL.lo, CHANNEL.hi], [CHANNEL.x, CORE.x, CHANNEL.lo, CHANNEL.hi], [-CORE.x, CORE.x, CHANNEL.hi, CORE.hi], [-CORE.x, CORE.x, CORE.lo, CHANNEL.lo]]) HULLS.block(F1, m - 4, x0, x1, y0, y1, C.hull);
+    for (const [x0, x1, y0, y1] of [[-CORE.x, -CHANNEL.x, CHANNEL.lo, CHANNEL.hi], [CHANNEL.x, CORE.x, CHANNEL.lo, CHANNEL.hi], [-CORE.x, CORE.x, CHANNEL.hi, CORE.hi], [-CORE.x, CORE.x, CORE.lo, CHANNEL.lo]]) HULLS.block(F1, m - 16, x0, x1, y0, y1, C.hull);
     const decks = [-196, -150, -104, -58, 8, 66, 92, 126], cuts = [26, 104], piers = (side) => [[POINT + 6, 6, 5], [150, 9, 12], [CORE.x - 8, 8, 6]].map(([x, w, d]) => [side * x, w, d]), stripe = (x) => Math.abs(Math.abs(x) - 214) < 14;
     front(FACE, vAt, -CORE.x, -POINT, CORE.lo, CORE.hi, { decks, cuts, tall: 17, long: 118, red: stripe, piers: piers(-1) });
     front(FACE, vAt, POINT, CORE.x, CORE.lo, CORE.hi, { decks, cuts, tall: 17, long: 118, red: stripe, piers: piers(1) });
@@ -352,21 +353,30 @@ export function buildFlagship({ tools, Mass, corners, fleet, flank, breach, bay,
 
     // Wings either side of it, with engines at their ends; on the stern,
     // round the bay's mouth, the main engines.
-    const E = fleet.yard.paints('theirs', 1), engine = (s, x, y, r, long) => { fleet.yard.cone(S, E, s, x, y, r); fleet.yard.fire(S, E, s, x, y, r, long, 'theirs', fires); };
+    const E = fleet.yard.paints('theirs', 1), engine = (s, x, y, r, long) => { fleet.yard.cone(S, E, s, x, y, r, 1); fleet.yard.fire(S, E, s, x, y, r, 1, long, 'theirs', fires); };
+    const stern = look(dim(HULL, 0.24));
     for (const side of [-1, 1]) {
       const sx = (x) => side * x, xs = (x0, x1) => (side > 0 ? [x0, x1] : [-x1, -x0]);
       const [i0, i1] = xs(CORE.x, CORE.x + 20), [w0, w1] = xs(CORE.x, CORE.x + 140), none = { [side > 0 ? 'left' : 'right']: null, front: null };
-      H.solid(f + 320, rect(i0, i1, -110, 20), f + 480, rect(w0, w1, -170, 60), C.hull, none); S.solid(f + 480, rect(w0, w1, -170, 60), m - 40, rect(w0, w1, -170, 60), C.hull, { [side > 0 ? 'left' : 'right']: null, back: null });
+      H.solid(f + 320, rect(i0, i1, -110, 20), f + 480, rect(w0, w1, -170, 60), C.hull, none); S.solid(f + 480, rect(w0, w1, -170, 60), m - 40, rect(w0, w1, -170, 60), C.hull, { [side > 0 ? 'left' : 'right']: null, back: null, front: stern });
       strobe(f + 318, sx(CORE.x + 10), 20, side > 0 ? 1 : 0);
       for (let s = f + 600; s < m - 100; s += 300) { mark(s, sx(CORE.x + 140), 60, 4); mark(s, sx(CORE.x + 140), -170, 4); }
       for (let s = f + 640; s < m - 300; s += 500) gun(H, s, sx(CORE.x + 70), 60, 20);
       for (const y of [-108, 2]) engine(m - 34, sx(CORE.x + 70), y, 44, 420);
       for (const y of [-115, 95]) engine(m + 6, sx(145), y, 38, 360);
     }
-    // The stern: round the bay's mouth.
+    // The stern, darker, because the sun is on it: the same as the face, but
+    // seen from beyond it (`turned`), and a hood of armour round the bay's mouth.
     if (bay) {
-      const bw = wallX(m), btop = roofY(m) + 22, blo = floorY(m);
-      for (const [x0, x1, y0, y1] of [[-CORE.x, -bw, CORE.lo, CORE.hi], [bw, CORE.x, CORE.lo, CORE.hi], [-bw, bw, btop, CORE.hi], [-bw, bw, CORE.lo, blo]]) S.block(m - 4, m, x0, x1, y0, y1, C.hull);
+      const bw = wallX(m), btop = roofY(m) + 22, blo = floorY(m), NEAR_IT = 62, coat = dim(HULL, 0.2), turned = heap(far, (s, x, y) => P(2 * m - s, x, y)), wall = look(coat);
+      const outside = (x0, x1, y0, y1) => x1 < -bw - 7 || x0 > bw + 7 || y1 < blo - 7 || y0 > btop + 7;
+      const how = { coat, shine: 3, decks: [-186, -62, 4, 62, 138], cuts: [-52, 28], tall: 15, long: 72, red: (x) => Math.abs(Math.abs(x) - 226) < 14 };
+      for (const side of [-1, 1]) front(turned, flat(m), side > 0 ? NEAR_IT : -CORE.x, side > 0 ? CORE.x : -NEAR_IT, CORE.lo, CORE.hi, { ...how, piers: [NEAR_IT + 7, 206, CORE.x - 7].map((x, k) => [side * x, k === 1 ? 5 : 7, [12, 8, 10][k]]) });
+      front(turned, flat(m), -NEAR_IT, NEAR_IT, CORE.lo, CORE.hi, { ...how, cuts: [], bare: true, keep: outside });
+      for (const [x0, x1, y0, y1] of [[-NEAR_IT, -bw, CORE.lo, CORE.hi], [bw, NEAR_IT, CORE.lo, CORE.hi], [-bw, bw, btop, CORE.hi], [-bw, bw, CORE.lo, blo]]) S.block(m - 16, m, x0, x1, y0, y1, wall);
+      for (const [x0, x1, y0, y1] of [[-CORE.x, -CORE.x + 1, CORE.lo, CORE.hi], [CORE.x - 1, CORE.x, CORE.lo, CORE.hi], [-CORE.x, CORE.x, CORE.hi - 1, CORE.hi], [-CORE.x, CORE.x, CORE.lo, CORE.lo + 1]]) S.block(m - 16, m, x0, x1, y0, y1, wall);
+      const [i, o] = [0.5, 6.5], ring = (g, h) => [[[-bw - h, blo - h], [bw + h, blo - h], [-bw - h, blo - g], [bw + h, blo - g]], [[-bw - h, btop + g], [bw + h, btop + g], [-bw - h, btop + h], [bw + h, btop + h]], [[-bw - h, blo - g], [-bw - g, blo - g], [-bw - h, btop + g], [-bw - g, btop + g]], [[bw + g, blo - g], [bw + h, blo - g], [bw + g, btop + g], [bw + h, btop + g]]], foot = ring(i, o), lip = ring(i + 1.5, o - 2);
+      for (let k = 0; k < 4; k++) S.solid(m, foot[k], m + 8, lip[k], look(dim(HULL, 0.34), PLATE, 0, 0.3), { back: null });
       for (const side of [-1, 1]) for (let y = blo; y < btop; y += 3) S.block(m - 0.4, m + 0.05, side * bw - 0.3, side * bw + 0.3, y, y + 1.4, look(Math.round(y / 3) % 2 ? HAZARD : [0.05, 0.05, 0.05], LAMP, 1));
     }
   }
