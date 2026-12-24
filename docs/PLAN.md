@@ -70,10 +70,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
    light in the deep wood. On the beach the sand ends in a ruled line and
    smears into brown: a wet strip, ripples, stones, and waves that break and
    run up it. The beachhead's smoke stands over it as flat tan strips.
-5. **Stage 4's scale.** The planet's cities are yellow blobs of one size: lit
-   coasts and roads, thick to thin. The fleet is boxes with two white squares:
-   prows, decks, and plumes behind the engines. The flank is one flat wall:
-   deep trenches, gun decks and overhangs, and cheaper than now.
 6. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders
