@@ -109,6 +109,12 @@ export const CFG = {
   BARRAGE_GAP: 15,          // how much of the tube's width a line with a gap leaves clear
   BARRAGE_BRACKET: [40, 64],   // a pair lands this far short of where the mech will be, and this far beyond:
                             // further beyond, so that its water is down before a mech at full throttle reaches it
+  // It grows with the threat over what its stage starts with:
+  BARRAGE_THREAT_MAX: 8,    // ...as far as this many points over, and no further
+  BARRAGE_THREAT_GAP: 0.5,  // a gap is this much narrower, per point
+  BARRAGE_THREAT_AGAIN: 4,  // for every this many points the guns fire again after one more of the lines
+  BARRAGE_AGAIN: 2.2,       // ...this many seconds after it: just after its shells land. Later, and there are
+                            // ways of dodging the second that the stage's next line catches
 
   // Pickups: 'power' raises the weapon level, 'repair' mends hull
   PICKUP_RADIUS: 3.2,       // how near the mech must pass

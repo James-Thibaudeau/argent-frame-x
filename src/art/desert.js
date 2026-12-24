@@ -17,7 +17,7 @@
 // its place by stage.lag, going away along the line, its dust over it; and the
 // ground goes by under the level at stage.ground of the train's speed
 // (SAND_SPEED of BASE_SPEED), the fight on the path included. That is drawing
-// only. A car between the camera and the mech is seen through.
+// only. A car between the camera and the mech is cut away about the mech.
 //
 // The light is set by distance: morning on the flats, the sun on one wall of
 // the canyon, noon along the train, then the storm ahead, a brown wall across
@@ -522,33 +522,38 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
 
   // --- The train: its cars, built once for each kind and size there is, and
   // as many of each as the stage lays. Each stands level on the sand, heading
-  // along the line; on the approach, short of its place by stage.lag. Seen
-  // through near the line from the camera to the mech.
-  const carMat = carPaint(), painted = carMat.onBeforeCompile;
+  // along the line; on the approach, short of its place by stage.lag. It and
+  // its lamps are cut away where they would hide the mech.
   const see = { uCam: { value: new THREE.Vector3() }, uMech: { value: new THREE.Vector3() } };
-  carMat.onBeforeCompile = (sh) => {
-    painted(sh);
-    Object.assign(sh.uniforms, see);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
-        vec4 seeW = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          seeW = instanceMatrix * seeW;
-        #endif
-        vSeeW = (modelMatrix * seeW).xyz;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uCam; uniform vec3 uMech; varying vec3 vSeeW;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        {
-          vec3 d = uMech - uCam; float l = length(d); vec3 u = d / max(l, 0.001);
-          vec3 q = vSeeW - uCam; float t = dot(q, u); float off = length(q - u * t);
-          float k = (1.0 - smoothstep(3.0, 5.5, off)) * smoothstep(1.0, 3.0, t) * (1.0 - smoothstep(l - 2.5, l - 0.5, t));
-          // Gone altogether in the middle; at the rim in specks, other ones each
-          // frame, which the anti-aliasing makes into a soft edge (gTick: gbuffer.js).
-          if (k > 0.05 && fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * gTick, vec2(0.06711056, 0.00583715)))) < k * 1.2) discard;
-        }`);
+  const seeThrough = (mat, key) => {
+    const own = mat.onBeforeCompile;
+    mat.onBeforeCompile = (sh) => {
+      own.call(mat, sh);
+      Object.assign(sh.uniforms, see);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSeeW;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 seeW = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            seeW = instanceMatrix * seeW;
+          #endif
+          vSeeW = (modelMatrix * seeW).xyz;`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uCam; uniform vec3 uMech; varying vec3 vSeeW;')
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+          {
+            vec3 d = uMech - uCam; float l = length(d); vec3 u = d / max(l, 0.001);
+            vec3 q = vSeeW - uCam; float t = dot(q, u);
+            // A cone from the camera to about the mech, so that it is as wide on
+            // the screen however near a car is, closing before what the mech is
+            // beside. Its edge is clean: a soft one is made of specks, which at
+            // the train's speed the anti-aliasing cannot settle.
+            if (length(q - u * t) < 3.45 * t / l * sqrt(clamp((l - 0.5 - t) / 2.0, 0.0, 1.0))) discard;
+          }`);
+    };
+    mat.customProgramCacheKey = () => key;
+    return mat;
   };
-  carMat.customProgramCacheKey = () => 'desert-car';
-  const lampMat = glowMat.clone();
+  const carMat = seeThrough(carPaint(), 'desert-car');
+  const lampMat = seeThrough(glowMat.clone(), 'desert-lamp');
   lampMat.fog = false;
   const kinds = new Map(), placed = [], meshes = [], wheelSpots = [];
   for (const c of numbered(cars.slice().reverse())) {
@@ -606,7 +611,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
 
   // --- The things by the track (track.js), built by trackside.js: one of each
   // the stage lays, shown while the simulation has it, where it has it, and
-  // seen through near the line to the mech as the cars are. Ahead of each, its
+  // cut away about the mech as the cars are. Ahead of each, its
   // line on the sand, as wide as it is across the line, with a low glow standing
   // on it so that it is seen from low down; and faint between.
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), upright = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
