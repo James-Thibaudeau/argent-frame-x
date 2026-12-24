@@ -24,7 +24,7 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
-import { LOBES_GL, STRIKES, stormUniforms, strikes } from './stormfront.js';
+import { buildGrains, LOBES_GL, STRIKES, stormUniforms, strikes } from './stormfront.js';
 
 const TAU = Math.PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -76,7 +76,7 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMa
   // uIn: how far the storm's lid and wall have come out of the sand in the air
   // since the mech came in (the colour of that, uDust), so that from the path,
   // where they are not drawn, they do not come all at once.
-  const shared = { ...stormUniforms(), uTime: { value: 0 }, uSand: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() },
+  const shared = { ...stormUniforms(), uTime: { value: 0 }, uGo: { value: 1 }, uSun: { value: new THREE.Vector3(-0.45, 0.62, -0.64).normalize() },
     uIn: { value: 1 }, uDust: { value: new THREE.Color(0.11, 0.065, 0.058) } };
   const texture = (c, repeat = 1) => {
     const t = new THREE.CanvasTexture(c);
@@ -203,33 +203,10 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMa
   sky.visible = false;
 
   // --- The sand in the air, streaming back past the engine ---------------------------
-  const COUNT = 4200, pos = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    const r = Math.sqrt(rnd()) * R, a = rnd() * TAU;
-    pos[i * 3] = Math.sin(a) * r; pos[i * 3 + 1] = Y + Math.pow(rnd(), 1.6) * (TOP - Y); pos[i * 3 + 2] = Math.cos(a) * r;
-    seed[i] = rnd();
-  }
-  const airGeo = new THREE.BufferGeometry();
-  airGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  airGeo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  const air = new THREE.Points(airGeo, new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uSand; uniform float uTime; attribute float seed; varying float vA;
-      void main() {
-        vec3 p = position;
-        // Back along the track at the train's speed and more, whirling a little as it goes.
-        p.z = mod(p.z + uSand * (1.1 + 0.8 * seed) + ${R.toFixed(1)}, ${(2 * R).toFixed(1)}) - ${R.toFixed(1)};
-        p.x += 6.0 * sin(uTime * (0.5 + seed) + seed * 40.0);
-        p.y += 3.0 * sin(uTime * (0.7 + seed * 0.6) + seed * 17.0);
-        vA = smoothstep(${R.toFixed(1)}, ${(R - 30).toFixed(1)}, length(p.xz));
-        vec4 v = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(260.0 * (0.5 + seed) / -v.z, 1.0, 9.0);
-        gl_Position = projectionMatrix * v;
-      }`,
-    fragmentShader: `varying float vA;
-      void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(0.52, 0.32, 0.2, 0.55 * vA * (1.0 - 4.0 * d)); }`,
-  }));
-  air.frustumCulled = false; air.renderOrder = 4;
+  const grains = buildGrains({
+    count: 4200, reach: R, fade: R - 30, rnd,
+    place: () => { const r = Math.sqrt(rnd()) * R, a = rnd() * TAU; return [Math.sin(a) * r, Y + Math.pow(rnd(), 1.6) * (TOP - Y), Math.cos(a) * r]; },
+  }), air = grains.points;
   root.add(air);
 
   // --- The wreck's smoke: once the engine has gone up, a column of it climbs
@@ -343,7 +320,8 @@ export function buildStorm({ scene, stage, renderer, lights, tools, Mass, glowMa
     const v = CFG.SAND_SPEED * CFG.BASE_SPEED * go;
     slid += v * dt;
     slide.set(0, 0, v * dt); if (v * dt) slide.transformDirection(root.matrixWorld).multiplyScalar(v * dt);
-    shared.uTime.value = clock % 3600; shared.uSand.value = slid; shared.uGo.value = go;
+    shared.uTime.value = clock % 3600; shared.uGo.value = go;
+    grains.uniforms.uTime.value = clock % 1000; grains.uniforms.uSlid.value = slid; grains.uniforms.uSwift.value = v;
     sandMap.offset.y = (slid / SAND_TILE) % 1;
     trackMap.offset.y = (slid / SLEEPER) % 1;
     streakMap.offset.y = ((slid * 1.4 + clock * 20) / 90) % 1;

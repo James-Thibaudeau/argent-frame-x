@@ -94,20 +94,25 @@ export function buildFront({ at, ahead, across, sun }) {
         // It rolls: what is small climbs over what is great.
         vec4 c = lobes(turned(p - vec2(5.0, 13.0) * uTime, 0.31) / 4700.0, turned(p - vec2(-7.0, 24.0) * uTime, 1.27) / 1730.0,
           turned(p - vec2(6.0, 33.0) * uTime, 2.23) / 610.0, turned(p - vec2(-4.0, 40.0) * uTime, 0.77) / 173.0, vec4(0.31, 1.27, 2.23, 0.77), smoothstep(3600.0, 1200.0, uFar));
+        // Far off it is one broad bank, soft at its edge: heads that sharp and small would be a line of trees.
+        float off = smoothstep(2200.0, 6500.0, uFar), bulk = mix(c.z, c.w, off * 0.75);
         // Its top stands in towers and heaves with its lobes, and a thin veil of it hangs over that.
         float tower = texture2D(uRoll, vec2((p.x - 9.0 * uTime) / 7900.0, 0.21), 4.0).r + 0.4 * texture2D(uRoll, vec2((p.x + 6.0 * uTime) / 3100.0, 0.67), 4.0).r - 0.7;
-        float over = h - 0.56 - 0.55 * tower - 0.3 * (c.w - 0.5) - 0.12 * (c.z - 0.5), soft = 0.008 + 0.012 * smoothstep(3000.0, 0.0, uFar);
+        float swell = texture2D(uRoll, vec2((p.x - 9.0 * uTime) / 21000.0, 0.43), 5.0).r - 0.5;
+        float over = h - 0.56 - mix(0.55 * tower + 0.3 * (c.w - 0.5) + 0.12 * (c.z - 0.5), 0.9 * swell + 0.2 * tower + 0.05 * (c.w - 0.5), off), soft = 0.008 + 0.012 * smoothstep(3000.0, 0.0, uFar) + 0.075 * off;
         float there = max(1.0 - smoothstep(-soft, soft, over), 0.22 * (1.0 - smoothstep(0.0, 0.16, over))) * (1.0 - smoothstep(0.88, 0.98, h));
+        // Close to, its foot thins out into the ground, with no line where the two meet.
+        there *= mix(smoothstep(-6.0, 70.0, vP.y - 30.0 * (c.z - 0.5)), 1.0, smoothstep(350.0, 1100.0, uFar));
         if (there < 0.004) discard;
-        vec3 n = normalize(vec3(c.xy * 2.6, 0.75));
+        vec3 n = normalize(vec3(c.xy * mix(2.6, 0.9, off), 0.75));
         // The sun is high and behind it: it is lit from over its top, and what faces down or lies in a crease is dark.
-        float lit = clamp(dot(n, uLight) * 0.75 + 0.2, 0.0, 1.0), deep = smoothstep(0.26, 0.6, c.z) * (0.45 + 0.55 * smoothstep(0.2, 0.62, c.w)), edge = smoothstep(-0.16, 0.0, over);
+        float lit = clamp(dot(n, uLight) * 0.75 + 0.2, 0.0, 1.0), deep = smoothstep(0.26, 0.6, bulk) * (0.45 + 0.55 * smoothstep(0.2, 0.62, c.w)), edge = smoothstep(-0.16, 0.0, over);
         vec3 col = mix(vec3(0.04, 0.02, 0.013), vec3(0.42, 0.23, 0.118), lit * (0.12 + 0.88 * deep));
         col *= 0.72 + 0.5 * smoothstep(0.0, 0.7, h);
         col += vec3(0.42, 0.26, 0.14) * edge * edge * lit;
         // At its foot the sand it drives before it, in the sun yet.
         col = mix(col, vec3(0.46, 0.27, 0.14) * (0.55 + 0.7 * c.z), smoothstep(0.085, 0.0, h - 0.13 * (c.z - 0.45)) * 0.8);
-        col = mix(col, uFog, uHaze);
+        col = mix(col, uFog * mix(vec3(1.0), vec3(0.95, 0.78, 0.62), off), uHaze);
         for (int i = 0; i < ${STRIKES}; i++) if (uStrike[i].w > 0.0) {
           vec2 to = p - uStrike[i].xy; float away = length(to) / uStrike[i].z;
           col += lightning(uStrike[i].w, away, c.z) * (1.0 - 0.45 * uHaze);
@@ -130,10 +135,53 @@ export function buildFront({ at, ahead, across, sun }) {
     to.copy(at).sub(camera.position).multiplyScalar(k).add(camera.position);
     wall.matrix.makeBasis(across, up, back).scale(size.set(k, k, k)).setPosition(to);
     U.uTime.value = clock % 3600; U.uFar.value = far; U.uFog.value.copy(fog);
-    U.uHaze.value = 0.08 + 0.4 * Math.min(1, left / 9000); U.uFade.value = Math.min(1, (left - 20) / 220);
+    U.uHaze.value = 0.08 + 0.5 * Math.min(1, left / 9000); U.uFade.value = Math.min(1, (left - 20) / 220);
     U.uLight.value.set(sun.dot(across), sun.y, Math.max(0.12, sun.dot(back))).normalize();
     const wide = Math.max(500, Math.min(5200, far * 0.75));
     strikes(clock, U.uStrike.value, (v, a, b, c) => v.set(line + (a - 0.5) * 2 * wide, 240 + 420 * b, 420 + 380 * c, 0));
   }
   return { wall, frame };
+}
+
+// The sand in the air of it, close to: grains that go back along the line in a
+// round of `reach` about (0, 0, 0), each drawn out along the way it
+// goes, or they are snow. place: where one is, from the place's own chance.
+export function buildGrains({ count, reach, fade, rnd, place }) {
+  const pos = new Float32Array(count * 3), seed = new Float32Array(count);
+  for (let i = 0; i < count; i++) { pos.set(place(), i * 3); seed[i] = rnd(); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+  // How far the sand has gone by, how fast it goes, the time, how much there is.
+  const U = { uSlid: { value: 0 }, uSwift: { value: 0 }, uTime: { value: 0 }, uK: { value: 1 }, gSize: FRAME.gSize };
+  const points = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false,
+    vertexShader: `uniform float uSlid, uSwift, uTime, uK; uniform vec4 gSize; attribute float seed; varying float vA; varying vec4 vWay;
+      void main() {
+        vec3 p = position;
+        p.z = mod(p.z + uSlid * (1.1 + 0.8 * seed) + ${f(reach)}, ${f(2 * reach)}) - ${f(reach)};
+        p.x += 5.0 * sin(uTime * (0.5 + seed) + seed * 40.0);
+        p.y += 2.5 * sin(uTime * (0.7 + seed * 0.6) + seed * 17.0);
+        vec4 v = modelViewMatrix * vec4(p, 1.0);
+        // Where it was as the shutter opened, and so its way over the picture, in dots.
+        vec3 was = v.xyz - (modelViewMatrix * vec4(1.4 * cos(uTime + seed * 40.0), 0.5, uSwift * (1.1 + 0.8 * seed), 0.0)).xyz * 0.011;
+        was.z = min(was.z, -0.5);
+        gl_Position = projectionMatrix * v; vec4 b = projectionMatrix * vec4(was, 1.0);
+        vec2 way = (gl_Position.xy / max(gl_Position.w, 0.1) - b.xy / b.w) * 0.5 / gSize.xy;
+        float gone = length(way), wide = 0.055 * (0.5 + seed) * projectionMatrix[1][1] * 0.5 / (gSize.y * max(-v.z, 0.1)), dots = 1.0 / (gSize.y * 1080.0);
+        float thick = clamp(wide, 0.7, 2.4 * dots), len = min(gone, 46.0 * dots), size = len + 2.0 * thick + 1.0;
+        vA = uK * (1.0 - smoothstep(${f(fade)}, ${f(reach)}, length(p.xz))) * min(1.0, wide / thick + 0.35) * sqrt(3.0 * thick / (len + 3.0 * thick)) * smoothstep(1.5, 6.0, -v.z);
+        vWay = vec4(way / max(gone, 0.001), 0.5 * len / size, thick / size);
+        gl_PointSize = size;
+      }`,
+    fragmentShader: `varying float vA; varying vec4 vWay;
+      void main() {
+        vec2 c = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);
+        float d = length(vec2(max(abs(dot(c, vWay.xy)) - vWay.z, 0.0), dot(c, vec2(-vWay.y, vWay.x)))) / vWay.w;
+        if (d > 1.0) discard;
+        gl_FragColor = vec4(0.52, 0.32, 0.2, 0.62 * vA * (1.0 - d * d));
+      }`,
+  }));
+  points.frustumCulled = false; points.renderOrder = 4;
+  return { points, uniforms: U };
 }

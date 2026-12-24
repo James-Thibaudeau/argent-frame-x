@@ -34,7 +34,7 @@ import { CFG } from '../config.js';
 import { buildCar, carMesh, carPaint, numbered, WHEEL } from './cars.js';
 import { buildTrackside } from './trackside.js';
 import { buildBlown } from './blown.js';
-import { buildFront } from './stormfront.js';
+import { buildFront, buildGrains } from './stormfront.js';
 import { partsOf } from '../track.js';
 
 const TAU = Math.PI * 2;
@@ -670,29 +670,8 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
     wall = buildFront({ at: front, ahead, across: new THREE.Vector3(-ahead.z, 0, ahead.x), sun: SUN });
     group.add(wall.wall);
     // Sand in the air round the mech, going back past it.
-    const COUNT = 2400, pos = new Float32Array(COUNT * 3), seed = new Float32Array(COUNT), BOX = 90;
-    for (let i = 0; i < COUNT; i++) { pos[i * 3] = (rnd() - 0.5) * 2 * BOX; pos[i * 3 + 1] = Math.pow(rnd(), 1.5) * 50; pos[i * 3 + 2] = (rnd() - 0.5) * 2 * BOX; seed[i] = rnd(); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-    airU = { uSlid: { value: 0 }, uTime: { value: 0 }, uK: { value: 0 } };
-    air = new THREE.Points(g, new THREE.ShaderMaterial({
-      uniforms: airU, transparent: true, depthWrite: false,
-      vertexShader: `uniform float uSlid, uTime, uK; attribute float seed; varying float vA;
-        void main() {
-          vec3 p = position;
-          p.z = mod(p.z + uSlid * (1.2 + 0.8 * seed) + ${BOX.toFixed(1)}, ${(2 * BOX).toFixed(1)}) - ${BOX.toFixed(1)};
-          p.x += 5.0 * sin(uTime * (0.5 + seed) + seed * 40.0);
-          p.y += 2.0 * sin(uTime * (0.7 + seed * 0.6) + seed * 17.0);
-          vA = uK * (1.0 - smoothstep(${(BOX - 25).toFixed(1)}, ${BOX.toFixed(1)}, length(p.xz)));
-          vec4 v = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp(260.0 * (0.5 + seed) / -v.z, 1.0, 9.0);
-          gl_Position = projectionMatrix * v;
-        }`,
-      fragmentShader: `varying float vA;
-        void main() { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c); if (d > 0.25) discard; gl_FragColor = vec4(0.52, 0.32, 0.2, 0.55 * vA * (1.0 - 4.0 * d)); }`,
-    }));
-    air.frustumCulled = false; air.renderOrder = 4; air.visible = false;
+    const BOX = 90, grains = buildGrains({ count: 2400, reach: BOX, fade: BOX - 25, rnd, place: () => [(rnd() - 0.5) * 2 * BOX, Math.pow(rnd(), 1.5) * 50, (rnd() - 0.5) * 2 * BOX] });
+    air = grains.points; airU = grains.uniforms; air.visible = false;
     group.add(air);
   }
 
@@ -782,7 +761,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
       airU.uTime.value = clock % 1000;
       air.visible = storm > 0.01;
       airU.uK.value = storm;
-      airU.uSlid.value = slid;
+      airU.uSlid.value = slid; airU.uSwift.value = v;
       air.position.set(see.uMech.value.x, 0, see.uMech.value.z);
     }
   }
