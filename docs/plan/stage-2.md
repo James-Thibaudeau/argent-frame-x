@@ -64,12 +64,38 @@ everything else, so a fast run sees the same sunset as a slow one.
 - **The land is one function of where a point is** (`src/art/coast.js`):
   how far it is from a straight shoreline decides sea, sand, scrub or
   forest, so the sea is one flat sheet. The tube is cut into that, which is
-  what makes the trench. Trees are crowns and trunks drawn many at a time:
-  a crown is a heap of rounded swellings with painted leaves on it, a trunk
-  has buttress roots and painted bark, and the trees stood in the way have
-  limbs and a ring of marker light at the heights that matter. Those near
-  the mech are drawn in full and the rest plainly. Sun in the trench is
-  soft round beams with a pool of light under each, never flat sheets.
+  what makes the trench. Trunks have buttress roots and painted bark, and the
+  trees stood in the way have limbs and a ring of marker light at the heights
+  that matter. Sun in the trench is soft round beams with a pool of light
+  under each, never flat sheets; those of the deep wood come through gaps in
+  its roof, a few together, all leaning the one way.
+- **A crown is a body and leaves on it** (`src/art/forest.js`). The body is
+  one closed skin over a heap of boughs, and casts the shadow. On it lie
+  small cards with a spray of leaves cut out of each: many on a crown close
+  by, fewer and larger further off, none far away, where the skin's painted
+  leaves are enough. A card shrinks to nothing before it goes, so nothing is
+  seen to change. The cards are chosen again for every picture, crown by
+  crown, and only for what is in sight: that is what makes the forest cost
+  less than the plain one did. The trees that are obstacles stand where their
+  boxes are.
+- **The ground between is grown over:** ferns and broad leaves on the floor of
+  the trench, low in the middle where the mech flies and tall along the walls,
+  heads for the trunks at the top, boughs through the deep wood's roof. They
+  are only close by, and only drawing: nothing here is in the way.
+- **The leaves are painted in code** (`src/art/leaves.js`) as shade and tilt,
+  not colour, so the light falls on each leaf and each tree has a green of its
+  own. The wind moves the cards and the plants, not the bodies.
+- **The shore** (`src/art/shore.js`) is one sheet from the bank to where the
+  water lies flat, so sand and sea have no seam. The water's edge wanders about
+  the straight shoreline. Waves come in, break and run up the sand and back,
+  leaving it wet and dark; above that are ripples, a line of what the sea left,
+  and stones. The waves are one formula of place and time, for the shape and
+  the colour both. They stand up out of the sea, so what must know water from
+  sand (a burnt mark) asks where the water's edge is (`EDGE_GLSL`), not how
+  high a point is.
+- **The beachhead's smoke** (`src/art/plumes.js`) is columns of puffs that rise,
+  swell and lean with the wind, lit on the sun's side and by the fire below.
+  They are always behind a kill's smoke, and say so (`userData.behind`).
 - **The light is a list of moments by distance** (`DAY` in the same file):
   afternoon, shade with shafts of sun, gloom, sundown, dusk, night, and at
   the gate the lamps every arena is lit by, so the deck looks the same

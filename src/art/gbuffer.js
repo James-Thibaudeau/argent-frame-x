@@ -24,16 +24,22 @@
 // (InstancedMesh) have a step each as well (gStep). Ground whose picture slides
 // over it, or stays in the world while the mesh follows the eye (the sea), says
 // in userData.slide how far that has gone, in the world, since the last frame.
+// A shader that itself moves what it draws from frame to frame (leaves in the
+// wind, waves) sets gSway to how far that was, in the world.
 //
 // gather() also sorts what is drawn into layers: solid things, light and glass
 // (all that is see-through, drawn over the finished solids), what casts a
-// shadow, and what the reflections' probe sees (probe.js).
+// shadow, and what the reflections' probe sees (probe.js). Smoke is drawn before
+// the light; what a place has that is see-through and always behind any smoke
+// says userData.behind, and goes before it for as long as there is some.
 
 import * as THREE from 'three';
 import { finish } from './surface.js';
 
-export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3 };
+export const LAYER = { SOLID: 0, LIGHT: 1, CAST: 2, PROBE: 3, UNDER: 4 };
 const bit = (n) => 1 << n;
+// Which way a surface faces, in view space, from the two numbers it is folded into.
+export const UNFOLD_GL = 'vec3 unfold(vec2 e) { vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t); return normalize(n); }';
 const STEP_AT = 12, R_AT = 13;                 // which vertex attributes carry the moves
 const HERO = 0.45;                             // how much more light from all round falls on what is steered, to stand out from the place
 const JUMP = 9;                                // an instance that moved further than this in a frame is another one in its slot
@@ -51,11 +57,12 @@ const VERT_HEAD = `
   layout(location = ${STEP_AT}) in vec4 gStep;
   layout(location = ${R_AT}) in vec4 gR0; layout(location = ${R_AT + 1}) in vec4 gR1; layout(location = ${R_AT + 2}) in vec4 gR2;
   uniform vec4 gEye, gWasEye; out highp vec3 gWas; flat out float gSharp;
+  vec3 gSway = vec3(0.0);
 `;
 const VERT_TAIL = `
   {
     vec4 gv = vec4((gl_Position.xy + gEye.zw * gl_Position.w) * gEye.xy, -gl_Position.w, 1.0);
-    gv.xyz -= mat3(viewMatrix) * gStep.xyz; gSharp = 1.0 - gStep.w;
+    gv.xyz -= mat3(viewMatrix) * (gStep.xyz + gSway); gSharp = 1.0 - gStep.w;
     vec3 gw = vec3(dot(gR0, gv), dot(gR1, gv), dot(gR2, gv));
     gWas = vec3(gw.xy * gWasEye.xy, -gw.z);
   }
@@ -191,15 +198,16 @@ export function createGBuffer(renderer, scene) {
   // Over everything that is to be drawn. scenery: the scene's children that are
   // the place itself; open: whether the place casts shadows as well as what is
   // in it (a closed room would be all shadow: its light is its lamps'). What has
-  // userData.sharp, and all under it, is left sharp by the motion blur.
-  function gather({ scenery, open }) {
+  // userData.sharp, and all under it, is left sharp by the motion blur. smoke:
+  // whether there is any now.
+  function gather({ scenery, open, smoke }) {
     frame++;
     const visit = (o, place, crisp) => {
       if (!o.visible) return;
       crisp = crisp || o.userData.sharp === true;
       if (o.isMesh || o.isLine || o.isPoints || o.isSprite) {
         const m = Array.isArray(o.material) ? o.material[0] : o.material, light = m.transparent || m.userData.late === true;
-        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(LAYER.LIGHT); }
+        if (light) { if (!m[THINNED]) thin(m); o.layers.mask = bit(m.userData.under === true || (smoke && m.userData.behind === true) ? LAYER.UNDER : LAYER.LIGHT); }
         else {
           if (!m[ADOPTED]) adopt(m);
           const casts = o.isMesh && m.isMeshStandardMaterial && !m.alphaTest && !m.userData.flat && (!place || open);

@@ -581,7 +581,11 @@ version. The comment at the top of the file has the rest.
 | `src/art/world.js` | Sky, planet, the path's lines of light, obstacles and their textures, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
 | `src/art/station.js` | Stage 1's station: the hull's floor, walls and roof, the spine, docks and ships, towers, tanks, cranes, masts and ribs that stand on it, and the plates in three sizes that its one material draws |
 | `src/art/edges.js` | The lines of light along the edges of a box (obstacles, cover), made of strips that are never thinner than a couple of pixels |
-| `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
+| `src/art/coast.js` | Stage 2's place: where the jungle's trees and undergrowth stand, the trench through it, the beach, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the sun through the trees, the felled tree and the barrage |
+| `src/art/forest.js` | How stage 2's crowns and undergrowth are drawn: a crown's body, the leaf cards over it, chosen for each picture by how far off it is, the plants, and the wind in them |
+| `src/art/leaves.js` | The leaves, painted in code: sprays cut out for the cards, leaves that tile for a crown's body, and the forest from above for land far off |
+| `src/art/shore.js` | Stage 2's sea and its edge: the open water, the waves that break and run up the sand, the foam, the wet strip, the ripples and the stones |
+| `src/art/plumes.js` | The smoke that stands over stage 2's beachhead |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
 | `src/art/space.js` | Stage 4's place: where its ships stand and what flies between them, fighters round the way, the edge shown where the mech nears it, the batteries' guns and fire, the breach's plates, the decks, the spine, the bay, and the light that turns orange as the fire nears |
@@ -618,7 +622,11 @@ version. The comment at the top of the file has the rest.
 | `src/art/falls.js` | What was flying over the street when the power went: the burning machine on its way down, and the wreck of it |
 | `src/art/circles.js` | A circle on the ground where something is about to come down |
 | `src/art/guns.js` | The carrier's guns in the duel: a circle for each shell, and the shells coming down; in the relay hall, the arcs off a broken relay; at the dish, the circles and strip of what comes down off it |
-| `src/art/fx.js` | Particles: explosions, sparks, rings, dust, halos; and the ribbons, which are the lasers' trails and the thrusters' |
+| `src/art/fx.js` | Particles of light: flashes, sparks, rings, dust, halos; what an explosion is made of; and the ribbons, which are the lasers' trails and the thrusters' |
+| `src/art/smoke.js` | Fire and smoke: puffs that cover what is behind them, lit by the place and by the blast, soft where they meet things; and how a thing blown up is made of them |
+| `src/art/debris.js` | The pieces of what is blown up: plates cut from its own model, tumbling, bouncing and burning |
+| `src/art/lamps.js` | The light of blasts, muzzles and shots on what is near them: the eight strongest, worked out from the solid pass |
+| `src/art/marks.js` | What is left burnt on a wall or the ground |
 | `src/art/trail.js` | The light the mech's thrusters leave: a ribbon from each nozzle with its hot core, the boost, the burst on a dash, and where the air behind wavers |
 | `src/art/drift.js` | What is in the air of each place and streams past with speed: leaves, spray, rain, sand, embers, cloud, snow, dust, motes; and which place has which (`DRIFTS`) |
 | `src/art/lighting.js` | Lights and the reflection environment |

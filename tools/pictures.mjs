@@ -40,9 +40,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- The moments -----------------------------------------------------------------
 // fly: a stage flown from `at` along its path for `secs`; `side`, side-on; `kill`,
-// until something is shot down, and `secs` more; `held`, the controls taken off the
-// autopilot after that and held so for `held.secs`: FAST is the throttle opened to
-// the full, BOOST a boost under way, DASH a dash to the right in the middle of it.
+// until something is shot down (or one of the type it names), and `secs` more; `end`,
+// the boss left with a hit's worth after `secs`, and the picture `end` after the hit;
+// `held`, the controls taken off the autopilot after that and held so for `held.secs`:
+// FAST is the throttle opened to the full, BOOST a boost under way, DASH a dash to the
+// right in the middle of it.
 // beat: a scene, `secs` into that beat.
 const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true };
 const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...more });
@@ -50,11 +52,11 @@ const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, se
 
 export const MOMENTS = [
   { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 },
-  fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
+  fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
   fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }),
-  beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7),
-  fly('s2-canopy', 2, 300, 2.5), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-sea', 2, 6300, 3),
-  fly('s2-boost', 2, 6300, 2, { held: BOOST }), fly('s2-dash', 2, 300, 2, { held: DASH }),
+  beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }),
+  fly('s2-canopy', 2, 300, 2.5), fly('s2-trench', 2, 1600, 3), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-shore', 2, 5100, 3), fly('s2-sea', 2, 6300, 3),
+  fly('s2-kill', 2, 6300, 0.5, { kill: true }), fly('s2-boost', 2, 6300, 2, { held: BOOST }), fly('s2-dash', 2, 300, 2, { held: DASH }),
   beat('s2-scene', 2, 'deck-meet', 1, 5), fly('s2-arena', 2, 9580, 7),
   fly('s3-roofs', 3, 300, 2.5), fly('s3-avenue', 3, 1700, 3), fly('s3-street', 3, 4100, 3), fly('s3-dark', 3, 4500, 4),
   fly('s3-boost', 3, 1700, 2, { held: BOOST }), fly('s3-dash', 3, 8980, 7, { held: DASH }),
@@ -64,7 +66,7 @@ export const MOMENTS = [
   fly('s4-boost', 4, 300, 2, { held: BOOST }), fly('s4-dash', 4, 5000, 2, { held: DASH }),
   beat('s4-scene', 4, 'sunrise', 1, 5),
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3),
-  fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-dash', 5, 300, 2, { held: DASH }),
+  fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-dash', 5, 300, 2, { held: DASH }),
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
   fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
@@ -118,12 +120,23 @@ function driver() {
       argent.begin(m.at, place < 0 ? {} : { from: { place, hull: p.maxHull, shield: p.shieldMax, weapon: p.weapon, score: 0, salvage: 0, kills: 0 }, practice: true });
       argent.sim.player.maxHull = argent.sim.player.hull = 1e6;
       if (m.kill) {
-        const had = argent.sim.kills;
-        for (let i = 0; i < 1200 && argent.sim.kills === had; i++) { argent.advance(1 / 60); if (i % 20 === 0) await rest(); }
-        if (argent.sim.kills === had) throw new Error('nothing was shot down in twenty seconds');
+        let down = false;
+        for (let i = 0; i < 1800 && !down; i++) {
+          const there = argent.sim.enemies.slice();
+          argent.advance(1 / 60); if (i % 20 === 0) await rest();
+          down = there.some((e) => e.hp <= 0 && !e.taken && (m.kill === true || e.type === m.kill) && !argent.sim.enemies.includes(e));
+        }
+        if (!down) throw new Error(`${m.kill === true ? 'nothing' : `no ${m.kill}`} was shot down in thirty seconds`);
       }
     }
     await run(m.secs);
+    if (m.end) {
+      const { boss } = argent.sim;
+      if (!boss) throw new Error('no boss is there to end');
+      for (let i = 0; i < 1800 && argent.sim.boss === boss; i++) { (boss.core || boss).hp = Math.min((boss.core || boss).hp, 1); argent.advance(1 / 60); if (i % 20 === 0) await rest(); }
+      if (argent.sim.boss === boss) throw new Error('the boss would not end in thirty seconds');
+      await run(m.end);
+    }
     if (m.held) {
       argent.autopilot = false; argent.input.read = () => ({ x: 0, y: 0, throttle: 0, fire: false, dash: false, ...m.held });
       await run(m.held.secs);
@@ -375,7 +388,7 @@ async function main(argv) {
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
   const words = [], opt = { against: null, times: true, tier: 'high' };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--list') { for (const m of MOMENTS) console.log(m.name.padEnd(14), m.scene ? `${m.scene}, beat ${m.beat}, ${m.secs} s in` : m.card || `stage ${m.stage}, from ${m.at}${m.side ? ', side-on' : ''}${m.kill ? ', to the first kill' : `, ${m.secs} s on`}${m.held ? `, then held for ${m.held.secs} s` : ''}`); return 0; }
+    if (argv[i] === '--list') { for (const m of MOMENTS) console.log(m.name.padEnd(14), m.scene ? `${m.scene}, beat ${m.beat}, ${m.secs} s in` : m.card || `stage ${m.stage}, from ${m.at}${m.side ? ', side-on' : ''}${m.kill ? `, to the first ${m.kill === true ? 'kill' : `${m.kill} shot down`}` : `, ${m.secs} s on`}${m.end ? ', and the boss ended' : ''}${m.held ? `, then held for ${m.held.secs} s` : ''}`); return 0; }
     else if (argv[i] === '--against' && argv[i + 1]) opt.against = argv[++i];
     else if (argv[i] === '--no-times') opt.times = false;
     else if (argv[i] === '--low') opt.tier = 'low';
