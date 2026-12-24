@@ -1,16 +1,16 @@
 // world.js — the places: the sky (stars, gas, a sun, a ringed planet), the
-// station's hull swept along the path with its panelling drawn into textures,
-// the structures standing on it, the trench's buttresses and pipes, the
-// conduit's ribs and lamps, the obstacles, and the boss's arena: stage 1's
-// drum, or the carrier's flight deck. Everything that never moves is merged
-// into a few big meshes. A stage that is not the station (stage.look) has its
-// place built by a file of its own: the coast is src/art/coast.js, the city's
-// streets src/art/city.js, stage 6's drop and climb src/art/starfall.js, and
-// its seam and hangar door src/art/rock.js (which starfall.js builds). So has an
-// arena that is neither the drum nor the deck: the plaza is src/art/plaza.js,
-// the storm stage 5's engine is fought in src/art/storm.js, stage 4's relay
-// hall is src/art/hall.js, and stage 6's core src/art/core.js and its shield
-// station, where the dish is, src/art/dish.js.
+// lines of light along the path, the obstacles with their panelling drawn into
+// textures, and the boss's arena: stage 1's drum, or the carrier's flight deck.
+// The station itself, its hull and all that stands on it, is
+// src/art/station.js, and the lines round an obstacle src/art/edges.js.
+// Everything that never moves is merged into a few big meshes. A stage that is
+// not the station (stage.look) has its place built by a file of its own: the
+// coast is src/art/coast.js, the city's streets src/art/city.js, stage 6's drop
+// and climb src/art/starfall.js, and its seam and hangar door src/art/rock.js
+// (which starfall.js builds). So has an arena that is neither the drum nor the
+// deck: the plaza is src/art/plaza.js, the storm stage 5's engine is fought in
+// src/art/storm.js, stage 4's relay hall is src/art/hall.js, and stage 6's core
+// src/art/core.js and its shield station, where the dish is, src/art/dish.js.
 
 import * as THREE from 'three';
 import { STARS_GL } from './stars.js';
@@ -18,6 +18,7 @@ import { FLOOR_MARGIN, WALL_MARGIN } from '../stage.js';
 import { gapHalfWidth } from '../sim.js';
 import { makeFrame } from '../rail.js';
 import { SUN_DIR } from './lighting.js';
+import { Edges, edgeMaterial } from './edges.js';
 import { buildCity } from './city.js';
 import { buildCoast } from './coast.js';
 import { buildDesert } from './desert.js';
@@ -26,12 +27,12 @@ import { buildSpace } from './space.js';
 import { buildHall } from './hall.js';
 import { buildCore } from './core.js';
 import { buildDish } from './dish.js';
+import { buildStation, stationMaterial, Heap, STYLE } from './station.js';
 import { buildStorm } from './storm.js';
 import { buildRock } from './rock.js';
 import { buildStarfall } from './starfall.js';
 
 const TILE = 40;              // world units one repeat of the panel texture covers
-const DECK = 420;             // how far the hull reaches either side of the path
 const TAU = Math.PI * 2;
 
 // Light colours, linear. Under 1 they read as paint; over, they bloom.
@@ -319,30 +320,29 @@ const DARK_GLSL = {
   `,
   lamp: ['#include <color_fragment>', 'diffuseColor.rgb *= mix(0.015, 1.0, drumLit());'],              // a lamp
   plate: ['#include <emissivemap_fragment>', 'totalEmissiveRadiance *= drumLit();'],                    // the plating's own small lamps
+  hull: ['#include <lights_fragment_begin>', 'totalEmissiveRadiance *= drumLit();'],                    // and those of station.js's, which come in after that
 };
-function drumLights(scene, drum, P, lights, solidMat) {
+function drumLights(scene, drum, P, lights, solidMat, hull) {
   const { A } = drum, mid = P(A.cs, A.cx, A.floorY), top = P(A.cs, A.cx, A.floorY + 1);
   const uniforms = {
     uMid: { value: new THREE.Vector3(...mid) }, uUp: { value: new THREE.Vector3(top[0] - mid[0], top[1] - mid[1], top[2] - mid[2]).normalize() },
     uFront: { value: -10 }, uCore: { value: 1 }, uTime: { value: 0 },
   };
   const dim = (mat, [at, line]) => {
-    mat.onBeforeCompile = (sh) => {
+    const own = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+    mat.onBeforeCompile = (sh, r) => {
+      own.call(mat, sh, r);
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = DARK_GLSL.vertexHead + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + DARK_GLSL.vertex);
       sh.fragmentShader = DARK_GLSL.fragmentHead + sh.fragmentShader.replace(at, at + '\n' + line);
     };
-    mat.customProgramCacheKey = () => 'drum-dark-' + at;
+    mat.customProgramCacheKey = () => 'drum-dark-' + at + key;
     return mat;
   };
   scene.add(drum.solid.mesh(dim(solidMat.clone(), DARK_GLSL.plate)));
+  scene.add(drum.hull.mesh(dim(stationMaterial(), DARK_GLSL.hull)));
   scene.add(drum.glow.mesh(dim(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), DARK_GLSL.lamp)));
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(drum.linePos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(drum.lineCol, 3));
-  const lines = new THREE.LineSegments(g, dim(new THREE.LineBasicMaterial({ vertexColors: true }), DARK_GLSL.lamp));
-  lines.frustumCulled = false;
-  scene.add(lines);
+  scene.add(drum.edges.mesh(dim(edgeMaterial(), DARK_GLSL.lamp)));
   // The scene's own light, as it was, to be put back.
   const was = Object.fromEntries(Object.entries(lights || {}).map(([k, l]) => [k, l.intensity])), env = scene.environmentIntensity;
   const last = 152 + (A.topY - A.floorY) * 0.5 + 4;      // the dark has reached the top of the wall
@@ -358,6 +358,7 @@ function drumLights(scene, drum, P, lights, solidMat) {
     uniforms.uCore.value = t <= 0 ? 1 : (1 - die) * (1 - die) * (Math.sin(t * 53) > -0.2 + die ? 1 : 0.15);
     uniforms.uFront.value = t <= RINGS_FROM ? -10 : 14 + (t - RINGS_FROM) * RINGS_SPEED;
     const k = 1 - (1 - LEFT) * Math.min(1, Math.max(0, t - RINGS_FROM) * RINGS_SPEED / last);
+    if (hull) hull.material.userData.lit.value = (k - LEFT) / (1 - LEFT);          // and what stands outside, one thing after another
     for (const key in was) lights[key].intensity = was[key] * k;
     scene.environmentIntensity = env * k;
   }
@@ -390,144 +391,16 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     const f = floorY(s), wall = sectionValue(s, 'wall'), roof = sectionValue(s, 'roof');
     return f + wall * (roofY(s) - f + (1 - roof) * 9);
   };
-  const S0 = -260, S1 = stage.arenas.at(-1).entryS, DS = 8;
+  const S0 = -260, S1 = stage.arenas.at(-1).entryS;
 
   const corners = (s0, s1, x0, x1, y0, y1) => [P(s0, x0, y0), P(s1, x0, y0), P(s0, x1, y0), P(s1, x1, y0), P(s0, x0, y1), P(s1, x0, y1), P(s0, x1, y1), P(s1, x1, y1)];
   const block = (s0, s1, x0, x1, y0, y1, col) => solid.box(corners(s0, s1, x0, x1, y0, y1), col);
   const lamp = (s0, s1, x0, x1, y0, y1, col) => glow.box(corners(s0, s1, x0, x1, y0, y1), col);
-  const outline = (c, col) => { for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) seg(c[i], c[j], col); };
+  const edges = new Edges(), edgeMat = edgeMaterial();
+  const outline = (c, col) => edges.box(c, col);
 
-  // --- The hull: floor, walls, roof and the deck either side, swept along the path
-  if (station) {
-    // edgeA, edgeB: (s) => [x, y]. look: (s) => [x, y] the surface faces.
-    const strip = (edgeA, edgeB, look, col) => {
-      let ua = 0, ub = 0, pa = null, pb = null, ps = 0;
-      for (let s = S0; s <= S1; s += DS) {
-        const ea = edgeA(s), eb = edgeB(s), a = P(s, ea[0], ea[1]), b = P(s, eb[0], eb[1]);
-        if (pa) {
-          const width = dist(a, b), was = dist(pa, pb);
-          if (width > 0.05 || was > 0.05) {
-            const l = look(s), v0 = ps / TILE, v1 = s / TILE;
-            solid.quad(pa, pb, b, a, col, P(s, l[0], l[1]), false, [[ua, v0], [ua + was / TILE, v0], [ub + width / TILE, v1], [ub, v1]]);
-          }
-        }
-        pa = a; pb = b; ps = s;
-      }
-    };
-    const mid = () => [0, 0], up = () => [0, 1e4];
-    strip((s) => [-wallX(s), floorY(s)], (s) => [wallX(s), floorY(s)], mid, [0.8, 0.82, 0.86]);
-    for (const side of [-1, 1]) {
-      strip((s) => [side * wallX(s), wallTop(s)], (s) => [side * DECK, wallTop(s)], up, [0.6, 0.62, 0.66]);
-      strip((s) => [side * wallX(s), floorY(s)], (s) => [side * wallX(s), wallTop(s)], mid, [0.62, 0.64, 0.7]);
-      strip((s) => [side * wallX(s), roofY(s)], (s) => [side * wallX(s) * (1 - sectionValue(s, 'roof')), roofY(s)], mid, [0.5, 0.52, 0.58]);
-    }
-
-    // Lines of light: ribs across the path (they are what make speed visible)
-    // and runners along it.
-    const LIFT = 0.06, T = 0.07;
-    for (let s = S0; s <= S1; s += 16) {
-      const f = floorY(s) + LIFT, w = wallX(s);
-      glow.quad(P(s - T, -w, f), P(s + T, -w, f), P(s + T, w, f), P(s - T, w, f), LINE);
-      if (sectionValue(s, 'wall') > 0.5) {
-        for (const side of [-1, 1]) { const x = side * (w - LIFT); glow.quad(P(s - T, x, f), P(s + T, x, f), P(s + T, x, wallTop(s)), P(s - T, x, wallTop(s)), LINE); }
-      }
-      if (sectionValue(s, 'roof') > 0.5) { const r = roofY(s) - LIFT; glow.quad(P(s - T, -w, r), P(s + T, -w, r), P(s + T, w, r), P(s - T, w, r), LINE); }
-    }
-    for (let s = S0, i = 0; s < S1; s += DS, i++) {
-      const n = s + DS, f0 = floorY(s) + LIFT, f1 = floorY(n) + LIFT;
-      const runner = (k0, k1, y0, y1, col, t = T) => glow.quad(P(s, k0 - t, y0), P(s, k0 + t, y0), P(n, k1 + t, y1), P(n, k1 - t, y1), col);
-      for (const k of [-1, 1]) runner(k * (wallX(s) - 0.2), k * (wallX(n) - 0.2), f0, f1, LINE_HOT, 0.1);      // the floor's edges
-      if (i % 2 === 0) { runner(0, 0, f0, f1, LINE); for (const k of [-0.5, 0.5]) runner(k * wallX(s), k * wallX(n), f0, f1, LINE); }
-      if (sectionValue(s, 'wall') > 0.5) {
-        for (const side of [-1, 1]) {
-          const x0 = side * (wallX(s) - LIFT), x1 = side * (wallX(n) - LIFT);
-          glow.quad(P(s, x0, wallTop(s) - 0.12), P(s, x0, wallTop(s)), P(n, x1, wallTop(n)), P(n, x1, wallTop(n) - 0.12), LINE_HOT);
-          if (i % 2) glow.quad(P(s, x0, -T), P(s, x0, T), P(n, x1, T), P(n, x1, -T), LINE);
-        }
-      }
-    }
-  }
-
-  // --- What stands on the hull ---------------------------------------------------
-  if (station) {
-    // A tower: stacked blocks, strips of lit windows facing the path, a beacon on top.
-    const tower = (s, x, side, base, w, len, h, tint) => {
-      let y = base, tw = w, tl = len;
-      const tiers = 1 + Math.floor(rand() * 3);
-      for (let t = 0; t < tiers; t++) {
-        const th = h * (t === 0 ? 0.5 : 0.5 / (tiers - 1 || 1)) * (0.8 + rand() * 0.4);
-        block(s - tl / 2, s + tl / 2, x - tw / 2, x + tw / 2, y, y + th, tint);
-        const face = x - side * (tw / 2 + 0.06), col = rand() < 0.6 ? WINDOW : COOL;
-        for (let k = 0, rows = 1 + Math.floor(rand() * 3); k < rows; k++) {
-          const wy = y + th * (0.25 + 0.6 * rand());
-          lamp(s - tl * 0.38, s + tl * 0.38, face - 0.04, face + 0.04, wy, wy + 0.35, col);
-        }
-        y += th; tw *= 0.55 + rand() * 0.3; tl *= 0.55 + rand() * 0.3;
-      }
-      if (rand() < 0.6) { block(s - 0.25, s + 0.25, x - 0.25, x + 0.25, y, y + 6 + rand() * 12, tint); y += 7; }
-      lamp(s - 0.4, s + 0.4, x - 0.4, x + 0.4, y, y + 0.7, RED);
-    };
-    for (let s = S0 + 30; s < S1 - 30; s += 44) {
-      const open = sectionValue(s, 'open'), roofed = sectionValue(s, 'roof') > 0.5;
-      for (const side of [-1, 1]) {
-        const base = wallTop(s), wx = wallX(s);
-        // Pylons close beside the open stretches, for something to rush past.
-        if (open > 0.9 && Math.round(s / 44) % 2 === 0) {
-          const x = side * (wx + 9 + rand() * 6), h = 22 + rand() * 30;
-          block(s - 1.4, s + 1.4, x - 1.4, x + 1.4, base, base + h, [0.5, 0.52, 0.58]);
-          block(s - 2, s + 2, x - 2, x + 2, base, base + 1.2, [0.4, 0.42, 0.46]);
-          lamp(s - 1.5, s + 1.5, x - 1.5, x + 1.5, base + h, base + h + 0.35, LINE_HOT);
-          lamp(s - 1.45, s + 1.45, x - side * 1.45 - 0.04, x - side * 1.45 + 0.04, base + h * 0.3, base + h * 0.3 + 3, AMBER);
-        }
-        if (roofed) continue;
-        // Buildings on the deck, bigger the further out.
-        const n = 1 + Math.floor(rand() * 2);
-        for (let k = 0; k < n; k++) {
-          const far = rand(), x = side * (wx + 26 + far * 330);
-          const w = 10 + far * 46 + rand() * 12, len = 12 + rand() * 30, h = 10 + far * far * 150 + rand() * 26;
-          const shade = 0.5 - far * 0.2 + rand() * 0.1;
-          tower(s + (rand() - 0.5) * 30, x, side, base - 0.5, w, len, h, [shade, shade * 1.03, shade * 1.1]);
-        }
-      }
-    }
-
-    // The trench: buttresses with a lamp, and two runs of pipe along each wall.
-    for (let s = S0; s < S1; s += DS) {
-      if (sectionValue(s, 'wall') < 0.95) continue;
-      const n = s + DS, roofed = sectionValue(s, 'roof') > 0.5;
-      for (const side of [-1, 1]) {
-        const w0 = wallX(s), f = floorY(s), top = wallTop(s);
-        if (!roofed) {
-          for (const [h, r] of [[0.32, 0.42], [0.62, 0.3]]) {
-            const y = f + (top - f) * h;
-            solid.box([P(s, side * (w0 - 2 * r), y - r), P(n, side * (wallX(n) - 2 * r), y - r), P(s, side * w0, y - r), P(n, side * wallX(n), y - r),
-              P(s, side * (w0 - 2 * r), y + r), P(n, side * (wallX(n) - 2 * r), y + r), P(s, side * w0, y + r), P(n, side * wallX(n), y + r)], [0.36, 0.38, 0.44]);
-          }
-        }
-        if (Math.round(s / DS) % 6 === 0) {
-          if (roofed) continue;
-          const x0 = side * (w0 - 1.5), x1 = side * w0;
-          block(s - 1.5, s + 1.5, Math.min(x0, x1), Math.max(x0, x1), f, top, [0.5, 0.52, 0.6]);
-          lamp(s - 0.12, s + 0.12, x0 - 0.05, x0 + 0.05, f + 1.5, top - 1.5, Math.round(s / DS) % 12 === 0 ? AMBER : LINE);
-          block(s - 2.2, s + 2.2, Math.min(x1, x1 + side * 5), Math.max(x1, x1 + side * 5), top, top + 1.6, [0.42, 0.44, 0.5]);    // a cap on the deck
-        }
-      }
-    }
-
-    // The conduit: a frame every so often, and bars of light along the roof.
-    for (let s = S0; s < S1; s += 24) {
-      if (sectionValue(s, 'roof') < 0.95) continue;
-      const w = wallX(s), f = floorY(s), r = roofY(s), tint = [0.46, 0.48, 0.56];
-      block(s - 1.2, s + 1.2, -w, -w + 1.3, f, r, tint);
-      block(s - 1.2, s + 1.2, w - 1.3, w, f, r, tint);
-      block(s - 1.2, s + 1.2, -w, w, r - 1.2, r, tint);
-      block(s - 1.2, s + 1.2, -w, w, f, f + 0.45, tint);
-      const col = Math.round(s / 24) % 4 === 0 ? AMBER : LINE_HOT;
-      for (const side of [-1, 1]) lamp(s - 0.2, s + 0.2, side * (w - 1.36) - 0.04, side * (w - 1.36) + 0.04, f + 1, r - 1.6, col);
-      lamp(s - 0.2, s + 0.2, -w + 1.6, w - 1.6, r - 1.28, r - 1.22, col);
-      for (const k of [-0.5, 0.5]) lamp(s + 3, s + 15, k * w - 0.3, k * w + 0.3, r - 0.2, r - 0.08, [0.5, 0.9, 1.0]);
-    }
-  }
+  // Stage 1's hull, and the station that stands on it.
+  const hull = station ? buildStation({ scene, P, floorY, roofY, wallX, wallTop, sectionValue, S0, S1, drum: { A: stage.arenas[0], out: stage.arenas[0].radius + 9 } }) : null;
 
   // --- Obstacles -------------------------------------------------------------------
   const HAZARD = [0.82, 0.74, 0.66];
@@ -562,7 +435,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
         for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * half / TILE, uv.getY(i) * tall / TILE);
         const m = new THREE.Mesh(g, solidMat);
         m.position.y = 4.5;
-        m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: new THREE.Color(...RED) })));
+        m.add(new Edges().box([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [(i & 1 ? half : -half) / 2, (i & 2 ? tall : -tall) / 2, (i & 4 ? len : -len) / 2]), RED).mesh(edgeMat));
         // Warning chevrons down the closing edge.
         for (let y = -tall / 2 + 2; y < tall / 2 - 2; y += 4) {
           const bar = new THREE.Mesh(tinted(new THREE.BoxGeometry(1.2, 0.5, len + 0.2), RED), glowMat);
@@ -603,36 +476,31 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       const R = A.radius + 2, OUT = R + 7, SEG = 96, deckY = floorY(A.entryS);
       const AP = (r, a, y) => P(A.cs + r * Math.cos(a), A.cx + r * Math.sin(a), y);
       const centre = P(A.cs, A.cx, (A.floorY + A.topY) / 2), above = P(A.cs, A.cx, 1e4);
-      const planar = (pts) => pts.map((p) => [p[0] / TILE, p[2] / TILE]);
+      const planar = (pts) => pts.map((p) => [p[0], p[2]]);
+      const FLOOR = { col: [0.135, 0.147, 0.175], style: STYLE.DECK, cell: 0.75, seed: 21 };
+      const WALL = { col: [0.14, 0.152, 0.19], style: STYLE.PLATE, cell: 0.7, seed: 33 };
+      const OUTSIDE = { col: [0.15, 0.162, 0.19], style: STYLE.WALL, cell: 0.55, seed: 41 };
       const gw = wallX(A.entryS), gTop = roofY(A.entryS) + 4, gHalf = Math.asin(gw / R);
       const inGate = (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) < gHalf;
       // Its lamps, and its plating with the small lamps drawn into it, are heaps
       // of their own, which can go out (drumLights, above).
-      drum = { A, glow: new Mass(13), solid: new Mass(17), linePos: [], lineCol: [] };
-      const dg = drum.glow, ds = drum.solid, dblock = (s0, s1, x0, x1, y0, y1, col) => ds.box(corners(s0, s1, x0, x1, y0, y1), col), dlamp = (s0, s1, x0, x1, y0, y1, col) => dg.box(corners(s0, s1, x0, x1, y0, y1), col);
-      const doutline = (c, col) => { for (const [i, j] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) drum.linePos.push(...c[i], ...c[j]), drum.lineCol.push(...col, ...col); };
+      drum = { A, glow: new Mass(13), solid: new Mass(17), hull: new Heap(), edges: new Edges() };
+      const dg = drum.glow, ds = drum.solid, dh = drum.hull, dblock = (s0, s1, x0, x1, y0, y1, col) => ds.box(corners(s0, s1, x0, x1, y0, y1), col), dlamp = (s0, s1, x0, x1, y0, y1, col) => dg.box(corners(s0, s1, x0, x1, y0, y1), col);
       const rings = [0, 12, 30, 55, 80, 105, 130, R];
       for (let i = 0; i < SEG; i++) {
         const a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU, am = (a0 + a1) / 2;
         // Floor.
         for (let k = 0; k < rings.length - 1; k++) {
           const q = [AP(rings[k], a0, A.floorY), AP(rings[k + 1], a0, A.floorY), AP(rings[k + 1], a1, A.floorY), AP(rings[k], a1, A.floorY)];
-          const shade = 0.66 + 0.12 * (k % 2);
-          ds.quad(q[0], q[1], q[2], q[3], [shade, shade * 1.02, shade * 1.08], above, false, planar(q));
+          dh.quad(...q, planar(q), FLOOR, null, { to: above });
         }
         // Wall: inside, outside and the top. Over the gate only the lintel.
-        const lo = inGate(am) ? gTop : A.floorY, u0 = a0 * R / TILE, u1 = a1 * R / TILE;
-        const uvs = [[u0, lo / TILE], [u1, lo / TILE], [u1, A.topY / TILE], [u0, A.topY / TILE]];
-        ds.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [0.5, 0.52, 0.6], centre, false, uvs);
-        ds.quad(AP(OUT, a0, Math.max(lo, deckY)), AP(OUT, a1, Math.max(lo, deckY)), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [0.45, 0.47, 0.52], centre, true, uvs);
-        ds.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [0.5, 0.52, 0.58], above);
+        const lo = inGate(am) ? gTop : A.floorY;
+        dh.quad(AP(R, a0, lo), AP(R, a1, lo), AP(R, a1, A.topY), AP(R, a0, A.topY), [[lo, a0 * R], [lo, a1 * R], [A.topY, a1 * R], [A.topY, a0 * R]], WALL, null, { to: centre });
+        const foot = Math.max(lo, deckY);
+        dh.quad(AP(OUT, a0, foot), AP(OUT, a1, foot), AP(OUT, a1, A.topY), AP(OUT, a0, A.topY), [[foot, a0 * OUT], [foot, a1 * OUT], [A.topY, a1 * OUT], [A.topY, a0 * OUT]], OUTSIDE, centre);
+        dh.quad(AP(R, a0, A.topY), AP(OUT, a0, A.topY), AP(OUT, a1, A.topY), AP(R, a1, A.topY), [[0, a0 * R], [9, a0 * R], [9, a1 * R], [0, a1 * R]], WALL, null, { to: above });
         if (inGate(am)) ds.quad(AP(R, a0, gTop), AP(OUT, a0, gTop), AP(OUT, a1, gTop), AP(R, a1, gTop), [0.4, 0.42, 0.48], centre);
-        // The hull outside, as far as the path's own deck reaches.
-        const reach = (a) => (Math.cos(a) < -0.001 ? Math.min(640, (A.cs - A.entryS) / -Math.cos(a)) : 640);
-        if (reach(a0) > OUT + 1 && reach(a1) > OUT + 1) {
-          const q = [AP(OUT, a0, deckY), AP(reach(a0), a0, deckY), AP(reach(a1), a1, deckY), AP(OUT, a1, deckY)];
-          solid.quad(q[0], q[1], q[2], q[3], [0.56, 0.58, 0.62], above, false, planar(q));
-        }
         // Lights: rings on the floor, bands round the wall, a strip up it every other panel.
         for (const r of [30, 60, 90, 120, R - 0.4]) dg.quad(AP(r - 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a0, A.floorY + 0.06), AP(r + 0.12, a1, A.floorY + 0.06), AP(r - 0.12, a1, A.floorY + 0.06), r > 140 ? LINE_HOT : LINE);
         for (const [y, col] of [[A.floorY + 14, VIOLET], [A.topY - 0.3, LINE_HOT], [(A.floorY + A.topY) / 2 + 8, LINE]]) {
@@ -661,13 +529,13 @@ export function createWorld(scene, stage, rail, renderer, lights) {
       dlamp(gs, gs + 0.3, -gw - t, -gw, A.floorY, gTop, GREEN); dlamp(gs, gs + 0.3, gw, gw + t, A.floorY, gTop, GREEN);
       dlamp(gs, gs + 0.3, -gw - t, gw + t, gTop, gTop + t, GREEN);
       // A ramp of floor from the path's end down into the drum.
-      ds.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [0.7, 0.72, 0.78], above);
+      dh.quad(P(A.entryS - 2, -gw, floorY(A.entryS)), P(A.entryS - 2, gw, floorY(A.entryS)), P(A.entryS + 44, gw, A.floorY), P(A.entryS + 44, -gw, A.floorY), [[-gw, 0], [gw, 0], [gw, 50], [-gw, 50]], FLOOR, null, { to: above });
       // Cover: boxes of any size. A band of light near the foot, one near the
       // top, and one between on those tall enough to have a between.
       for (const o of A.cover) {
         const c = corners(o.s0, o.s1, o.x0, o.x1, o.y0, o.y1);
         ds.box(c, HAZARD);
-        doutline(c, AMBER);
+        drum.edges.box(c, AMBER);
         const tall = o.y1 - o.y0;
         for (const y of [o.y0 + 6, o.y0 + 30, o.y1 - 6]) {
           if (y < o.y0 + 2 || y > o.y1 - 2 || (y === o.y0 + 30 && tall < 60)) continue;
@@ -801,6 +669,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   const core = coreAt ? buildCore({ scene, stage: coreAt, tools, Mass, solidMat, renderer, lights, floorY, roofY, wallX }) : null;
 
   scene.add(solid.mesh(solidMat), glow.mesh(glowMat));
+  if (edges.ix.length) scene.add(edges.mesh(edgeMat));
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
   lg.setAttribute('color', new THREE.Float32BufferAttribute(lineCol, 3));
@@ -817,7 +686,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
     scene.add(shield.mesh, shield.lines);
   }
 
-  const lamps = drum ? drumLights(scene, drum, P, lights, solidMat) : null;
+  const lamps = drum ? drumLights(scene, drum, P, lights, solidMat, hull) : null;
 
   const sky = place ? place.sky : buildSky();
   scene.add(sky);
@@ -838,6 +707,7 @@ export function createWorld(scene, stage, rail, renderer, lights) {
   // seconds since the scene and its beat began).
   function frame(sim, dt, camera, fx, show = null) {
     if (lamps) lamps.frame(sim, dt, show);
+    if (hull) hull.frame(camera);
     if (shield.mesh) {
       // The deck's shield goes out once the stage is clear, with a flare and a
       // stutter; in coast-close, as its `dome: 'out'` asks. A new run has it lit.
