@@ -66,9 +66,9 @@ export const MOMENTS = [
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3),
   fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-dash', 5, 300, 2, { held: DASH }),
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
-  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-dish', 6, 3680, 7),
+  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
-  fly('s6-rocks', 6, 5200, 3), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
+  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
   fly('s6-boost', 6, 5200, 2, { held: BOOST }), fly('s6-dash', 6, 8680, 8, { held: DASH }),
 ];
 

@@ -74,11 +74,12 @@ import { ok, run, seatOf, DT, NONE, root } from './kit.mjs';
     ok('...the station\'s place draws the pull-out and the lift-off, the sky the rest of the drop and the climb', st.sections.every((q) => (q.from >= sec('Pull-out').from && q.from < sec('Rockfall').from) === (q.look === 'dish')));
   }
   // Everything in its way is something its places draw: the drop and the climb
-  // (art/starfall.js), the plateau (art/dish.js) and the seam (art/rock.js);
-  // every part of the way has its light in one of them; and the drop goes
-  // through the shield where the place shows it.
+  // (art/starfall.js, its stones and its banks in files of their own), the
+  // plateau (art/dish.js) and the seam (art/rock.js); every part of the way has
+  // its light in one of them; and the drop goes through the shield where the
+  // place shows it.
   {
-    const files = ['starfall', 'dish', 'rock'].map((n) => readFileSync(path.join(root, `src/art/${n}.js`), 'utf8')), drawn = files.join('\n');
+    const files = ['starfall', 'dish', 'rock', 'stones', 'stormbank'].map((n) => readFileSync(path.join(root, `src/art/${n}.js`), 'utf8')), drawn = files.join('\n');
     const looks = [...new Set(st.obstacles.map((o) => o.look))];
     ok('stage 6: everything in its way is something its places draw', st.obstacles.every((o) => o.look) && looks.every((l) => drawn.includes(`'${l}'`)), looks.join());
     ok('...and every part of the way is lit by one of them', st.look === 'starfall' && st.sections.every((q) => new RegExp(`\\b${q.look}: \\{ fog`).test(drawn) || (q.look === 'dish' && files[1].includes("look === 'dish'"))),

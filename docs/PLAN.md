@@ -70,13 +70,6 @@ screen most and looks weakest first. Each number is a pull request of its own.
    light in the deep wood. On the beach the sand ends in a ruled line and
    smears into brown: a wet strip, ripples, stones, and waves that break and
    run up it. The beachhead's smoke stands over it as flat tan strips.
-4. **Stage 6's clouds and stones.** The banks are smooth grey balls: broken up,
-   soft at the edge, lit through by the key light and the lightning, and still
-   plainly solid. The stones' fire is a plain cone and their heat a smear: rock
-   of two sizes, glowing at the front, shedding pieces, with a ragged tail, as
-   the asteroid has now (`src/art/asteroid.js`). The dish's plateau is bare and
-   its mountains soft: snow blown across it, drifts against the buildings,
-   sharper ridges.
 6. **Stage 5's train and storm.** The dunes are the best ground in the game.
    The freight cars' tops are dark and blank, the storm ahead shows its tile,
    and the train's plume of dust over the mesa is a flat disc. Loads, ladders
@@ -92,11 +85,10 @@ screen most and looks weakest first. Each number is a pull request of its own.
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
 
-**Small, with whichever comes first:** the core's roof light, which is plain
-white from below; and the first time some things are drawn, when the picture
-stops for up to half a second on the Mac timed so far while the driver makes
-their shaders ready (stage 6's climb, stage 5's start): draw each of them once
-behind the launch card.
+**Small, with whichever comes first:** the first time some things are drawn,
+when the picture stops for up to half a second on the Mac timed so far while
+the driver makes their shaders ready (stage 6's climb, stage 5's start): draw
+each of them once behind the launch card.
 
 ### To try by hand
 
