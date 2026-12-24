@@ -578,7 +578,9 @@ version. The comment at the top of the file has the rest.
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code; and the relief and roughness of stone, sand, rock, metal and leaves for everything else |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, thrusters, and the poses a cutscene gives it (`POSES`, `pose()`) |
 | `src/art/foes.js` | Enemies (instanced, a pool for each look a stage has: `FOE_LOOKS` in `src/stage.js`), the boss and its tells, the pickups |
-| `src/art/world.js` | Sky, planet, the station's hull and its textures, structures, obstacles, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
+| `src/art/world.js` | Sky, planet, the path's lines of light, obstacles and their textures, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
+| `src/art/station.js` | Stage 1's station: the hull's floor, walls and roof, the spine, docks and ships, towers, tanks, cranes, masts and ribs that stand on it, and the plates in three sizes that its one material draws |
+| `src/art/edges.js` | The lines of light along the edges of a box (obstacles, cover), made of strips that are never thinner than a couple of pixels |
 | `src/art/coast.js` | Stage 2's place: the jungle, the trench through it, the beach, the sea, the carrier's hull, the sky and the light from afternoon to night (and how dark enemies are drawn against it), the felled tree and the barrage |
 | `src/art/city.js` | Stage 3's city: the roofs with the streets glowing below, the towers, the avenue's fronts, skybridges and rail line, the road tunnel, the wet road, street lamps, signs and searchlights, the wreckage with its hot edges and fires, and the city's lights going out and coming back block by block |
 | `src/art/towers.js` | The city's towers: boxes with lit windows drawn by a shader, in a few styles, whose floors go out with the city's grid |
