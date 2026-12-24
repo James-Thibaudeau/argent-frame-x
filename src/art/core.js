@@ -14,7 +14,8 @@
 // the floor as the rules work out whether the lens can see the mech there
 // (seen() in src/crab.js): a line from the lens to a mech standing on that
 // point, against every box of cover. So what is dark is safe.
-// At the end the grating opens under the crab, and it drops through.
+// At the end the light up the well goes out, the grating opens under the crab,
+// and it drops through.
 // world.js calls buildCore for an arena whose `look` is 'core'.
 
 import * as THREE from 'three';
@@ -285,7 +286,7 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
   const FOG = new THREE.Color(), WHITE_HOT = new THREE.Color(3, 2.8, 3.2), C = new THREE.Color();
   const V = new THREE.Vector3(), V2 = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
   const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), HINGE = new THREE.Matrix4();
-  let clock = 0, gathered = 0, fired = 0, dim = 0;
+  let clock = 0, gathered = 0, fired = 0, dim = 0, out = 0;
   const fight = (sim) => [sim.boss, sim.leaving].find((b) => b && b.kind === 'crab');
 
   function frame(sim, dt, camera, fx) {
@@ -369,7 +370,11 @@ export function buildCore({ scene, stage, tools, Mass, solidMat, renderer, light
     const drawn = c && arena && (c.phase === 2 || c.ai === 'cables' || c.ai === 'open') && !c.ended ? 1 : 0;
     lampMat.color.setScalar(1 - 0.85 * dim + 0.6 * fired * (Math.floor(clock * 30) % 2));
     wellMat.color.setScalar(1 - 0.55 * drawn + (open ? 1.5 : 0));
-    column.material.uniforms.uGain.value = 1 - 0.6 * drawn + (open ? 2 : 0);
+    // The light up the well goes out with the crab: it is drawn after all smoke
+    // (LAYER.LIGHT), and would show through its last as a violet box.
+    out = lerp(out, c && c.ended ? 1 : 0, ease(8, dt || 1));
+    column.material.uniforms.uGain.value = (1 - 0.6 * drawn) * (1 - out);
+    column.visible = out < 0.99;
 
     if (!arena) return;
     FOG.setRGB(...LIGHT.fog).lerp(C.setRGB(0.05, 0.03, 0.09), dim);

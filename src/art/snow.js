@@ -215,6 +215,6 @@ export function buildBlown({ Y, dome, edge, sun, uniforms }) {
         gl_FragColor = vec4(col * uDim * a, a);
       }`,
   }));
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = false; mesh.material.userData.behind = true;      // it lies on the ground: smoke is over it
   return { mesh, uniforms: own };
 }

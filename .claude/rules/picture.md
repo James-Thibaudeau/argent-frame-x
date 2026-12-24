@@ -48,5 +48,33 @@ paths:
   In the light pass, what must show by day as well covers a little of what is
   behind it (premultiplied blending), as the ribbons and what drifts do: light
   added alone is lost on sand and sky.
+- What covers without being solid (smoke, a burnt mark) has `userData.under =
+  true` on its material: it is drawn on the lit picture before any light is
+  (`LAYER.UNDER`), so shots, marks and the reticle show through it. So does the
+  transparent light of a place's own, even from behind it. That pass is drawn
+  only while there is smoke or a mark (`UNDER.any` in `src/art/smoke.js`), so
+  nothing else can count on it. What a place has that is see-through, covers,
+  and always stands behind any smoke (cloud, blown snow, the dish's shield) has
+  `userData.behind = true`: while that pass is drawn it goes there, before the
+  smoke, and it is with the light the rest of the time. Without it, it is drawn
+  over the smoke and cuts it off.
+- A blast is one call, `fx.explosion()` in `src/art/fx.js`: its flash, ring,
+  sparks, smoke, light and mark, all by its size. By part:
+  - Smoke (`src/art/smoke.js`) is cards turned to the camera, each standing at
+    the front of the ball it is a picture of, so that a wall or a floor ends it
+    softly and never in a straight line: a shader does the meeting (`tFar`), not
+    the depth test. A ring of light does the same. What the place gives it (key
+    light, sky, haze, shadow, where it thins out before the camera) is `PLACE`.
+  - Pieces (`src/art/debris.js`) are cut from a thing's own geometry when the
+    stage loads (`stock()`), and are solid like anything else.
+  - Lamps (`src/art/lamps.js`) are not three.js lights: `shine()` for a moment
+    of light where something is, each frame, `flare()` for one that dies away by
+    itself. `post.js` lays them on the solid pass, so no material knows of them.
+- Nothing may be drawn for the first time in play: the picture stops while the
+  driver makes its shader. `warm()` in `src/render.js` draws all that is in the
+  scene once behind the launch card, hidden or not, and again when the tier
+  changes. So make everything a stage will need when its place is built, and
+  leave the number of lit three.js lights alone in play: a change of it makes
+  every shader again.
 - The image light is caught live from the place about the mech
   (`src/art/probe.js`), not from a picture in a file: there is no `.hdr` to load.

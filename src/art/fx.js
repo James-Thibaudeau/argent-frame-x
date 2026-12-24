@@ -4,14 +4,22 @@
 // added to the picture rather than painted over it. A second draw call is for
 // ribbons: unbroken curves of light, the trails of the lasers and of the mech's
 // thrusters (trail.js).
+//
+// A thing blowing up (`explosion`) is that and more: fire that turns to smoke
+// (smoke.js), the light of it on what is near (lamps.js), and what is solid
+// close by left burnt (marks.js). Its pieces are thrown by render.js (debris.js).
 
 import * as THREE from 'three';
+import { createLamps } from './lamps.js';
+import { createMarks } from './marks.js';
+import { PLACE, UNDER, createSmoke } from './smoke.js';
 
 const MAX = 3072;
 const RIBBON_MAX = 8192;      // corners, two to a point
 const GLOW = 0, RING = 1, STREAK = 2;
 
-export function createFx(scene) {
+// sea: how high the place's water lies, if it has any: nothing is burnt into it.
+export function createFx(scene, sea) {
   const geo = new THREE.InstancedBufferGeometry();
   const plane = new THREE.PlaneGeometry(1, 1);
   geo.index = plane.index;
@@ -24,12 +32,14 @@ export function createFx(scene) {
   geo.setAttribute('aPos', aPos); geo.setAttribute('aVel', aVel); geo.setAttribute('aCol', aCol);
   geo.instanceCount = 0;
   const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    uniforms: { tFar: PLACE.tFar },
     vertexShader: `
       attribute vec4 aPos; attribute vec4 aVel; attribute vec3 aCol;
-      varying vec2 vUv; varying vec3 vCol; varying float vKind;
+      varying vec2 vUv; varying vec3 vCol; varying float vKind; varying vec2 vDeep;
       void main() {
         vUv = uv * 2.0 - 1.0; vCol = aCol; vKind = aVel.w;
         vec4 mv = viewMatrix * vec4(aPos.xyz, 1.0);
+        vDeep = vec2(-mv.z, aPos.w);
         vec2 off = position.xy * 2.0 * aPos.w;
         if (aVel.w > 1.5) {
           vec3 v = mat3(viewMatrix) * aVel.xyz;
@@ -41,12 +51,16 @@ export function createFx(scene) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      varying vec2 vUv; varying vec3 vCol; varying float vKind;
+      uniform highp sampler2D tFar;
+      varying vec2 vUv; varying vec3 vCol; varying float vKind; varying vec2 vDeep;
       void main() {
         float r = length(vUv), a;
         if (vKind < 0.5) a = pow(max(1.0 - r, 0.0), 2.2);
-        else if (vKind < 1.5) a = smoothstep(0.72, 0.9, r) * smoothstep(1.0, 0.93, r) + 0.12 * pow(max(1.0 - r, 0.0), 1.5);
-        else a = pow(max(1.0 - abs(vUv.y), 0.0), 2.0) * smoothstep(1.0, 0.5, abs(vUv.x));
+        else if (vKind < 1.5) {
+          a = smoothstep(0.72, 0.9, r) * smoothstep(1.0, 0.93, r) + 0.12 * pow(max(1.0 - r, 0.0), 1.5);
+          // It goes out where it meets the ground: it is not cut off in a line.
+          a *= clamp((texelFetch(tFar, ivec2(gl_FragCoord.xy), 0).x - vDeep.x) / (vDeep.y * 0.4), 0.0, 1.0);
+        } else a = pow(max(1.0 - abs(vUv.y), 0.0), 2.0) * smoothstep(1.0, 0.5, abs(vUv.x));
         gl_FragColor = vec4(vCol * a, 1.0);
       }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -55,6 +69,7 @@ export function createFx(scene) {
   mesh.renderOrder = 4;
   scene.add(mesh);
 
+  const smoke = createSmoke(scene), lamps = createLamps(), marks = createMarks(scene, sea);
   const live = [];            // particles that last
   let n = 0;                  // instances written this frame
   const write = (x, y, z, size, vx, vy, vz, kind, r, g, b) => {
@@ -139,20 +154,24 @@ export function createFx(scene) {
     }
   }
   function ring(p, vel, size, color, life = 0.4, gain = 1) { spawn({ p, v: vel, size: size * 0.25, grow: 3, color, gain, life, kind: RING, fade: 1.6 }); }
-  function flash(p, vel, size, color, life = 0.2, gain = 1.6) { spawn({ p, v: vel, size, grow: 0.6, color, gain, life, fade: 2 }); }
+  const burst = (p, vel, size, color, life, gain) => spawn({ p, v: vel, size, grow: 0.6, color, gain, life, fade: 2 });
+  // A muzzle, or a shot landing: it lights what is near it as well.
+  function flash(p, vel, size, color, life = 0.2, gain = 1.6) {
+    burst(p, vel, size, color, life, gain);
+    lamps.flare(p, vel, color, gain * (1.2 + size * 0.5), 4 + Math.min(size, 9) * 3.5, life * 1.5);
+  }
 
-  // A thing blowing up. size: roughly its radius.
-  function explosion(p, vel, size, color) {
-    flash(p, vel, size * 2.6, WHITE, 0.16, 2.2);
-    flash(p, vel, size * 1.9, color, 0.5, 1.5);
-    ring(p, vel, size * 1.5, color, 0.42, 1.2);
+  // A thing blowing up. size: roughly its radius. What is solid close by is
+  // left burnt; goes: whether it is of the ground, where that goes by.
+  const HEAT = new THREE.Color(1, 0.62, 0.3), LIT = new THREE.Color();
+  function explosion(p, vel, size, color, goes = false) {
+    burst(p, vel, size * 1.5, WHITE, 0.08, 1.4);
+    burst(p, vel, size * 1.3, color, 0.2, 0.5);
+    ring(p, vel, size * 1.3, color, 0.34, 0.7);
     sparks(p, vel, Math.min(46, 12 + size * 5), color, 16 + size * 7, 0.1 + size * 0.03, 0.6);
-    for (let i = 0; i < 7; i++) {
-      V.copy(dir()).multiplyScalar(size * (1.5 + Math.random() * 3));
-      if (vel) V.add(vel);
-      D.copy(p).addScaledVector(dir(), size * 0.5);
-      spawn({ p: D, v: V, size: size * (0.35 + Math.random() * 0.45), grow: -0.6, color, gain: 0.9, life: 0.6 + Math.random() * 0.6, drag: 1.2, fade: 1.4 });
-    }
+    smoke.burst(p, vel, size);
+    lamps.flare(p, vel, LIT.copy(color).multiplyScalar(0.16 / Math.max(color.r, color.g, color.b)).add(HEAT), 24, 14 + Math.min(size, 12) * 8, 0.5 + size * 0.05);
+    marks.mark(p, 1.6 + Math.min(size, 14) * 1.15, { hot: 0.8, life: 9 + size * 0.4, goes });
   }
   // Dust kicked out across a floor. up: the floor's normal.
   function dust(p, up, count, color, speed, size) {
@@ -162,8 +181,13 @@ export function createFx(scene) {
     }
   }
 
-  // Once a frame, after everything has added its halos.
-  function update(dt) {
+  // Once a frame, after everything has added its halos. camera: the one the
+  // picture is to be taken with. wind: how fast the air goes there, and the
+  // ground with it, or null.
+  function update(dt, camera = null, wind = null) {
+    if (camera) { camera.updateMatrixWorld(); lamps.update(dt, camera, UNDER.lamps); }
+    const puffs = smoke.update(dt, camera, wind), burnt = marks.update(dt, wind);
+    UNDER.any = puffs + burnt > 0;
     for (let i = live.length - 1; i >= 0; i--) {
       const q = live[i];
       q.age += dt;
@@ -182,5 +206,5 @@ export function createFx(scene) {
     rv = ri = 0;
   }
 
-  return { spawn, glow, ribbon, sparks, ring, flash, explosion, dust, update, GLOW, RING, STREAK };
+  return { spawn, glow, ribbon, sparks, ring, flash, explosion, dust, update, smoke, lamps, marks, GLOW, RING, STREAK };
 }
