@@ -670,6 +670,7 @@ version. The comment at the top of the file has the rest.
 | `src/sfx.js` | Every sound effect, synthesised: a kit of layers (pitched, FM, noise in four kinds, overdrive, two rooms made in code) and of instruments built from them (`boom()`, `thud()`, `clang()`, `shot()`, `zap()`, `whoosh()`, `whine()`...), what each event plays (`SOUNDS`), the two sounds that last, and one of each to be heard by (`SAMPLES`). Levels are `SOUND` in `config.js` |
 | `src/score.js` | The music's notes: a suite of tracks for each stage, the instruments' settings, the sequencer, which track the moment wants (`scene`) and how hard the fighting is (`intensity`). No Tone.js or DOM. Levels and layers are `MUSIC` in `config.js`; the design is `docs/MUSIC.md` |
 | `src/music.js` | The music's sound, on Tone.js: the instruments and the mix, playing what `score.js` hands over |
+| `src/voices.js` | The music's chords, leads and drums, a note at a time on plain Web Audio, and its filters: what a phone could not keep up with when they were Tone's |
 | `src/main.js` | Boot, the main loop, the save, the way in and out of the hangar, the story's telling (the radio stepped, a scene's mode beside pause), and at the end of the game the last picture and the credits before the result |
 | `src/gallery.js`, `gallery.html` | The model viewer |
 | `src/jukebox.js`, `jukebox.html` | The music player: every stage's tracks on their own, and a button for every sound effect |

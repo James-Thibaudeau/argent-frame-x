@@ -70,7 +70,7 @@ async function start() {
   window.TONE_SILENCE_LOGGING = true;
   $('status').textContent = 'Loading Tone.js…';
   const Tone = await import('tone');
-  Tone.setContext(ctx);
+  Tone.setContext(ctx, true);          // and close the one it came with
   music = await createMusic(Tone, band, { lite: query.has('lite'), joint: (n) => sfx.joint(n) });
   window.jukebox.music = music;
   $('status').textContent = '';

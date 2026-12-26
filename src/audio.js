@@ -95,13 +95,31 @@ export function radioClick(ctx, out) {
   o.start(t); o.stop(t + dur + 0.02);
 }
 
+const STALL = 2;     // seconds the audio's clock may stand still before it is started again
+
 export function createAudio() {
   let ctx = null, master = null, sfx = null;
   let muted = false, music = null;
   const timer = createScore(), joint = (n) => sfx.joint(n);     // what keeps the wheels' time until there is music
 
+  // A phone can stop the sound without the page being hidden: a call, another
+  // app, an output that could not keep up. It is asked for again when that is
+  // said (`statechange`), and at every press.
+  function wake() {
+    if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {});
+  }
+  // Or it says it is running and its clock stands still: then it is stopped
+  // and started, and given as long again before that is tried once more.
+  let clock = -1, moved = 0;
+  function watch(now) {
+    if (ctx.currentTime !== clock || ctx.state !== 'running') { clock = ctx.currentTime; moved = now; return; }
+    if (now - moved < STALL * 1000) return;
+    moved = now;
+    ctx.suspend().then(wake, wake);
+  }
+
   function start() {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { wake(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -113,16 +131,18 @@ export function createAudio() {
     sfx = createSfx(ctx, master, { music: band, lite });
 
     // Tone plays on this same context, into the same master, so mute and
-    // the hidden page hold for the music as for everything else.
+    // the hidden page hold for the music as for everything else. It comes
+    // with a context of its own, running beside this one: `true` closes it.
     window.TONE_SILENCE_LOGGING = true;
     import('tone')
-      .then((Tone) => { Tone.setContext(ctx); return createMusic(Tone, band, { lite, joint }); })
+      .then((Tone) => { Tone.setContext(ctx, true); return createMusic(Tone, band, { lite, joint }); })
       .then((m) => { music = m; })
       .catch((err) => console.warn('No music: Tone.js did not load.', err));
 
     // No frames are drawn while the page is hidden, so nothing would ever
     // change: stop the clock, and everything carries on from there on return.
-    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
+    document.addEventListener('visibilitychange', () => { clock = -1; if (document.hidden) ctx.suspend(); else wake(); });
+    ctx.addEventListener('statechange', wake);
   }
 
   function consume(events) {
@@ -143,6 +163,7 @@ export function createAudio() {
   // (score.js's rails()), or null.
   function update({ mult, running, suite, track, chase = false, dark = false, show = false, train = null, intensity = 0, fire = 0, wind = 0 }) {
     if (!ctx) return;
+    watch(performance.now());
     if (!running) sfx.hush();
     sfx.fire(running ? fire : 0);
     sfx.wind(running ? wind : 0);
