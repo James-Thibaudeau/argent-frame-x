@@ -57,7 +57,8 @@ stage's own; the instruments were rebuilt on Tone.js; intensity is new.
 |---|---|
 | `index.html` | The import map gets `"tone": "https://cdn.jsdelivr.net/npm/tone@15.1.22/+esm"`, pinned as three.js is. jsDelivr's `+esm` build resolves Tone's own import (`standardized-audio-context`); the plain `build/esm` does not. |
 | `src/score.js` | The notes: every suite as data, the rig's settings as data (`RIG`), the sequencer (`createScore`), what plays on each sixteenth (`notesAt`), which track is wanted now (`scene`), how intense it is (`intensity`), and how the sound follows it (`toneOf`). No Tone, no three.js, no DOM: the check runs it in Node, and it is on CLAUDE.md's list of such files. |
-| `src/music.js` | The rig: Tone's instruments and effects, built from `score.js`'s settings, playing the notes the sequencer hands over at the times it gives. Browser only, as `render.js` is. Nothing else in the game knows Tone is there. |
+| `src/music.js` | The rig: the instruments and effects, Tone's and `voices.js`'s, built from `score.js`'s settings, playing the notes the sequencer hands over at the times it gives. Browser only, as `render.js` is. Nothing else in the game knows Tone is there. |
+| `src/voices.js` | The chords, leads and drums, a note at a time on plain Web Audio, and the filters and distortion: see What it costs. |
 | `src/audio.js` | Loads Tone on the first key press (`import('tone')`), hands it its AudioContext and master gain, and passes frames and events on as now. If Tone fails to load (offline, the CDN down) there is no music, a line in the console, and every sound effect still plays. The story's two sounds are here too (Helm's voice and the radio's click: see Cutscenes and the radio). |
 | `src/config.js` | `MUSIC`: the mix (`MIX`), the ducking, the pump, intensity's floors (`FLOORS`) and what it moves (`TONE`), smoothing times, the layers' thresholds (`PATH_LAYERS`, `FIGHT_LAYERS` for drive, `LEVEL_LAYERS` for intensity), the lead-in and the rest. Tempos and keys are the suites' in `score.js`. |
 | `src/stage.js` | Every stage, practice arena and practice path names its suite (`music`). A fight or section says which track it takes where the default is wrong (`cue`). |
@@ -99,8 +100,7 @@ sends: one reverb, one delay in time with the tempo
 - **Drone.** Two detuned sawtooths, a triangle a fifth up and one an octave
   up, through a low-pass at 300 to 700 Hz, as now, tuned to the suite's
   root. It is what is left when everything else stops.
-- **Pad.** `Tone.PolySynth` of `Tone.Synth` with `oscillator: { type:
-  'fatsawtooth', count: 7, spread: 35 }` (the supersaw): attack 0.5 s,
+- **Pad.** `createVoices` with seven saws spread over 35 cents (the supersaw): attack 0.5 s,
   release 1.6 s, twelve voices (a chord of four, and at 150 bpm the tails of
   the two before it). Through a little distortion where the suite asks for
   grit, into a 24 dB low-pass (`rolloff: -24`, Q 2.5) whose cutoff a
@@ -110,7 +110,7 @@ sends: one reverb, one delay in time with the tempo
   width, and the pump.
 - **Bass.** Two layers, both mono. A `Tone.FMSynth` (harmonicity 1,
   modulation index 6 to 14, a modulation envelope that falls away in 60 to
-  120 ms: the punch is the index dying) through `Tone.Distortion` (0.3 to
+  120 ms: the punch is the index dying) through distortion (`grind()`, 0.3 to
   0.6, oversampled 2x) and a low-pass at 400 to 3000 Hz. Under it, a sub an
   octave down: a sine through `Tone.Chebyshev` (order 2, mostly dry), so it
   has a harmonic a phone's speaker can play and is never a dry sine. Both go
@@ -121,29 +121,27 @@ sends: one reverb, one delay in time with the tempo
   whether the kick plays that beat or not. Depth from 0.35 with
   no drive to 0.7 at full (`MUSIC.PUMP`). Drums, arp and drone are not
   pumped.
-- **Kick.** `Tone.MembraneSynth` (pitch decay 0.03 to 0.06, 6 to 8 octaves,
+- **Kick.** `createHits`, a falling sine (pitch decay 0.03 to 0.06, 6 to 8 octaves,
   decay 0.3 to 0.45) with a click on top, 3 ms of noise high-passed at 3 kHz,
   and a little saturation so it reads on small speakers.
-- **Snare.** `Tone.NoiseSynth` (white, decay 0.12 to 0.2) through a
-  band-pass at 1.6 to 2.2 kHz, over a body: a `Tone.MembraneSynth` at 180 to
+- **Snare.** Noise (white, decay 0.12 to 0.2) through a
+  band-pass at 1.6 to 2.2 kHz, over a body: a triangle at 180 to
   220 Hz falling an octave in 40 ms. A short room on the reverb send.
-- **Hats.** `Tone.NoiseSynth` through a high-pass at 7 to 9 kHz and a gentle
+- **Hats.** Noise through a high-pass at 7 to 9 kHz and a gentle
   peak near 10 kHz. Closed: decay 25 to 40 ms. Open: 120 to 250 ms, choked by
   the next closed one. Velocity from the pattern: accent, normal and ghost
   are 1, 0.6 and 0.35.
 - **Ride and crash.** Noise through high-passes at 6.5 and 7 kHz, longer
   decays, as now.
-- **Arp lead.** A `PolySynth` of `Tone.MonoSynth`s with `fatsawtooth`
-  (count 3, spread 20) and a filter envelope (attack 0, decay 120 ms), ten
+- **Arp lead.** `createVoices` with three saws (spread 20) and a filter envelope (attack 0, decay 120 ms), ten
   voices, so its notes can ring into each other; into a low-pass that
   intensity opens, a dotted-eighth `Tone.FeedbackDelay` and the reverb send. It runs
   the chord's tones two to three octaves over the bass, in the order the track
   gives. Silent at low intensity: see Intensity.
-- **Stabs** (fights, and stage 4's fleet). A second `PolySynth` of
-  `fatsawtooth` with a short envelope (a suite can slow its attack and
+- **Stabs** (fights, and stage 4's fleet). `createVoices` again,
+  with a short envelope (a suite can slow its attack and
   lengthen its release): chords off the beat, through the delay.
-- **Motif** (where a track has a tune). A `PolySynth` of two detuned saws
-  (`fatsawtooth`, count 2), a longer release, and a second voice under it
+- **Motif** (where a track has a tune). Two detuned saws, a longer release, and a second voice under it
   where a track has one (`harm`, in steps of the scale). Nothing in the rig
   slides between notes.
 - **Effects.** One `Tone.Reverb` (decay 2 to 5 s by suite; it makes its
@@ -161,7 +159,32 @@ sends: one reverb, one delay in time with the tempo
   config), which does nothing until the two together would clip; the jukebox
   has the same.
 - **On phones** (`lite`, when the pointer is coarse): the pad's count 3, no
-  chorus, the reverb at most 2 s. The supersaw is most of the cost.
+  chorus, the bass's distortion not oversampled, the reverb at most 2 s.
+
+### What it costs
+
+The audio has 2.7 ms to make each 128 samples, and a phone that misses it
+crackles and can lose its output altogether. What the music costs is mostly
+how many nodes there are, not what they do. Tone's instruments keep theirs
+running whether they sound or not: a `PolySynth` voice is some twenty, a
+`Filter` or an envelope several, and in a fight that was some 600 sources that
+never rested. So all but the bass, the sub and the drone are `voices.js`'s:
+the same waves, levels and envelopes in a few nodes a note, gone when it ends.
+On a Mac, old and new side by side for a minute, the music of a fight went from
+19% of a core to 8.5% and its slowest blocks from 0.95 ms to 0.45; stage 1's
+fight, everything sounding, from 19% to 10%. Three more things went with it:
+
+- Tone takes its ended notes off the graph when the page is next idle, which a
+  phone drawing the game never is: `tidy()` gives it 300 ms at most.
+- Tone opens an AudioContext of its own on loading, which ran beside the
+  game's. `Tone.setContext(ctx, true)` closes it.
+- If the sound is stopped anyway, `audio.js` starts it again: when the context
+  says so (`statechange`), at a press, or when its clock has stood still for
+  two seconds while it says it is running.
+
+One thing sounds a little different. In a roll of snares closer together than
+each one lasts, Tone let the last one's noise run on under the next, which made
+the highs about 1 dB louder. Now each cuts the last.
 
 No `'square'`, `'pulse'` or plain `'sine'` oscillator is a voice of its own
 anywhere in the rig. The rig's settings are data in `score.js`, so the check
@@ -456,7 +479,7 @@ so it is not used.
 ```js
 // In audio.js, on the first key press:
 const Tone = await import('tone');
-Tone.setContext(ctx);                                // the AudioContext audio.js made
+Tone.setContext(ctx, true);                          // the AudioContext audio.js made; Tone's own is closed
 const music = await createMusic(Tone, master, { lite, joint });   // once the reverb is made; joint(n) plays a wheel
 
 music.setIntensity(x);      // the locks' share, 0 to 1: intensity(sim)
@@ -573,7 +596,8 @@ The check's music section runs `score.js`. It holds:
   path first: it is the reference for the others. The levels were set by a
   meter, so the whole is about as loud as the old music; the balance between
   the parts is a first guess.
-- Phones: `lite`, judged on a real one.
+- Phones: `lite`, judged on a real one, a whole stage through: that the sound
+  neither breaks up nor stops was only measured on a Mac.
 - Helm's voice and the radio's click, judged by ear against the music, in
   `jukebox.html` (Scene, Helm, Radio) and in the stages.
 - Stage 5's wheels, judged by ear: how loud they are against the tune and in

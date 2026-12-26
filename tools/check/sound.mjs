@@ -507,5 +507,43 @@ import { ok, root } from './kit.mjs';
   // but the beat of a gathering, which is not heard itself.
   const src = readFileSync(path.join(root, 'src/sfx.js'), 'utf8');
   ok('no sound waits on a timer', !/setTimeout|setInterval/.test(src) && !/setTimeout|after\(/.test(readFileSync(path.join(root, 'src/audio.js'), 'utf8')));
+  // The music's own notes (voices.js), on the same stand-in: each off the
+  // graph when it ends, no number it cannot use, and no more at once than its
+  // part has. Left wired in, or on Tone's voices, they are what a phone's
+  // audio could not keep up with.
+  {
+    const { createVoices, createHits, createFilter, grind } = await import('../../src/voices.js');
+    ctx.createPeriodicWave = () => ({});
+    const voiced = () => { const n = made(); n.setPeriodicWave = () => {}; return n; };
+    ctx.createOscillator = voiced;
+    const stuck = [], wrong = [], many = [], cut = [];
+    for (const [part, r] of Object.entries(RIG)) {
+      const chord = ['pad', 'arp', 'motif', 'stab'].includes(part);
+      if (!chord && r.kind !== 'noise' && r.kind !== 'drum') continue;
+      const to = made(), p = (chord ? createVoices : createHits)(ctx, to, r);
+      over(); said = []; sources = [];
+      const hit = (t) => (chord ? p.play([220, 330], 0.05, t, 0.7) : p.play(t, 0.7, r.kind === 'drum' ? 60 : 0));
+      for (let i = 0; i < 40; i++) hit(NOW + i * 0.0001);       // faster than any of them ends
+      if (chord && to.ins.size !== r.voices) many.push(`${part} ${to.ins.size}`);
+      if (!chord && said.filter((x) => x.kind === 'target' && x.v === 0).length !== 79) cut.push(part);     // each dies away, and all but the last are cut
+      if (said.some((x) => !Number.isFinite(x.v) || !Number.isFinite(x.t) || !(x.c > 0) || x.t < NOW || (x.kind === 'exp' && x.v <= 0)) || sources.some((n) => !(n.to > n.from))) wrong.push(part);
+      over();
+      if (to.ins.size) stuck.push(`${part} ${to.ins.size}`);
+      hit(NOW + 60);
+      if (!to.ins.size) many.push(`${part} silent after`);
+      over();
+    }
+    ok('every note of the music is off the graph when it ends', stuck.length === 0, stuck.join(', '));
+    ok('...hands the audio nothing it cannot use', wrong.length === 0, wrong.join(', '));
+    ok('...with no more at once than its part has, and more once those are over', many.length === 0, many.join(', '));
+    ok('...and a drum struck again cuts what is left of the last', cut.length === 0, cut.join(', '));
+    const steep = createFilter(ctx, { frequency: 900, rolloff: -24 });
+    ok('a steep filter is two, one into the other', steep.cutoffs.length === 2 && steep.output.ins.has(steep.input));
+    const c = grind(0.4);
+    ok('the grit bends evenly both ways, and is none at 0', grind(0) === null && c.every((y, i) => Number.isFinite(y) && Math.abs(y + c[c.length - 1 - i]) < 1e-6));
+    const music = readFileSync(path.join(root, 'src/music.js'), 'utf8');
+    ok('no part of the music is back on Tone\'s voices, whose nodes never rest', !/Tone\.(PolySynth|MembraneSynth|NoiseSynth|Filter|Distortion)\b/.test(music));
+    ok('the context Tone comes with is closed', ['audio', 'jukebox'].every((f) => readFileSync(path.join(root, `src/${f}.js`), 'utf8').includes('Tone.setContext(ctx, true)')));
+  }
   ok('no sound is a bare square wave', (src.match(/'square'/g) || []).length === 1 && src.includes("lfo.type = 'square'"));
 }
