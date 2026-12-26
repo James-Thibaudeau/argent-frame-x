@@ -153,10 +153,15 @@ kbd { font: inherit; min-width: 1.9em; padding: 1px 5px; text-align: center; bor
 /* The hangar: the card stands to the right, and the mech is in view beside it. */
 #overlay.hangar { justify-items: end; padding-right: calc(5vw + var(--sr)); background: linear-gradient(90deg, rgba(4, 7, 13, 0.1) 0%, rgba(4, 7, 13, 0.25) 45%, rgba(4, 7, 13, 0.8) 100%); }
 #overlay.hangar #card { width: min(92vw, 470px); background: rgba(4, 10, 18, 0.72); }
-/* Its one button, to the stage menu, is in the corner: the list needs the height. */
+/* Its two buttons, to the stage menu and the options, are in the corner beside the
+   title: the list needs the height. On a phone held upright all three are narrower, to fit. */
 #overlay.hangar #card { position: relative; }
-#overlay.hangar #actions { position: absolute; top: 14px; right: 20px; margin: 0; }
-#overlay.hangar #actions button { padding: 11px 16px; font-size: 12px; }
+#overlay.hangar #actions { position: absolute; top: 14px; right: 20px; margin: 0; gap: 8px; }
+#overlay.hangar #actions button { padding: 11px 12px; font-size: 12px; }
+@media (max-width: 520px) {
+  #overlay.hangar #title { font-size: clamp(24px, 7vw, 30px); letter-spacing: 0.1em; }
+  #overlay.hangar #actions button { padding: 12px 9px; font-size: 11px; letter-spacing: 0.06em; text-indent: 0.06em; }
+}
 /* The end of the game: the result comes up at the side, over the last picture, which goes on. */
 #overlay.ending { justify-items: end; align-items: end; padding: 0 calc(5vw + var(--sr)) calc(6vh + var(--sb)) 0; background: linear-gradient(90deg, rgba(4, 7, 13, 0) 0%, rgba(4, 7, 13, 0.05) 50%, rgba(4, 7, 13, 0.6) 100%); animation: rise 1.6s ease-out; }
 #overlay.ending #card { width: min(92vw, 440px); background: rgba(4, 10, 18, 0.66); }
