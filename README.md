@@ -589,7 +589,7 @@ version. The comment at the top of the file has the rest.
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
 | `src/credits.js` | The credits: what they say, as data (`MAKER` is who the game is by), and how they roll; no three.js or DOM |
-| `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round). On the path, what keeps the mech from leaving the side of the picture; no three.js |
+| `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round). On the path, what keeps the mech in the picture, from behind and side-on, and the camera out of stage 5's train; no three.js |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras (the path's is its own) |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
@@ -652,12 +652,13 @@ version. The comment at the top of the file has the rest.
 | `src/art/fx.js` | Particles of light: flashes, sparks, rings, dust, halos; what an explosion is made of; and the ribbons, which are the lasers' trails and the thrusters' |
 | `src/art/smoke.js` | Fire and smoke: puffs that cover what is behind them, lit by the place and by the blast, soft where they meet things; and how a thing blown up is made of them |
 | `src/art/debris.js` | The pieces of what is blown up: plates cut from its own model, tumbling, bouncing and burning |
+| `src/art/lens.js` | How a cutscene and the hangar are photographed: what is in focus, and the soft light on whoever is speaking. Never in play |
 | `src/art/lamps.js` | The light of blasts, muzzles and shots on what is near them: the eight strongest, worked out from the solid pass |
 | `src/art/marks.js` | What is left burnt on a wall or the ground |
 | `src/art/trail.js` | The light the mech's thrusters leave: a ribbon from each nozzle with its hot core, the boost, the burst on a dash, and where the air behind wavers |
 | `src/art/drift.js` | What is in the air of each place and streams past with speed: leaves, spray, rain, sand, embers, cloud, snow, dust, motes; and which place has which (`DRIFTS`) |
 | `src/art/lighting.js` | Lights and the reflection environment |
-| `src/art/post.js` | How the picture is made, pass by pass: shadows, ambient occlusion and contact shadows, reflections, light in the air, temporal anti-aliasing, motion blur, bloom, the eye's adapting, the film tone curve and colour, fades; and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth; the air wavering behind the mech's thrusters; and the light along the mech's edges |
+| `src/art/post.js` | How the picture is made, pass by pass: shadows, ambient occlusion and contact shadows, reflections, light in the air, temporal anti-aliasing, motion blur, bloom, the eye's adapting, the film tone curve and colour, fades; and the heat haze where a place asks for it (stage 5's desert): far-off things by the horizon waver and the sky shows under it as a mirage, found by the picture's depth; what is out of focus in a cutscene and the hangar; the air wavering behind the mech's thrusters; and the light along the mech's edges |
 | `src/art/gbuffer.js` | What the solid pass keeps of every opaque thing for those passes: normal, roughness, what light it had from where, and how it moved |
 | `src/art/probe.js` | The surroundings caught in high dynamic range, live, as the light and reflections on everything |
 | `src/art/shadows.js` | The key light's two shadow maps, close by and wide |

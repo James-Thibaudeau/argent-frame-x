@@ -82,5 +82,11 @@ paths:
   changes. So make everything a stage will need when its place is built, and
   leave the number of lit three.js lights alone in play: a change of it makes
   every shader again.
+- What is out of focus, and the light on whoever speaks, are for a scene and
+  the hangar only, never play (the check says so). `src/art/lens.js` says where
+  they are, from `focusOf()` and `speakerOf()` in `src/scene.js`; `post.js` lays
+  them, and with neither handed to it draws none of their passes. The speaker's
+  light is not a lamp: a lamp takes a surface's colour for part grey, and washed
+  out red and dark paint this close.
 - The image light is caught live from the place about the mech
   (`src/art/probe.js`), not from a picture in a file: there is no `.hdr` to load.

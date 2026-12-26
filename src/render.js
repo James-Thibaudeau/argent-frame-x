@@ -17,7 +17,7 @@ import { approach } from './arena.js';
 import { locksOn } from './lasers.js';
 import { bladePose, wouldCut } from './blade.js';
 import { hullOf, inFootprint, tooFar } from './body.js';
-import { arenaCamera, keepIn, leaveArena, putOut, watch, within, PATH_LOOK, SHAKEN } from './camera.js';
+import { arenaCamera, keepIn, keepUp, leaveArena, pastCars, putOut, sideOf, watch, within, PATH_LOOK, SHAKEN, SIDE } from './camera.js';
 import { makeEnvironment, addLights } from './art/lighting.js';
 import { createPost } from './art/post.js';
 import { loadModels, MECH_MODELS, RIVAL_MODELS, BOSS_MODELS, foeModels } from './art/models.js';
@@ -38,6 +38,7 @@ import { offshore } from './art/shore.js';
 import { PLACE, UNDER } from './art/smoke.js';
 import { createDebris } from './art/debris.js';
 import { createTrail } from './art/trail.js';
+import { createLens } from './art/lens.js';
 import { createDrift, driftAt, DRIFTS } from './art/drift.js';
 import { createGuns } from './art/guns.js';
 import { createCut } from './art/cut.js';
@@ -140,7 +141,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
-  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke);
+  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke), lens = createLens({ camera, key: lights.key, spot });
   for (const name of foeModels(stage.foes)) if (models[name] && name !== 'foe_post') debris.stock(name.slice(4), models[name].hull, 6);
   // A boss's end throws plates of the boss itself: the biggest thing it is made
   // of, broken up. (What is no boss's, as a relay, goes by the warden's blades.)
@@ -1085,7 +1086,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     for (const o of scene.children) visit(o, true);
     const any = UNDER.any;
     UNDER.any = true;
-    post.render(0, 0, picture);
+    post.render(0, 0, { ...picture, focus: { near: 5, far: 9, open: 1 } });       // the lens too, though play never has it
     UNDER.any = any;
     for (const undo of back.reverse()) undo();
     post.cut();
@@ -1734,8 +1735,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
 
     // --- Camera ---
     // Chase: behind and above. It follows the mech only part of the way, so
-    // the mech moves on screen (but never off it: keepIn()); and it falls back
-    // as speed rises, so opening the throttle reads as surging ahead.
+    // the mech moves on screen (but never off it: keepIn(), keepUp()); and it
+    // falls back as speed rises, so opening the throttle reads as surging ahead.
     const k = (p.mult - CFG.THROTTLE_MIN) / (CFG.THROTTLE_MAX - CFG.THROTTLE_MIN);
     cam.k = lerp(cam.k, k, ease(3.2, dt));
     cam.x = lerp(cam.x, p.x * 0.62, ease(9, dt));
@@ -1747,8 +1748,8 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     const back = 8.5 + 6 * cam.k + 3.5 * cam.low, camS = p.s - back;
     let fov = 58 + 22 * cam.k;
     const top = stage.tubeHH(camS) + FLOOR_MARGIN - 0.7;
-    const chaseX = keepIn(p.x, cam.x, back, fov, camera.aspect);
-    let camX = lerp(chaseX, p.x * 0.9, cam.low), camY = Math.min(lerp(cam.y + 2.9, p.y + 3.4, cam.low), top);
+    const chaseX = keepIn(p.x, cam.x, back, fov, camera.aspect), chaseY = keepUp(p.y, cam.y, back, fov);
+    let camX = lerp(chaseX, p.x * 0.9, cam.low), camY = Math.min(lerp(chaseY + PATH_LOOK.over, p.y + 3.4, cam.low), top);
     // On foot it goes past the wreckage the way the mech did: under what hangs,
     // and round what is tall. It comes to each a moment after the mech.
     if (sim.blackout) {
@@ -1760,18 +1761,22 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
         if (o.y0 > base + 1) { if (camX > o.x0 - 1 && camX < o.x1 + 1) camY = lerp(camY, Math.min(camY, o.y0 - 0.7), k); }
         else if (camY < o.y1 + 0.8 && went.has(o)) camX = lerp(camX, went.get(o) > 0 ? Math.max(camX, o.x1 + 1) : Math.min(camX, o.x0 - 1), k);
       }
-    } else if (went.size) went.clear();
+    } else {
+      if (went.size) went.clear();
+      camX = pastCars(sim.obstacles, p, camS, camX, camY);
+    }
     spot(camS, camX, camY, cPos);
-    spot(p.s + PATH_LOOK.ahead, lerp(chaseX, p.x, PATH_LOOK.turn), lerp(lerp(cam.y, p.y, 0.6) + 1.5, p.y + 2.5, cam.low), cLook);
+    spot(p.s + PATH_LOOK.ahead, lerp(chaseX, p.x, PATH_LOOK.turn), lerp(lerp(chaseY, p.y, PATH_LOOK.turn) + PATH_LOOK.up, p.y + 2.5, cam.low), cLook);
     placeAt(camS, 0, 0, M);
     cam.roll = lerp(cam.roll, -side * 0.0035, ease(6, dt));
     cUp.setFromMatrixColumn(M, 1).addScaledVector(V1.setFromMatrixColumn(M, 0), cam.roll);
     if (cam.side > 0.001) {
       // Side-on: off to the right, looking across the path.
-      spot(p.s + 14, 40, 5, sPos);
-      spot(p.s + 14, 0, 0, sLook);
+      const at = sideOf(p.x, p.y, camera.aspect);
+      spot(p.s + at.ahead, at.x, at.y, sPos);
+      spot(p.s + at.ahead, at.lookX, at.lookY, sLook);
       cPos.lerp(sPos, cam.side); cLook.lerp(sLook, cam.side);
-      fov = lerp(fov, 52, cam.side);
+      fov = lerp(fov, SIDE.fov, cam.side);
     }
     // Held at a fight on the path, the camera turns with the mech to face the
     // car: behind it, out on the car's right, and a little above, looking
@@ -1924,6 +1929,9 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // and the ground go back past at its speed.
     const off = camera.position.distanceTo(mech.root.getWorldPosition(V1));
     PLACE.uClear.value.set(off * lerp(0.85, 0.6, cam.side), off * lerp(1.5, 0.9, cam.side) + lerp(5, 0, cam.side));
+    // A scene and the hangar are photographed: in focus, and lit. Play never is.
+    picture.focus = last ? null : lens.frame(sim, dt, show, SHOT.play, title ? cam.hangar : 0, { mech: mech.root, rival: rival && rival.root });
+    picture.talk = last ? null : lens.talk;
     fx.update(dt, camera, stage.ground ? along(p.s, p.x, p.y, -trainSpeed(stage, p.s)) : null);
     if (warmed !== post.quality) { Object.assign(picture, world.where(sim)); warm(); }
     // In the last picture only the dish's place is drawn, and the lights: the

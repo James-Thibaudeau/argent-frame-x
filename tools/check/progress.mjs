@@ -183,8 +183,8 @@ const fullParts = () => Object.fromEntries(SLOTS.map((s) => [s.id, topMark(s.id)
   // A tier is changed while the game runs: what is made to a tier's measure is
   // made in build() and let go of there, and nowhere else.
   const post = readFileSync(path.join(root, 'src/art/post.js'), 'utf8'), from = post.indexOf('  function build(next) {'), to = post.indexOf('\n  }\n', from);
-  const sized = /(?:CORNERS|MIRROR|AIR|JOIN|BLUR)\(q\)|create(?:Probe|Shadows|Pace)\(/g;
-  ok('all that hangs on the tier is made anew when another is chosen', from > 0 && (post.slice(from, to).match(sized) || []).length === 8 && !sized.test(post.slice(0, from) + post.slice(to))
+  const sized = /(?:CORNERS|MIRROR|AIR|JOIN|BLUR|THROUGH)\(q\)|create(?:Probe|Shadows|Pace)\(/g;
+  ok('all that hangs on the tier is made anew when another is chosen', from > 0 && (post.slice(from, to).match(sized) || []).length === 9 && !sized.test(post.slice(0, from) + post.slice(to))
     && ['probe', 'shadows', 'pace'].every((k) => post.slice(from, to).includes(`${k}.dispose()`)));
 }
 

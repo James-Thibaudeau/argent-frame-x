@@ -49,20 +49,7 @@ looks like in its own file in `docs/plan/`.
 
 **The order**
 
-1. **The scenes and the hangar.** What is not looked at out of focus, in scenes
-   and the hangar only; a softer key light on whoever speaks. The hangar as a
-   place (Open questions).
-
-**Small, with whichever comes first**
-
-- Flying low, the mech goes off the bottom of the picture, in a window of any
-  shape: plainest in stage 5 at the slowest throttle. Keeping it in, as is done
-  at the sides, would change how flying low looks.
-- The side-on camera stands still across the path, so where stage 5's tube is
-  widest the mech can fly past it.
-- In an arena the mech's middle slips off the bottom edge for a tenth of a
-  second now and then, as the camera swings over its head (stage 4's hall,
-  stage 6's core).
+1. **The hangar as a place** (Open questions).
 
 ### To try by hand
 
@@ -114,7 +101,11 @@ Nearly every number was set by the test pilot, not by a person.
   another look beside the drawn ones. Proposed: stay in code: the forest, which
   was to be the test of it, came out well without.
 - Whether the hangar should be a bay of its own; now the mech hangs over
-  stage 1's hull. Proposed: yes, but last.
+  stage 1's hull. Proposed: yes, but last. A rough one has been tried, of
+  plain blocks: a long bay with a gantry behind the mech, a walkway along each
+  wall, a shutter at each end and warm lamps between the ribs. It suits the
+  mech. The camera swings all round it, so no arm of the gantry may reach
+  forward of the mech's back.
 - Whether enemy shots should keep their plain pink ball, which reads well.
   Proposed: keep the colour and size, and give only the big ones a shape.
 
@@ -254,11 +245,19 @@ Nearly every number was set by the test pilot, not by a person.
   by section: wide in open sky, tight in a canyon or tunnel. Terrain is solid.
 - Camera sits behind and slightly above the mech, pulling back and widening
   with speed. It follows the mech only part of the way across, so that the mech
-  moves on the screen; near the side of a wide tube it goes with it, so that the
-  mech never leaves the side of a window of any shape (`src/camera.js`).
+  moves on the screen; near the side of a wide tube, or low down in any, it goes
+  with it, so that the mech never leaves a window of any shape
+  (`src/camera.js`). It sinks with the mech and does not tip down after it: the
+  horizon stays where it is on the screen, and level flight looks as it did.
+  At the slowest throttle the mech's feet are below the picture even in level
+  flight, since the camera is close behind; its middle never is. Low down
+  beside stage 5's train the camera is beside the train as well, not in it.
 - A side-on camera is a kept feature, switchable at any time on the path. In
   it the controls follow the screen: left and right are the throttle, and the
-  throttle keys move the mech away from and towards the camera. It belongs to
+  throttle keys move the mech away from and towards the camera. It stands still
+  but where the mech would leave the picture: it backs off before a mech that
+  comes far out towards it, goes up or down with one that is near the top or
+  the bottom, and looks less far ahead in a narrow window. It belongs to
   the path only; arenas do not have it. In one place it waits: while stage
   5's battle car is fought, the normal camera turns with the mech to face the
   car's side, and the camera control does nothing (see Stage 5: Sorrel
@@ -516,6 +515,12 @@ Settled:
   lens, so that steering still matches the screen. It does not go round, which
   would leave the thing between the two, but for the ward of a relay, which it
   is kept out of as well and the mech can stand in.
+- The mech never leaves the top or bottom of an arena's picture (nor its sides,
+  but in a window taller than it is wide), wherever the camera has been put:
+  over its head, or close behind it with the arena's own wall at its back. The
+  lens widens to hold both it and what it is fighting. When even the widest
+  does not, the mech is the one kept, for a tenth of a second or so: there is
+  an arrow to what is out of the picture, and none to the mech.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
 works through three attacks in turn. A volley of aimed shots, alternately led
@@ -687,6 +692,18 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   seconds. Never on water.
 - The low tier has all of it, with less of each: fewer and slightly bigger
   puffs, half the plates, four lights, sixteen marks.
+- A scene and the hangar are photographed, and play never is. What the shot
+  looks at is sharp, all through if it is a frame and a long way if it is a
+  view; the rest goes softly out of focus, and bright lamps become discs. A
+  shot whose subject is not in the picture (a look past the rival, up at the
+  asteroid) is a view too, and all sharp. It is gone by the time the camera is
+  back behind the mech. The low tier has it too, from 12 samples where high
+  has 32.
+- Whoever speaks in a scene, if they are there to be seen, has a soft light on
+  them from the camera's side, high and towards the place's own light. It keeps
+  the colour of their paint, opens their shadows, and is on one speaker at a
+  time. Every tier has it whole, and with the focus it costs about half a
+  millisecond.
 - Nothing is drawn for the first time in play: all a stage has is drawn once
   behind its launch card, so that a first kill never stops the picture. It
   makes the card stand up to two seconds longer the first time a stage is
