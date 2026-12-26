@@ -46,7 +46,9 @@ done. A new area is a file there, added to `AREAS`; what areas share is
 with the story listening: `node tools/check_scenes.mjs 4` flies one stage
 alone). `credits` runs the page itself, `src/main.js`, without a browser
 (`tools/check/page_kit.mjs`): use that for a rule about the cards and the ways
-between them. The check cannot see the picture: after
+between them. `names` reads every file, those that draw as well, for a name
+used and not imported, or imported and not there; a global of the browser's
+that it does not know goes in its list. The check cannot see the picture: after
 changing anything drawn, photograph it:
 
 ```bash
