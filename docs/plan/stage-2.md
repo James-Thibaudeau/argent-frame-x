@@ -73,6 +73,16 @@ everything else, so a fast run sees the same sunset as a slow one.
   line is laid there has to be a way out. That is what settled where the guns
   fire again and when: at 2.6 s, with the water down, there were ways of
   dodging the second that the next line caught.
+- **A pair is moved for a mech that would have no plain way out.** Holding
+  speed is what is safe in one, and a mech just off a boost (or a crash)
+  cannot: its speed is still on its way to its throttle's setting. So as a
+  pair is laid, the simulation works out whether leaving the throttle, opening
+  it or braking gets clear, begun 0.3 s after it shows (`BARRAGE_REACT`) and
+  whenever up to then a boost is let go. If none does, the pair is laid about
+  where the mech will be with the boost let go and the throttle left alone, so
+  doing nothing is safe. Any other mech gets it where it always was. The HUD's
+  "in the line" goes by where the mech will be, not by its speed at that
+  moment. Stage 6's flak pair is laid by the same rule.
 - **The land is one function of where a point is** (`src/art/coast.js`):
   how far it is from a straight shoreline decides sea, sand, scrub or
   forest, so the sea is one flat sheet. The tube is cut into that, which is

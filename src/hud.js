@@ -9,7 +9,7 @@
 // caption and words (scene()).
 
 import { CFG } from './config.js';
-import { underBarrage } from './sim.js';
+import { ahead, underBarrage } from './sim.js';
 import { underGun } from './rival.js';
 import { warning } from './walker.js';
 import { hallWarning } from './hall.js';
@@ -368,8 +368,8 @@ export function createHud(stage) {
       set('doorTitle', CLOSING[door.look] || (door.drop ? 'Tree coming down' : 'Blast door closing'), (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', text, (v) => { el.doorInfo.textContent = v; });
     } else if (shells) {
-      // Is the mech flying into them, at this speed and where it is across the tube?
-      const caught = sim.barrages.some((b) => b.t > 0 && underBarrage(b, p.s + p.speed * b.t, p.x));
+      // Is the mech flying into them, with the throttle (and the boost) as it is and where it is across the tube?
+      const caught = sim.barrages.some((b) => b.t > 0 && underBarrage(b, p.s + ahead(p, p.throttle, b.t, 0, p.boosting ? p.boost / p.boostDrain : 0), p.x));
       set('doorTitle', 'Barrage incoming', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${shells.t.toFixed(1)} s  ·  ${caught ? 'in the line: change speed' : 'clear'}`, (v) => { el.doorInfo.textContent = v; });
     }
