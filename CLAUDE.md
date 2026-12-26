@@ -96,7 +96,7 @@ about; one that holds everywhere goes below.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js`, `src/voices.js`, `src/story.js`, `src/comms.js`, `src/scene.js`, `src/credits.js`, `src/camera.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js`, `src/voices.js`, `src/story.js`, `src/comms.js`, `src/scene.js`, `src/credits.js`, `src/camera.js`, `src/bay.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the

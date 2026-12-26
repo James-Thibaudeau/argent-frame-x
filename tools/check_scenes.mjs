@@ -137,7 +137,7 @@ function checkScenes(only) {
     const read = (f) => readFileSync(path.join(root, 'src', f), 'utf8'), lens = read('art/lens.js'), render = read('render.js'), post = read('art/post.js');
     ok('nothing is out of focus in play, and no speaker is lit: only in a scene and the hangar',
       /if \(!show\) \{\s*on = shot = null; lit = 0;\s*return hangar > 0 \? set\(.*\) : null;\s*\}/.test(lens) && lens.indexOf('lens.talk = null;') < lens.indexOf('if (!show)')
-      && /picture\.focus = last \? null : lens\.frame\(sim, dt, show, SHOT\.play, title \? cam\.hangar : 0,/.test(render) && /picture\.talk = last \? null : lens\.talk;/.test(render)
+      && /picture\.focus = last \? null : lens\.frame\(sim, dt, show, SHOT\.play, hangar \? 1 : 0,/.test(render) && /picture\.talk = last \? null : lens\.talk;/.test(render)
       && /focus = null, talk = null \}/.test(post) && (render.match(/focus: \{ near/g) || []).length === 1);
     const show = createShow(sceneById('deck-meet')), rival = { kind: 'rival', s: 9, x: 1, y: 2, radius: 2 }, crab = { kind: 'crab', s: 9, x: 1, y: 2, radius: 9 };
     const lit = (who, boss) => speakerOf({ ...show, line: who && { who } }, { boss, player: { s: 0, x: 0, y: 0 } });

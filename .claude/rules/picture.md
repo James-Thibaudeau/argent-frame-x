@@ -88,5 +88,11 @@ paths:
   them, and with neither handed to it draws none of their passes. The speaker's
   light is not a lamp: a lamp takes a surface's colour for part grey, and washed
   out red and dark paint this close.
+- The hangar is a place of no stage: `src/art/bay.js`, shown by `render()` in
+  place of everything but the mech and its sparks. It sets the scene's lights,
+  fog and sky for that one picture (`light()`) and puts them back (`back()`), so
+  no stage's place knows of it. Where the gantry's blocks and the camera are is
+  `src/bay.js`, and the check (`bay`) flies the whole swing: nothing may come
+  between the camera and the mech, or stand forward of the mech's back.
 - The image light is caught live from the place about the mech
   (`src/art/probe.js`), not from a picture in a file: there is no `.hdr` to load.

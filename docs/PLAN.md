@@ -52,7 +52,6 @@ looks like in its own file in `docs/plan/`.
 1. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.
-2. **The hangar as a place** (Open questions).
 
 ### To try by hand
 
@@ -103,12 +102,6 @@ Nearly every number was set by the test pilot, not by a person.
   to use, would better stages 2 and 6 soonest, but they are files to load and
   another look beside the drawn ones. Proposed: stay in code: the forest, which
   was to be the test of it, came out well without.
-- Whether the hangar should be a bay of its own; now the mech hangs over
-  stage 1's hull. Proposed: yes, but last. A rough one has been tried, of
-  plain blocks: a long bay with a gantry behind the mech, a walkway along each
-  wall, a shutter at each end and warm lamps between the ribs. It suits the
-  mech. The camera swings all round it, so no arm of the gantry may reach
-  forward of the mech's back.
 - Whether enemy shots should keep their plain pink ball, which reads well.
   Proposed: keep the colour and size, and give only the big ones a shape.
 
@@ -441,7 +434,8 @@ parts.
   Starfall).
 - **The hangar** spends it. The mech hangs there, wearing what is fitted, with
   the list of slots beside it: the mark fitted, the next one, what that gives
-  and what it costs. Marks are bought in order and kept for good.
+  and what it costs. Marks are bought in order and kept for good. It hangs in
+  a bay of its own, the same whatever stage is chosen (see Art direction).
 - **Parts decide the loadout.** The frame sets the hull. The primary is the
   weapon the mech launches with; power pickups still raise it for the run.
   The back unit sets how the boost and dash behave. The armour is the energy
@@ -702,6 +696,19 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   asteroid) is a view too, and all sharp. It is gone by the time the camera is
   back behind the mech. The low tier has it too, from 12 samples where high
   has 32.
+- The hangar is a place of its own and no part of any stage: a long closed bay
+  with a shutter at each end (the way out ahead, in cold light; the one behind
+  shut, in red), a walkway along each wall, warm lamps, crates and tanks, and a
+  crane across the roof. From the crane hangs a gantry that has the mech by its
+  back, at the waist and between the shoulders, with its cables. The mech comes
+  first, so the walls are dull and out of focus, the bright things are small,
+  and the key light is on the mech's front. The camera swings from one shoulder
+  round the front to the other and never goes behind, as far one way as the
+  other however wide the card is; nothing stands near the mech but the gantry,
+  narrow, all of it behind the mech's back. Its thrusters idle. The picture
+  cuts to the bay and from it, with no fade: a launch is at once in the stage.
+  The low tier has the whole bay, with four of its eight lamps, and without the
+  reflections in the floor and the haze in the light.
 - Whoever speaks in a scene, if they are there to be seen, has a soft light on
   them from the camera's side, high and towards the place's own light. It keeps
   the colour of their paint, opens their shadows, and is on one speaker at a

@@ -44,6 +44,7 @@ export const MOODS = {
   'dish-bare': { ...PLAIN, rim: 2.5, air: 0.025, beam: 0.08, bloom: 1.1, ...MAUVE },      // its shield out, under the asteroid
   rock: { ...PLAIN, rim: 2.5, bright: 1.25, open: false, shade: 0.75, air: 0.04, beam: 0.3 },
   core: { ...PLAIN, rim: 1.2, open: false, shade: 0.8, air: 0.03, beam: 0.3 },
+  bay: { ...PLAIN, rim: 2, bright: 1.15, open: false, shade: 0.8, air: 0.03, beam: 0.3 },      // the hangar's own
   studio: { ...PLAIN, air: 0, beam: 0 },
 };
 const EASED = ['shade', 'corner', 'air', 'beam', 'mirror', 'bloom', 'bright', 'rim', 'ash'], TINTS = ['cool', 'warm', 'smoke'];

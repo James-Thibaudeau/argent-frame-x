@@ -422,8 +422,8 @@ The scene's own bar names the controls of the device in hand.
 - **Salvage:** everything shot down is worth some. Clearing the stage banks
   all of it and a bonus for the rank; losing the mech banks half. A run begun
   with a section key or flown by the autopilot is practice and pays nothing.
-- **The hangar** (H, from the stage menu, the briefing or a result card) shows the mech with
-  what is fitted, and sells the next mark of each of six slots:
+- **The hangar** (H, from the stage menu, the briefing or a result card) shows the mech in
+  a bay of its own, held by a gantry, with what is fitted, and sells the next mark of each of six slots:
 
   | Slot | Marks | Gives |
   |---|---|---|
@@ -590,6 +590,7 @@ version. The comment at the top of the file has the rest.
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
 | `src/credits.js` | The credits: what they say, as data (`MAKER` is who the game is by), and how they roll; no three.js or DOM |
 | `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round). On the path, what keeps the mech in the picture, from behind and side-on, and the camera out of stage 5's train; no three.js |
+| `src/bay.js` | The hangar's bay in plain numbers: its size, the gantry's blocks, and the camera's swing round the mech; no three.js |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras (the path's is its own) |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
 | `src/art/materials.js` | The palette, the paint for each model material, shared materials |
@@ -651,6 +652,7 @@ version. The comment at the top of the file has the rest.
 | `src/art/fx.js` | Particles of light: flashes, sparks, rings, dust, halos; what an explosion is made of; and the ribbons, which are the lasers' trails and the thrusters' |
 | `src/art/smoke.js` | Fire and smoke: puffs that cover what is behind them, lit by the place and by the blast, soft where they meet things; and how a thing blown up is made of them |
 | `src/art/debris.js` | The pieces of what is blown up: plates cut from its own model, tumbling, bouncing and burning |
+| `src/art/bay.js` | The bay the mech hangs in while the hangar is open: floor, walls, walkways, shutters, crane and gantry, its lamps, and its light in place of the stage's for the one picture |
 | `src/art/lens.js` | How a cutscene and the hangar are photographed: what is in focus, and the soft light on whoever is speaking. Never in play |
 | `src/art/lamps.js` | The light of blasts, muzzles and shots on what is near them: the eight strongest, worked out from the solid pass |
 | `src/art/marks.js` | What is left burnt on a wall or the ground |
