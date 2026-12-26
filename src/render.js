@@ -38,6 +38,7 @@ import { offshore } from './art/shore.js';
 import { PLACE, UNDER } from './art/smoke.js';
 import { createDebris } from './art/debris.js';
 import { createTrail } from './art/trail.js';
+import { createLens } from './art/lens.js';
 import { createDrift, driftAt, DRIFTS } from './art/drift.js';
 import { createGuns } from './art/guns.js';
 import { createCut } from './art/cut.js';
@@ -140,7 +141,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
-  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke);
+  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke), lens = createLens({ camera, key: lights.key, spot });
   for (const name of foeModels(stage.foes)) if (models[name] && name !== 'foe_post') debris.stock(name.slice(4), models[name].hull, 6);
   // A boss's end throws plates of the boss itself: the biggest thing it is made
   // of, broken up. (What is no boss's, as a relay, goes by the warden's blades.)
@@ -1085,7 +1086,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     for (const o of scene.children) visit(o, true);
     const any = UNDER.any;
     UNDER.any = true;
-    post.render(0, 0, picture);
+    post.render(0, 0, { ...picture, focus: { near: 5, far: 9, open: 1 } });       // the lens too, though play never has it
     UNDER.any = any;
     for (const undo of back.reverse()) undo();
     post.cut();
@@ -1924,6 +1925,9 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // and the ground go back past at its speed.
     const off = camera.position.distanceTo(mech.root.getWorldPosition(V1));
     PLACE.uClear.value.set(off * lerp(0.85, 0.6, cam.side), off * lerp(1.5, 0.9, cam.side) + lerp(5, 0, cam.side));
+    // A scene and the hangar are photographed: in focus, and lit. Play never is.
+    picture.focus = last ? null : lens.frame(sim, dt, show, SHOT.play, title ? cam.hangar : 0, { mech: mech.root, rival: rival && rival.root });
+    picture.talk = last ? null : lens.talk;
     fx.update(dt, camera, stage.ground ? along(p.s, p.x, p.y, -trainSpeed(stage, p.s)) : null);
     if (warmed !== post.quality) { Object.assign(picture, world.where(sim)); warm(); }
     // In the last picture only the dish's place is drawn, and the lights: the
