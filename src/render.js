@@ -39,11 +39,13 @@ import { PLACE, UNDER } from './art/smoke.js';
 import { createDebris } from './art/debris.js';
 import { createTrail } from './art/trail.js';
 import { createLens } from './art/lens.js';
+import { buildBay } from './art/bay.js';
 import { createDrift, driftAt, DRIFTS } from './art/drift.js';
 import { createGuns } from './art/guns.js';
 import { createCut } from './art/cut.js';
 import { bladeAngle } from './dish.js';
 import { cameraOf, moveOf } from './scene.js';
+import { swing, SWING } from './bay.js';
 import { createLancers, LANCER_MODELS } from './art/lancer.js';
 import { createFalls } from './art/falls.js';
 import { createShock } from './art/shock.js';
@@ -136,12 +138,16 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   const models = await loadModels([...MECH_MODELS, ...BOSS_MODELS, ...foeModels(stage.foes), ...(duel || companion ? RIVAL_MODELS : []), ...(stalked ? WALKER_MODELS : []), ...(running ? LANCER_MODELS : []), ...(engined ? LOCO_MODELS : []), ...(cored ? CRAB_MODELS : [])], PAINT);
   const world = createWorld(scene, stage, rail, renderer, lights);
   const { placeAt, floorY } = world, spot = world.world;
+  // The room the mech hangs in while the hangar is open, in place of the stage.
+  const bay = buildBay({ scene, lights });
+  world.scenery.add(bay.root);
   // The picture is made there: light, shadow, reflections, and all that is done to it after (src/art/post.js).
   const post = createPost(renderer, scene, camera, { lights, scenery: world.scenery, wanted: graphics }), picture = { at: new THREE.Vector3(), place: '', closed: false };
   // What is put out of sight for the last picture, to be put back after it is drawn.
   const unseen = [];
   const foes = createFoes(scene, models);
-  const fx = createFx(scene, stage.sea), debris = createDebris(scene, fx.smoke), lens = createLens({ camera, key: lights.key, spot });
+  const before = new Set(scene.children);
+  const fx = createFx(scene, stage.sea), effects = new Set(scene.children.filter((o) => !before.has(o))), debris = createDebris(scene, fx.smoke), lens = createLens({ camera, key: lights.key, spot });
   for (const name of foeModels(stage.foes)) if (models[name] && name !== 'foe_post') debris.stock(name.slice(4), models[name].hull, 6);
   // A boss's end throws plates of the boss itself: the biggest thing it is made
   // of, broken up. (What is no boss's, as a relay, goes by the warden's blades.)
@@ -301,6 +307,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
   // Where the arena's camera last stood and looked, from the mech: for the way on out of one.
   const outPos = new THREE.Vector3(), outLook = new THREE.Vector3();
   let leanX = 0, leanZ = 0, clock = 0, yaw = 0, pitch = -0.6, hurt = 0, flash = 0;
+  let inBay = false, aside = 0;               // whether the last picture was the hangar's, and how far its camera stands aside for the card
   const cross = { t: 0, s: 0, x: 0, y: 0, miss: 0 };
   const focus = { s: A.cs, x: A.cx, y: A.cy };      // what the arena camera frames: the boss, or where it last was
   // Each laser's trail, the mech's and the rival's: where it has been lately, in path coordinates, newest
@@ -1155,7 +1162,7 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     leanX = lerp(leanX, wantNod, ease(12, dt));
     mech.lean.rotation.set(leanX, yaw - side * 0.006, leanZ);
     const over = Math.hypot(ahead, across);
-    const push = loose ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
+    const push = hangar ? -0.095 : loose ? p.speed / CFG.ARENA_SPEED * 0.9 : 0.35 + (p.mult - CFG.THROTTLE_MIN) * 0.9;
     mech.setLoadout({ weapon: p.weapon, back: p.parts.back, shoulders: p.parts.shoulders, frame: p.parts.frame, blade: p.parts.blade });
     mech.animate({
       dt, grounded: onFloor, pitch, over, top: CFG.ARENA_SPEED,
@@ -1837,14 +1844,19 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     // hangar it comes in closer and swings round the front and sides, where
     // the parts show.
     cam.title = lerp(cam.title, title ? 1 : 0, title ? 1 : ease(3, dt));
-    cam.hangar = lerp(cam.hangar || 0, hangar ? 1 : 0, ease(4, dt));
+    // The hangar is another place (art/bay.js), so the picture cuts to it and
+    // from it: into a stage, straight to the camera that is behind the mech.
+    if (hangar !== inBay) { inBay = hangar; if (!title) cam.title = 0; post.cut(); }
     if (cam.title > 0.001) {
-      const h = cam.hangar;
-      const a = lerp(clock * 0.22 + 2.4, Math.PI + 2.2 * Math.sin(clock * 0.16), h), r = lerp(8.5, 10, h);
-      spot(p.s - Math.cos(a) * r, p.x + Math.sin(a) * r, p.y - 0.6 + 0.8 * Math.sin(clock * 0.13), sPos);
-      spot(p.s + 1.5 * (1 - h), p.x, p.y + 0.5 - 0.5 * h, sLook);
+      const a = clock * 0.22 + 2.4, r = 8.5;
+      if (hangar) {
+        aside = free > 0.2 ? (1 - free) * SWING.out * Math.tan(SWING.fov * Math.PI / 360) * camera.aspect : 0;
+        const at = swing(clock, aside);
+        spot(p.s + at.s, p.x + at.x, p.y + at.y, sPos); spot(p.s, p.x, p.y, sLook);
+        placeAt(p.s, p.x, p.y, M); bay.place(M);
+      } else { spot(p.s - Math.cos(a) * r, p.x + Math.sin(a) * r, p.y - 0.6 + 0.8 * Math.sin(clock * 0.13), sPos); spot(p.s + 1.5, p.x, p.y + 0.5, sLook); }
       cPos.lerp(sPos, cam.title); cLook.lerp(sLook, cam.title);
-      fov = lerp(fov, 44, cam.title);
+      fov = lerp(fov, SWING.fov, cam.title);
     }
     // A cutscene's camera (scene.js says where, in the path's coordinates):
     // in place of the game's, or part of the way back to it as a scene ends
@@ -1878,17 +1890,14 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     camera.lookAt(cLook);
     // The hangar's card is on the right, so the mech is framed in the middle
     // of what is left. With next to nothing left, it stays behind the card.
-    if (cam.hangar > 0.001 && free > 0.2) {
-      const halfWidth = Math.tan(fov * Math.PI / 360) * camera.position.distanceTo(cLook) * camera.aspect;
-      camera.translateX((1 - free) * halfWidth * cam.hangar);
-    }
+    if (hangar) camera.translateX(aside);
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     if (last) world.ending.view(camera, world.endingFloor);
     world.sky.position.copy(camera.position);
     // What the mech's thrusters leave in the air behind it.
     PUSH.setFromMatrixColumn(M.copy(mech.root.matrix), 0).multiplyScalar(p.vx).addScaledVector(V1.setFromMatrixColumn(M, 1), p.vy).addScaledVector(V1.setFromMatrixColumn(M, 2), loose ? -p.vs : 0);
     trail.frame({
-      dt, on: shown && !onFloor && p.power, at: [MECH.s, MECH.x, MECH.y], loose, wind: heldAir * CFG.SAND_SPEED * CFG.BASE_SPEED,
+      dt, on: shown && !hangar && !onFloor && p.power, at: [MECH.s, MECH.x, MECH.y], loose, wind: heldAir * CFG.SAND_SPEED * CFG.BASE_SPEED,
       thrust: push, boosting: p.boosting, vel: PUSH, carry: loose ? null : along(p.s, p.x, p.y, p.speed * 0.74), eye: camera.position,
     });
     // The place's own light and weather, and whatever in it moves.
@@ -1930,8 +1939,9 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     const off = camera.position.distanceTo(mech.root.getWorldPosition(V1));
     PLACE.uClear.value.set(off * lerp(0.85, 0.6, cam.side), off * lerp(1.5, 0.9, cam.side) + lerp(5, 0, cam.side));
     // A scene and the hangar are photographed: in focus, and lit. Play never is.
-    picture.focus = last ? null : lens.frame(sim, dt, show, SHOT.play, title ? cam.hangar : 0, { mech: mech.root, rival: rival && rival.root });
+    picture.focus = last ? null : lens.frame(sim, dt, show, SHOT.play, hangar ? 1 : 0, { mech: mech.root, rival: rival && rival.root });
     picture.talk = last ? null : lens.talk;
+    if (hangar) bay.shine(fx.lamps, UNDER.lamps);
     fx.update(dt, camera, stage.ground ? along(p.s, p.x, p.y, -trainSpeed(stage, p.s)) : null);
     if (warmed !== post.quality) { Object.assign(picture, world.where(sim)); warm(); }
     // In the last picture only the dish's place is drawn, and the lights: the
@@ -1939,7 +1949,13 @@ export async function createView(canvas, stage, rail, { graphics = 'auto' } = {}
     if (last) for (const o of scene.children) if (o.visible && !o.isLight && o !== world.ending.root) { o.visible = false; unseen.push(o); }
     if (show) for (const o of NOT_IN_SCENES) if (o.visible) { o.visible = false; unseen.push(o); }
     Object.assign(picture, world.where(sim)); picture.heat = title || last || show ? null : trail.heat; picture.at.setFromMatrixPosition(mech.root.matrix);
+    // In the hangar only the bay is drawn, with the mech and what sparks fly off it.
+    if (hangar) {
+      for (const o of scene.children) if (o.visible && !o.isLight && o !== mech.root && !effects.has(o)) { o.visible = false; unseen.push(o); }
+      bay.light(); picture.place = 'bay'; picture.closed = false;
+    }
     post.render(dt, title ? 0 : world.haze, picture);
+    if (hangar) bay.back();
     for (const o of unseen) o.visible = true;
     unseen.length = 0;
   }

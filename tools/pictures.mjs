@@ -62,7 +62,8 @@ const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...m
 const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, secs });
 
 export const MOMENTS = [
-  { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 },
+  { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 }, { name: 'hangar-left', stage: 2, card: 'hangar', secs: 9.8 },
+  { name: 'hangar-right', stage: 5, card: 'hangar', secs: 29.4 }, { name: 'hangar-tall', stage: 3, card: 'hangar', secs: 5, wide: 400 },
   fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
   fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }), fly('s1-low', 1, 300, 1, { held: LOW }),
   beat('s1-open', 1, 'meridian-open', 3, 4), beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }), fly('s1-near', 1, 7780, 7, near('', 24, 0.75, 0.25)), fly('s1-hurt', 1, 7780, 7, near('', 24, 0.75, 0.25, hurt('', 0.2, 0.5))),

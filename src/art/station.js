@@ -591,7 +591,7 @@ export function buildStation({ scene, P, floorY, roofY, wallX, wallTop, sectionV
   spine(S0, S1 - 40, -1, 262, 34, 40); spine(S0, S1 - 40, 1, 292, 34, 44);
   // The first stretch is set out by hand: it is the first thing anyone sees.
   const FIRST = [
-    // Behind where the run begins: what the hangar and the title are seen before.
+    // Behind where the run begins: what the title is seen before.
     ['tower', -214, -1, 176, 15, 124], ['silos', -178, -1, 78, 9, 40], ['crane', -96, -1, 74, 76, 58], ['mast', -238, -1, 52, 92], ['rads', -20, -1, 104, 5],
     ['tower', -190, 1, 208, 18, 152], ['balls', -150, 1, 82, 14], ['crane', -64, 1, 80, 72, 56], ['mast', -222, 1, 60, 86], ['rack', -226, 1, 100, 5],
     ['dock', 205, -1, 86], ['crane', 316, -1, 62, 70, 58], ['balls', 420, -1, 78, 15], ['ring', 560], ['silos', 640, -1, 82, 9, 40], ['dock', 830, -1, 92], ['crane', 948, -1, 66, 76, 62], ['rads', 1080, -1, 84, 6],
