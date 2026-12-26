@@ -10,20 +10,20 @@
 // comes up on the next.
 
 import * as THREE from 'three';
-import { anchorOf, focusOf, speakerOf } from '../scene.js';
+import { focusOf, speakerOf } from '../scene.js';
 
 const HANGAR = 3.4;              // how far either side of the hanging mech is sharp
 const GAIN = 1.5;                // how much brighter it makes what faces it
 const ROUND = { mech: 3.2, rival: 3.6, boss: 16 };      // how far about the speaker's middle it is full
-const PULL = 6;                  // how quickly the focus is pulled from one distance to another within a shot, a second
+const PULL = 2.5;                // how quickly the lens opens on what comes into a shot, a second
 const UP = 3, DOWN = 5;          // how quickly it comes up, and goes, a second
 
 // key: the scene's directional light. spot: a point of the path's to world space.
 export function createLens({ camera, key, spot }) {
-  const focus = { near: 1, far: 1, open: 0 }, AT = { s: 0, x: 0, y: 0, hold: 0 }, AIM = { s: 0, x: 0, y: 0 }, talk = { at: new THREE.Vector4(), from: new THREE.Vector4() };
+  const focus = { near: 1, far: 1, open: 0 }, AT = { s: 0, x: 0, y: 0, hold: 0 }, talk = { at: new THREE.Vector4(), from: new THREE.Vector4() };
   const P = new THREE.Vector3(), Q = new THREE.Vector3(), SIDE = new THREE.Vector3(), TOP = new THREE.Vector3(), BACK = new THREE.Vector3();
   let on = null, lit = 0;        // whom it is on, and how far up
-  let shot = null, far = 0;      // the shot that is up, and how far off it is focused
+  let shot = null, sharp = 0;    // the shot that is up, and how far the lens is open on what it is of
   const lens = { frame, talk: null };
 
   const depth = (p) => -Q.copy(p).applyMatrix4(camera.matrixWorldInverse).z;
@@ -47,17 +47,15 @@ export function createLens({ camera, key, spot }) {
     }
     speaker(sim, dt, speakerOf(show, sim), 1 - back, roots);
     focusOf(show, sim, AT);
-    let z = depth(spot(AT.s, AT.x, AT.y, P));
-    // Not in the picture yet (stage 1's opening: it flies in past the camera):
-    // the lens waits where the shot looks, and is pulled to it as it comes.
+    const z = depth(spot(AT.s, AT.x, AT.y, P)), tall = Math.tan(camera.fov * Math.PI / 360) * z + AT.hold;
+    // Not in the picture (stage 1's opening, before it flies in past the
+    // camera; a look past somebody, up at the sky): a view, and all sharp.
+    const seen = z > 0 && Math.abs(Q.y) < tall && Math.abs(Q.x) < (tall - AT.hold) * camera.aspect + AT.hold ? 1 : 0;
     const now = show.shot && show.shot.play ? show.prev : show.shot;
-    if (z < AT.hold) z = Math.max(AT.hold, depth(spot(...at(sim, now), P)));
-    far = now !== shot ? z : far + (z - far) * (1 - Math.exp(-PULL * dt));
+    sharp = now !== shot ? seen : Math.max(0, Math.min(1, sharp + (seen ? PULL : -PULL) * dt));
     shot = now;
-    return set(far, AT.hold, 1 - back);
+    return set(z, AT.hold, sharp * sharp * (3 - 2 * sharp) * (1 - back));
   }
-
-  const at = (sim, s) => { const a = anchorOf(sim, (s && s.look) || 'boss', AIM); return [a.s, a.x, a.y]; };
 
   function speaker(sim, dt, who, much, roots) {
     lit = who && who === on ? Math.min(1, lit + UP * dt) : Math.max(0, lit - DOWN * dt);

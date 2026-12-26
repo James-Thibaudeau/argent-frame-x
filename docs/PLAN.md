@@ -694,14 +694,16 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   puffs, half the plates, four lights, sixteen marks.
 - A scene and the hangar are photographed, and play never is. What the shot
   looks at is sharp, all through if it is a frame and a long way if it is a
-  view; the rest goes softly out of focus, and bright lamps become discs. The
-  focus is pulled within a shot and jumps with a cut, and it is gone by the
-  time the camera is back behind the mech. The low tier has it too, from 12
-  samples where high has 32.
+  view; the rest goes softly out of focus, and bright lamps become discs. A
+  shot whose subject is not in the picture (a look past the rival, up at the
+  asteroid) is a view too, and all sharp. It is gone by the time the camera is
+  back behind the mech. The low tier has it too, from 12 samples where high
+  has 32.
 - Whoever speaks in a scene, if they are there to be seen, has a soft light on
   them from the camera's side, high and towards the place's own light. It keeps
   the colour of their paint, opens their shadows, and is on one speaker at a
-  time. It costs nothing to speak of, and every tier has it whole.
+  time. Every tier has it whole, and with the focus it costs about half a
+  millisecond.
 - Nothing is drawn for the first time in play: all a stage has is drawn once
   behind its launch card, so that a first kill never stops the picture. It
   makes the card stand up to two seconds longer the first time a stage is
