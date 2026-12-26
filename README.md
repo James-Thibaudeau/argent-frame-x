@@ -451,7 +451,9 @@ node tools/check.mjs
 No browser needed. The checks are in areas, each a file in `tools/check/` run
 in a process of its own, up to six at once. To run some alone, name them:
 `node tools/check.mjs crab stage5` (`walker` is all three of the walker's; a
-name it does not know prints the list). It checks syntax, the path's geometry, the stage's data,
+name it does not know prints the list). It checks syntax, that every name a
+source file uses is declared or imported and every import is there to be had
+(all but what is in three.js and Tone.js), the path's geometry, the stage's data,
 the throttle and boost rules, that the mech stays inside the tube and the
 arena, the blast door's timing, the trigger's bursts and charged shot, the
 homing lasers' locks and flight, the blade's reach and timing, weapon levels, pickups, mines and gunships,
@@ -690,7 +692,7 @@ version. The comment at the top of the file has the rest.
 | `src/art/rival.js`, `src/art/rival_joints.js` | The rival's frame jointed into a rig, its poses (standing, flying, running, and its attacks, the great blade's cut among them), the poses a cutscene gives it (`POSES`, `pose()`), and where its joints are |
 | `tools/forma.mjs` | Runs a Forma source through Forma and exports parts from it |
 | `tools/check.mjs` | Runs the headless checks: the list of areas, all of them or those named, several at a time |
-| `tools/check/` | The checks themselves, a file for each area; `kit.mjs` is what they share, `plaza_kit.mjs` what the walker's three share, `page_kit.mjs` the page itself (`src/main.js`) run without a browser |
+| `tools/check/` | The checks themselves, a file for each area; `kit.mjs` is what they share, `plaza_kit.mjs` what the walker's three share, `page_kit.mjs` the page itself (`src/main.js`) run without a browser, `names_kit.mjs` which names a file uses, imports and exports, read with the parser inside Node |
 | `tools/check_story.mjs`, `tools/check_scenes.mjs` | The story's two areas (`story`, `scenes`), run by `check.mjs` and each alone: the words and where they are laid, and the radio, the scene player and each stage flown with the story listening |
 | `tools/pictures.mjs` | Photographs the same moments of every stage before a change and after it, side by side, and times them |
 | `tools/story.mjs` | Prints the script in the order the game says it |

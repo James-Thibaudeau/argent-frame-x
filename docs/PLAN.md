@@ -16,8 +16,7 @@ here is finished, take it out and put what was settled in its own section.
 
 - **Smaller things:** the last two lines of stage 2's barrage come as pairs,
   and a mech at 0.6x to 0.7x that has just come off a boost can be caught by
-  one with no way out by the throttle, at any threat; the check never runs
-  `src/render.js`, so a name it forgets to import is only seen in a browser.
+  one with no way out by the throttle, at any threat.
 - **Performance** on real phones: the picture has a tier for them (`?gfx=low`)
   and draws smaller when frames come late, but it has only been timed on a Mac.
 
