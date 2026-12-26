@@ -109,6 +109,7 @@ export const CFG = {
   BARRAGE_GAP: 15,          // how much of the tube's width a line with a gap leaves clear
   BARRAGE_BRACKET: [40, 64],   // a pair lands this far short of where the mech will be, and this far beyond:
                             // further beyond, so that its water is down before a mech at full throttle reaches it
+  BARRAGE_REACT: 0.3,       // a pair is aimed so that leaving the throttle, opening it or braking gets out, begun this long after it shows
   // It grows with the threat over what its stage starts with:
   BARRAGE_THREAT_MAX: 8,    // ...as far as this many points over, and no further
   BARRAGE_THREAT_GAP: 0.5,  // a gap is this much narrower, per point

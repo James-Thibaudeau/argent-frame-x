@@ -34,7 +34,7 @@
 // the B key hands it the controls.
 
 import { CFG } from './config.js';
-import { crossing, gapHalfWidth, gapHalfHeight, gapMidY, inGap } from './sim.js';
+import { ahead, crossing, gapHalfWidth, gapHalfHeight, gapMidY, inGap } from './sim.js';
 import { approach, beamDistance, reachLength } from './arena.js';
 import { batteryAt, inBand } from './broadside.js';
 import { inFootprint } from './body.js';
@@ -589,20 +589,6 @@ function doorPilot(sim, slow) {
     input.dash = true;
   }
   return input;
-}
-
-// How far on the mech will be `t` seconds from now, if the throttle is taken
-// to `setting` and left there: the throttle's own rules, played forward.
-function ahead(p, setting, t) {
-  const dt = 1 / 30;
-  let th = p.throttle, m = p.mult, far = 0;
-  for (let left = t; left > 0; left -= dt) {
-    const h = Math.min(dt, left);
-    th = clamp(th + clamp((setting - th) * 8, -1, 1) * CFG.THROTTLE_LEVER_RATE * h, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
-    m += clamp(th - m, -CFG.THROTTLE_RATE * h, CFG.THROTTLE_RATE * h);
-    far += CFG.BASE_SPEED * m * h;
-  }
-  return far;
 }
 
 // The barrage: which throttle setting, and which side of the tube if any,

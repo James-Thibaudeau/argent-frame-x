@@ -240,6 +240,9 @@ export function inObstacle(o, s, x, y, r) {
 // side of the tube clear, steer for that. Where they land a wall of water
 // stands for a moment, and flying into that is a crash. A pair is two lines,
 // one short of the mech and one beyond: there, holding speed is what is safe.
+// A mech whose speed is still on its way to its throttle's setting (just off a
+// boost, or a crash) cannot hold it. Where that would leave it no way out, the
+// pair is laid about where it will be with the throttle left alone.
 // With threat a gap is narrower, and after some lines the guns fire again just
 // after the shells land: a line of its own, with the whole of the warning,
 // aimed at the speed the mech has by then. After a line with a gap the second
@@ -248,17 +251,59 @@ export function inObstacle(o, s, x, y, r) {
 // wall: seconds the water has left to stand, 0 until then }.
 function layBarrage(sim, b, id = 0) {
   const p = sim.player, hw = sim.stage.tubeHW(p.s) + 3, over = shellThreat(sim);
-  const mid = p.s + p.speed * CFG.BARRAGE_FUSE, clear = CFG.BARRAGE_GAP - (b.narrows ? CFG.BARRAGE_THREAT_GAP * over : 0);
+  let mid = p.s + p.speed * CFG.BARRAGE_FUSE;
+  const clear = CFG.BARRAGE_GAP - (b.narrows ? CFG.BARRAGE_THREAT_GAP * over : 0);
   const span = b.gap > 0 ? [-hw, hw - clear] : b.gap < 0 ? [-hw + clear, hw] : [-hw, hw];
-  for (const off of b.pair ? [-CFG.BARRAGE_BRACKET[0], CFG.BARRAGE_BRACKET[1]] : [0]) {
-    sim.barrages.push({ id: id || sim.nextId++, s: mid + off, x0: span[0], x1: span[1], t: CFG.BARRAGE_FUSE, wall: 0 });
+  const lines = (at) => (b.pair ? [-CFG.BARRAGE_BRACKET[0], CFG.BARRAGE_BRACKET[1]] : [0])
+    .map((off) => ({ id: 0, s: at + off, x0: span[0], x1: span[1], t: CFG.BARRAGE_FUSE, wall: 0 }));
+  if (b.pair && !wayOut(sim, lines(mid))) {
+    const left = letGo(p).map((boost) => p.s + ahead(p, p.throttle, CFG.BARRAGE_FUSE, 0, boost));
+    mid = left.find((at) => wayOut(sim, lines(at))) ?? mid;
   }
+  for (const line of lines(mid)) sim.barrages.push({ ...line, id: id || sim.nextId++ });
   sim.events.push({ type: 'barrage', s: mid, pair: b.pair, gap: b.gap });
   // Its id is the first's, turned round: taking the next one would change which
   // of the enemies after it are variants.
   if (b.again && over >= b.again * CFG.BARRAGE_THREAT_AGAIN) {
     sim.again = { t: CFG.BARRAGE_AGAIN, id: -sim.barrages.at(-1).id, line: { gap: b.gap ? -b.gap : 0, pair: false, narrows: b.narrows } };
   }
+}
+
+// How far on the mech will be `t` seconds from now, if after `wait` seconds the
+// throttle is taken to `setting` and left there, and a boost goes on for
+// `boost` seconds more: the throttle's own rules (step), played forward.
+export function ahead(p, setting, t, wait = 0, boost = 0) {
+  const dt = CFG.STEP, n = Math.round(t / dt), from = Math.round(wait / dt), off = Math.round(boost / dt);
+  let th = p.throttle, m = p.mult, far = 0;
+  for (let i = 0; i < n; i++) {
+    const on = i < off, rate = (on ? CFG.BOOST_RATE : CFG.THROTTLE_RATE) * dt;
+    if (i >= from) th = clamp(th + clamp((setting - th) * 8, -1, 1) * CFG.THROTTLE_LEVER_RATE * dt, CFG.THROTTLE_MIN, CFG.THROTTLE_MAX);
+    m += clamp(th + (on ? CFG.BOOST_ADD : 0) - m, -rate, rate);
+    far += CFG.BASE_SPEED * m * dt;
+  }
+  return far;
+}
+
+// The moments a boost may be let go once a pair shows, in seconds: at once, as
+// the throttle is moved (or when the gauge runs out before that), or between.
+function letGo(p) {
+  const most = p.boosting ? Math.min(CFG.BARRAGE_REACT, p.boost / p.boostDrain) : 0;
+  return most ? [0, most / 2, most] : [0];
+}
+
+// With these laid as well as what is there already, does one plain move of the
+// throttle (none, open, or brake, and kept at) take the mech clear of it all?
+// Whenever a boost is let go there has to be one. To the step, as stepBarrage
+// counts it.
+function wayOut(sim, laid) {
+  const p = sim.player, wait = CFG.BARRAGE_REACT;
+  const count = (t) => { let n = 0; while (t > 0) { t -= CFG.STEP; n++; } return n; };
+  const all = [...sim.barrages, ...laid].filter((b) => p.x > b.x0 && p.x < b.x1)
+    .map((b) => ({ s: b.s, falls: b.t > 0, land: Math.max(0, count(b.t) - 1), down: count(b.t) - 1 + count(b.wall || CFG.BARRAGE_WALL) }));
+  return letGo(p).every((boost) => [p.throttle, Infinity, -Infinity].some((setting) => all.every((b) => {
+    const land = p.s + ahead(p, setting, b.land * CFG.STEP, wait, boost), down = p.s + ahead(p, setting, b.down * CFG.STEP, wait, boost);
+    return !(b.falls && Math.abs(land - b.s) < CFG.BARRAGE_DEPTH) && !(land < b.s && down >= b.s);
+  })));
 }
 
 // The threat over what the stage starts with, as far as the barrage grows with it.
