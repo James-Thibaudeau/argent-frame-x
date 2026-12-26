@@ -1,9 +1,10 @@
 // camera.js — where the camera stands in an arena: what it watches (watch()),
 // and where it is and what it looks at (arenaCamera()). The path's camera is
-// render.js's own, but for what keeps the mech in the picture (keepIn(), at the
-// end), and a cutscene's is scene.js's. Everything here is in path
-// coordinates (s, x, y); only render.js turns them into world space. It reads
-// the simulation and never changes it. No three.js, so the check can fly it.
+// render.js's own, but for what keeps the mech in the picture and the camera out
+// of the train (keepIn(), keepUp(), pastCars() and sideOf(), at the end), and a
+// cutscene's is scene.js's. Everything here is in path coordinates (s, x, y);
+// only render.js turns them into world space. It reads the simulation and never
+// changes it. No three.js, so the check can fly it.
 //
 // Away from anything solid the camera stands behind the mech, on the line from
 // what it is fighting (stand()). That place takes no account of what is there,
@@ -418,29 +419,35 @@ export function arenaCamera(cam, sim, f, dt) {
   const by = (at) => Math.hypot(at[0] - p.s, at[1] - p.x, at[2] - p.y), nearer = clamp(1 - by(cam.eye) / by(raw), 0, 1);
   const lens = 60 + 20 * cam.boost + 4 * cam.ground;
   cam.fov = lens + WIDE * nearer;
-  // Over the mech's head there may be more between it and what it is fighting
-  // than the lens takes in.
+  // Over the mech's head, or with the arena's wall behind it, there may be more
+  // between it and what it is fighting than the lens takes in.
   cam.close = smooth(nearer * 3);
-  const need = 2 * (below(cam, p, cam.eye) + above(f, cam.eye)) / (LOW + HIGH) * 180 / Math.PI;
-  draw(cam, 'wide', Math.max(0, Math.min(need, WIDEST) - cam.fov) * cam.close, dt, DIP);
+  const need = 2 * (below(cam, p, cam.eye) + above(f, cam.eye)) / (lerp(HIGH, LOW, cam.close) + HIGH) * 180 / Math.PI;
+  draw(cam, 'wide', Math.max(0, Math.min(need, WIDEST) - cam.fov), dt, DIP);
   cam.fov += cam.wide;
   // Off its place it may see the mech from the side: turned to it, then, until
   // it is no further than AIM from the middle.
   const aside = askew(cam, p, cam.eye) * smooth(Math.max(Math.abs(cam.round) * 3, Math.hypot(cam.eye[0] - full[0], cam.eye[1] - full[1]) / 3));
   cam.aside = Math.abs(cam.aside || 0) < 1e-3 && !aside ? 0 : lerp(cam.aside || 0, aside, ease(8, dt));
   // How far up or down it looks, against how far it would from its place. If it
-  // is so far behind that the mech is out at the bottom of the picture, it is
-  // hurried, but not so that what it is fighting is out at the top.
+  // is so far behind that the mech is out at the bottom of the picture, or close
+  // in what it is fighting at the top, it is hurried. The mech comes first.
   const to = tiltOf(cam, sim, f, bd, cam.eye, cam.fov, cam.close), from = tiltOf(cam, sim, f, bd, raw, lens, 0);
   draw(cam, 'dip', to - from, dt, DIP);
   const edge = KEEP * cam.fov * Math.PI / 360;
-  if (cam.close) cam.dip = Math.max(cam.dip - CATCH * dt, Math.min(cam.dip, Math.max(edge - below(cam, p, cam.eye), above(f, cam.eye) - edge) - from));
+  const lowest = cam.close ? above(f, cam.eye) - edge - from : -Infinity, highest = edge - below(cam, p, cam.eye, facing(cam, sim, bd)) - from;
+  cam.dip = clamp(Math.min(Math.max(cam.dip, lowest), highest), cam.dip - CATCH * dt, cam.dip + CATCH * dt);
   cam.look = aim(cam, sim, f, bd, cam.eye, cam.aside, from + cam.dip);
 }
 
 // From where the camera is, how far down the mech's middle is (more than a
 // quarter turn if it is behind), and how far up what it watches is.
-const below = (cam, p, eye) => Math.atan2(eye[2] - p.y, (eye[0] - p.s) * cam.ds + (eye[1] - p.x) * cam.dx);
+// (Along the way it faces, if that is given: else as from its place.)
+const below = (cam, p, eye, [ds, dx] = [cam.ds, cam.dx]) => Math.atan2(eye[2] - p.y, (eye[0] - p.s) * ds + (eye[1] - p.x) * dx);
+function facing(cam, sim, bd) {
+  const [ls, lx] = ahead(cam, sim, bd, cam.eye), to = Math.atan2(lx - cam.eye[1], ls - cam.eye[0]) + cam.aside;
+  return [-Math.cos(to), -Math.sin(to)];
+}
 const above = (f, eye) => Math.atan2(f.y - eye[2], Math.hypot(f.s - eye[0], f.x - eye[1]) || 1);
 
 // How far the camera has to turn to have the mech within AIM of the middle.
@@ -473,7 +480,10 @@ export function tiltOf(cam, sim, f, bd, eye, fov, close) {
   let tilt = Math.atan2(lerp(p.y, f.y, 0.5) + 1 - cy, ahead(cam, sim, bd, eye)[2]);
   tilt = Math.min(tilt, 0.9 * half - Math.atan2(cy - (p.y - CFG.ARENA_STAND), Math.hypot(p.s - eye[0], p.x - eye[1]) || 1));
   tilt = Math.max(tilt, up - 0.7 * half);
-  return close ? tilt + Math.min(0, Math.max(LOW * half - below(cam, p, eye), up - HIGH * half) - tilt) * close : tilt;
+  if (close) tilt += Math.min(0, Math.max(LOW * half - below(cam, p, eye), up - HIGH * half) - tilt) * close;
+  // The arena's own wall may leave it hardly behind the mech at all. The mech
+  // comes first: there is an arrow to what is out of the picture.
+  return Math.min(tilt, HIGH * half - below(cam, p, eye));
 }
 
 // Out of the arena: it begins anew, straight behind the mech, at the next.
@@ -482,28 +492,80 @@ export function leaveArena(cam) {
 }
 
 // --- On the path: the mech is kept in the picture ------------------------------
-// The path's camera follows the mech part of the way across, so that the mech
-// moves on the screen. Near the side of a wide tube that would take it off the
-// picture, the sooner the slower it flies (the camera is close behind it then)
-// and the narrower the picture is. This says where across the camera is to be
-// instead: where it was, until the mech has gone most of the way to the edge of
-// the picture, and from there further and further along with it, so that the
-// mech goes on outwards on the screen, more and more slowly, and its wing tip
-// never reaches the edge. It keeps nothing from one picture to the next.
+// The path's camera follows the mech part of the way across and up, so that the
+// mech moves on the screen. Near the side or the floor of a wide tube that would
+// take it off the picture, the sooner the slower it flies (the camera is close
+// behind it then) and, across, the narrower the picture is. These say where the
+// camera is to be instead: where it was, until the mech has gone most of the way
+// to the edge of the picture, and from there further and further along with it,
+// so that the mech goes on outwards on the screen, more and more slowly. They
+// keep nothing from one picture to the next.
 //
-// `x` is the mech's, `camX` where the camera would be, `back` how far behind the
-// mech, `fov` its lens (degrees, up and down) and `aspect` the window's shape.
-export const PATH_LOOK = { ahead: 60, turn: 0.6 };   // the path's camera looks this far past the mech, and this much of the way across to it
+// `x` and `y` are the mech's, `camX` and `camY` how far the camera has followed
+// it, `back` how far behind the mech it is, `fov` its lens (degrees, up and down)
+// and `aspect` the window's shape.
+export const PATH_LOOK = { ahead: 60, turn: 0.6, over: 2.9, up: 1.5 };   // the path's camera looks this far past the mech, this much of the way over to it, from this far over it to this far over it
 export const WING = 3;            // from the mech's middle to its wing tip
+export const BODY = { up: 2.4, feet: 1.6, head: 0.9 };   // ...to its feet and to the top of it, and how much nearer the camera each is
 const EASE = 0.25;                // the last part of the way, in which the camera begins to go with it
+const LEAST = 0.6;                // flying slowly there is no room under the mech for its feet, even in level flight: how much further down its middle may go
+
+// `d`, but no more than `most` either way: free up to `free`, and then nearer and nearer to it.
+function soft(d, most, free = most * (1 - EASE)) {
+  const over = Math.abs(d) - free, last = most - free;
+  return over > 0 ? Math.sign(d) * (free + last * over / (over + last)) : d;
+}
+// How far the camera may be from the mech's middle before a point of it, `r`
+// further out and `b` from the camera, is at the edge (`wide`, a slope), where
+// the camera turns after it by the slope `u * d - e`: where `a d² - n d + c` is 0.
+function reach(wide, b, r, u, e = 0) {
+  const a = wide * u, n = 1 - u * b - wide * (u * r - e), c = Math.max(0, wide * b - r - e * (b + wide * r)), q = n * n - 4 * a * c;
+  return q <= 0 ? Infinity : (n - Math.sqrt(q)) / (2 * a);     // (so wide a picture that it never gets there)
+}
 
 export function keepIn(x, camX, back, fov, aspect) {
-  // With the mech `d` out from the camera, the camera is turned to it by the
-  // slope `u * d`. The wing tip is then at the edge where `a d² - b d + c` is 0.
-  const wide = Math.tan(fov * Math.PI / 360) * aspect, u = PATH_LOOK.turn / (PATH_LOOK.ahead + back);
-  const a = wide * u, b = 1 - u * (back + wide * WING), c = Math.max(0, wide * back - WING), q = b * b - 4 * a * c;
-  if (q <= 0) return camX;         // so wide a picture that it never gets there
-  const most = (b - Math.sqrt(q)) / (2 * a), free = most * (1 - EASE), last = most - free;
-  const over = Math.abs(x - camX) - free;
-  return over > 0 ? x - Math.sign(x - camX) * (free + last * over / (over + last)) : camX;
+  const most = reach(Math.tan(fov * Math.PI / 360) * aspect, back, WING, PATH_LOOK.turn / (PATH_LOOK.ahead + back));
+  return most < Infinity ? x - soft(x - camX, most) : camX;
+}
+
+// The same up and down. The camera is over the mech and goes on being, so in
+// level flight, and for a good way up and down from there, nothing is changed.
+export function keepUp(y, camY, back, fov) {
+  const wide = Math.tan(fov * Math.PI / 360), { ahead, turn, over, up } = PATH_LOOK, u = turn / (ahead + back), e = (up - over * (1 - turn)) / (ahead + back);
+  const d = camY + over - y, low = d > 0;
+  const most = low ? Math.max(over + LEAST, reach(wide, back - BODY.feet, BODY.up, u, e)) : reach(wide, back - BODY.head, BODY.up, u, -e);
+  return most < Infinity ? y - over + soft(d, most, Math.max(low ? over : 0, most * (1 - EASE))) : camY;
+}
+
+// Low down beside stage 5's train the mech has a car next to it, and a camera
+// that is only part of the way over to it, and no higher than the car, would be
+// in the car: it goes by on the mech's side of it. All of this comes on by
+// degrees: as the car comes up, as the mech comes out from over it, and as the
+// camera comes down below its roof.
+export function pastCars(obstacles, p, camS, camX, camY) {
+  for (const o of obstacles) {
+    if (o.s0 > p.s + 1) break;
+    if (o.look !== 'car' || o.s1 < camS - 8) continue;
+    const mid = (o.x0 + o.x1) / 2, half = (o.x1 - o.x0) / 2, side = p.x > mid ? 1 : -1;
+    const by = smooth((camS - o.s0 + 9) / 7) * smooth((o.s1 + 7 - camS) / 6) * smooth((Math.abs(p.x - mid) - half + 3) / 4) * smooth((o.y1 + 4 - camY) / 4);
+    camX += side * Math.max(0, half + 1 - side * (camX - mid)) * by;
+  }
+  return camX;
+}
+
+// Side-on, the camera is off to the right, looking across the path at what is
+// ahead of the mech: for all of an ordinary tube it stands still. As the mech
+// comes out towards it, it goes back before it, and where there is not the
+// height for how high or low the mech is, up or down with it. In a window too
+// narrow for how far ahead it looks, that is less. What it is given back is how
+// far on from the mech it is, how far across, how high, and how high it looks
+// (`SIDE.off` across from it, straight over the path).
+export const SIDE = { off: 40, over: 5, ahead: 14, fov: 52 };
+const COMES = 12, GIVES = 8;      // it begins to go back with the mech this far out, and is never nearer than off - COMES - GIVES
+const NOSE = 3.5;                 // from the mech's middle to the end of it, seen from the side
+export function sideOf(x, y, aspect) {
+  const past = Math.max(0, x - COMES), out = SIDE.off + past * past / (past + GIVES);
+  const wide = Math.tan(SIDE.fov * Math.PI / 360), far = out - x, high = wide * far;
+  const mid = SIDE.over * (1 - far / SIDE.off), rise = y - mid - soft(y - mid, high - BODY.up);
+  return { ahead: soft(SIDE.ahead, high * aspect - NOSE), x: out, y: SIDE.over + rise, lookX: out - SIDE.off, lookY: rise };
 }

@@ -56,17 +56,6 @@ looks like in its own file in `docs/plan/`.
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
 
-**Small, with whichever comes first**
-
-- Flying low, the mech goes off the bottom of the picture, in a window of any
-  shape: plainest in stage 5 at the slowest throttle. Keeping it in, as is done
-  at the sides, would change how flying low looks.
-- The side-on camera stands still across the path, so where stage 5's tube is
-  widest the mech can fly past it.
-- In an arena the mech's middle slips off the bottom edge for a tenth of a
-  second now and then, as the camera swings over its head (stage 4's hall,
-  stage 6's core).
-
 ### To try by hand
 
 Nearly every number was set by the test pilot, not by a person.
@@ -257,11 +246,19 @@ Nearly every number was set by the test pilot, not by a person.
   by section: wide in open sky, tight in a canyon or tunnel. Terrain is solid.
 - Camera sits behind and slightly above the mech, pulling back and widening
   with speed. It follows the mech only part of the way across, so that the mech
-  moves on the screen; near the side of a wide tube it goes with it, so that the
-  mech never leaves the side of a window of any shape (`src/camera.js`).
+  moves on the screen; near the side of a wide tube, or low down in any, it goes
+  with it, so that the mech never leaves a window of any shape
+  (`src/camera.js`). It sinks with the mech and does not tip down after it: the
+  horizon stays where it is on the screen, and level flight looks as it did.
+  At the slowest throttle the mech's feet are below the picture even in level
+  flight, since the camera is close behind; its middle never is. Low down
+  beside stage 5's train the camera is beside the train as well, not in it.
 - A side-on camera is a kept feature, switchable at any time on the path. In
   it the controls follow the screen: left and right are the throttle, and the
-  throttle keys move the mech away from and towards the camera. It belongs to
+  throttle keys move the mech away from and towards the camera. It stands still
+  but where the mech would leave the picture: it backs off before a mech that
+  comes far out towards it, goes up or down with one that is near the top or
+  the bottom, and looks less far ahead in a narrow window. It belongs to
   the path only; arenas do not have it. In one place it waits: while stage
   5's battle car is fought, the normal camera turns with the mech to face the
   car's side, and the camera control does nothing (see Stage 5: Sorrel
@@ -519,6 +516,12 @@ Settled:
   lens, so that steering still matches the screen. It does not go round, which
   would leave the thing between the two, but for the ward of a relay, which it
   is kept out of as well and the mech can stand in.
+- The mech never leaves the top or bottom of an arena's picture (nor its sides,
+  but in a window taller than it is wide), wherever the camera has been put:
+  over its head, or close behind it with the arena's own wall at its back. The
+  lens widens to hold both it and what it is fighting. When even the widest
+  does not, the mech is the one kept, for a tenth of a second or so: there is
+  an arrow to what is out of the picture, and none to the mech.
 
 The prototype boss, as a pattern for later ones: it circles the middle and
 works through three attacks in turn. A volley of aimed shots, alternately led
