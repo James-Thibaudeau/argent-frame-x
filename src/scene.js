@@ -234,6 +234,35 @@ export function cameraOf(show, sim, out = { pos: [0, 0, 0], look: [0, 0, 0], fov
   return out;
 }
 
+// What the show's picture is focused on, for the lens (post.js): what the shot
+// looks at, where it is drawn, and how far either side of that is sharp. An
+// actor is sharp all through; a place is a view, and sharp a long way.
+export const SHARP = { frame: 3.2, place: 30 };
+export function focusOf(show, sim, out = { s: 0, x: 0, y: 0, hold: 0 }) {
+  let shot = show.shot || OVER_SHOULDER;
+  if (shot.play) shot = show.prev && !show.prev.play ? show.prev : OVER_SHOULDER;
+  const look = shot.look || 'boss';
+  anchorOf(sim, look, out);
+  if (typeof look === 'object' || look === 'arena' || look === 'gate') { out.hold = SHARP.place; return out; }
+  let thing = actorOf(sim, look);
+  if (!thing) { thing = sim; for (const k of look.split('.')) thing = thing == null ? null : thing[k]; }
+  out.hold = Math.max(SHARP.frame, 2 * ((thing && thing.radius) || 0));
+  const who = look === 'boss' && thing && thing.kind === 'rival' ? 'rival' : look;
+  if (who === 'mech' || who === 'rival') { moveOf(show, who, MOVED); out.x += MOVED[0]; out.y += MOVED[1]; out.s += MOVED[2]; }
+  return out;
+}
+const MOVED = [0, 0, 0];
+
+// Which actor is saying the line that is up, to be lit for it: 'mech', 'rival'
+// or 'boss'; null for none, and for a voice with nobody there to see.
+export function speakerOf(show, sim) {
+  const who = show.line && show.line.who;
+  if (who === 'argent') return 'mech';
+  if (who === 'rook') return rivalOf(sim) ? 'rival' : null;
+  const b = sim.boss || sim.leaving;
+  return who === 'helm' && b && b.kind === 'crab' ? 'boss' : null;
+}
+
 // --- Keeping the camera out of things -------------------------------------------
 // Is a camera at pos ([s, x, y]) inside cover, or outside the arena?
 export function cameraBlocked(sim, pos, r = CLEAR) {

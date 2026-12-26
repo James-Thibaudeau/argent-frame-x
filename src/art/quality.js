@@ -15,12 +15,13 @@
 // bloom: rings of light round what is bright.   waver: whether the air behind the mech's thrusters does.
 // pieces: how much of what a thing that is blown up goes into is thrown (debris.js).
 // puffs: of smoke and fire, at once (smoke.js: a blast has fewer, and bigger).   lamps: blasts, muzzles and shots that light what is near them, at once (lamps.js).
+// lens: samples of what is out of focus, in a cutscene and the hangar (never in play).
 // marks: burnt where shots and blasts meet something solid, kept at once (marks.js).
 export const TIERS = {
-  low: { out: 1.0e6, scale: [0.77, 0.5], shadow: 1024, soft: 4, wide: false, ao: [1, 3], ssr: 0, air: 0, blur: 7, probe: 64, bloom: 5, waver: false, pieces: 0.5, puffs: 110, lamps: 4, marks: 16 },
-  medium: { out: 2.1e6, scale: [0.88, 0.5], shadow: 1536, soft: 6, wide: false, ao: [1, 4], ssr: 14, air: 6, blur: 9, probe: 64, bloom: 5, waver: true, pieces: 1, puffs: 200, lamps: 6, marks: 32 },
-  high: { out: 3.7e6, scale: [1, 0.5], shadow: 2048, soft: 8, wide: true, ao: [2, 4], ssr: 22, air: 9, blur: 11, probe: 128, bloom: 6, waver: true, pieces: 1, puffs: 300, lamps: 8, marks: 48 },
-  ultra: { out: 8.3e6, scale: [1, 0.67], shadow: 3072, soft: 14, wide: true, ao: [3, 6], ssr: 32, air: 14, blur: 17, probe: 128, bloom: 6, waver: true, pieces: 1, puffs: 360, lamps: 8, marks: 48 },
+  low: { out: 1.0e6, scale: [0.77, 0.5], shadow: 1024, soft: 4, wide: false, ao: [1, 3], ssr: 0, air: 0, blur: 7, lens: 12, probe: 64, bloom: 5, waver: false, pieces: 0.5, puffs: 110, lamps: 4, marks: 16 },
+  medium: { out: 2.1e6, scale: [0.88, 0.5], shadow: 1536, soft: 6, wide: false, ao: [1, 4], ssr: 14, air: 6, blur: 9, lens: 20, probe: 64, bloom: 5, waver: true, pieces: 1, puffs: 200, lamps: 6, marks: 32 },
+  high: { out: 3.7e6, scale: [1, 0.5], shadow: 2048, soft: 8, wide: true, ao: [2, 4], ssr: 22, air: 9, blur: 11, lens: 32, probe: 128, bloom: 6, waver: true, pieces: 1, puffs: 300, lamps: 8, marks: 48 },
+  ultra: { out: 8.3e6, scale: [1, 0.67], shadow: 3072, soft: 14, wide: true, ao: [3, 6], ssr: 32, air: 14, blur: 17, lens: 48, probe: 128, bloom: 6, waver: true, pieces: 1, puffs: 360, lamps: 8, marks: 48 },
 };
 const STEPS = [1, 0.88, 0.77, 0.67, 0.58, 0.5];
 
