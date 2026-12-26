@@ -24,6 +24,7 @@ import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
 import { mirrored } from './models.js';
+import { wearModel, weatherAll } from './wear.js';
 
 export const CRAB_MODELS = ['shell', 'lid', 'thigh', 'shin', 'upper', 'fore', 'hand', 'jaw'].map((n) => `crab_${n}`);
 
@@ -40,6 +41,23 @@ const SLIDE = 7.5;
 // Where each foot is put down, [forward, right] from the shell's middle, and
 // how far it may be left behind before it steps.
 const FEET = [23, 8, -8, -23], OUT = 35, STRIDE = 6.5, STEP_TIME = 0.2, LIFT = 4.5;
+// Where each piece turns, and where the shell lets its heat out (the hatches in
+// its back, the mouths of its guns), for wear.js: [right, up, back, how far] in
+// the model's own measure. The shell's first two are its shoulders.
+const at = (...p) => p.map((v) => v / SCALE);
+const [SF, SR, SU] = CFG.CRAB_SHOULDER;
+const WORN = {
+  shell: {
+    joints: [at(-SR, SU, -SF, 5.2), at(SR, SU, -SF, 5.2), ...HIPS.flatMap(([f, r, u]) => [at(-r, u, -f, 3), at(r, u, -f, 3)])],
+    vents: [at(-8, 9.85, 9, 6.5), at(8, 9.85, 9, 6.5), at(0, 9.05, 12.3, 6.5), ...[-1, 1].flatMap((s) => [at(s * 5.5, 4.1, -16.4, 2.6), at(s * 6.5, -1.5, -16.6, 2.6)])],
+  },
+  thigh: { joints: [at(0, 0, 0, 2.6), at(0, THIGH, 0, 2.6)] },
+  shin: { joints: [at(0, 0, 0, 2.4), at(0, -SHIN, 0, 2.6)] },
+  upper: { joints: [at(0, 0, 0, 3.6), at(0, ARM, 0, 3.6)] },
+  fore: { joints: [at(0, 0, 0, 3.6), at(0, ARM, 0, 4)] },
+  hand: { joints: [at(0, -3.6, 0, 4), at(0, HINGE[1], -HINGE[0], 2.6)], vents: [at(0, 7.4, 0.3, 3.4)] },
+  jaw: { joints: [at(0, 0, 0, 2.8)], vents: [at(0, 6.2, 1.5, 2.6)] },
+};
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -49,7 +67,7 @@ const smooth = (k) => k * k * (3 - 2 * k);
 // puts a point of the simulation into the scene; up is which way is up there.
 export function buildCrab(models, { spot, placeAt, up, arena }) {
   const root = new THREE.Group();
-  const m = (name) => models[`crab_${name}`];
+  const m = (name) => wearModel(models[`crab_${name}`], WORN[name]);
   // Rust: dull, and blotched plate by plate, worn through to dark scale. Its
   // fine panelling is laid on small, so that it reads as very large.
   const paint = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.62 }), { scale: 0.8, bump: 0.9, tint: 1.1, rough: 0.5, wear: 0.4, bare: 0x33221c });
@@ -69,9 +87,12 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
     return g;
   };
   const shellMats = { armor: paint(), frame: bare(), glow: lamps() };
+  // Under the rust it is bright, and what burns in its cracks is the core's light.
+  const RUST = { edge: 0.07, lumps: 4, dirt: 0.75, chips: 0.5, metal: 0xa9a7a4, crack: 0x9a4cff }, INNER = { crack: RUST.crack };
+  const shellWear = weatherAll(shellMats, RUST, INNER);
   const shell = piece(m('shell'), shellMats);
   const lids = [piece(m('lid'), shellMats), piece(mirrored(m('lid')), shellMats)];
-  const legMats = { armor: shellMats.armor, frame: shellMats.frame, glow: shellMats.glow };
+  const legMats = { armor: paint(), frame: bare(), glow: shellMats.glow }, legWear = weatherAll(legMats, RUST, INNER);
   const legs = [];
   for (const side of [-1, 1]) {
     HIPS.forEach(([f, r, u], i) => legs.push({
@@ -82,13 +103,14 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
     }));
   }
   const claws = [-1, 1].map((side) => {
-    const mats = { armor: paint(), frame: shellMats.frame, glow: lamps() };
-    return { side, mats, upper: piece(m('upper'), mats), fore: piece(m('fore'), mats), hand: piece(m('hand'), mats), jaw: piece(m('jaw'), mats), hang: 0 };
+    const mats = { armor: paint(), frame: bare(), glow: lamps() };
+    return { side, mats, wear: weatherAll(mats, RUST, INNER), upper: piece(m('upper'), mats), fore: piece(m('fore'), mats), hand: piece(m('hand'), mats), jaw: piece(m('jaw'), mats), hang: 0 };
   });
   const startPaint = shellMats.armor.color.clone();
   // Its mites are its own shape, the size of a drone: the shell, small.
-  const MITE = 0.75;
-  const mites = Array.from({ length: CFG.CRAB_MITES_MOST }, () => { const g = piece(m('shell'), shellMats); g.visible = false; return g; });
+  const MITE = 0.75, miteMats = { armor: paint(), frame: bare(), glow: shellMats.glow };
+  weatherAll(miteMats, RUST, INNER);
+  const mites = Array.from({ length: CFG.CRAB_MITES_MOST }, () => { const g = piece(m('shell'), miteMats); g.visible = false; return g; });
 
   // The cables: dark and thick, with the core's light running down them.
   const cableGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, 0.5, 0);
@@ -178,6 +200,12 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
     const beat = 0.75 + 0.25 * Math.sin(t * (10 + 30 * gathering));
     shellMats.glow.color.setScalar(state.lit * (1 + 2.4 * gathering * beat + 1.6 * firing + 0.6 * c.open));
     shellMats.armor.color.copy(startPaint).multiplyScalar(c.ended ? lerp(0.35, 1, state.lit) : 1);
+    // Burnt round the shoulder of each claw it has lost, then all over as its face is shot.
+    const burnt = c.ended ? 1 : c.phase === 2 ? 0.8 * (1 - c.face.hp / c.face.maxHp) : 0;
+    shellWear.hurt(burnt); legWear.hurt(burnt * 0.5);
+    legMats.armor.color.copy(shellMats.armor.color);
+    for (const e of c.claws) shellWear.lost(e.side < 0 ? 0 : 1, e.gone ? 1 : 0);
+    shellWear.heat(state.lit * (0.35 + 0.8 * gathering + 0.5 * firing + 0.4 * c.open));
     if (c.face.flash > 0 && c.phase === 2) fx.glow(onShell(CFG.CRAB_LENS[0], 0, CFG.CRAB_LENS[2], T), 12, PAL.white, 0.3);
 
     // The face's shutters: apart as it opens.
@@ -238,6 +266,8 @@ export function buildCrab(models, { spot, placeAt, up, arena }) {
       shellAt(c, CFG.CRAB_SHOULDER[0], k.side * CFG.CRAB_SHOULDER[1], CFG.CRAB_SHOULDER[2], P1);
       spot(P1.s, P1.x, P1.y, A1);
       const hot = e && e.flash > 0 ? 1 : 0;
+      k.wear.hurt(!e || e.gone ? 1 : 1 - e.hp / e.maxHp);
+      k.wear.heat(state.lit * (e && !e.gone && c.lines.some((L) => L.of === e) ? 1 : 0.2));
       k.mats.glow.color.setScalar(state.lit * (1 + 2 * hot + (e && c.lines.some((L) => L.of === e && L.state !== 'aim') ? 1.4 : 0)));
       if (e && !e.gone) {
         k.hang = 0;

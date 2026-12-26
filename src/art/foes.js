@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { FOE_MATS, MATS, PAL } from './materials.js';
 import { mirrored } from './models.js';
+import { dress } from './surface.js';
+import { wearModel, weather } from './wear.js';
 import { Bins, box, torus, prep } from './kit.js';
 import { FOE_LOOKS } from '../stage.js';
 
@@ -95,25 +97,31 @@ function buildBoss(models) {
   const inner = new THREE.Group();
   inner.scale.setScalar(BOSS_SCALE);
   root.add(inner);
-  const hullMat = FOE_MATS.armor.clone(), glowMat = FOE_MATS.glow.clone();
-  const part = (model, parent) => {
+  // Paint of its own, as the enemies' is, but worn, and burnt as it is shot.
+  const hullMat = dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.38 }), { scale: 0.55, bump: 0.8, tint: 0.7, rough: 0.5, wear: 0.3, bare: 0x6c7078 });
+  const wear = weather(hullMat, { edge: 0.08, lumps: 2.6, dirt: 0.5, chips: 0.6, glow: 0.4, crack: 0xb050ff }), glowMat = FOE_MATS.glow.clone();
+  const part = (model, parent, worn) => {
+    wearModel({ armor: model.hull }, worn);
     const g = new THREE.Group();
     g.add(new THREE.Mesh(model.hull, hullMat));
     if (model.glow) g.add(new THREE.Mesh(model.glow, glowMat));
     parent.add(g);
     return g;
   };
-  part(models.boss_core, inner);
+  // Where they turn, and where the heat comes out (its back, the guns' mouths).
+  const ofArm = (side) => ({ joints: [[side * 5.7, 1.3, 0, 2]], vents: [[side * 7.6, -1.6, -6.4, 2.6]] }), ofBlade = { joints: [[0, 0, 0, 1.3]] };
+  part(models.boss_core, inner, { joints: [[5.4, 1.3, 0, 1.8], [-5.4, 1.3, 0, 1.8]], vents: [[0, 1, 4.2, 2.4]] });
+  const left = mirrored(models.boss_arm);      // before the right one is given its joints
   const arms = [
-    { side: 1, g: part(models.boss_arm, inner), kick: 0 },
-    { side: -1, g: part(mirrored(models.boss_arm), inner), kick: 0 },
+    { side: 1, g: part(models.boss_arm, inner, ofArm(1)), kick: 0 },
+    { side: -1, g: part(left, inner, ofArm(-1)), kick: 0 },
   ];
   const halo = new THREE.Group();
   halo.position.z = 4.4;
   inner.add(halo);
   const blades = [];
   for (let i = 0; i < 6; i++) {
-    const g = part(models.boss_blade, halo);
+    const g = part(models.boss_blade, halo, ofBlade);
     g.rotation.order = 'ZXY';
     blades.push(g);
   }
@@ -183,7 +191,11 @@ function buildBoss(models) {
       arm.g.rotation.x = 0.04 * Math.sin(st.t * 0.8 + arm.side * 2) - arm.kick * 0.06;
     }
 
-    hullMat.emissive.setScalar(boss.flash > 0 ? 0.3 : 0);
+    // A hit's flash (0.08 s) falls away at once, or under steady fire it would be
+    // white from end to end and how burnt it is would never be seen.
+    hullMat.emissive.setScalar(0.16 * Math.min(1, boss.flash / 0.08) ** 2);
+    wear.hurt(boss.maxHp ? 0.6 * (1 - Math.max(0, boss.hp) / boss.maxHp) : 0);
+    wear.heat(0.4 + 0.8 * charge);
     st.red = lerp(st.red, two ? 1 : 0, ease(2, dt));
     glowMat.color.setRGB(lerp(1, 1.5, st.red), lerp(1, 0.7, st.red), lerp(1, 0.1, st.red)).multiplyScalar(1 + 0.8 * charge + 0.12 * Math.sin(st.t * 5));
     eyeColor.copy(!winding ? (two ? PAL.red : PAL.violet) : boss.attack === 'volley' ? PAL.ember : boss.attack === 'cross' ? PAL.violet : PAL.red);
