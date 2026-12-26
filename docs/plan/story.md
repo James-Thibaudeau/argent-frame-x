@@ -916,8 +916,8 @@ is where the building differs from what is written above, or adds to it.
 - They roll over the last picture, at the side the result comes up on, and
   then it does. They say, in order: the title, who the game is by, the cast,
   the six stages, what the game is made with, and thank you for playing.
-- Who the game is by is `MAKER`, which is empty until the owner says: until
-  then that part is not there at all.
+- Who the game is by is `MAKER`: James Thibaudeau, as the owner asked
+  (2026-12-25). Were it empty, that part would not be there at all.
 - The cast is the table above, shorter: a `name` and a `part` for each in
   `CAST`. ???? has neither, since it is Helm.
 - Made with: three.js and Tone.js, each under its MIT licence, and Forma, which

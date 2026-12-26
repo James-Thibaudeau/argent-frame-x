@@ -10,9 +10,9 @@ import { CAST } from './story.js';
 import { STAGE_NAMES } from './stage.js';
 import { stepSkip } from './scene.js';
 
-// Who made the game, as they wish to be named in the credits: theirs to say.
-// While it is empty the credits show nothing in its place, not even a heading.
-export const MAKER = '';
+// Who made the game, as they asked to be named in the credits: theirs to
+// change. Empty, the credits show nothing in its place, not even a heading.
+export const MAKER = 'James Thibaudeau';
 
 // What the game is made with: the two libraries in index.html's import map,
 // each under the licence it comes with, and what the enemies and bosses are

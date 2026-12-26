@@ -53,8 +53,8 @@ paths:
   from the options once stage 6 has been cleared. What they say is `credits()`:
   the cast is `CAST`'s `name` and `part` (one with no `part` is left out), the
   stages are `STAGE_NAMES`, and a library the page loads is in `MADE_WITH`.
-  `MAKER` is who the game is by, and is the owner's to fill: while it is empty
-  nothing is shown in its place. They name nobody else who is real.
+  `MAKER` is who the game is by, and is the owner's to change: were it empty
+  nothing would be shown in its place. They name nobody else who is real.
 - The credits move whole dots of the screen, the same number every frame, so
   nothing is blurred: how many is `rollSpeed()`, for 30 to 60 seconds in any
   window. They are skipped by a scene's own rule (`stepSkip()` in

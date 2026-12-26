@@ -403,11 +403,11 @@ The scene's own bar names the controls of the device in hand.
   home among them. After nine seconds (or a press, after two and a half) the
   credits roll at the side of it, and then the result comes up there, and the
   stars go on falling behind it.
-- **The credits:** the title, the cast, the six stages and what the game is
-  made with, up the side of the last picture in 30 to 60 seconds, whatever the
-  window. They are skipped as a cutscene is, and come up each time the game's
-  end is reached, but not in practice. Once it has been reached they can be
-  seen again from the options.
+- **The credits:** the title, who the game is by, the cast, the six stages and
+  what the game is made with, up the side of the last picture in 30 to 60
+  seconds, whatever the window. They are skipped as a cutscene is, and come up
+  each time the game's end is reached, but not in practice. Once it has been
+  reached they can be seen again from the options.
 - **Power, on or out:** caught by the pulse, the mech has no flight, rifle,
   lasers, boost or shield for five seconds. It drops, lands and runs, with its
   blade, and can jump. In a practice fight the O key does the same.
@@ -586,7 +586,7 @@ version. The comment at the top of the file has the rest.
 | `src/story.js` | The story's words, as data: the cast, each stage's orders, every radio line and every scene with its shots, poses and moves. It imports nothing |
 | `src/comms.js` | The radio: what is being said, what waits and what was said, from the simulation's events and the mech's power, and whether an event is a line's or a scene's moment; no three.js or DOM |
 | `src/scene.js` | The cutscene player: which scene a moment calls for, its beats stepped with the controls and the clock, and where its camera stands (kept inside the arena and out of cover). It reads the simulation and never changes it; no three.js or DOM |
-| `src/credits.js` | The credits: what they say, as data (`MAKER` is who the game is by, and nothing is shown while it is empty), and how they roll; no three.js or DOM |
+| `src/credits.js` | The credits: what they say, as data (`MAKER` is who the game is by), and how they roll; no three.js or DOM |
 | `src/camera.js` | The arena's camera: what it watches, where it stands behind the mech, and how it is kept out of cover, rods and the relays' wards (it comes in closer, or goes over or round). On the path, what keeps the mech from leaving the side of the picture; no three.js |
 | `src/render.js` | Puts each frame together from the simulation, and runs the cameras (the path's is its own) |
 | `src/art/models.js` | Loads the GLB models and sorts their faces into armour, frame and lamps |
