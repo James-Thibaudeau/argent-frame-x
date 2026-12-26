@@ -44,19 +44,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // the boss left with a hit's worth after `secs`, and the picture `end` after the hit;
 // `held`, the controls taken off the autopilot after that and held so for `held.secs`:
 // FAST is the throttle opened to the full, BOOST a boost under way, DASH a dash to the
-// right in the middle of it, ASIDE the mech flown to the right as far as it goes;
+// right in the middle of it, ASIDE the mech flown to the right as far as it goes,
+// LOW down as far as it goes, at the slowest;
 // `wide`, a window of that many points across in place of the usual one, as tall.
 // beat: a scene, `secs` into that beat.
 // (s4-relay and s6-rod are where there is a relay, and a rod, right behind the mech:
 // the camera is not to be in it.)
-const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true }, ASIDE = { secs: 2.5, x: 1 };
+const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true }, ASIDE = { secs: 2.5, x: 1 }, LOW = { secs: 2.5, y: -1, throttle: -1 };
 const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...more });
 const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, secs });
 
 export const MOMENTS = [
   { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 },
   fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
-  fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }),
+  fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }), fly('s1-low', 1, 300, 1, { held: LOW }),
   beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }),
   fly('s2-canopy', 2, 300, 2.5), fly('s2-trench', 2, 1600, 3), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-shore', 2, 5100, 3), fly('s2-sea', 2, 6300, 3),
   fly('s2-kill', 2, 6300, 0.5, { kill: true }), fly('s2-boost', 2, 6300, 2, { held: BOOST }), fly('s2-dash', 2, 300, 2, { held: DASH }),
@@ -70,7 +71,7 @@ export const MOMENTS = [
   fly('s4-boost', 4, 300, 2, { held: BOOST }), fly('s4-dash', 4, 5000, 2, { held: DASH }),
   beat('s4-scene', 4, 'sunrise', 1, 5),
   fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3), fly('s5-front', 5, 10500, 2.5), fly('s5-dust', 5, 12800, 1.5, { held: FAST }),
-  fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-turret', 5, 5200, 0.5, { kill: 'turret' }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-narrow', 5, 5200, 1, { held: ASIDE, wide: 1080 }), fly('s5-dash', 5, 300, 2, { held: DASH }),
+  fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-turret', 5, 5200, 0.5, { kill: 'turret' }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-narrow', 5, 5200, 1, { held: ASIDE, wide: 1080 }), fly('s5-dash', 5, 300, 2, { held: DASH }), fly('s5-low', 5, 5200, 1, { held: { ...LOW, x: 1 } }), fly('s5-side', 5, 5200, 1, { side: true, held: { secs: 2.5, throttle: -1, y: -1 } }),
   beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
   fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
