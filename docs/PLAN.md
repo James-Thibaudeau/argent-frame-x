@@ -49,10 +49,7 @@ looks like in its own file in `docs/plan/`.
 
 **The order**
 
-1. **The bosses close up.** The crab is one flat rust and the walker one flat
-   red: worn edges, bare metal at the joints, heat round the vents, and damage
-   that shows as each part goes.
-2. **The scenes and the hangar.** What is not looked at out of focus, in scenes
+1. **The scenes and the hangar.** What is not looked at out of focus, in scenes
    and the hangar only; a softer key light on whoever speaks. The hangar as a
    place (Open questions).
 
@@ -713,6 +710,15 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   burn, cloud, snow, and dust or motes everywhere else. They are soft, as long
   as the speed, fainter in the middle of the picture, and never lines of one
   colour everywhere.
+- The big machines look used, close up (`src/art/wear.js`): paint rubbed to bare
+  metal along the edges that stand out and round the joints, and steel turned
+  by heat round the vents. A boss's damage is on the part that took it: its
+  paint burns off as it is hurt, and one destroyed is black, with bare metal
+  and a few dull cracks, and burns what it hung from. It stays darker than any
+  shot, mark or lamp, so what can be locked is still seen first. The warden,
+  the walker, the engine and the crab have it. The rivals' frames do not (small
+  plates, already worn), nor the battle car and the hangar door, whose weapons
+  and shutter come away as they go.
 - World: cold, luminous science fiction: orbital colonies, planet surfaces,
   ship interiors.
 - HUD: thin, bright vector-style lines.

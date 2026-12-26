@@ -16,8 +16,8 @@
 // not taken again while it, the moment and this file are the same.
 //
 // A moment is the game flown by the autopilot from a place for a while (some
-// then have the controls held one way: a boost, a dash, full throttle), or a
-// scene at a beat, with chance held still: the same code gives the same picture,
+// then have the controls held one way: a boost, a dash, full throttle; or a part of
+// the boss spoilt, or the camera stood close to it), or a scene at a beat, with chance held still: the same code gives the same picture,
 // but for the GPU's rounding (STRAY), so whatever is marked as changed is.
 // The times are a frame's, from beginning it to the GPU having finished it,
 // with the two versions measured in turn, a few frames of each at a time, so
@@ -45,11 +45,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // `held`, the controls taken off the autopilot after that and held so for `held.secs`:
 // FAST is the throttle opened to the full, BOOST a boost under way, DASH a dash to the
 // right in the middle of it, ASIDE the mech flown to the right as far as it goes;
+// `hurt`, once that is done: the parts of the boss it names (`of`, a list of paths in
+// it: legs.0) left with `to` of what they had, none being destroyed, and `secs` more;
+// `near`, the camera taken off the mech and stood by a part of the boss (`of`; none
+// is the boss's middle), `off` from it on the mech's side, `turn` round it (radians)
+// and `up`: how it is made, which from where the mech is can hardly be seen;
 // `wide`, a window of that many points across in place of the usual one, as tall.
 // beat: a scene, `secs` into that beat.
 // (s4-relay and s6-rod are where there is a relay, and a rod, right behind the mech:
 // the camera is not to be in it.)
 const FAST = { secs: 1.6, throttle: 1 }, BOOST = { secs: 0.7, dash: true }, DASH = { secs: 0.1, x: 1, dash: true }, ASIDE = { secs: 2.5, x: 1 };
+const near = (of, off, turn = 0.5, up = 0.2, hurt = null) => ({ near: { of, off, turn, up }, ...(hurt && { hurt }) });
+const hurt = (of, to, secs = 1.5) => ({ of: [of].flat(), to, secs });
 const fly = (name, stage, at, secs, more = {}) => ({ name, stage, at, secs, ...more });
 const beat = (name, stage, scene, n, secs) => ({ name, stage, scene, beat: n, secs });
 
@@ -57,24 +64,28 @@ export const MOMENTS = [
   { name: 'title', stage: 1, card: 'title', secs: 2 }, { name: 'hangar', stage: 1, card: 'hangar', secs: 3 },
   fly('s1-hull', 1, 300, 2.5), fly('s1-kill', 1, 300, 0.1, { kill: true }), fly('s1-gunship', 1, 700, 0.5, { kill: 'gunship' }), fly('s1-wall', 1, 1500, 0.5, { kill: 'turret' }), fly('s1-side', 1, 500, 2.5, { side: true }), fly('s1-trench', 1, 1500, 3), fly('s1-gap', 1, 4010, 0.6), fly('s1-conduit', 1, 4200, 3), fly('s1-ring', 1, 5900, 3), fly('s1-gate', 1, 7420, 1),
   fly('s1-fast', 1, 300, 1.5, { held: FAST }), fly('s1-boost', 1, 300, 2, { held: BOOST }), fly('s1-dash', 1, 300, 2, { held: DASH }),
-  beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }),
+  beat('s1-scene', 1, 'warden-meet', 1, 7), fly('s1-arena', 1, 7780, 7), fly('s1-end', 1, 7780, 7, { end: 1.6 }), fly('s1-near', 1, 7780, 7, near('', 24, 0.75, 0.25)), fly('s1-hurt', 1, 7780, 7, near('', 24, 0.75, 0.25, hurt('', 0.2, 0.5))),
   fly('s2-canopy', 2, 300, 2.5), fly('s2-trench', 2, 1600, 3), fly('s2-deep', 2, 3000, 3), fly('s2-beach', 2, 4500, 3), fly('s2-shore', 2, 5100, 3), fly('s2-sea', 2, 6300, 3),
   fly('s2-kill', 2, 6300, 0.5, { kill: true }), fly('s2-boost', 2, 6300, 2, { held: BOOST }), fly('s2-dash', 2, 300, 2, { held: DASH }),
-  beat('s2-scene', 2, 'deck-meet', 1, 5), fly('s2-arena', 2, 9580, 7),
+  beat('s2-scene', 2, 'deck-meet', 1, 5), fly('s2-arena', 2, 9580, 7), fly('s2-near', 2, 9580, 7, near('', 6)),
   fly('s3-roofs', 3, 300, 2.5), fly('s3-avenue', 3, 1700, 3), fly('s3-street', 3, 4100, 3), fly('s3-dark', 3, 4500, 4),
   fly('s3-tower', 3, 350, 1.2), fly('s3-rail', 3, 2250, 1.5), fly('s3-kill', 3, 4300, 0.3, { kill: 'lancer' }), fly('s3-lights', 3, 7500, 2.5),
   fly('s3-fast', 3, 1700, 2, { held: FAST }), fly('s3-boost', 3, 1700, 2, { held: BOOST }), fly('s3-dash', 3, 8980, 7, { held: DASH }),
   beat('s3-scene', 3, 'walker-meet', 1, 5), fly('s3-arena', 3, 8980, 8),
+  fly('s3-near', 3, 8980, 8, near('', 36, 0.6, 0.15)), fly('s3-back', 3, 8980, 8, near('', 34, 2.7, 0.45)), fly('s3-leg', 3, 8980, 8, near('legs.0', 24, 1.5, 0.35)), fly('s3-hurt', 3, 8980, 8, near('', 36, 0.3, 0.2, hurt('legs.0', 0.2))),
+  fly('s3-gone', 3, 8980, 8, near('', 38, 0.3, 0.45, hurt('legs.0', 0, 3))), fly('s3-down', 3, 8980, 8, near('', 40, 0.5, 0.35, hurt(['legs.0', 'legs.1', 'legs.2', 'legs.3'], 0, 9))),
   fly('s4-line', 4, 300, 2.5), fly('s4-wreck', 4, 1600, 3), fly('s4-crossfire', 4, 3000, 3), fly('s4-flank', 4, 5000, 3), fly('s4-breach', 4, 6350, 2.5),
-  fly('s4-hall', 4, 7780, 7), fly('s4-relay', 4, 7780, 2.95), fly('s4-spine', 4, 8200, 2.5),
+  fly('s4-hall', 4, 7780, 7), fly('s4-relay', 4, 7780, 2.95), fly('s4-near', 4, 7780, 7, near('ace', 6)), fly('s4-spine', 4, 8200, 2.5),
   fly('s4-boost', 4, 300, 2, { held: BOOST }), fly('s4-dash', 4, 5000, 2, { held: DASH }),
   beat('s4-scene', 4, 'sunrise', 1, 5),
-  fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-armour', 5, 9000, 3), fly('s5-front', 5, 10500, 2.5), fly('s5-dust', 5, 12800, 1.5, { held: FAST }),
+  fly('s5-flats', 5, 300, 2.5), fly('s5-cut', 5, 1200, 3), fly('s5-freight', 5, 5200, 3), fly('s5-car', 5, 8060, 5), fly('s5-near', 5, 8060, 5, near('ports.1', 17, 0.9, 0.35)), fly('s5-gone', 5, 8060, 5, near('ports.1', 17, 0.9, 0.35, hurt('ports.1', 0))), fly('s5-armour', 5, 9000, 3), fly('s5-front', 5, 10500, 2.5), fly('s5-dust', 5, 12800, 1.5, { held: FAST }),
   fly('s5-kill', 5, 300, 0.5, { kill: true }), fly('s5-turret', 5, 5200, 0.5, { kill: 'turret' }), fly('s5-fast', 5, 300, 1.5, { held: FAST }), fly('s5-boost', 5, 300, 2, { held: BOOST }), fly('s5-narrow', 5, 5200, 1, { held: ASIDE, wide: 1080 }), fly('s5-dash', 5, 300, 2, { held: DASH }),
-  beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7),
-  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7),
+  beat('s5-scene', 5, 'engine-meet', 1, 5), fly('s5-storm', 5, 14090, 7), fly('s5-engine', 5, 14090, 7, near('', 95, 0.9, 0.35)), fly('s5-gun', 5, 14090, 7, near('gun', 30, 0.9, 0.35, hurt('gun', 0.25, 0.6))),
+  fly('s6-release', 6, 100, 2.5), fly('s6-burn', 6, 1000, 2.5), fly('s6-cloud', 6, 2400, 2.5), fly('s6-edge', 6, 2880, 1.1), fly('s6-dish', 6, 3680, 7), fly('s6-rival', 6, 3680, 7, near('', 6)),
   beat('s6-scene', 6, 'sky-opens', 1, 5), beat('s6-asteroid', 6, 'sky-opens', 2, 6.5),
-  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8), fly('s6-rod', 6, 8680, 5.85),
+  fly('s6-rocks', 6, 5200, 3), fly('s6-stone', 6, 5400, 1.5), fly('s6-under', 6, 6200, 1.5), fly('s6-seam', 6, 7250, 2.5), fly('s6-door', 6, 7760, 6), fly('s6-core', 6, 8680, 8),
+  fly('s6-near', 6, 8680, 8, near('', 38, 0.6, 0.35)), fly('s6-back', 6, 8680, 8, near('', 40, 2.7, 0.6)), fly('s6-claw', 6, 8680, 8, near('claws.0', 18, 0.6, 0.3)), fly('s6-hurt', 6, 8680, 8, near('claws.0', 18, 0.6, 0.3, hurt('claws.0', 0.2, 0.6))),
+  fly('s6-gone', 6, 8680, 8, near('', 38, 0.6, 0.35, hurt('claws.0', 0, 3))), fly('s6-face', 6, 8680, 8, near('', 34, 0.3, 0.2, hurt(['claws.0', 'claws.1'], 0, 7))), fly('s6-rod', 6, 8680, 5.85),
   fly('s6-boost', 6, 5200, 2, { held: BOOST }), fly('s6-dash', 6, 8680, 8, { held: DASH }),
 ];
 
@@ -105,7 +116,25 @@ function driver() {
     for (let i = 1; i <= Math.round((secs - fine) * 20); i++) { argent.advance(1 / 20); if (i % 10 === 0) await rest(); }
     for (let i = 1; i <= Math.round(fine * 60); i++) { argent.advance(1 / 60); if (i % 20 === 0) await rest(); }
   };
+  // What a path in the boss leads to (legs.0), or the boss.
+  const partOf = (boss, of) => {
+    const e = of ? of.split('.').reduce((o, k) => o && o[k], boss) : boss;
+    if (!e) throw new Error(`the boss has no ${of}`);
+    return e;
+  };
+  // Asked where to look, the camera goes to the part instead: the game puts it
+  // in its place first, each frame.
+  const stand = ({ of, off, turn, up }, boss) => {
+    const { camera } = argent.view, part = partOf(boss, of), look = camera.lookAt, at = [], eye = [];
+    camera.lookAt = () => {
+      const p = argent.sim.player, a = Math.atan2(p.x - part.x, p.s - part.s) + turn, flat = off * Math.cos(up);
+      argent.rail.toWorld(part.s, part.x, part.y, at);
+      argent.rail.toWorld(part.s + Math.cos(a) * flat, part.x + Math.sin(a) * flat, part.y + off * Math.sin(up), eye);
+      camera.position.set(...eye); look.call(camera, ...at);
+    };
+  };
   window.bring = async (m) => {
+    delete argent.view.camera.lookAt;
     window.seed(12345);
     if (m.scene) {
       for (let i = 0; i < 600 && !argent.show; i++) { argent.advance(1 / 60); await rest(); }
@@ -140,6 +169,16 @@ function driver() {
       for (let i = 0; i < 1800 && argent.sim.boss === boss; i++) { (boss.core || boss).hp = Math.min((boss.core || boss).hp, 1); argent.advance(1 / 60); if (i % 20 === 0) await rest(); }
       if (argent.sim.boss === boss) throw new Error('the boss would not end in thirty seconds');
       await run(m.end);
+    }
+    if (m.hurt || m.near) {
+      const { boss } = argent.sim;
+      if (!boss) throw new Error('no boss is there to go near');
+      if (m.near) stand(m.near, boss);
+      if (m.hurt) for (const of of m.hurt.of) { const e = partOf(boss, of); e.hp = Math.min(e.hp, e.maxHp * m.hurt.to); }
+      await run(m.hurt ? m.hurt.secs : 0.2);
+      // The mech stops firing for the picture: a boss just hit is lit white all over.
+      argent.autopilot = false; argent.input.read = () => ({ x: 0, y: 0, throttle: 0, fire: false, dash: false });
+      await run(0.4);
     }
     if (m.held) {
       argent.autopilot = false; argent.input.read = () => ({ x: 0, y: 0, throttle: 0, fire: false, dash: false, ...m.held });
@@ -393,7 +432,7 @@ async function main(argv) {
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130));
   const words = [], opt = { against: null, times: true, tier: 'high' };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--list') { for (const m of MOMENTS) console.log(m.name.padEnd(14), m.scene ? `${m.scene}, beat ${m.beat}, ${m.secs} s in` : m.card || `stage ${m.stage}, from ${m.at}${m.side ? ', side-on' : ''}${m.kill ? `, to the first ${m.kill === true ? 'kill' : `${m.kill} shot down`}` : `, ${m.secs} s on`}${m.end ? ', and the boss ended' : ''}${m.held ? `, then held for ${m.held.secs} s` : ''}`); return 0; }
+    if (argv[i] === '--list') { for (const m of MOMENTS) console.log(m.name.padEnd(14), m.scene ? `${m.scene}, beat ${m.beat}, ${m.secs} s in` : m.card || `stage ${m.stage}, from ${m.at}${m.side ? ', side-on' : ''}${m.kill ? `, to the first ${m.kill === true ? 'kill' : `${m.kill} shot down`}` : `, ${m.secs} s on`}${m.end ? ', and the boss ended' : ''}${m.hurt ? `, ${m.hurt.of.join(' and ') || 'the boss'} ${m.hurt.to ? `left with ${m.hurt.to}` : 'destroyed'}, ${m.hurt.secs} s on` : ''}${m.near ? `, close to ${m.near.of || 'the boss'}` : ''}${m.held ? `, then held for ${m.held.secs} s` : ''}`); return 0; }
     else if (argv[i] === '--against' && argv[i + 1]) opt.against = argv[++i];
     else if (argv[i] === '--no-times') opt.times = false;
     else if (argv[i] === '--low') opt.tier = 'low';

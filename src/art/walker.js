@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
+import { wearModel, weatherAll } from './wear.js';
 import { inFootprint } from '../body.js';
 import { kneeOf } from '../walker.js';
 
@@ -34,6 +35,23 @@ const BARREL = 4.6;           // from the middle of the turret to its muzzle
 const HANG = 2.45;            // how far round from straight up a thigh hangs with nothing on the end of it
 const PETALS = 8;             // torn plates round the core
 const STOMP = [0.7, 0.42, 9]; // a foot drawn coming down in a scene: seconds it hangs, seconds it falls, how high it is
+// Where each piece turns, and where the hull lets its heat out (the slats at its
+// back, the emitter on it, the mouths of its guns and racks), for wear.js:
+// [right, up, back, how far, how far along], in the model's own measure. The
+// hull's first four are its hips: 2 for the right, and 1 more for the front.
+const at = (...p) => p.map((v) => v / SCALE);
+const [HIP_F, HIP_R, HIP_U] = CFG.WALKER_HIP;
+const WORN = {
+  hull: {
+    joints: [0, 1, 2, 3].map((i) => at((i & 2 ? 1 : -1) * HIP_R, HIP_U, (i & 1 ? -1 : 1) * HIP_F, 5)),
+    vents: [at(0, -0.5, 16, 4.6, 3.4), at(0, 7, 2, 6.4), ...[-1, 1].flatMap((s) => [at(s * 12.4, -0.5, 0, 3.8), at(s * 8.1, 6.5, 5, 3.6)])],
+  },
+  turret: { joints: [at(0, 0, 0, 2.2)], vents: [at(0, 0, -4.6, 2)] },
+  hip: { joints: [at(0, 0, 0, 3.4)] },
+  thigh: { joints: [at(0, 0, 0, 3.2), at(0, CFG.WALKER_THIGH, 0, 3.4)] },
+  shin: { joints: [at(0, 0, 0, 2.8), at(0, -CFG.WALKER_SHIN, 0, 2.6)] },
+  foot: { joints: [at(0, CFG.WALKER_ANKLE, 0, 2.4)] },
+};
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -42,7 +60,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // puts a point of the simulation into the scene; up is which way is up there.
 export function buildWalker(models, { spot, up }) {
   const root = new THREE.Group();
-  const m = (name) => models[`walker_${name}`];
+  const m = (name) => wearModel(models[`walker_${name}`], WORN[name]);
 
   // Painted as the enemies are, with the mech's fine panelling laid on small,
   // so that it reads as something very large.
@@ -65,12 +83,14 @@ export function buildWalker(models, { spot, up }) {
     return g;
   };
   const hullMats = { armor: paint(), frame: bare(), glow: lamps() };
+  const PAINTED = { edge: 0.055, lumps: 4.5, dirt: 0.6, chips: 0.8 };
+  const hullWear = weatherAll(hullMats, PAINTED);
   const hull = piece(m('hull'), hullMats);
   const turretMats = { armor: hullMats.armor, frame: hullMats.frame, glow: lamps() }, turret = piece(m('turret'), turretMats), muzzle = new THREE.Vector3();
   const legs = [0, 1, 2, 3].map(() => {
     const mats = faint({ armor: paint(), frame: bare(), glow: lamps() });
     return {
-      mats, hip: piece(m('hip'), mats), thigh: piece(m('thigh'), mats), shin: piece(m('shin'), mats), foot: piece(m('foot'), mats),
+      mats, wear: weatherAll(mats, PAINTED), hip: piece(m('hip'), mats), thigh: piece(m('thigh'), mats), shin: piece(m('shin'), mats), foot: piece(m('foot'), mats),
       toes: new THREE.Vector3(), out: new THREE.Vector3(),        // which way its claws point; which way the whole leg leans
       was: false, hang: 0, hangV: 0, blown: false, see: 1,
     };
@@ -204,6 +224,8 @@ export function buildWalker(models, { spot, up }) {
     const lit = state.eyes * (dying ? (Math.sin(t * 31) + Math.sin(t * 53) > -0.2 ? 1 : 0.15) : 1);
     // Everything on it burns up as the pulse gathers.
     const pulse = w.act === 'windup' && w.attack === 'pulse' ? w.charge : 0;
+    hullWear.hurt(dead ? 1 : w.core ? 0.25 + 0.55 * (1 - w.core.hp / w.core.maxHp) : 0);
+    hullWear.heat(lit * (0.35 + pulse));
     hullMats.glow.color.setScalar(lit * (1 + 2.6 * pulse * (0.75 + 0.25 * Math.sin(t * (12 + 40 * pulse)))));
     // Down, its eye is what the sweep comes from, and it swells as that comes.
     const stare = lies && (w.attack === 'sweep' ? (beam && beam.state === 'fire' ? 1.2 : w.charge) : 0);
@@ -379,6 +401,8 @@ export function buildWalker(models, { spot, up }) {
 
       // Hit, it flashes. Nearly through, it spits sparks and its lamps fail.
       const left = e.gone ? 0 : e.hp / e.maxHp;
+      leg.wear.hurt(e.gone ? 1 : 0.75 * (1 - left));
+      hullWear.lost((e.side > 0 ? 2 : 0) + (e.end > 0 ? 1 : 0), e.gone ? 1 : 0);
       leg.mats.armor.emissive.setRGB(0.06, 0.04, 0.028).multiplyScalar(e.flash > 0 ? 1 : 0);
       const fails = left < 0.3 && Math.sin(t * 23 + i * 2) + Math.sin(t * 41 + i) > 0.5;
       // An arm about to strike burns, and beats once it has made up its mind.

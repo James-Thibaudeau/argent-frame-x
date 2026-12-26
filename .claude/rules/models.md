@@ -3,7 +3,7 @@ paths:
   - "assets/models/**"
   - "tools/*_model.mjs"
   - "tools/{model_kit,forma}.mjs"
-  - "src/art/{mech_model,rival_model,rival_joints,hard,models,materials,surface,mech,rival,walker,loco,crab,lancer,foes}.js"
+  - "src/art/{mech_model,rival_model,rival_joints,hard,models,materials,surface,mech,rival,walker,loco,crab,lancer,foes,wear}.js"
   - "src/gallery.js"
   - "tools/check/models.mjs"
 ---
@@ -56,3 +56,14 @@ paths:
 - Panel seams and wear are drawn in code (`src/art/surface.js`), not stored in
   the models: `kind: 'fine'` for the two frames, whose plates are modelled, and
   `'plates'` for everything else.
+- The wear on the bosses is `src/art/wear.js`: `wearModel()` once on a model,
+  with where its joints and vents are, and `weather()` on its material. A part
+  that is hurt by itself needs a material of its own, or all of them burn
+  together. Wear a model after `mirrored()`, not before, if its joints are off
+  its middle. In a small picture (the low tier) the shader leaves out the
+  second noise and the glowing cracks; the burnt paint and bare metal, which
+  say how a part is doing, are on every tier. A hit's flash must be faint or
+  fall away within the hit: steady fire lands ten a second, and hides it all.
+- A boss is photographed close up, hurt and with a part gone in
+  `tools/pictures.mjs` (`near()`): the mech stops firing for the last of it, so
+  that no flash is in the picture.

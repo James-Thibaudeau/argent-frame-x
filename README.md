@@ -596,6 +596,7 @@ version. The comment at the top of the file has the rest.
 | `src/art/asteroid.js` | Stage 6's asteroid, wherever it is in the sky (over the dish, in its scene, up the climb): the broken rock burnt through at the front, the ship built into it, its fire, smoke and pieces, and the thin cloud before it over the dish |
 | `src/art/stars.js` | The stars of every sky: one function for their shaders, a point on any lens |
 | `src/art/surface.js` | The fine surface of the mech's armour: panel seams, studs, wear, drawn in code; and the relief and roughness of stone, sand, rock, metal and leaves for everything else |
+| `src/art/wear.js` | What use and fire have done to the big bosses close up: bare metal along edges and round joints, steel turned by heat round vents, and burnt paint that spreads on each part as it is hurt |
 | `src/art/mech.js` | The player's mech: its joints, poses, how the parts fitted show, thrusters, and the poses a cutscene gives it (`POSES`, `pose()`) |
 | `src/art/foes.js` | Enemies (instanced, a pool for each look a stage has: `FOE_LOOKS` in `src/stage.js`), the boss and its tells, the pickups |
 | `src/art/world.js` | Sky, planet, the path's lines of light, obstacles and their textures, the arena (stage 1's drum, or the carrier's deck; the plaza is a file of its own). Hands over to a file of its own for a stage that is not the station |
