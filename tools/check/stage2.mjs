@@ -204,6 +204,67 @@ import { ok, run, DT, NONE, stage } from './kit.mjs';
     }
     ok('a line can be got out of with the throttle, whatever it and the speed are, 0.3 s after it shows', caught.length === 0, `not from ${caught.join('; ')}`);
   }
+  // A pair, where holding speed is what is safe: so a mech whose speed is not
+  // yet its throttle's setting (a boost still on, just ended or some way back,
+  // or a crash) cannot simply hold it. One plain move, kept at, gets out all the
+  // same, begun 0.3 s after it shows: leaving the throttle, opening it or
+  // braking. A boost may be let go at any moment up to then. And a pair that
+  // had a way out where it is always laid, about the speed at that moment, is
+  // laid there still.
+  {
+    const pairs = B.map((q, i) => i).filter((i) => B[i].pair), REACT = Math.round(0.3 / DT);
+    const copy = (s) => ({ ...s, player: { ...s.player }, barrages: s.barrages.map((b) => ({ ...b })), again: null, barrageIdx: 1e9, events: [] });
+    const out = (from, off) => LEVER.some((a) => {
+      const s = copy(from);
+      for (let i = 0; s.barrages.length && s.player.hull === 100; i++) { step(s, { ...(i < REACT ? NONE : a), dash: i < off }, DT); s.events.length = 0; }
+      return s.player.hull === 100;
+    });
+    const r = { tried: 0, moved: 0, boosting: 0, traps: [], shifted: [] }, seen = new Set();
+    // `sim` is one step short of having the pair laid; `dash` is whether it boosts through that step.
+    const judge = (sim, dash, where) => {
+      const p = sim.player;
+      step(sim, { ...NONE, dash }, DT);
+      const e = sim.events.find((q) => q.type === 'barrage'), id = [p.throttle, p.mult, p.boosting ? p.boost : 2, ...sim.barrages.flatMap((b) => [(b.s - p.s) / 60, b.t - b.wall])].map((v) => v.toFixed(2)).join();
+      if (!e || !e.pair || seen.has(id)) return;
+      seen.add(id);
+      const usual = p.s + p.speed * CFG.BARRAGE_FUSE, moved = Math.abs(e.s - usual) > 0.01, before = copy(sim), old = copy(sim);
+      before.barrages.splice(-2);                    // without the pair, and with it where it is always laid
+      old.barrages.slice(-2).forEach((b) => { b.s += usual - e.s; });
+      const offs = (p.boosting ? [0, 0.25, 0.5, 0.75, 1] : [0]).map((v) => Math.round(v * REACT)).filter((off) => out(before, off));
+      if (!offs.length) return;                      // what was there already has it, by plain moves
+      const say = `${where}, set ${p.throttle.toFixed(1)} going ${p.mult.toFixed(2)}${p.boosting ? ' boosting' : ''}`;
+      r.tried++; r.moved += moved; r.boosting += p.boosting;
+      if (!offs.every((off) => out(sim, off))) r.traps.push(say);
+      if (moved && offs.every((off) => out(old, off))) r.shifted.push(say);
+    };
+    for (const at of [level, 12, worst]) for (const k of pairs) {
+      const ready = (startS, idx, th, m) => {
+        const sim = createSim(coast, { noEnemies: true, startS, threat: at }), p = sim.player;
+        sim.barrageIdx = idx; p.hull = 100; p.throttle = th; p.mult = m; p.speed = CFG.BASE_SPEED * m;
+        return sim;
+      };
+      for (let i = 0; i <= 10; i++) {
+        const th = CFG.THROTTLE_MIN + i * 0.1;
+        // By itself, at every speed a boost or a crash can leave the mech going.
+        for (let m = CFG.THROTTLE_MIN; m < th + CFG.BOOST_ADD + 0.01; m += 0.1) for (const gauge of [0, 0.1, 1]) {
+          const sim = ready(B[k].at - 0.01, k, th, m);
+          if (gauge) { sim.player.boosting = true; sim.player.boost = gauge; }
+          judge(sim, gauge > 0, `${B[k].at} at threat ${at}`);
+        }
+        // Flown into, from before the line that comes first, with one boost on the way.
+        for (let on = 0; on < 4; on += 0.25) for (const long of [0.3, 0.7, 1.2, 2.2]) {
+          const sim = ready(B[k - 1].at - 1, k - 1, th, th), p = sim.player, dash = (t) => t >= on && t < on + long;
+          let t = 0;
+          for (; p.s + p.speed * DT * 1.1 < B[k].at && p.hull === 100; t += DT) { step(sim, { ...NONE, dash: dash(t) }, DT); sim.events.length = 0; }
+          for (let left = 4; left && p.hull === 100 && sim.barrageIdx === k; left--, t += DT) { sim.events.length = 0; judge(sim, dash(t), `${B[k].at} at threat ${at}, flown`); }
+        }
+      }
+    }
+    ok('a pair can be got out of with the throttle too, whatever it and the speed are, boosting or just off a boost', r.tried > 500 && r.boosting > 100 && r.traps.length === 0, `${r.traps.length} of ${r.tried} caught (${r.boosting} boosting): ${r.traps.slice(0, 4).join('; ')}`);
+    ok('...and one that could be got out of where it is always laid is laid there', r.shifted.length === 0, `${r.shifted.length}: ${r.shifted.slice(0, 4).join('; ')}`);
+    ok('...so only a few are laid elsewhere', r.moved > 0 && r.moved < r.tried / 4, `${r.moved} of ${r.tried}`);
+    console.log(`pairs: ${r.tried} ways into one tried (${r.boosting} still boosting), ${r.moved} laid where the throttle left alone will take the mech`);
+  }
   // The gap is a way out as well, however narrow, from the middle of the tube.
   {
     const late = [];
