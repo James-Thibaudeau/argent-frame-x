@@ -444,7 +444,9 @@ of stage 1's, so that the game ends in a room the size of the one it began
 in. White and violet, where everything else of the enemy's is charcoal and
 red: this is not the enemy the mech has been fighting. The crab itself is rust, with
 darker plates, and violet only in its lamps: old, and the one thing in the
-room that is not clean. (What the two colours mean is proposed in Story and
+room that is not clean. Each claw's paint burns away as it is hurt, and
+the shell burns round its shoulder once it has gone; the shell and legs burn
+as the face, which is the fight, loses its hit points. (What the two colours mean is proposed in Story and
 cutscenes: violet is what the mind lights, and rust is what it is.)
 
 - **The well:** the middle of the floor is grating 50 across, with the

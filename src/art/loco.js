@@ -19,6 +19,7 @@ import { CFG } from '../config.js';
 import { PAL } from './materials.js';
 import { dress } from './surface.js';
 import { mirrored } from './models.js';
+import { wearModel, weatherAll } from './wear.js';
 import { RACKS, RACK_UP } from '../loco.js';
 
 export const LOCO_MODELS = ['hull', 'wheel', 'turret', 'barrel', 'hood', 'sight'].map((n) => `loco_${n}`);
@@ -33,6 +34,19 @@ const [TF, TR, TU] = CFG.LOCO_TURRET;
 // how high the turret's top is over that.
 const WHEEL_R = 3.4, WHEEL_IN = HR - 2.2, WHEELS = [-66, -56, -46, -28, -18, -8, 18, 28, 38, 52, 62];
 const HINGE = [8.2, -2.2], TOP = 2.8, OPEN = 1.95;
+// Where its pieces turn, and where its heat comes out (the grilles along its
+// back and low down each flank, the stacks, the gun's muzzle), for wear.js:
+// [right, up, back, how far, how far along] in the model's own measure.
+const at = (...p) => p.map((v) => v / SCALE);
+const WORN = {
+  hull: {
+    joints: [at(0, HU, -TF, 11)],
+    vents: [at(0, HU, 31, 6.5, -40), at(0, HU, -52, 6.5, -11), ...[-1, 1].flatMap((s) => [at(s * HR, -5.2, 0, 4.2, -69), at(s * 4.8, HU + 6, 66, 6)])],
+  },
+  wheel: { joints: [at(0, 0, 0, 1.6)] },
+  turret: { joints: [at(0, 0, -8.4, 3.4)] },
+  barrel: { vents: [at(0, 0, -CFG.LOCO_BARREL, 5)] },
+};
 const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -41,7 +55,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // puts a point of the simulation into the scene; up is which way is up there.
 export function buildLoco(models, { spot, up }) {
   const root = new THREE.Group();
-  const m = (name) => models[`loco_${name}`];
+  const m = (name) => wearModel(models[`loco_${name}`], WORN[name]);
   // Painted as the walker is: the enemies' plating, with fine panelling laid
   // on small, so that it reads as very large.
   const paint = () => dress(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.5 }), { scale: 0.8, bump: 1.0, tint: 1.0, rough: 0.6, wear: 0.8 });
@@ -61,15 +75,16 @@ export function buildLoco(models, { spot, up }) {
     return g;
   };
   const hullMats = { armor: paint(), frame: bare(), glow: lamps() };
+  const PAINTED = { edge: 0.05, lumps: 4.5, dirt: 0.7, chips: 0.8 }, hullWear = weatherAll(hullMats, PAINTED);
   const hull = piece(m('hull'), hullMats);
   const wheels = [];
   const left = mirrored(m('wheel'));
   for (const side of [1, -1]) for (const f of WHEELS) wheels.push({ g: piece(side > 0 ? m('wheel') : left, hullMats), side, f });
-  const gunMats = { armor: paint(), frame: hullMats.frame, glow: lamps() };
+  const gunMats = { armor: paint(), frame: bare(), glow: lamps() }, gunWear = weatherAll(gunMats, PAINTED);
   const turret = piece(m('turret'), gunMats), barrel = piece(m('barrel'), gunMats);
-  const hoodMats = { armor: gunMats.armor, frame: hullMats.frame, glow: lamps() };
+  const hoodMats = { armor: gunMats.armor, frame: gunMats.frame, glow: lamps() };
   const hoods = [piece(m('hood'), hoodMats), piece(mirrored(m('hood')), hoodMats)];
-  const sightMats = { armor: gunMats.armor, frame: hullMats.frame, glow: lamps() }, sight = piece(m('sight'), sightMats);
+  const sightMats = { armor: gunMats.armor, frame: gunMats.frame, glow: lamps() }, sight = piece(m('sight'), sightMats);
   const startPaint = hullMats.armor.color.clone();
 
   // The headlamps' beams, out ahead through the sand: long faint cones.
@@ -187,6 +202,11 @@ export function buildLoco(models, { spot, up }) {
     // Gone up, the paint is burnt dark.
     hullMats.armor.color.copy(startPaint).multiplyScalar(lerp(0.18, 1, state.lit));
     gunMats.armor.color.copy(hullMats.armor.color);
+    // Its gun burns as it is shot, and the hull with it once that has gone up.
+    gunWear.hurt(wreck ? 1 : 0.85 * (1 - Math.max(0, g.hp) / g.maxHp));
+    hullWear.hurt(wreck ? 0.8 : 0);
+    hullWear.lost(0, wreck ? 1 : 0);
+    hullWear.heat(lit * 0.45); gunWear.heat(lit * 0.7);      // faint: a strip of the vents marked must be plain
 
     // The headlamps' beams.
     for (const b of beams) {
