@@ -107,7 +107,9 @@ about 22 above the paving, so the mech flies under it and between its legs.
 It is the first boss made of parts: four legs, each with hit points of its
 own, and the hull. The lock is on one part at a time. It starts on the
 nearest leg, a control moves it to the next, and it moves on by itself when
-a part is destroyed.
+a part is destroyed. Each leg shows its own damage: its red burns away as it
+is hurt, and one destroyed is a black stump, with the hull burnt round its hip
+(Art direction in `docs/PLAN.md`).
 
 **On its feet.** It walks a slow circuit of the plaza, a foot at a time. The
 hull's armour turns everything aside: only the legs can be hurt. The hull is

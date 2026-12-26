@@ -21,14 +21,14 @@ here is finished, take it out and put what was settled in its own section.
 
 How the picture is made is done (Art direction, Light; `src/art/post.js`):
 light from the place itself, shadows, reflections, air, anti-aliasing, motion
-blur. What it shows is now what holds it back. This is the order to better it
-in, from every stage looked at and timed on 23 December 2026: what is on the
-screen most and looks weakest first. Each number is a pull request of its own.
-What is done of it is written where it belongs: the mech in flight, hits and
-explosions, and stage 1's hull in Art direction, and what each other stage
-looks like in its own file in `docs/plan/`.
+blur. So is the list of what it showed that was weakest, made on 23 December
+2026 from every stage looked at and timed: nothing is left in it. What was done
+is written where it belongs: the mech in flight, hits and explosions, stage 1's
+hull, the bosses close up and the hangar in Art direction, and what each other
+stage looks like in its own file in `docs/plan/`. What is not decided is under
+Open questions.
 
-**Rules for all of it**
+**Rules for whatever comes next**
 
 - Shots, marks and the reticle read first. Nothing here may hide one, and what
   is new is looked at in a fight, at 1.6x.
@@ -46,12 +46,6 @@ looks like in its own file in `docs/plan/`.
 - Big, then middling, then small: a place wants a few large shapes, some
   between, and fine detail only here and there. Most places have the first and
   the last.
-
-**The order**
-
-1. **The bosses close up.** The crab is one flat rust and the walker one flat
-   red: worn edges, bare metal at the joints, heat round the vents, and damage
-   that shows as each part goes.
 
 ### To try by hand
 
@@ -737,6 +731,15 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   burn, cloud, snow, and dust or motes everywhere else. They are soft, as long
   as the speed, fainter in the middle of the picture, and never lines of one
   colour everywhere.
+- The big machines look used, close up (`src/art/wear.js`): paint rubbed to bare
+  metal along the edges that stand out and round the joints, and steel turned
+  by heat round the vents. A boss's damage is on the part that took it: its
+  paint burns off as it is hurt, and one destroyed is black, with bare metal
+  and a few dull cracks, and burns what it hung from. It stays darker than any
+  shot, mark or lamp, so what can be locked is still seen first. The warden,
+  the walker, the engine and the crab have it. The rivals' frames do not (small
+  plates, already worn), nor the battle car and the hangar door, whose weapons
+  and shutter come away as they go.
 - World: cold, luminous science fiction: orbital colonies, planet surfaces,
   ship interiors.
 - HUD: thin, bright vector-style lines.
