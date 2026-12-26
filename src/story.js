@@ -29,15 +29,17 @@
 // By a scene's last beat poses are null and moves are back at nothing.
 
 // Who speaks. `heading` is what is printed over a line, `tone` the CSS class
-// that colours it, `machine` the voice that has a sound of its own.
+// that colours it, `machine` the voice that has a sound of its own. `name` (if
+// it has one) and `part` are what the credits say of it (credits.js): ???? has
+// neither, being HELM before anyone knows.
 export const CAST = {
-  argent:  { heading: 'ARGENT',          tone: 'argent' },
-  lantern: { heading: 'LANTERN',         tone: 'lantern' },
-  rook:    { heading: 'ROOK',            tone: 'rook' },
-  net:     { heading: 'DIRECTORATE NET', tone: 'net' },
-  fleet:   { heading: 'HOME FLEET',      tone: 'fleet' },
+  argent:  { heading: 'ARGENT',          tone: 'argent', name: 'Mika Soren', part: 'Pilot of Argent Frame X' },
+  lantern: { heading: 'LANTERN',         tone: 'lantern', name: 'Oriel Tam', part: 'Flight officer, frame carrier Lantern' },
+  rook:    { heading: 'ROOK',            tone: 'rook', name: 'Sena Dray', part: "The Directorate's ace, in the Rook Frame" },
+  net:     { heading: 'DIRECTORATE NET', tone: 'net', part: "The enemy's own radio" },
+  fleet:   { heading: 'HOME FLEET',      tone: 'fleet', part: "Captain of the colony's ship Carrow" },
   unknown: { heading: '????',            tone: 'helm', machine: true },
-  helm:    { heading: 'HELM',            tone: 'helm', machine: true },
+  helm:    { heading: 'HELM',            tone: 'helm', machine: true, part: 'The machine that gave the orders' },
 };
 
 // How long things may be: letters to a line in a scene and on the radio, lines

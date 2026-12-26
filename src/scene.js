@@ -94,6 +94,17 @@ function enter(show, i) {
   } else show.line = null;
 }
 
+// Skipping: the dash control held fills the ring (q.skip), and full it is a
+// skip; in a scene seen before (q.seen) one press is. True if it was one. The
+// credits are skipped by the same rule (credits.js).
+export function stepSkip(q, dash, dt) {
+  const press = dash && !q.held.dash;
+  q.held.dash = dash;
+  if (!dash) { q.let = true; q.skip = Math.max(0, q.skip - dt * 4); }
+  if (q.seen) return press;
+  return dash && q.let && (q.skip += dt / SKIP_HOLD) >= 1;
+}
+
 // dt seconds on (the clock's, not the simulation's). fire, dash: those
 // controls, held or not. The fire control finishes the line, and then takes
 // the next. A beat with no line moves on by itself; one with a line waits for
@@ -105,16 +116,12 @@ const happened = [];
 export function stepShow(show, { fire = false, dash = false, auto = false } = {}, dt) {
   happened.length = 0;
   if (show.done) return happened;
-  const firePress = fire && !show.held.fire, dashPress = dash && !show.held.dash;
-  show.held.fire = fire; show.held.dash = dash; show.auto = auto;
-  if (!dash) show.let = true;
-  dash = dash && show.let;
+  const firePress = fire && !show.held.fire;
+  show.held.fire = fire; show.auto = auto;
   show.t += dt; show.bt += dt; show.shotT += dt;
   for (const who in show.move) show.move[who].t += dt;
   if (show.fresh) { show.fresh = false; happened.push({ type: 'line', ...show.line }); }
-  // Skipping.
-  if (show.seen ? dashPress : dash && (show.skip += dt / SKIP_HOLD) >= 1) return end(show);
-  if (!dash) show.skip = Math.max(0, show.skip - dt * 4);
+  if (stepSkip(show, dash, dt)) return end(show);
   const line = show.line, beat = show.scene.beats[show.i];
   let on = false;
   if (line && !line.full) {

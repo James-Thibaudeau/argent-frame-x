@@ -43,7 +43,9 @@ done. A new area is a file there, added to `AREAS`; what areas share is
 `story` (`tools/check_story.mjs`, the words) and `scenes`
 (`tools/check_scenes.mjs`, the radio, the scene player and each stage flown
 with the story listening: `node tools/check_scenes.mjs 4` flies one stage
-alone). The check cannot see the picture: after
+alone). `credits` runs the page itself, `src/main.js`, without a browser
+(`tools/check/page_kit.mjs`): use that for a rule about the cards and the ways
+between them. The check cannot see the picture: after
 changing anything drawn, photograph it:
 
 ```bash
@@ -71,7 +73,7 @@ load none, so before changing one of those for a thing
 listed here, read its file:
 
 - `sound.md`: the music and the sound effects.
-- `story.md`: the radio, the cutscenes, and events made for them.
+- `story.md`: the radio, the cutscenes, events made for them, and the credits.
 - `picture.md`: the passes, moods, tiers, and what a material says to them.
 - `models.md`: how the frames, enemies and bosses are modelled and exported.
 - `held.md`: a fight on the path (stage 5's battle car, stage 6's door).
@@ -91,7 +93,7 @@ about; one that holds everywhere goes below.
   `src/walker.js`, `src/fallen.js`, `src/body.js`, `src/power.js`, `src/run.js`, `src/lancer.js`, `src/lasers.js`,
   `src/blade.js`, `src/rail.js`, `src/stage.js`, `src/pilot.js`, `src/hall.js`,
   `src/escape.js`, `src/plate.js`, `src/broadside.js`, `src/loco.js`,
-  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js`, `src/story.js`, `src/comms.js`, `src/scene.js`, `src/camera.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
+  `src/held.js`, `src/battlecar.js`, `src/track.js`, `src/crab.js`, `src/dish.js`, `src/fins.js`, `src/rockfall.js`, `src/burn.js`, `src/door.js`, `src/companion.js`, `src/controls.js`, `src/parts.js`, `src/save.js`, `src/score.js`, `src/story.js`, `src/comms.js`, `src/scene.js`, `src/credits.js`, `src/camera.js` and `src/config.js` must not import three.js or touch the DOM, so the check can
   run them in Node. (`src/art/rival.js` is the rival's rig, and does.)
 - A boss is a file of its own (`src/warden.js`, `src/rival.js`,
   `src/walker.js`), listed in `BOSSES` in `src/arena.js` and named by the

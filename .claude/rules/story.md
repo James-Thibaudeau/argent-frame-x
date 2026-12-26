@@ -1,11 +1,12 @@
 ---
 paths:
-  - "src/{story,comms,scene}.js"
+  - "src/{story,comms,scene,credits}.js"
+  - "tools/check/credits.mjs"
   - "tools/{story,check_story,check_scenes}.mjs"
   - "docs/plan/story.md"
 ---
 
-# The story: radio and cutscenes
+# The story: radio, cutscenes and credits
 
 - A radio line (`CALLS`, `src/comms.js`) is said at a place, laid in a
   stage's layout with `say(at, id)` beside `cue()`, or at a moment: an event
@@ -47,3 +48,15 @@ paths:
   `full`, `radio` or `off`; set in the options, or with `?story=`), and whether
   a scene's lines wait for the player or move on by themselves (`lines`: `wait`
   or `auto`; `stepShow()` is told as `auto`, and `readTime()` is how long).
+- The credits (`src/credits.js`) roll over the last picture, before the
+  result, each time the game's end is reached and never in practice, and again
+  from the options once stage 6 has been cleared. What they say is `credits()`:
+  the cast is `CAST`'s `name` and `part` (one with no `part` is left out), the
+  stages are `STAGE_NAMES`, and a library the page loads is in `MADE_WITH`.
+  `MAKER` is who the game is by, and is the owner's to fill: while it is empty
+  nothing is shown in its place. They name nobody else who is real.
+- The credits move whole dots of the screen, the same number every frame, so
+  nothing is blurred: how many is `rollSpeed()`, for 30 to 60 seconds in any
+  window. They are skipped by a scene's own rule (`stepSkip()` in
+  `src/scene.js`), always by holding, since the save does not say whether they
+  have been seen: they change nothing in it, nor in the run or the result.

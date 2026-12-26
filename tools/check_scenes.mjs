@@ -128,11 +128,11 @@ function fly(n) {
 function checkScenes(only) {
   if (only) { fly(only); return; }
 
-  // --- The three plain files -----------------------------------------------------
-  for (const f of ['story.js', 'comms.js', 'scene.js']) {
+  // --- The four plain files ------------------------------------------------------
+  for (const f of ['story.js', 'comms.js', 'scene.js', 'credits.js']) {
     const text = readFileSync(path.join(root, 'src', f), 'utf8');
     const imports = [...text.matchAll(/^\s*import\s[^;]*?from\s+['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-    ok(`src/${f} imports no three.js and touches no DOM`, !/\bdocument\.|\bwindow\.|\blocalStorage\b|\bperformance\./.test(text) && imports.every((i) => ['./story.js', './comms.js'].includes(i)), imports.join(', '));
+    ok(`src/${f} imports no three.js and touches no DOM`, !/\bdocument\.|\bwindow\.|\blocalStorage\b|\bperformance\./.test(text) && imports.every((i) => ['./story.js', './comms.js', './scene.js', './stage.js'].includes(i)), imports.join(', '));
     ok(`src/${f} has no randomness and reads no clock`, !/Math\.random|Date\.now/.test(text));
   }
 

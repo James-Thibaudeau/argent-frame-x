@@ -129,8 +129,8 @@ three things: Lantern calls the pilot home; the home fleet tells every
 Directorate soldier on the ground to stand down and look up; and Lantern
 reports a second beacon on the plateau, by the dish. A charcoal frame, with
 its lamp lit. Rook's last line and the pilot's answer close the game (see The
-script, stage 6). Whether the rival lives, and what follows the last picture,
-are still the owner's to settle (see What is left, in `docs/PLAN.md`).
+script, stage 6). Whether the rival lives is still the owner's to settle (see
+What is left, in `docs/PLAN.md`). After it come the credits.
 
 ## The cast
 
@@ -907,9 +907,33 @@ is where the building differs from what is written above, or adds to it.
 - `helm-ends`: the crab's lamps flicker out and its cables let go one at a
   time (`fx.end` in `src/art/crab.js`).
 - The ending: its three calls come 2, 9 and 16 seconds into the last
-  picture, and the result waits for the last. The second lamp is an ember
+  picture, and the credits wait for the last. The second lamp is an ember
   at the foot of the bowl (`src/art/ending.js`), up as `second-beacon`
   begins.
+
+**The credits** (`src/credits.js`)
+
+- They roll over the last picture, at the side the result comes up on, and
+  then it does. They say, in order: the title, who the game is by, the cast,
+  the six stages, what the game is made with, and thank you for playing.
+- Who the game is by is `MAKER`, which is empty until the owner says: until
+  then that part is not there at all.
+- The cast is the table above, shorter: a `name` and a `part` for each in
+  `CAST`. ???? has neither, since it is Helm.
+- Made with: three.js and Tone.js, each under its MIT licence, and Forma, which
+  the enemies and bosses are modelled in. The type is the player's own system's,
+  so there is no typeface to credit.
+- 30 to 60 seconds, whatever the size of the window, the same number of the
+  screen's dots every frame.
+- Skipped by holding the control that skips a scene, or the touch screen's
+  button. Holding is always asked, though a scene seen before goes at a press:
+  the save does not say whether they have been seen, since they change nothing
+  in it.
+- Each time the game's end is reached, and not in practice. Once stage 6 has
+  been cleared they are in the options too, beside the way back, and go back
+  there. From there anything that leaves the options ends them as well.
+- The sound is the last picture's, which goes on: the quiet drone, with no
+  track over it. A call still being said goes on being said.
 
 **Poses** (`POSES` in each rig; the gallery shows them with `&scene=`)
 
