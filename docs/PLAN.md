@@ -14,8 +14,6 @@ here is finished, take it out and put what was settled in its own section.
 
 ### To build
 
-- **Credits:** built (pull request 94), and waiting for how whoever made the
-  game is to be named in them.
 - **Smaller things:** the last two lines of stage 2's barrage come as pairs,
   and a mech at 0.6x to 0.7x that has just come off a boost can be caught by
   one with no way out by the throttle, at any threat; the check never runs
@@ -210,8 +208,8 @@ Nearly every number was set by the test pilot, not by a person.
   conversation; the rival's scenes lose most by it.
 - **Whether the rival lives.** Here it does, as a lamp and one line. If not,
   `starfall-home` ends on Lantern's second line.
-- **What follows the last picture:** credits, and whether a cleared game
-  opens anything (the stage menu's scenes to watch again, a harder threat).
+- **What a cleared game opens:** the credits, in the options, and so far
+  nothing more (the stage menu's scenes to watch again, a harder threat).
 - **What the rust means.** The crab is rust, and here that is Helm's age: the
   Directorate's first war machine, forty-one wars old, never painted. That it
   came up out of a sea is why a crab and why rust, and no line says it; it can
