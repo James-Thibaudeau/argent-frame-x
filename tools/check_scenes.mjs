@@ -17,7 +17,7 @@ import { createSim, step } from '../src/sim.js';
 import { pilot } from '../src/pilot.js';
 import { CALLS, SCENES, CAST, lineTime } from '../src/story.js';
 import { createComms, hear, stepComms, idle, handOver, giveTime, GIVE, STALE, LOG, createTally, isMoment, note } from '../src/comms.js';
-import { createDirector, direct, next, createShow, stepShow, cameraOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR, readTime } from '../src/scene.js';
+import { createDirector, direct, next, createShow, stepShow, cameraOf, focusOf, speakerOf, shotCamera, clearCamera, cameraBlocked, moveOf, anchorOf, sceneById, LETTERS, SKIP_HOLD, HOLD, CLEAR, readTime } from '../src/scene.js';
 import { SAVE_VERSION, STORY, MIGRATIONS, migrate, freshSave, sawScene } from '../src/save.js';
 import { controlText, PAD_FAMILIES } from '../src/controls.js';
 import { ok, root, DT } from './check/kit.mjs';
@@ -56,7 +56,7 @@ function made(type) {
 function fly(n) {
   const stage = makeStage(n), sim = createSim(stage);
   const comms = createComms(n), director = createDirector(n);
-  const begun = new Set(), played = [], blocked = [], changed = [], unsettled = [];
+  const begun = new Set(), played = [], blocked = [], changed = [], unsettled = [], blurred = new Set();
   const taken = new Map(), resumed = [];   // the calls a scene came up over, and any the radio went on with after it
   const said = (line) => { if (!line) return; begun.add(line.call.id); if (taken.has(line.call.id)) resumed.push(`${line.call.id} after ${taken.get(line.call.id)}`); };
   const cam = { pos: [0, 0, 0], look: [0, 0, 0], fov: 50, play: 0 };
@@ -72,6 +72,9 @@ function fly(n) {
       lines += stepShow(show, { fire: press, dash: false }, 1 / 60).filter((e) => e.type === 'line').length;
       if (show.done) break;
       cameraOf(show, sim, cam);
+      const at = focusOf(show, sim), lit = speakerOf(show, sim);
+      if (![at.s, at.x, at.y].every(Number.isFinite) || !(at.hold >= 3)) blurred.add(`${scene.id} beat ${show.i}: no focus`);
+      if (lit && !show.line) blurred.add(`${scene.id} beat ${show.i}: ${lit} lit with nothing said`);
       const shot = show.shot;
       if (shot && !shot.free && !shot.play) {
         const why = cameraBlocked(sim, cam.pos);
@@ -120,6 +123,7 @@ function fly(n) {
   ok(`${name}: ...and each is said, not left to go stale behind another`, lost.length === 0, lost.join(', '));
   ok(`${name}: a call a scene came up over is gone on with in the scene, not after it`, resumed.length === 0 && comms.now === null, resumed.join(', '));
   ok(`${name}: every scene's camera stands inside the arena and outside cover`, blocked.length === 0, blocked.map((b) => `${b.id} beat ${b.i}: ${b.why} at ${b.at}`).join('; '));
+  ok(`${name}: every shot has something in focus, and only a speaker is lit`, blurred.size === 0, [...blurred].join('; '));
   ok(`${name}: every scene ends on what the simulation has`, unsettled.length === 0, unsettled.join(', '));
   ok(`${name}: a scene played leaves the run as it was`, changed.length === 0, changed.join(', '));
   return sim;
@@ -127,6 +131,19 @@ function fly(n) {
 
 function checkScenes(only) {
   if (only) { fly(only); return; }
+
+  // --- How a scene is photographed --------------------------------------------------
+  {
+    const read = (f) => readFileSync(path.join(root, 'src', f), 'utf8'), lens = read('art/lens.js'), render = read('render.js'), post = read('art/post.js');
+    ok('nothing is out of focus in play, and no speaker is lit: only in a scene and the hangar',
+      /if \(!show\) \{\s*on = shot = null; lit = 0;\s*return hangar > 0 \? set\(.*\) : null;\s*\}/.test(lens) && lens.indexOf('lens.talk = null;') < lens.indexOf('if (!show)')
+      && /picture\.focus = last \? null : lens\.frame\(sim, dt, show, SHOT\.play, title \? cam\.hangar : 0,/.test(render) && /picture\.talk = last \? null : lens\.talk;/.test(render)
+      && /focus = null, talk = null \}/.test(post) && (render.match(/focus: \{ near/g) || []).length === 1);
+    const show = createShow(sceneById('deck-meet')), rival = { kind: 'rival', s: 9, x: 1, y: 2, radius: 2 }, crab = { kind: 'crab', s: 9, x: 1, y: 2, radius: 9 };
+    const lit = (who, boss) => speakerOf({ ...show, line: who && { who } }, { boss, player: { s: 0, x: 0, y: 0 } });
+    ok('the light is on whoever speaks, if they are there to be seen', lit('argent', rival) === 'mech' && lit('rook', rival) === 'rival' && lit('helm', crab) === 'boss'
+      && lit('helm', rival) === null && lit('rook', crab) === null && lit(null, rival) === null);
+  }
 
   // --- The four plain files ------------------------------------------------------
   for (const f of ['story.js', 'comms.js', 'scene.js', 'credits.js']) {

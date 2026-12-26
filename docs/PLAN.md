@@ -52,9 +52,7 @@ looks like in its own file in `docs/plan/`.
 1. **The bosses close up.** The crab is one flat rust and the walker one flat
    red: worn edges, bare metal at the joints, heat round the vents, and damage
    that shows as each part goes.
-2. **The scenes and the hangar.** What is not looked at out of focus, in scenes
-   and the hangar only; a softer key light on whoever speaks. The hangar as a
-   place (Open questions).
+2. **The hangar as a place** (Open questions).
 
 **Small, with whichever comes first**
 
@@ -117,7 +115,11 @@ Nearly every number was set by the test pilot, not by a person.
   another look beside the drawn ones. Proposed: stay in code: the forest, which
   was to be the test of it, came out well without.
 - Whether the hangar should be a bay of its own; now the mech hangs over
-  stage 1's hull. Proposed: yes, but last.
+  stage 1's hull. Proposed: yes, but last. A rough one has been tried, of
+  plain blocks: a long bay with a gantry behind the mech, a walkway along each
+  wall, a shutter at each end and warm lamps between the ribs. It suits the
+  mech. The camera swings all round it, so no arm of the gantry may reach
+  forward of the mech's back.
 - Whether enemy shots should keep their plain pink ball, which reads well.
   Proposed: keep the colour and size, and give only the big ones a shape.
 
@@ -690,6 +692,18 @@ Original designs in the spirit of early-2000s high-speed mech action games.
   seconds. Never on water.
 - The low tier has all of it, with less of each: fewer and slightly bigger
   puffs, half the plates, four lights, sixteen marks.
+- A scene and the hangar are photographed, and play never is. What the shot
+  looks at is sharp, all through if it is a frame and a long way if it is a
+  view; the rest goes softly out of focus, and bright lamps become discs. A
+  shot whose subject is not in the picture (a look past the rival, up at the
+  asteroid) is a view too, and all sharp. It is gone by the time the camera is
+  back behind the mech. The low tier has it too, from 12 samples where high
+  has 32.
+- Whoever speaks in a scene, if they are there to be seen, has a soft light on
+  them from the camera's side, high and towards the place's own light. It keeps
+  the colour of their paint, opens their shadows, and is on one speaker at a
+  time. Every tier has it whole, and with the focus it costs about half a
+  millisecond.
 - Nothing is drawn for the first time in play: all a stage has is drawn once
   behind its launch card, so that a first kill never stops the picture. It
   makes the card stand up to two seconds longer the first time a stage is

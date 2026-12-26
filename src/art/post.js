@@ -17,6 +17,9 @@
 //   settle     temporal anti-aliasing: the last frames, followed back to where
 //              each point was, added to this one, up to the screen's own size
 //   blur       motion blur, along each point's own velocity; the light laid over
+//   well,      depth of field, in a cutscene and the hangar only (`focus`): what
+//   lens,      is nearer or farther than what is looked at spreads into a disc,
+//   focus      worked out at half the size and laid over what is sharp
 //   bloom      light spilling round what is bright, from a pyramid of the picture
 //   finish     heat haze, fringe, vignette, sharpening, exposure and the eye's
 //              adapting to it, film tone curve, colour, grain, the red flush of
@@ -39,10 +42,24 @@
 // behind the mech, never the mech, nor what is itself light (a shot, a mark, the
 // ribbons). The low tier does without.
 //
+// Depth of field is drawn only while render() is handed a `focus`: the nearest
+// and the farthest that are sharp, and how open the lens is (0 to 1). render.js
+// hands it one in a cutscene and the hangar, and never in play. Beyond what is
+// sharp a point spreads the more the farther it is, up to OPEN; before it, by
+// half as much at most, so that a mech in the foreground is still a mech. The
+// lens closes as what it is set on gets farther (WIDE_TO), so that a view over a
+// place is sharp all through. The low tier has it too, from fewer samples (`lens`
+// in quality.js).
+//
 // The mech is lit from behind (`rim` in mood.js) in `join`: the light of the sky
 // beyond it, as the probe has it, along the last of it before what is farther
 // off (the depth on its eight sides says where), most on what looks up, and a
 // little on whatever is turned nearly edge on. On every tier.
+//
+// Whoever speaks in a cutscene has a soft light of their own (`talk`, from
+// lens.js), also in `join` and on every tier. It is not a lamp: a lamp guesses at
+// what a thing is made of, and greys it. This makes what is there brighter, so
+// dark paint stays dark and red stays red, and it falls on nobody else.
 
 import * as THREE from 'three';
 import { FRAME, LAYER, UNFOLD_GL, createGBuffer } from './gbuffer.js';
@@ -57,6 +74,8 @@ import { createPace, fixedQuality, pickQuality } from './quality.js';
 
 const SHUTTER = 1 / 120;               // seconds the shutter is open: half of a frame at 60 a second
 const LONGEST = 0.022;                 // the longest a blur gets, of the picture's height
+const OPEN = 0.012;                    // how far out of focus the farthest gets: its disc's radius, of the picture's height
+const WIDE_TO = 40;                    // set on something farther than this, the lens begins to close
 const JITTERS = 16;                    // how many places within a pixel the frames go through
 const SPILL = 0.75;                    // how much light spills into the bloom
 const SPREAD = 0.7;                    // ...and how much of it goes on to the next, wider, ring
@@ -245,7 +264,7 @@ const AIR = (q) => `
 const JOIN = (q) => `
   uniform sampler2D tColour, tSurface, tMotion, tFar, tCorners, tMirror, tAir, tNear, tWide; uniform samplerCube tEnv;
   uniform mat4 uToNear, uToWide; uniform vec4 uSize, uMaps; uniform vec3 uKey; uniform mat3 uWorld;
-  uniform float uShade, uCorner, uMirror, uEnv, uEnvTop, uRim;
+  uniform float uShade, uCorner, uMirror, uEnv, uEnvTop, uRim; uniform vec4 uTalk, uTalkFrom;
   ${VIEW}${NOISE}${LUMA}${LAMP_GL}
   // How much of the key light gets to q, in a map's own space. texel, deep: a
   // texel's size there, and how many units from its front to its back.
@@ -344,6 +363,11 @@ const JOIN = (q) => `
       }
       vec3 more = (on * skin + off * max(surface.w, 0.04)) * (0.35 + 0.65 * clamp(corner.x, 0.0, 1.0));
       col += more / (1.0 + max(more.r, max(more.g, more.b)) * 0.4);     // right beside it a wall is bright, not white
+    }
+    if (uTalkFrom.w > 0.0) {
+      // On whoever speaks: round them to uTalk.w, gone at twice that. Least on what is bright already.
+      float on = 1.0 - smoothstep(1.0, 2.0, length(p - uTalk.xyz) / uTalk.w), turned = clamp(0.4 + 0.6 * dot(n, uTalkFrom.xyz), 0.0, 1.0), high = max(col.r, max(col.g, col.b));
+      col += (col + 0.012) * vec3(1.05, 1.0, 0.93) * uTalkFrom.w * on * turned * turned / (1.0 + 2.5 * high);
     }
     ${q.air ? 'col = col * air.a + air.rgb;' : ''}
     pic = vec4(any(isnan(col)) ? vec3(0.0) : clamp(col, 0.0, 400.0), 1.0);
@@ -467,6 +491,79 @@ const BLUR = (q) => `
     }` : ''}
     vec4 light = textureLod(tLight, vUv, 0.0);
     pic = vec4(col * (1.0 - clamp(light.a, 0.0, 1.0)) + light.rgb, 1.0);
+  }`;
+
+// Depth of field. How far out of focus something this far off is, in pixels of
+// the finished picture: more than 0 beyond what is sharp, less before it.
+const DISC = `
+  uniform vec4 uFocus;       // the nearest that is sharp, the farthest; the most beyond, the most before
+  float disc(float z) { return z > uFocus.y ? uFocus.z * (1.0 - uFocus.y / z) : z < uFocus.x ? -min(uFocus.w, 2.0 * uFocus.w * (uFocus.x / max(z, 0.1) - 1.0)) : 0.0; }
+`;
+// Half the size, and with each point its disc, in this one's own pixels. What
+// is not as far out of focus as the middle is left out, or a sharp edge would
+// spread into what is behind it.
+const WELL = `
+  uniform sampler2D tPic, tFar; uniform vec4 uOut; ${DISC}
+  void main() {
+    float mid = disc(textureLod(tFar, vUv, 0.0).x), all = 0.0;
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 uv = vUv + (vec2(i & 1, i >> 1) - 0.5) * uOut.zw;
+      float w = 1.0 / (1.0 + 4.0 * abs(disc(textureLod(tFar, uv, 0.0).x) - mid));
+      col += min(textureLod(tPic, uv, 0.0).rgb, vec3(40.0)) * w; all += w;
+    }
+    pic = vec4(col / all, mid * 0.5);
+  }`;
+// What each point sees through the open lens, looked for on a spiral. a: how
+// much of it is covered by something in front that is out of focus itself.
+const THROUGH = (q) => `
+  uniform sampler2D tWell; uniform float uFore;
+  const float N = ${q.lens}.0;
+  void main() {
+    vec2 one = 1.0 / vec2(textureSize(tWell, 0));
+    vec4 mid = textureLod(tWell, vUv, 0.0);
+    float own = max(mid.a, 0.0), r = abs(mid.a);
+    if (uFore > 0.4) for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854, d = uFore * ((i & 1) == 0 ? 0.9 : 0.5);
+      r = max(r, -textureLod(tWell, vUv + vec2(cos(a), sin(a)) * d * one, 0.0).a);
+    }
+    if (r < 0.3) { pic = vec4(mid.rgb, 0.0); return; }
+    vec3 back = vec3(0.0), front = vec3(0.0);
+    float backs = 0.0, fronts = 0.0, cover = 0.0;
+    if (mid.a > -0.3) { back = mid.rgb * 0.5; backs = 0.5; }
+    for (int i = 0; i < ${q.lens}; i++) {
+      float d = sqrt((float(i) + 0.5) / N) * r, a = float(i) * 2.39996;
+      vec4 s = textureLod(tWell, vUv + vec2(cos(a), sin(a)) * d * one, 0.0);
+      float f = -s.a, w = f > 0.3 ? clamp(f - d + 0.7, 0.0, 1.0) : 0.0;
+      front += s.rgb * w; fronts += w; cover += w * r * r / (N * max(f * f, 0.25));
+      // Behind: what is farther spreads here no wider than this is itself out of focus.
+      w = mid.a < -0.3 ? step(f, 0.3) : s.a > 0.2 ? clamp(min(s.a, own) - d + 0.7, 0.0, 1.0) : 0.0;
+      back += s.rgb * w; backs += w;
+    }
+    cover = clamp(cover, 0.0, 1.0);
+    vec3 fore = fronts > 0.0 ? front / fronts : mid.rgb;
+    pic = vec4(own < 0.3 && mid.a > -0.3 || backs <= 0.0 ? fore : mix(back / backs, fore, cover), cover);
+  }`;
+// Laid over what is sharp. The edge of what is in focus is as fine as ever: it
+// is told at the full size, and nothing of what is sharp is mixed in with what
+// is not.
+const LAID = `
+  uniform sampler2D tPic, tFar, tWell, tLens; uniform vec4 uIn; uniform float uGap; ${DISC}
+  void main() {
+    vec3 col = textureLod(tPic, vUv, 0.0).rgb;
+    float c = disc(textureLod(tFar, vUv, 0.0).x);
+    if (c > 0.0) for (int i = 0; i < 4; i++) c = min(c, max(0.0, disc(textureLod(tFar, vUv + (i < 2 ? vec2(float(i) * 2.0 - 1.0, 0.0) : vec2(0.0, float(i) * 2.0 - 5.0)) * uIn.zw, 0.0).x)));
+    float out_ = smoothstep(0.5, 2.0, abs(c)), all = 0.0, cover = 0.0;
+    // As wide apart as the samples were, or a bright dot is a ring of dots where there are few.
+    vec2 one = max(1.0, abs(c) * uGap) / vec2(textureSize(tLens, 0));
+    vec3 soft = vec3(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 uv = vUv + vec2(x, y) * one;
+      vec4 s = textureLod(tLens, uv, 0.0);
+      float k = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0), w = k * (abs(textureLod(tWell, uv, 0.0).a) > 0.3 || out_ < 0.01 ? 1.0 : 0.01);
+      soft += s.rgb * w; all += w; cover += s.a * k / 16.0;
+    }
+    pic = vec4(mix(col, soft / all, max(out_, cover)), 1.0);
   }`;
 
 const DOWN = `
@@ -650,6 +747,9 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
       uAspect: 1, uNear: 0.4, uFar: 6000, uExposure: 1, uBloom: SPILL, uSpread: 1, uWaver: 0, uHeatZ: 0, uHeat: { value: Array.from({ length: HEAT }, () => new THREE.Vector4()) }, uOut: OUT, uCool: { value: new THREE.Vector3(1, 1, 1) }, uWarm: { value: new THREE.Vector3(1, 1, 1) },
     }, FINISH),
   };
+  const LENS = { value: new THREE.Vector4(1, 1, 0, 0) }, TALK = { value: new THREE.Vector4(0, 0, 0, 1) }, TALK_FROM = { value: new THREE.Vector4(0, 0, 1, 0) };
+  passes.well = makePass({ tPic: null, tFar: T.far, uOut: OUT, uFocus: LENS }, WELL);
+  passes.focus = makePass({ tPic: null, tFar: T.far, tWell: null, tLens: null, uIn: IN, uGap: 0, uFocus: LENS }, LAID);
   const u = passes.finish.u;
   const api = { show: null };
 
@@ -674,8 +774,9 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
       mirror: q.ssr ? makePass({ tFar: T.far, tHalf: T.half, tSurface: T.surface, tSwift: T.swift, tSeen: T.seen, uSize: IN, uEye: E, uTick: tick, uSharp: 1 }, MIRROR(q)) : null,
       air: q.air ? makePass({ tFar: T.far, tWide: WIDE, uSize: IN, uToWide: TO_WIDE, uKey: K, uMist: { value: new THREE.Vector3() }, uBeam: { value: new THREE.Vector3() }, uThick: { value: new THREE.Vector2() }, uUp: { value: new THREE.Vector4() }, uEye: E, uTick: tick }, AIR(q)) : null,
       join: makePass({ tColour: T.colour, tSurface: T.surface, tMotion: T.motion, tFar: T.far, tCorners: T.corners, tMirror: T.mirror, tAir: T.air, tNear: NEAR, tWide: WIDE, tEnv: ENV, uToNear: TO_NEAR, uToWide: TO_WIDE,
-        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uRim: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick, ...LAMPS }, JOIN(q)),
+        uSize: IN, uMaps: { value: new THREE.Vector4() }, uKey: K, uWorld: { value: world }, uShade: 1, uCorner: 1, uMirror: 1, uEnv: 1, uRim: 1, uEnvTop: ENV_TOP, uEye: E, uTick: tick, uTalk: TALK, uTalkFrom: TALK_FROM, ...LAMPS }, JOIN(q)),
       blur: makePass({ tPic: null, tLight: null, tRound: null, tSwift: T.swift, tFar: T.far, uIn: IN, uOut: OUT, uOpen: 0, uMost: 20, uTick: tick }, BLUR(q)),
+      lens: makePass({ tWell: null, uFore: 0 }, THROUGH(q)),
     });
   }
   build(fixedQuality() || pickQuality(renderer, wanted));
@@ -709,11 +810,11 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
   // At the finished picture's.
   function finished(w, h) {
     if (O) for (const t of O.all) t.dispose();
-    const was = [0, 1].map(() => { const t = makeTarget(w, h, { count: 3 }); t.textures[2].format = THREE.RGFormat; t.textures[2].minFilter = t.textures[2].magFilter = THREE.NearestFilter; return t; }), whole = makeTarget(w, h), down = [], up = [];
+    const was = [0, 1].map(() => { const t = makeTarget(w, h, { count: 3 }); t.textures[2].format = THREE.RGFormat; t.textures[2].minFilter = t.textures[2].magFilter = THREE.NearestFilter; return t; }), whole = makeTarget(w, h), deep = makeTarget(w, h), well = makeTarget(w >> 1, h >> 1, near1), lens = makeTarget(w >> 1, h >> 1), down = [], up = [];
     const seen = q.ssr ? makeTarget(w >> 1, h >> 1, { generateMipmaps: true }) : null;
     if (seen) seen.texture.minFilter = THREE.LinearMipmapLinearFilter;
     for (let i = 0, a = w >> 1, b = h >> 1; i < q.bloom && a > 3 && b > 3; i++, a >>= 1, b >>= 1) { down.push(makeTarget(a, b)); }
-    O = { was, whole, down, up, seen, all: [...was, whole, ...down, seen].filter(Boolean) };
+    O = { was, whole, deep, well, lens, down, up, seen, all: [...was, whole, deep, well, lens, ...down, seen].filter(Boolean) };
     T.seen.value = seen && seen.texture;
     outSize.set(w, h, 1 / w, 1 / h);
   }
@@ -779,7 +880,8 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
   // dt: seconds since the last picture. at: where the mech is in the world.
   // place: which of mood.js's this is; closed: whether it is under a roof here.
   // heat: the line the air wavers along behind the mech, or null.
-  function render(dt, haze = 0, { at = ORIGIN, place = 'studio', closed = false, heat = null } = {}) {
+  function render(dt, haze = 0, { at = ORIGIN, place = 'studio', closed = false, heat = null, focus = null, talk = null } = {}) {
+    if (talk) { TALK.value.copy(talk.at); TALK_FROM.value.copy(talk.from); } else TALK_FROM.value.w = 0;
     pace.begin();
     const w = inSize.x, h = inSize.y;
     scene.updateMatrixWorld(); camera.updateMatrixWorld();
@@ -863,9 +965,21 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     passes.blur.draw(renderer, O.whole);
     if (O.seen) { passes.copy.u.tFrom.value = O.whole.texture; passes.copy.draw(renderer, O.seen); }
 
+    // What is not looked at, out of focus.
+    let whole = O.whole;
+    if (focus && focus.open > 0.001) {
+      const most = OPEN * outSize.y * Math.min(1, focus.open) * Math.min(1, WIDE_TO / focus.near);
+      LENS.value.set(focus.near, focus.far, most, most * 0.5);
+      passes.well.u.tPic.value = O.whole.texture; passes.well.draw(renderer, O.well);
+      passes.lens.u.tWell.value = O.well.texture; passes.lens.u.uFore.value = most * 0.25; passes.lens.draw(renderer, O.lens);
+      const f = passes.focus.u;
+      f.tPic.value = O.whole.texture; f.tWell.value = O.well.texture; f.tLens.value = O.lens.texture; f.uGap.value = 0.8 / Math.sqrt(q.lens);
+      passes.focus.draw(renderer, whole = O.deep);
+    }
+
     // Bloom: down through the pyramid, and back up it, each level adding its own width.
     const D = O.down;
-    for (let k = 0; k < D.length; k++) { setStep(passes.down, k ? D[k - 1] : O.whole); passes.down.u.uFirst.value = k ? 0 : 1; passes.down.draw(renderer, D[k]); }
+    for (let k = 0; k < D.length; k++) { setStep(passes.down, k ? D[k - 1] : whole); passes.down.u.uFirst.value = k ? 0 : 1; passes.down.draw(renderer, D[k]); }
     const e = passes.eye.u, last = eyes[frame % 2], next = eyes[(frame + 1) % 2];
     e.tFrom.value = D[D.length - 1].texture; e.tWas.value = last.texture;
     if (fresh) e.uRate.value.set(1, 1); else e.uRate.value.set(1 - Math.exp(-dt * 1.6), 1 - Math.exp(-dt * 7));
@@ -873,7 +987,7 @@ export function createPost(renderer, scene, camera, { lights, scenery = NONE, wa
     for (let k = D.length - 1; k > 0; k--) { setStep(passes.up, D[k]); passes.up.u.uGain.value = SPREAD; passes.up.draw(renderer, D[k - 1]); }
 
     // And out to the screen.
-    u.tPic.value = O.whole.texture; u.tGlow.value = to.textures[1]; u.tBloom.value = D[0].texture; u.tEye.value = next.texture;
+    u.tPic.value = whole.texture; u.tGlow.value = to.textures[1]; u.tBloom.value = D[0].texture; u.tEye.value = next.texture;
     u.uTime.value = (u.uTime.value + dt) % 100; u.uHaze.value = haze; u.uBloom.value = SPILL * m.bloom; u.uSpread.value = (1 - SPREAD) / (1 - SPREAD ** D.length);
     u.uExposure.value = renderer.toneMappingExposure * m.bright;
     u.uCool.value.fromArray(m.cool); u.uWarm.value.fromArray(m.warm);
