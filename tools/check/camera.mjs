@@ -10,7 +10,7 @@ import { CFG } from '../../src/config.js';
 import { ARENAS, makeStage, STAGE_LAST } from '../../src/stage.js';
 import { createSim, step } from '../../src/sim.js';
 import { pilot } from '../../src/pilot.js';
-import { aim, arenaCamera, keepIn, leaveArena, PATH_LOOK, putOut, ROOM, SHAKEN, tiltOf, WARD, watch, WING, within } from '../../src/camera.js';
+import { aim, arenaCamera, BODY, keepIn, keepUp, leaveArena, pastCars, PATH_LOOK, putOut, ROOM, SHAKEN, SIDE, sideOf, tiltOf, WARD, watch, WING, within } from '../../src/camera.js';
 import { ok, root, DT, NONE } from './kit.mjs';
 
 const NEAR = SHAKEN - 0.05;            // more than the near plane of the camera is off (0.4, in render.js)
@@ -67,9 +67,9 @@ for (const arena of PLACES) {
       if (gap === 0) same++;
       if (quiet > 2) { open++; if (gap > 0) astray++; }
       furthest = Math.max(furthest, size(rel) - size(less(raw, at)));
-      // The mech out of the picture, where from the camera's own place it would be in it.
+      // The mech's middle out of the picture, wherever the camera has been put.
       const lens = 60 + 20 * g.cam.boost + 4 * g.cam.ground;
-      if (outBy(eye, look, fov, at) > 1 && outBy(raw, aim(g.cam, g.sim, g.f, g.cam.bd, raw, 0, tiltOf(g.cam, g.sim, g.f, g.cam.bd, raw, lens, 0)), lens, at) <= 1) gone++;
+      if (outBy(eye, look, fov, at) > 1) gone++;
       dash = Math.hypot(g.sim.player.vs, g.sim.player.vx) > 60 ? 0.3 : dash - FRAME;
       if (last && g.cam.cut) cuts++;
       else if (last) {
@@ -85,7 +85,7 @@ for (const arena of PLACES) {
   ok(`camera, ${name}: clear of things for a while, it is exactly in its place`, astray === 0, `${astray} of ${open} frames off it`);
   ok(`camera, ${name}: it neither jumps nor is thrown round`, moved < MOVES && dashed < DASHED && turned < TURNS, `${moved.toFixed(2)} in a step, ${dashed.toFixed(2)} in a dash, ${turned.toFixed(1)} degrees`);
   ok(`camera, ${name}: never left behind, and hardly ever cut to its place`, furthest < 14 && cuts <= FLIGHTS / 3, `${furthest.toFixed(1)} further off than its place, ${cuts} cuts in ${FLIGHTS} minutes`);
-  ok(`camera, ${name}: it keeps the mech in the picture`, gone / frames < 0.0075, `${(100 * gone / frames).toFixed(2)}% of the time out of it`);
+  ok(`camera, ${name}: it keeps the mech in the picture`, gone / frames < 0.0005, `${(100 * gone / frames).toFixed(2)}% of the time out of it`);
   console.log(`camera, ${name}: in its place ${(100 * same / frames).toFixed(0)}% of the time (${(open * FRAME).toFixed(0)}s of it with nothing near); that would be inside something ${(100 * would / frames).toFixed(1)}%; ${moved.toFixed(1)} in a step, ${dashed.toFixed(1)} in a dash, ${turned.toFixed(0)} degrees, ${cuts} cuts, the mech out of the picture ${(100 * gone / frames).toFixed(2)}%`);
 }
 
@@ -226,6 +226,73 @@ const settle = (g, s, x, y, seconds = 2) => {
   let free = 0;
   while (keepIn(free, free * KEPT, behind, fov, 16 / 9) === free * KEPT) free += 0.1;
   ok('...and at 16:9 and the ordinary speed the camera is where it always was, but near the side of a wide tube', free > 24, `${free.toFixed(1)} out`);
+
+  // Up and down. How high on the picture a point is, `off` over the mech's middle
+  // and `on` ahead of it (1 and -1 are its edges), in a window of any shape.
+  const { over, up, turn, ahead } = PATH_LOOK;
+  const high = (y, camY, back, fov, off = 0, on = 0) => {
+    const from = camY + over, dip = (from - (camY + (y - camY) * turn + up)) / (ahead + back), d = y + off - from, far = back + on;
+    return (d + far * dip) / (far - d * dip) / Math.tan(fov * Math.PI / 360);
+  };
+  let tallest = 0, sank = 0;
+  for (const s of stages) for (let at = 0; at < s.arenas.at(-1).entryS; at += 50) tallest = Math.max(tallest, s.tubeHH(at) - CFG.PLAYER_RADIUS);
+  const out = [], feet = [], turned = [], step = [], shy = [], moved = [];
+  for (let k = 0; k <= 1.5; k += 0.1) {
+    const [behind, fov] = lens(k);
+    let last = null, went = null, before = -9;
+    for (let y = -tallest; y <= tallest; y += 0.1) {
+      const at = y * KEPT, cam = keepUp(y, at, behind, fov), on = high(y, cam, behind, fov), said = `speed ${k.toFixed(1)}, ${y.toFixed(0)} up`;
+      sank = Math.min(sank, high(y, at, behind, fov));
+      for (const late of [-6, 0, 6]) if (Math.abs(high(y, keepUp(y, at + late, behind, fov), behind, fov)) > 0.85) out.push(said);
+      if (k > 0.35 && high(y, cam, behind, fov, -BODY.up, -BODY.feet) < -1.0001) feet.push(said);
+      if (high(y, cam, behind, fov, BODY.up, -BODY.head) > 1.0001) feet.push(said);
+      if (on < before - 1e-9 || (last !== null && (cam < last - 1e-9 || cam - last > 0.11))) turned.push(said);
+      if (went !== null && Math.abs(cam - last - went) > 0.01) step.push(said);
+      for (const [far, wide] of AHEAD) if (Math.max(Math.abs(high(y, cam, behind, fov, wide, far)), Math.abs(high(y, cam, behind, fov, -wide, far))) > 1) shy.push(`${said}, ${far} ahead`);
+      went = last === null ? null : cam - last; last = cam; before = on;
+    }
+    for (const y of [0, 1, 3]) if (Math.abs(keepUp(y, y * KEPT, behind, fov) - y * KEPT) > 1e-9) moved.push(`speed ${k.toFixed(1)}, ${y} up`);
+  }
+  ok('on the path the mech never goes off the bottom or the top of the picture, however low, high or slow it flies', !out.length && tallest > 20 && sank < -1.8, out[0] || `${tallest.toFixed(1)} up and down, where it would be at ${sank.toFixed(2)}`);
+  ok('...at the ordinary speed all of it is in, to its feet', !feet.length, feet[0]);
+  ok('...it goes on up the screen as it flies up, and the camera with it, no faster', !turned.length, turned[0]);
+  ok('...with no sudden move', !step.length, step[0]);
+  ok('...the reticle and what is straight ahead are in the picture', !shy.length, shy[0]);
+  ok('...and in level flight the camera is where it always was, at every speed', !moved.length, moved[0]);
+
+  // Beside the train the camera is beside it too, and it goes there by degrees.
+  const car = { look: 'car', kind: 'box', s0: 100, s1: 180, x0: -9, x1: 9, y0: -25, y1: -13 }, next = { ...car, s0: 186, s1: 260 };
+  const by = (s, x, y, [behind, fov] = lens(0)) => { const p = { s, x, y }, h = keepUp(y, y * KEPT, behind, fov) + over; return [pastCars([car, next], p, s - behind, x * KEPT, h), h]; };
+  const within = [], leap = [];
+  for (const side of [1, -1]) for (let y = -22.9; y < 10; y += 0.5) for (let s = 80, was = null; s < 290; s += 0.5) {
+    const [x, h] = by(s, 11 * side, y), c = s - 8.5;
+    if ([car, next].some((o) => c > o.s0 && c < o.s1) && h < car.y1 && x * side < 9.4) within.push(`${s}, ${y}`);
+    if (was !== null && Math.abs(x - was) > 1) leap.push(`${s}, ${y}: ${Math.abs(x - was).toFixed(2)}`);
+    was = x;
+  }
+  ok("beside stage 5's train the camera is beside it too, not in it", !within.length, within[0]);
+  ok('...it goes there with no jump', !leap.length, leap[0]);
+  ok('...and over the train or well out from it is where it was', by(150, 0, -10)[0] === 0 && by(150, 11, 0)[0] === 11 * KEPT && by(150, 30, -22)[0] === 30 * KEPT);
+
+  // Side-on: seen from the right, `at` as sideOf() has it.
+  const gone = [], near = [], hop = [];
+  const across = (at, x, y, shape, off = 0, on = 0) => {
+    const dip = (at.y - at.lookY) / SIDE.off, d = at.x - x, h = y + off - at.y, deep = (d - h * dip) / Math.hypot(1, dip), t = Math.tan(SIDE.fov * Math.PI / 360);
+    return [(on - at.ahead) / deep / t / shape, (h + d * dip) / Math.hypot(1, dip) / deep / t];
+  };
+  for (const [name, shape] of [...Object.entries(SHAPES), ['a phone held upright', 9 / 19.5]]) for (let y = -tallest; y <= tallest; y += 0.5) for (let x = -widest, was = null; x <= widest; x += 0.5) {
+    const at = sideOf(x, y, shape), [sx, sy] = across(at, x, y, shape), said = `${name}, ${x.toFixed(0)} out, ${y.toFixed(0)} up`;
+    if (Math.abs(sx) > 0.85 || Math.abs(sy) > 0.85) gone.push(said);
+    if (at.x - x < 20) near.push(said);
+    if (was && Math.max(Math.abs(at.x - was.x), Math.abs(at.y - was.y), Math.abs(at.ahead - was.ahead)) > 0.51) hop.push(said);
+    was = at;
+  }
+  ok('side-on the mech is in the picture, wherever it is in the tube and whatever the shape of the window', !gone.length, gone[0]);
+  ok('...the camera is never near it', !near.length, near[0]);
+  ok('...and goes no faster than the mech does', !hop.length, hop[0]);
+  const flat = sideOf(0, 0, 16 / 9), far = sideOf(-20, 5, 16 / 9), as = JSON.stringify({ ahead: 14, x: 40, y: 5, lookX: 0, lookY: 0 });
+  ok('...and in a tube of the ordinary width, at 16:9, it stands still, as it always did', JSON.stringify(flat) === as && JSON.stringify(far) === as, JSON.stringify([flat, far]));
+
   const view = readFileSync(path.join(root, 'src/render.js'), 'utf8');
-  ok('...with the numbers render.js has', view.includes('back = 8.5 + 6 * cam.k') && view.includes('fov = 58 + 22 * cam.k') && view.includes(`p.x * ${KEPT}, ease(9`) && view.includes('p.s + PATH_LOOK.ahead') && view.includes('placeAt(p.s + 38, p.x, p.y') && view.includes('placeAt(p.s + 105, p.x, p.y'));
+  ok('...with the numbers render.js has', view.includes(`p.y * ${KEPT}, ease(9`) && view.includes('chaseY + PATH_LOOK.over') && view.includes('lerp(chaseY, p.y, PATH_LOOK.turn) + PATH_LOOK.up') && view.includes('sideOf(p.x, p.y, camera.aspect)') && view.includes('back = 8.5 + 6 * cam.k') && view.includes('fov = 58 + 22 * cam.k') && view.includes(`p.x * ${KEPT}, ease(9`) && view.includes('p.s + PATH_LOOK.ahead') && view.includes('placeAt(p.s + 38, p.x, p.y') && view.includes('placeAt(p.s + 105, p.x, p.y'));
 }
