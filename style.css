@@ -84,6 +84,16 @@ body {
 #door.far .doorTitle { font-size: 13px; animation: none; }
 #door.far #doorInfo { margin-top: 3px; font-size: 12px; }
 .doorTitle { font-size: 16px; letter-spacing: 0.3em; text-transform: uppercase; animation: blink 0.5s steps(2) infinite; }
+/* Which way to go, where there is only one: an arrow, turned to point there,
+   blue as the arrows on the thing itself are whatever colour the box is. */
+#doorWay { display: block; color: var(--line); width: 54px; height: 54px; margin: 0 auto 8px; fill: currentColor; filter: drop-shadow(0 0 8px currentColor); }
+#doorWay[hidden] { display: none; }
+#door.safe #doorWay { opacity: 0.4; }
+/* On a short screen, beside the words: over them the box hides what is ahead. */
+@media (max-height: 500px) {
+  #doorWay { position: absolute; left: 14px; top: calc(50% - 17px); width: 34px; height: 34px; margin: 0; }
+  #doorWay:not([hidden]) ~ .doorTitle, #doorWay:not([hidden]) ~ #doorInfo { margin-left: 40px; }
+}
 #doorInfo { margin-top: 6px; font-size: 13px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 @keyframes blink { 50% { opacity: 0.35; } }
 

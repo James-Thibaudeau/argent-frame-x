@@ -11,7 +11,7 @@ import { stepLasers } from './lasers.js';
 import { stepBlade } from './blade.js';
 import { online, stepPower } from './power.js';
 import { onFoot, stepBlackout, stepFalls, stepRun, strikes } from './run.js';
-import { crashes, stepTrack, trackBoxes } from './track.js';
+import { crashes, flyPast, stepTrack, trackBoxes, within } from './track.js';
 import { makeRockfall, stepRockfall, stepStone } from './rockfall.js';
 import { firstDebris, scatter, stepBurn } from './burn.js';
 import { makeLancer, stepLancer } from './lancer.js';
@@ -769,8 +769,13 @@ export function step(sim, input, dt) {
       e.rel += ((leaving ? 420 : e.hold) - e.rel) * (1 - Math.exp(-dt * (leaving ? 0.9 : 1.7)));
       e.s = p.s + e.rel;
       const ew = stage.tubeHW(e.s) - e.radius + 0.4, eh = stage.tubeHH(e.s) - e.radius + 0.4;
-      e.x = clamp(e.bx + e.ax * Math.sin(e.wx * e.t + e.ph), -ew, ew);
-      e.y = clamp(overTrain(sim, e, e.by + e.ay * Math.cos(e.wy * e.t + e.ph), dt), -eh, eh);
+      const way = sim.movers.length ? flyPast(sim, e) : null;       // round what comes down the track (track.js)
+      let x = e.bx + e.ax * Math.sin(e.wx * e.t + e.ph);
+      if (way) x += (within(x, way.x0, way.x1) - x) * way.kx;
+      e.x = clamp(x, -ew, ew);
+      let y = overTrain(sim, e, e.by + e.ay * Math.cos(e.wy * e.t + e.ph), dt);
+      if (way) y += (within(y, way.y0, way.y1) - y) * way.ky;
+      e.y = clamp(y, -eh, eh);
       e.vs = (e.s - e.ps) / dt; e.vx = (e.x - e.px) / dt; e.vy = (e.y - e.py) / dt;
       if (!leaving && !sim.blackout && e.rel < 150 && e.fireCd <= 0) {
         if (e.type === 'gunship') {

@@ -1,27 +1,32 @@
 // trackside.js — the things by stage 5's track (track.js), made in code: a
-// signal gantry, a water tower and a girder bridge. desert.js builds one of
-// each that the stage lays and places it where the simulation has it, with
+// signal gantry, a loading tower and a walled-in bridge. desert.js builds one
+// of each that the stage lays and places it where the simulation has it, with
 // its line on the sand.
+//
+// Each fills the way but for one gap, and says which on the face it shows the
+// mech: great arrows lit in the HUD's blue (WAY), pointing at the gap, and a
+// strip of the same light along the edge of it. Nothing else on them is blue.
 //
 // Each is built in its own space about its s, as a car is (cars.js): s along
 // the line (the front is +s, which is -z), x across it, y up from the sand.
 // What is drawn stays inside the boxes the rules make of it (partsOf()), so
 // that what is hit is what is seen; only what is out past the tube's walls,
 // where the mech cannot go, is drawn outside them (the bridge's banks, the
-// tower's pump house).
+// tank on the tower's roof).
 
-import { partsOf } from '../track.js';
-import { RED, DARK, RUST, STEEL } from './cars.js';
+import { WALL, partsOf } from '../track.js';
+import { AMBER, RED, DARK, RUST, STEEL } from './cars.js';
 
 // Colours, linear.
-const IRON = [0.2, 0.21, 0.2], GIRDER = [0.19, 0.23, 0.21], TANK = [0.34, 0.16, 0.1], HOOP = [0.1, 0.09, 0.09];
+const WAY = [0.12, 1.5, 2.3];      // the way past: the HUD's own blue
+const IRON = [0.2, 0.21, 0.2], GIRDER = [0.19, 0.23, 0.21], BOARD = [0.075, 0.08, 0.09], PLATE = [0.25, 0.24, 0.23], TANK = [0.34, 0.16, 0.1], HOOP = [0.1, 0.09, 0.09];
 const ROOF = [0.17, 0.15, 0.14], CONCRETE = [0.46, 0.39, 0.31], BANK = [0.42, 0.25, 0.16], ROAD = [0.16, 0.15, 0.15];
 const UNLIT = [0.06, 0.05, 0.05];
 
 // Builds t (a stage.track entry, { kind, side, h }) into three heaps (world.js's
 // Mass): solid, its steel; glow, its lamps; rough, its concrete and earth.
 export function buildTrackside(t, solid, glow, rough) {
-  const parts = partsOf({ ...t, side: 1 }), flip = t.side < 0 ? -1 : 1;     // built to the right, and turned over if not
+  const parts = partsOf({ ...t, side: Math.abs(t.side || 0) }), flip = t.side < 0 ? -1 : 1;     // built to the right, and turned over if not
   const L = (s, x, y) => [x * flip, y, -s];
   const box = (a, b, x0, x1, y0, y1, col, heap = col === CONCRETE ? rough : solid) => heap.box([L(a, x0, y0), L(b, x0, y0), L(a, x1, y0), L(b, x1, y0), L(a, x0, y1), L(b, x0, y1), L(a, x1, y1), L(b, x1, y1)], col);
   // A beam from one point to another ([s, x, y]), square in section, w across.
@@ -46,115 +51,136 @@ export function buildTrackside(t, solid, glow, rough) {
     }
   };
 
+  // A lit arrow on a face that looks back down the line, at s: about (x, y),
+  // `size` from tail to tip, pointing dx, dy; dark behind, to stand out.
+  const arrow = (s, x, y, size, dx, dy) => {
+    const p = (along, over, d = 0) => L(s - d, x + dx * along - dy * over, y + dy * along + dx * over), r = size / 2, back = L(s - 50, x, y);
+    solid.quad(p(-r - 1, r * 0.98, 0.04), p(r + 1, r * 0.98, 0.04), p(r + 1, -r * 0.98, 0.04), p(-r - 1, -r * 0.98, 0.04), BOARD, back);
+    glow.quad(p(r, 0, 0.12), p(-r * 0.05, r * 0.86, 0.12), p(-r * 0.05, -r * 0.86, 0.12), p(r, 0, 0.12), WAY, back);
+    glow.quad(p(-r * 0.05, r * 0.3, 0.12), p(-r, r * 0.3, 0.12), p(-r, -r * 0.3, 0.12), p(-r * 0.05, -r * 0.3, 0.12), WAY, back);
+  };
+  // Plating across a face at s: sheets w wide between ribs, with a girt every
+  // `rise` up it, from (x0, y0) to (x1, y1), back to s1.
+  const clad = (s, s1, x0, x1, y0, y1, w, rise, col, rib, heap) => {
+    box(s + 0.3, s1, x0, x1, y0, y1, col, heap);
+    const n = Math.max(1, Math.round((x1 - x0) / w)), k = Math.max(1, Math.round((y1 - y0) / rise));
+    for (let i = 0; i <= n; i++) { const x = x0 + 0.25 + (x1 - x0 - 0.5) * i / n; box(s, s + 0.4, x - 0.25, x + 0.25, y0, y1, rib, heap); }
+    for (let i = 0; i <= k; i++) { const y = y0 + 0.2 + (y1 - y0 - 0.4) * i / k; box(s + 0.1, s + 0.4, x0, x1, y - 0.2, y + 0.2, rib, heap); }
+  };
+
   if (t.kind === 'gantry') {
-    const [top, ...legs] = parts, y0 = top.y0, y1 = top.y1;
+    const [top, leg, other] = parts, y0 = top.y0, y1 = top.y1, wall = t.side ? other : null, mid = (y0 + y1) / 2;
     // The legs: each a square lattice mast on a footing, braced on every face.
-    for (const g of legs) {
+    for (const g of wall ? [leg] : [leg, other]) {
       const xa = g.x0 + 0.12, xb = g.x1 - 0.12, sa = g.ds0 + 0.12, sb = g.ds1 - 0.12;
-      box(g.ds0 - 0.25, g.ds1 + 0.25, g.x0 - 0.25, g.x1 + 0.25, 0, 0.5, CONCRETE);
-      for (const s of [sa, sb]) for (const x of [xa, xb]) beam([s, x, 0.5], [s, x, y0], 0.24, IRON);
-      for (let y = 0.5, i = 0; y < y0 - 0.2; y += 2.2, i++) {
-        const y2 = Math.min(y0, y + 2.2);
-        for (const s of [sa, sb]) { beam([s, xa, y], [s, xb, y], 0.12, IRON); beam([s, i % 2 ? xa : xb, y], [s, i % 2 ? xb : xa, y2], 0.1, IRON); }
-        for (const x of [xa, xb]) { beam([sa, x, y], [sb, x, y], 0.12, IRON); beam([i % 2 ? sa : sb, x, y], [i % 2 ? sb : sa, x, y2], 0.1, IRON); }
+      box(g.ds0, g.ds1, g.x0, g.x1, 0, 0.5, CONCRETE);
+      for (const s of [sa, sb]) for (const x of [xa, xb]) beam([s, x, 0.5], [s, x, y0], 0.3, IRON);
+      for (let y = 0.5, i = 0; y < y0 - 0.2; y += 2.6, i++) {
+        const y2 = Math.min(y0, y + 2.6);
+        for (const s of [sa, sb]) { beam([s, xa, y], [s, xb, y], 0.16, IRON); beam([s, i % 2 ? xa : xb, y], [s, i % 2 ? xb : xa, y2], 0.14, IRON); }
+        for (const x of [xa, xb]) { beam([sa, x, y], [sb, x, y], 0.16, IRON); beam([i % 2 ? sa : sb, x, y], [i % 2 ? sb : sa, x, y2], 0.14, IRON); }
       }
     }
-    // The beam: a box truss from leg to leg, with a walkway along its top.
-    const sa = top.ds0 + 0.1, sb = top.ds1 - 0.1, ya = y0 + 0.12, yb = y1 - 0.12;
-    for (const s of [sa, sb]) for (const y of [ya, yb]) beam([s, top.x0, y], [s, top.x1, y], 0.22, IRON);
-    for (let x = top.x0 + 0.1, i = 0; x < top.x1 - 0.2; x += 2.6, i++) {
-      const x2 = Math.min(top.x1 - 0.1, x + 2.6);
-      for (const s of [sa, sb]) { beam([s, x, ya], [s, x, yb], 0.12, IRON); beam([s, x, i % 2 ? ya : yb], [s, x2, i % 2 ? yb : ya], 0.1, IRON); }
-      beam([sa, x, ya], [sb, x, ya], 0.1, IRON); beam([sa, x, yb], [sb, x, yb], 0.1, IRON);
+    // The boards: two rows of dark sheets hung in a frame, braced behind.
+    const sa = top.ds0 + 0.5, sb = top.ds1 - 0.12;
+    clad(top.ds0 + 0.4, 0.4, top.x0, top.x1, y0 + 0.6, y1, 11.5, 15, PLATE, IRON);
+    for (const y of [y0 + 0.3, mid, y1 - 0.3]) for (const s of [sa, sb]) beam([s, top.x0, y], [s, top.x1, y], 0.5, IRON);
+    for (let x = top.x0 + 0.2, i = 0; x < top.x1; x += 5.75, i++) {
+      beam([sb, x, y0 + 0.3], [sb, x, y1 - 0.3], 0.24, IRON); beam([0.4, x, y0 + 0.3], [sb, x, y0 + 0.3], 0.2, IRON);
+      if (x + 5.75 < top.x1) beam([sb, x, i % 2 ? y0 + 0.3 : mid], [sb, x + 5.75, i % 2 ? mid : y0 + 0.3], 0.2, IRON);
     }
-    box(sa, sb, top.x0, top.x1, yb - 0.04, yb + 0.06, DARK);
-    // Signal heads on its face toward the train's tail, over the line and
-    // either side of it: the top lamp lit red, the rest dark.
-    for (const x of [-6, 0, 6]) {
-      const s0 = top.ds0 + 0.02, s1 = top.ds0 + 0.45, h = Math.min(2.2, y1 - y0 - 0.3), ya2 = y0 + 0.15;
-      box(s0 + 0.1, s1, x - 0.5, x + 0.5, ya2, ya2 + h, DARK);
+    for (let x = top.x0 + 4; x < top.x1; x += 11.5) box(top.ds0 + 0.36, top.ds0 + 0.42, x, x + 0.7, y0 + 1, y0 + 3 + (Math.abs(x) % 5), RUST);
+    // The one side walled to the sand: plate on posts.
+    if (wall) {
+      clad(wall.ds0 + 0.3, 0.9, wall.x0, wall.x1, 0.8, y0 - 0.1, 7.1, 7, PLATE, IRON);
+      box(wall.ds0, wall.ds1, wall.x0, wall.x1, 0, 0.9, CONCRETE);
+      for (let x = wall.x0 + 0.4; x < wall.x1; x += 7.1) beam([wall.ds1 - 0.3, x, 0.9], [wall.ds1 - 0.3, x, y0], 0.5, IRON);
+    }
+    // Which way: down, over each side that is open; and on the walled one,
+    // across to the other.
+    const face = top.ds0 + 0.36, size = Math.min(20, (y1 - y0) * 0.66);
+    for (const x of wall ? [-23] : [-23, 23]) arrow(face, x, y0 + 2.4 + size / 2, size, 0, -1);
+    if (wall) { arrow(face, 23, y0 + 2.4 + size / 2, size, -1, 0); arrow(wall.ds0 + 0.26, 27, y0 * 0.5, Math.min(15, y0 * 0.72), -1, 0); }
+    // The light along the edge of the gap, and signal heads over the line, red.
+    box(top.ds0, top.ds0 + 0.3, -36, wall ? WALL : 36, y0, y0 + 0.6, WAY, glow);
+    if (wall) box(wall.ds0, wall.ds0 + 0.3, wall.x0, wall.x0 + 0.6, 0.9, y0, WAY, glow);
+    for (const x of [-4, 4]) {
+      box(top.ds0 + 0.12, top.ds0 + 0.5, x - 1.3, x + 1.3, y0 + 2, y0 + 9.6, DARK);
       for (let k = 0; k < 3; k++) {
-        const y = ya2 + h * (0.8 - k * 0.3);
-        box(s0, s0 + 0.1, x - 0.3, x + 0.3, y - 0.27, y + 0.27, k === 0 ? RED : UNLIT, k === 0 ? glow : solid);
-        box(s0 - 0.0, s0 + 0.1, x - 0.38, x + 0.38, y + 0.27, y + 0.34, DARK);
+        const y = y0 + 8.2 - k * 2.4;
+        box(top.ds0 + 0.04, top.ds0 + 0.14, x - 0.85, x + 0.85, y - 0.85, y + 0.85, k === 0 ? RED : UNLIT, k === 0 ? glow : solid);
+        box(top.ds0, top.ds0 + 0.3, x - 1.05, x + 1.05, y + 0.85, y + 1.05, DARK);
       }
     }
   } else if (t.kind === 'tower') {
-    const [spout, tank, roof, ...frames] = parts, y = spout.y0;
-    const cx = (tank.x0 + tank.x1) / 2, r = (tank.x1 - tank.x0) / 2 - 0.1, ty0 = tank.y0, ty1 = tank.y1;
-    // The tank, hooped, on a ring girder.
-    drum(0, cx, r - 0.15, ty0, ty1 - 0.2, TANK, 18, r - 0.15, true, true);
-    for (let k = 0; k < 4; k++) { const hy = ty0 + 0.6 + k * (ty1 - ty0 - 1.4) / 3; drum(0, cx, r, hy, hy + 0.3, HOOP, 18, r, false); }
-    drum(0, cx, r, ty0, ty0 + 0.5, IRON, 18, r, false, true);
-    // The roof: a low cone with a vent at its peak.
-    const rr = Math.min((roof.x1 - roof.x0) / 2, (roof.ds1 - roof.ds0) / 2) + 0.4;
-    drum(0, cx, Math.min(r, rr + 0.6), roof.y0 - 0.2, roof.y0, ROOF, 18, Math.min(r, rr + 0.6), false);
-    drum(0, cx, Math.min(r, rr + 0.6), roof.y0, roof.y1 - 0.6, ROOF, 18, 0.5, true);
-    drum(0, cx, 0.35, roof.y1 - 0.9, roof.y1, DARK, 8, 0.35, true);
-    // The legs: two braced frames, a post at each end of each.
-    for (const f of frames) {
-      const x = (f.x0 + f.x1) / 2, sa = f.ds0 + 0.45, sb = f.ds1 - 0.45, top = f.y1;
-      box(f.ds0 + 0.05, f.ds1 - 0.05, f.x0 + 0.1, f.x1 - 0.1, 0, 0.4, CONCRETE);
-      for (const s of [sa, sb]) beam([s, x, 0.4], [s, x, top], 0.55, IRON);
-      for (let yy = 0.4, i = 0; yy < top - 0.5; yy += 3.4, i++) {
-        const y2 = Math.min(top, yy + 3.4);
-        beam([sa, x, yy], [sb, x, yy], 0.2, IRON);
-        beam([sa, x, yy], [sb, x, y2], 0.12, IRON); beam([sb, x, yy], [sa, x, y2], 0.12, IRON);
-      }
-      beam([sa, x, top - 0.15], [sb, x, top - 0.15], 0.3, IRON);
+    const [block, floor] = parts, { ds0: a, ds1: b, x0, x1 } = block, y0 = floor.y0, y1 = block.y1;
+    // The tower: a plinth, bays of plate between concrete piers up it, a floor
+    // marked every so far, windows in some and rust under them.
+    box(a, b, x0, x1, 0, 2.4, CONCRETE);
+    box(a + 1, b - 1, x0 + 0.6, x1, 2.4, y1, PLATE);
+    for (let i = 0; i <= 4; i++) {
+      const x = x0 + 1 + (x1 - x0 - 2) * i / 4;
+      box(a + 0.3, a + 1.4, x - 1, x + 1, 2.4, y1, CONCRETE);
+      box(b - 1.4, b, x - 1, x + 1, 2.4, y1, CONCRETE);
     }
-    // The spout: a pipe out from the tank over the sand beside the line, a
-    // little down at its end, with a canvas sock, and the chain that lowers it.
-    const s = 0, pr = (spout.y1 - spout.y0) / 2 - 0.05, py = spout.y0 + pr + 0.05;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2, b = ((i + 1) / 8) * Math.PI * 2;
-      const at = (x, ang, k) => L(s + Math.cos(ang) * pr * k, x, py + Math.sin(ang) * pr * k - (spout.x1 - x) * 0.004);
-      solid.quad(at(spout.x1, a, 1), at(spout.x0 + 0.8, a, 1), at(spout.x0 + 0.8, b, 1), at(spout.x1, b, 1), IRON, L(s, (spout.x0 + spout.x1) / 2, py), true);
-      solid.quad(at(spout.x0 + 0.8, a, 0.85), at(spout.x0 + 0.1, a, 0.7), at(spout.x0 + 0.1, b, 0.7), at(spout.x0 + 0.8, b, 0.85), TANK, L(s, spout.x0 + 0.4, py), true);
-    }
-    beam([s, spout.x1, py], [s, spout.x1 + 0.6, py], pr * 2.4, DARK);
-    // Past the wall, where it cannot be reached: a pump house at its foot,
-    // and a ladder up the tank's far side.
-    box(-2.6, 2.6, 22.4, 27, 0, 3.2, CONCRETE);
-    box(-2.9, 2.9, 22.2, 27.3, 3.2, 3.5, ROOF);
-    for (const ds of [-0.5, 0.5]) beam([ds, cx + r + 0.15, 0.4], [ds, cx + r + 0.15, ty1], 0.1, IRON);
-    for (let yy = 1; yy < ty1; yy += 0.9) beam([-0.5, cx + r + 0.15, yy], [0.5, cx + r + 0.15, yy], 0.07, IRON);
+    for (const ds of [a + 5.4, 0, b - 5.4]) box(ds - 0.7, ds + 0.7, x0, x0 + 1.4, 2.4, y1, CONCRETE);
+    for (let y = 12; y < y1; y += 13) { box(a + 0.3, b - 0.3, x0 + 0.2, x1, y - 0.5, y + 0.5, GIRDER); for (let i = 0; i < 4; i++) box(a + 0.9, a + 1.1, x0 + 3.6 + i * 8.4, x0 + 5.2 + i * 8.4, y - 4.2, y - 2.2, i === 2 ? AMBER : UNLIT, i === 2 ? glow : solid); }
+    for (let i = 0; i < 4; i++) box(a + 0.92, a + 1.05, x0 + 6 + i * 8.4, x0 + 6.8 + i * 8.4, 3 + i * 2, 11 + i * 9, RUST);
+    // Its loading floor, out over the train on brackets: plate, a slit of
+    // window, the chutes let down from it, and a rail of lamps under it.
+    const fa = floor.ds0, fb = floor.ds1;
+    clad(fa + 0.3, fb - 0.3, floor.x0 + 0.2, floor.x1, y0 + 0.9, y1, 5.2, 9, TANK, HOOP);
+    box(fa, fb, floor.x0, floor.x1, y0 + 0.35, y0 + 0.95, GIRDER);
+    for (const ds of [-3.4, 3.4]) box(ds - 1.3, ds + 1.3, -2, 2, y0, y0 + 0.4, DARK);
+    for (const ds of [-5, 0, 5]) beam([ds, floor.x0 + 0.4, y0 + 0.4], [ds, floor.x1, y0 + 0.4], 0.5, IRON);
+    // Which way: across, up the face of it and on the floor over the train.
+    for (const y of [13, 38]) arrow(a + 0.16, 28, y, 18, -1, 0);
+    const fs = Math.min(15, (y1 - y0) * 0.6);
+    arrow(fa + 0.2, 0, y0 + 3 + fs / 2, fs, -1, 0);
+    box(fa, fa + 0.3, floor.x0, floor.x0 + 0.6, y0 + 0.4, y1, WAY, glow);
+    box(a, a + 0.3, x0, x0 + 0.6, 2.4, y0, WAY, glow);
+    // Up past the top of the tube, where it cannot be reached: the roof, a
+    // tank on it with a cone lid, and a red lamp.
+    box(a - 0.6, b + 0.6, x0 - 0.6, x1, y1, y1 + 1.2, ROOF);
+    drum(0, 28, 8.4, y1 + 1.2, y1 + 11, TANK, 18, 8.4, false);
+    for (let k = 0; k < 3; k++) drum(0, 28, 8.6, y1 + 2.4 + k * 3.4, y1 + 2.8 + k * 3.4, HOOP, 18, 8.6, false);
+    drum(0, 28, 8.9, y1 + 11, y1 + 14.5, ROOF, 18, 0.6);
+    box(-0.4, 0.4, 27.6, 28.4, y1 + 14.5, y1 + 15.3, RED, glow);
   } else if (t.kind === 'bridge') {
-    const [deck, ...piers] = parts, y0 = deck.y0, y1 = deck.y1;
+    const [deck, ...walls] = parts, y0 = deck.y0, y1 = deck.y1, a = deck.ds0, b = deck.ds1, out = 48;
     // The deck: a plate girder down each side, cross girders under the road,
-    // and a rail along each edge.
-    for (const s of [deck.ds0 + 0.2, deck.ds1 - 0.2]) {
-      box(s - 0.06, s + 0.06, deck.x0, deck.x1, y0 + 0.2, y1 - 0.2, GIRDER);
-      for (const yy of [y0, y1 - 0.2]) box(s - 0.2, s + 0.2, deck.x0, deck.x1, yy, yy + 0.2, GIRDER);
-      for (let x = deck.x0 + 1; x < deck.x1; x += 2.5) box(s - 0.18, s + 0.18, x - 0.07, x + 0.07, y0 + 0.2, y1 - 0.2, IRON);
+    // and a parapet along each edge.
+    for (const s of [a + 0.3, b - 0.3]) {
+      box(s - 0.1, s + 0.1, -out, out, y0 + 0.3, y1 - 1.6, GIRDER);
+      for (const yy of [y0, y1 - 1.6]) box(s - 0.3, s + 0.3, -out, out, yy, yy + 0.4, GIRDER);
+      for (let x = -out + 1; x < out; x += 3.2) box(s - 0.26, s + 0.26, x - 0.1, x + 0.1, y0 + 0.3, y1 - 1.6, IRON);
+      box(s - 0.2, s + 0.2, -out, out, y1 - 1.2, y1, STEEL);
     }
-    for (let x = deck.x0 + 1.5; x < deck.x1; x += 3) box(deck.ds0 + 0.4, deck.ds1 - 0.4, x - 0.25, x + 0.25, y0 + 0.4, y0 + 1.2, IRON);
-    box(deck.ds0 + 0.4, deck.ds1 - 0.4, deck.x0, deck.x1, y1 - 1.1, y1 - 0.8, ROAD);
-    for (const s of [deck.ds0 + 0.6, deck.ds1 - 0.6]) {
-      beam([s, deck.x0, y1 - 0.12], [s, deck.x1, y1 - 0.12], 0.12, STEEL);
-      for (let x = deck.x0 + 1; x < deck.x1; x += 2) beam([s, x, y1 - 0.8], [s, x, y1 - 0.12], 0.08, STEEL);
+    for (let x = -out + 1.5; x < out; x += 4) box(a + 0.6, b - 0.6, x - 0.3, x + 0.3, y0 + 0.6, y0 + 1.8, IRON);
+    box(a + 0.5, b - 0.5, -out, out, y1 - 2, y1 - 1.4, ROAD);
+    for (let x = -out + 3; x < out; x += 7.3) box(a + 0.16, a + 0.2, x, x + 0.6, y0 + 0.6, y0 + 3.2, RUST);
+    // The walls it stands on, in to the train: courses of concrete, and blind
+    // arches between piers.
+    for (const q of walls) {
+      const sd = q.x0 > 0 ? 1 : -1, xa = Math.min(sd * WALL, sd * out), xb = Math.max(sd * WALL, sd * out);
+      box(q.ds0 + 0.9, q.ds1, xa, xb, 0, y0, CONCRETE);
+      box(q.ds0, q.ds0 + 1, xa, xb, 0, 2, CONCRETE);
+      box(q.ds0, q.ds0 + 1, xa, xb, y0 - 1.8, y0, CONCRETE);
+      for (let i = 0; i <= 4; i++) { const x = xa + 1 + (xb - xa - 2) * i / 4; box(q.ds0 + 0.1, q.ds0 + 1, x - 1, x + 1, 2, y0 - 1.8, CONCRETE); }
+      // Which way: up, and over.
+      const size = Math.min(20, y0 - 2);
+      arrow(q.ds0 + 0.08, sd * 25, y0 / 2 + 0.5, size, 0, 1);
     }
-    // Rust running down from the rivets, and two lamps under it over the line.
-    for (let x = deck.x0 + 3; x < deck.x1; x += 7.3) box(deck.ds0 + 0.12, deck.ds0 + 0.15, x, x + 0.5, y0 + 0.4, y0 + 2.2, RUST);
-    for (const x of [-1.6, 1.6]) box(5.6, 6.4, x - 0.3, x + 0.3, y0 - 0.0, y0 + 0.25, RED, glow);
-    // The piers: two columns under a cap, on a footing.
-    for (const q of piers) {
-      const x = (q.x0 + q.x1) / 2, w = (q.x1 - q.x0) / 2;
-      box(q.ds0, q.ds1, q.x0, q.x1, y0 - 1.2, y0, CONCRETE);
-      for (const s of [q.ds0 + 1.1, q.ds1 - 1.1]) box(s - 0.8, s + 0.8, x - w * 0.6, x + w * 0.6, 0.6, y0 - 1.2, CONCRETE);
-      box(q.ds0, q.ds1, q.x0, q.x1, 0, 0.6, CONCRETE);
-    }
-    // Past the walls: the abutments the deck rests on, and the banks the road
-    // comes up on, out over the sand.
+    for (const x of [-7, 0, 7]) arrow(a + 0.14, x, (y0 + y1) / 2 - 0.4, 4.4, 0, 1);
+    // The light along the top of it, and red lamps under it over the line.
+    box(a, a + 0.3, -44, 44, y1 - 0.7, y1, WAY, glow);
+    for (const x of [-1.6, 1.6]) box(9, 10, x - 0.4, x + 0.4, y0, y0 + 0.3, RED, glow);
+    // Past the walls of the tube: the banks the road comes up on.
     for (const side of [-1, 1]) {
-      const xa = side * 29, xd = side * 30, xb = side * 34, xf = side * 72;
-      box(deck.ds0 - 1, deck.ds1 + 1, Math.min(xa, xb), Math.max(xa, xb), 0, y0, CONCRETE);
-      box(deck.ds0 - 1, deck.ds1 + 1, Math.min(xd, xb), Math.max(xd, xb), y0, y1 - 0.8, CONCRETE);
-      const pts = (s) => [L(s, xb, y1 - 0.8), L(s, xf, 0)];
-      const [a, b] = pts(deck.ds0 - 1), [c, d] = pts(deck.ds1 + 1);
-      rough.quad(a, b, d, c, BANK, L(6, xb, -10), true);
-      rough.quad(L(deck.ds0 - 1, xb, 0), L(deck.ds0 - 1, xb, y1 - 0.8), b, b, BANK, L(20, xb, 0), true);
-      rough.quad(L(deck.ds1 + 1, xb, 0), L(deck.ds1 + 1, xb, y1 - 0.8), d, d, BANK, L(-20, xb, 0), true);
+      const xb = side * out, xf = side * 79, at = (s, x, y) => L(s, x, y), t0 = y1 - 1.4;
+      rough.quad(at(a, xb, t0), at(a, xf, 0), at(b, xf, 0), at(b, xb, t0), BANK, at(12, xb, -20), true);
+      rough.quad(at(a, xb, 0), at(a, xb, t0), at(a, xf, 0), at(a, xb, 0), BANK, at(-60, xb, 0));
+      rough.quad(at(b, xb, 0), at(b, xb, t0), at(b, xf, 0), at(b, xb, 0), BANK, at(90, xb, 0));
     }
   }
 }

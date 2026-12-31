@@ -46,7 +46,8 @@ import { inFront } from './battlecar.js';
 import { inBar } from './door.js';
 import { LASER_CLEAR, SCISSOR_CLEAR, lensOf, seen } from './crab.js';
 import { cutHits, inMark } from './dish.js';
-import { trackAhead } from './track.js';
+import { roofOver } from './stage.js';
+import { trackAhead, wayAhead } from './track.js';
 import { metAt } from './rockfall.js';
 import { debrisBehind } from './burn.js';
 
@@ -724,6 +725,20 @@ export function pilot(sim) {
     if (k.s - p.s > 0 && k.s - p.s < 70) { tx = k.x; ty = k.y; break; }
   }
 
+  // What comes down the track is gone past one way only: over into it in good
+  // time, whatever there is to shoot at (track.js).
+  const past = sim.movers.length ? wayAhead(sim) : null;
+  if (past && past.t < 3.2) {
+    tx = clamp(tx, past.x0 + 3, past.x1 - 3); ty = clamp(ty, past.y0 + 3, past.y1 - 3);
+    // Beside the train and wanted on the other side of it: up over the cars first.
+    if (st.roofs && tx * p.x < 0) ty = Math.max(ty, Math.min(past.y1 - 3, roofOver(st.roofs, p.s, p.s + p.speed * 1.5, -9, 9) + 3));
+  }
+  // How far it still has to go to be in it, across and up: with any, it dodges
+  // no shot by going back the other way, and none at all once it is nearly on it.
+  const short = (v, a, b) => (v < a + 1.5 ? a + 1.5 - v : v > b - 1.5 ? b - 1.5 - v : 0);
+  const over = past && past.t < 3.2 ? [short(p.x, past.x0, past.x1), short(p.y, past.y0, past.y1)] : [0, 0];
+  const late = past && past.t < 1.4 && (over[0] || over[1]);
+
   // Only the next obstacle matters, whatever begins before it ends (the piers
   // under a raised line, a bridge over it), and whatever comes too soon after it
   // to be got round once it is passed (a train's next car). A way round one is
@@ -789,16 +804,16 @@ export function pilot(sim) {
     }
   };
   around(ahead, ahead);
-  // Then what is coming at it by the track, which it would rather meet nothing
-  // of: the way round that is nearest, and not into a car.
-  if (moving.length) around(moving, ahead.concat(moving));
+  // Then what else is coming at it: the way round that is nearest, and not into
+  // what stands. (By the track it is on its way past already.)
+  if (moving.length && !past) around(moving, ahead.concat(moving));
 
   // The clear side of a line of shells comes before anything to shoot at.
   if (shells && shells.x !== undefined) tx = shells.x;
 
   const c = { t: 0, x: 0, y: 0 };
   let dodging = false;
-  for (const sh of sim.eShots) {
+  for (const sh of late ? [] : sim.eShots) {
     if (!crossing(sim, sh, c) || c.t > 0.55) continue;
     const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
     if (d > 2.6) continue;
@@ -808,7 +823,7 @@ export function pilot(sim) {
     // A dash goes a long way: all of it clear of whatever it will be level with by then.
     const reach = CFG.DASH_SPEED * CFG.DASH_TIME + 2, soon = obstacles.concat(moving).filter((o) => o.s1 > p.s - 2 && o.s0 < p.s + p.speed * 0.7 && !o.broken && !o.plate);
     const clear = (x, y) => !soon.some((o) => (o.kind === 'gate' ? framed(o, x, y) : blocks(o, x, y)));
-    const free = [[ux, uy], [-uy, ux], [uy, -ux]].find(([a, b]) => clear(p.x + a * 6, p.y + b * 6) && clear(p.x + a * reach, p.y + b * reach));
+    const free = [[ux, uy], [-uy, ux], [uy, -ux]].find(([a, b]) => a * over[0] >= 0 && b * over[1] >= 0 && clear(p.x + a * 6, p.y + b * 6) && clear(p.x + a * reach, p.y + b * reach));
     if (!free) continue;
     [tx, ty] = [p.x + free[0] * 6, p.y + free[1] * 6];
     dodging = true;
