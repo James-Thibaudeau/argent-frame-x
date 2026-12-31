@@ -238,9 +238,10 @@ The scene's own bar names the controls of the device in hand.
   carriers letting their drones go, and the desert going by underneath at the
   train's own speed. Halfway up the **battle car**, then armour, where the
   line's own furniture comes down the train at it at the train's speed:
-  signal gantries just over the roofs, water towers reaching their spouts in
-  beside it, and a bridge, each with a red line on the sand running ahead of
-  it. Then into the storm ahead, a brown wall across the sky, and the engine
+  signal gantries to go under, loading towers to go round on the left or the
+  right, and walled bridges to go over. Each fills the way but for one gap and
+  points at it, with lit blue arrows, on the sand and in the HUD; red is shut.
+  Then into the storm ahead, a brown wall across the sky, and the engine
   in it.
 - **Throttle** from 0.6x to 1.6x, plus a boost of half a multiplier on a gauge.
   Flyers hold formation relative to the mech; turrets, mines and obstacles
@@ -577,7 +578,7 @@ version. The comment at the top of the file has the rest.
 | `src/fallen.js` | The walker once it is down: its core, how it turns where it lies, what it does next from there, and the two legs it has left as arms (the slam, and the sweep across its own back); no three.js |
 | `src/body.js` | A boss's solid hull: a block with its edges cut off that moves, stops shots and the mech, and can be stood on; and what armour takes off a shot from far away; no three.js |
 | `src/power.js` | The mech's power, on or out: cutting it, bringing it back, and how the mech drops, runs and jumps without it; no three.js |
-| `src/track.js` | Stage 5's things by the track: what each is made of, how high each must be to clear the cars it goes over, laying them, moving them at the train's speed, flying into them, where the autopilot will meet them, and what the HUD says of them; no three.js |
+| `src/track.js` | Stage 5's things by the track: what each is made of, how high each must be to clear the cars it goes over, laying them, moving them at the train's speed, flying into them, the one way past each and how the autopilot and the flyers take it, and what the HUD says of them; no three.js |
 | `src/run.js` | Running on the path with the power out: where the power goes and comes back, the jump, the slide and the sidestep, what can be landed on, and what the mech's body is on its feet; no three.js |
 | `src/lancer.js` | What stands in the street while the power is out: the lancers (the wind-up, the strip, the thrust, what a cut or a crash does to one), the roadblocks, and what the HUD says of them; no three.js |
 | `src/lasers.js` | The homing lasers: locks, launching and steering, on the path and in the arena (the rival's swarm and the walker's missiles are steered by it too); no three.js |
@@ -640,7 +641,7 @@ version. The comment at the top of the file has the rest.
 | `src/art/desert.js` | Stage 5's place: the light along it from morning to the storm, the sky with the sun and mesas, the dunes (worked out on the GPU) and the sand's glow in the sun, the mesa and its canyon, the rock stacks, spires, arches and trestle, the sand and the track going by at the train's speed, the poles along the line, the train's cars (seen through between the camera and the mech), the things by the track and their lines on the sand, and how strong the heat haze is |
 | `src/art/blown.js` | Stage 5's sand and dust on the wind: off the dunes' crests, over the train's cars and off their edges, along the train's foot, and the plume over its last car |
 | `src/art/stormfront.js` | The look of stage 5's storm: cloud in lobes that roll, the lightning in it, its front ahead of the train, and the sand in the air of it. storm.js draws the walls and the lid with it |
-| `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its lamps, the water tower and its spout, and the girder bridge on its piers with its banks |
+| `src/art/trackside.js` | The things by stage 5's track, made in code: the signal gantry with its boards, the loading tower and the walled bridge, with the lit arrows that point the way past each |
 | `src/art/cars.js` | The train's plain cars, made in code, for both desert.js and storm.js: flat cars and their loads, box cars, tankers, stacked containers, gun cars, drone carriers and crane cars, what each has on its roof, the worn paint and sand on them, and where their wheels go |
 | `src/art/battlecar.js` | The battle car, made in code: its hull and wheels, the ports' hatches and guns, the rams on their pistons and their marked plates, the racks rising out of the roof, a weapon gone, and the wreck |
 | `src/art/loco.js` | The engine put together from its models: its wheels, the gun's turret, barrel, hood and sight, its headlamps, its vents, the rake's sheet and stream, and the wreck; and standing, seen from the path before the gate |

@@ -1433,12 +1433,12 @@ const TRAIN_5 = layTrain(TAIL, {
   freight: ['box', 'box>', 'tanker', 'tanker', 'flat', 'stack', 'stack<', 'box', 'flat', 'carrier', 'tanker', 'tanker>', 'tanker', 'flat',
     'gun', 'box<', 'box', 'stack', 'stack', 'flat', 'crane>', 'flat', 'box', 'box>', 'tanker', 'carrier', 'stack<', 'stack', 'box', 'flat',
     'gun', 'tanker', 'tanker<', 'box', 'flat', 'flat', 'flat', 'flat', 'flat', 'flat'],
-  // The battle car, and low cars after it.
-  battle: ['battle', 'flat', 'flat', 'flat', 'flat', 'flat', 'load', 'load', 'flat', 'load', 'load', 'flat', 'flat', 'load', 'flat', 'load'],
+  // The battle car, low cars after it, and then guns and drones again.
+  battle: ['battle', 'flat', 'flat', 'flat', 'flat', 'flat', 'load', 'guns', 'flat', 'load', 'gun', 'flat', 'carrier', 'load', 'guns', 'load'],
   // What the train is carrying out: machines under covers, gun cars two and
   // three together.
   armour: ['guns', 'gun', 'flat', 'load', 'crane<', 'load', 'flat', 'gun', 'guns', 'flat', 'load', 'load', 'flat', 'carrier', 'load', 'load', 'flat', 'load',
-    'guns', 'guns', 'flat', 'load', 'load', 'crane>', 'flat', 'gun', 'guns', 'gun', 'flat', 'load', 'stack', 'load', 'flat', 'guns', 'guns', 'load'],
+    'guns', 'guns', 'flat', 'load', 'load', 'crane>', 'flat', 'gun', 'guns', 'gun', 'flat', 'load', 'load', 'load', 'flat', 'guns', 'guns', 'load'],
   // In the storm, a turret on every other car, and then the storm's own.
   storm: ['gun', 'box>', 'flat', 'gun', 'tanker<', 'load', 'gun', 'box<', 'flat', 'gun', 'tanker>', 'load', 'gun', 'flat', 'box', 'gun', 'load',
     ...STORM_TRAIN.slice().reverse().map(({ name, len, h }) => ({ name, len, h }))],
@@ -1562,16 +1562,29 @@ const STAGE_5 = {
     flyerWave(F + 2100, 4, 2);
     flyerWave(F + 2500, 5, -1);
     gunship(BATTLE_5 - 600, 6, 3, 'repair');
-    // Armour: gunships, and a repair; and the things by the track, coming down
-    // the train (track.js), each met about 500 on at 1.0x: a gantry sweeping the
-    // roofs, a water tower to the right, the bridge, a gantry over the tall stack
-    // car, and a tower to the left.
+    // Armour: the things by the track, coming down the train from the moment
+    // the battle car is behind (track.js), each met about 500 on at 1.0x and
+    // gone past one way only. No two in a row are gone past the same way, so
+    // there is no line to hold: under, over, left, right, under on the left,
+    // over, right, under on the left, right. About 7 seconds from one to the
+    // next at 1.0x, and 4 flat out. Which side a wall can stand on is where
+    // the two cranes' jibs are not.
     const A = TRAIN_5.from.armour;
-    bytrack(A - 1000, 'gantry');
-    bytrack(A - 340, 'tower', 1);
-    bytrack(A + 300, 'bridge');
-    bytrack(A + 960, 'gantry');
-    bytrack(A + 1640, 'tower', -1);
+    bytrack(A - 1140, 'gantry');
+    bytrack(A - 720, 'bridge');
+    bytrack(A - 310, 'tower', 1);
+    bytrack(A + 100, 'tower', -1);
+    bytrack(A + 510, 'gantry', 1);
+    bytrack(A + 900, 'bridge');
+    bytrack(A + 1310, 'tower', -1);
+    bytrack(A + 1720, 'gantry', 1);
+    bytrack(A + 2130, 'tower', -1);
+    // With flyers and gunships all the way along it, and two repairs.
+    flyerWave(A - 1160, 5, 1);
+    gunship(A - 960, 7, 4);
+    flyerWave(A - 760, 4, -1);
+    gunship(A - 330, -7, 3, 'repair');
+    flyerWave(A - 120, 4, 1);
     flyerWave(A + 120, 4, 2);
     gunship(A + 600, -8, 4);
     flyerWave(A + 900, 4, 1);
@@ -1894,9 +1907,10 @@ export function makeStage(number = 1, opts = {}) {
   const wreckage = (at, x0, x1, y0, y1, len = 6, look = 'debris') => debris.push({ at, x0, x1, y0, y1, len, look });
   // Something by the track (track.js), fixed to the ground, that comes down the
   // level at the train's speed: as the mech passes `at` it comes in ahead. kind:
-  // 'gantry', 'tower' or 'bridge'; side: which side a tower stands on, 1 the right.
+  // 'gantry', 'tower' or 'bridge'; side: which side a tower stands on, or a
+  // gantry is walled on, 1 the right (0: neither).
   const track = [];
-  const bytrack = (at, kind, side = 1) => track.push({ at, kind, side });
+  const bytrack = (at, kind, side = 0) => track.push({ at, kind, side });
   // A fight on the path (held.js): the level is held where the mech comes up on
   // it until its boss is beaten. The battle car (battlecar.js) lies from `at`,
   // its back end, forward along the middle of the tube on its floor: its hull

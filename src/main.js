@@ -595,7 +595,7 @@ function advance(dt) {
   if (sim.mode === 'held') notes.unshift(boxed ? text.doorHeld : text.heldNote);
   if (sideOn && sim.mode === 'path') notes.push(text.sideOn);
   if (autopilot) notes.push(text.autopilot);
-  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run);
+  hud.update(sim, notes, view.bossScreen, sim.mode === 'arena' || sim.mode === 'held' ? text.jump(arenaSwap) : text.run, sideOn);
   // The radio's line is up in play, and over the last picture.
   hud.comms(mode === 'play' || atEnd() ? comms.now : null);
   hud.scene(show);

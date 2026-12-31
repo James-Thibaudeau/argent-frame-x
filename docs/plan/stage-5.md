@@ -125,8 +125,8 @@ ground as it goes by, so that nothing swims.
 | 2400 | The tail | open, 44 x 24 | Noon glare, heat haze | From here the level is the train. Its rearguard: the flak car, gun cars, gunships lifting off flat cars. Low cars, flown over. |
 | 4724 | Freight | open, 44 x 20 | The same | Tall cars: tankers, box cars and stacked loads, with a slot over them. A side is picked and kept for a stretch, with turrets on the car sides and mines hung out on booms. Carrier cars let drones go. A power pickup, and a repair before the battle car. |
 | 7998 | The battle car | held, facing it | The same | The mid-boss (below). The mech keeps pace with the car, the desert still going by, until it is beaten. |
-| 8418 | Armour | open, 44 x 24 | The storm ahead, a brown wall across the sky | The forward half, and what the train is carrying out: machines lashed down under covers, gun cars two and three together, gunships. The things by the track. A repair. |
-| 12568 | Into the storm | open, 32 x 20 | Brown dark, lamps | Through the storm's front. The tube closes to what can be seen. Cars and enemies arrive as lamps before they are shapes, as the carrier does. A turret on every car, the last escorts, the engine's lamps ahead, and in at the gate beside its tender. Short. |
+| 8418 | Armour | open, 44 x 24 | The storm ahead, a brown wall across the sky | The forward half, and what the train is carrying out: machines lashed down under covers, gun cars two and three together, with flyers and gunships from the first of it. The things by the track, each gone past the one way it points. A repair. |
+| 12532 | Into the storm | open, 32 x 20 | Brown dark, lamps | Through the storm's front. The tube closes to what can be seen. Cars and enemies arrive as lamps before they are shapes, as the carrier does. A turret on every car, the last escorts, the engine's lamps ahead, and in at the gate beside its tender. Short. |
 
 - **The cars** are a few kinds, used again and again: a flat car (low, with
   a load or a gunship on it), a box car and a tanker (tall), a gun car (a
@@ -135,17 +135,17 @@ ground as it goes by, so that nothing swims.
   over one side. The train is a list of them in the stage's definition, and
   what is solid and what is drawn both come from that list.
 - **Things by the track.** The line has furniture of its own: signal gantries
-  over the track, water towers beside it, and one girder bridge. They are
-  fixed to the ground, so they come down the train at its speed on top of the
-  level's, whatever the throttle. Each has a line on the sand that runs ahead
-  of it, as a barrage has, and is gone over, under or round. A gantry sweeps
-  the roofs: it is for a mech that hugs the train.
+  over the track, loading towers beside it, and bridges. They are fixed to the
+  ground, so they come down the train at its speed on top of the level's,
+  whatever the throttle. Each fills the tube but for one way past, and says
+  which: low, high, left, right, or low on one side. Flying high is no way
+  past them all, and no two running are gone past the same way.
 - **Nothing new to model for the path.** The guns on the cars are the
   turret, what the carrier cars let go is the drone, and mines are the mine.
   The plain cars, the track, the desert, the canyon and the storm are
   scenery, made in code, and so is the battle car. The engine is a model.
 
-As built: the stage is 13716 long, with the gate at 14116. The train was first
+As built: the stage is 13680 long, with the gate at 14080. The train was first
 built half the size it is: from playing it, every car, the engine and the
 storm's cars are twice that, a car 18 wide and the tallest 30 high, and the
 stage is longer for it, with every car kept. It is 142 cars, laid end to end
@@ -157,14 +157,14 @@ flat car and the tender inside it, so the train runs on through the gate
 drawn on the path as in the arena (see the arena's as-built note on the gate).
 The sections are where the cars put them, as the table has them: freight from
 4724, the battle car from 7998 with the car at 8108, armour from 8418, the
-storm from 12568. A low car is 8 to 22 high, with room over it; a tall one is
+storm from 12532. A low car is 8 to 22 high, with room over it; a tall one is
 26 to 30, and freight's tube is 20 high, not 24, so that over a tall car the
 slot is between 4 and 11 across the mech, never more: most of the tall cars
 are there, and armour carries loads under covers instead. Each car is solid
 boxes, cut into steps where the floor is not quite level. A gun car has one
 turret, two or four on its roof (the flak car is the four); a car marked with
 a side has one on its flank, and a crane car a jib out over that side, solid;
-a carrier lets a flyer wave go. That is 47 turrets in all. The pilot had to
+a carrier lets a flyer wave go. That is 52 turrets in all. The pilot had to
 learn one thing for it: an obstacle that starts too soon after the one it is
 getting round (the next car) is looked at as well.
 
@@ -224,33 +224,55 @@ the locks, danger rings) still writes its depth (`ON_TOP` in
 stays on it in the side-on view too.
 
 The things by the track are `src/track.js`, laid with `bytrack(at, kind,
-side)`: five in armour, a signal gantry, a water tower on the right, the
-bridge, a gantry and a tower on the left. As the mech passes `at` one comes in
-1000 ahead (`TRACK_AHEAD`), standing on the sand, and goes by at the train's
-speed (`SAND_SPEED` of the base speed, whatever the ground is doing there),
-so it is met 375 to 615 on, by the throttle; it is let go 40 behind. On its
-way it goes over every car between, so it is made to clear them: the stage
-works out how tall the tallest thing it passes over is, a car, a jib or a
-turret (`fitTrack()`), and a gantry's beam is 1.2 over that and the bridge's
-deck 2.6. That is how a gantry sweeps the roofs: the first is 12.7 up, just
-over the jib and the loaded flat cars, and a mech flying a little over the
-train is in its way. The second goes over the stack car and is higher. A
-tower stands to one side, its tank past the train with room between, and its
-spout reaches in over the sand beside the cars at about a tender's height,
-nothing lower than 9.5: a mech beside the train goes over or under the spout,
-and round the tank. The bridge's deck is 60 across, beyond the tube's walls,
-on piers past the jibs: under it, beside the train or over it. Flying into
-any of it is a crash, as into anything else. Each has a red line on the sand
-300 ahead of it (`TRACK_LINE`), as wide as it is across the line, with a low
-glow standing on it so that it is seen from low down, and a faint band from
-the line back to it; once the line reaches the mech the HUD's box names it,
-with how long until it is met and whether the mech is clear where it is
-(`trackWarning()`). None comes while the level is held at the battle car, and
+side)`: nine in armour, about 410 apart. They were first a beam, a tank on
+legs and a deck on piers, five of them, and nearly all could be flown over;
+from playing it, each now fills the tube but for one way past, which `wayOf()`
+names:
+
+- A signal gantry has boards from just over the roofs to past the top of the
+  tube: go low, beside the train. With a `side` it is walled to the sand on
+  that side as well: go low on the other.
+- A loading tower fills one side of the line, and its floor reaches over the
+  train: go round on the other side, at any height.
+- A bridge is walled in to the train on both sides: go high, over its deck.
+
+As the mech passes `at` one comes in 1000 ahead (`TRACK_AHEAD`), standing on
+the sand, and goes by at the train's speed (`SAND_SPEED` of the base speed,
+whatever the ground is doing there), so it is met 375 to 615 on, by the
+throttle; it is let go 40 behind. On its way it goes over every car between,
+so what is over the train is made to clear them: the stage works out how tall
+the tallest thing it passes over is, a car, a jib or a turret (`fitTrack()`),
+and a gantry's boards are 1.2 over that, a tower's floor 1 and a bridge's deck
+2.6. Where a low car is under it that leaves a gap along the roofs, which the
+tall cars shut: it can be threaded, and no line flown straight goes through
+three of them running. What stands beside the train comes in to 10.4 of the
+line (`WALL`), so none is laid where it would pass the crane's jib. Flying
+into any of it is a crash, as into anything else.
+
+Which way to go is said three ways, all in blue: lit arrows on the thing
+itself, with a strip along the edge to go under or round; arrow heads on the
+sand running up to it where it is open; and the HUD's box, with an arrow and
+the words ("go low, on the left"). Where it is shut there is a red line on the
+sand 480 ahead of it (`TRACK_LINE`), with a low glow standing on it so that it
+is seen from low down, and a faint band from the line back to it. Once the
+line reaches the mech the box names the thing, with how long until it is met,
+which way is past it, and whether the mech is clear where it is
+(`trackWarning()`); 480 is long enough to get there from anywhere in the tube,
+flat out. In the side-on camera left and right are the far side and the near.
+None comes while the level is held at the battle car, and
 none goes into the storm's fight. The models are made in code
 (`src/art/trackside.js`). The autopilot sees each where it will be when they
 meet, and goes round it as it goes round anything, after the cars; it had to
 learn for it to take a way round that it can get to without going through
-something, or failing that to keep its height or its line, as under a jib.
+something, or failing that to keep its height or its line, as under a jib. For
+these it now goes by the way past (`wayAhead()`), from 3.2 seconds out, and
+does not dodge a shot back out of it. The flyers and gunships go past each the
+same way (`flyPast()`), or they would be seen to fly through it.
+
+Armour was quiet for its first stretch, just after the battle car, which is
+the wrong place for it. Flyers and a gunship are now there as the level lets
+go, the cars are loads and gun cars sooner, and the check holds it to a dozen
+enemies in the first 700 and never two seconds with none ahead.
 
 ## The battle car
 

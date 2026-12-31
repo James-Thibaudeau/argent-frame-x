@@ -505,7 +505,7 @@ export const CFG = {
   // The things by the track (track.js).
   TRACK_AHEAD: 1000,        // how far ahead of the mech one comes in
   TRACK_BEHIND: 40,         // and how far behind it is let go
-  TRACK_LINE: 300,          // how far its line on the sand runs on ahead of it
+  TRACK_LINE: 480,          // how far its line on the sand runs on ahead of it: the HUD says which way from then
   // Its hull, as the walker's is measured: half sizes from its middle,
   // [forward, right, up], and the edges taken off. tools/loco_model.mjs has the
   // same shape. It stands on the floor, its middle LOCO_AT past the arena's.

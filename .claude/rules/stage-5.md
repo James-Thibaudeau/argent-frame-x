@@ -43,9 +43,16 @@ paths:
   `src/art/blown.js`; the storm's cloud, its lightning and its flying sand, from
   the path and from inside, are `src/art/stormfront.js`.
 - What stands by stage 5's track and comes down the train at its speed (a
-  gantry, a water tower, the bridge) is `src/track.js`, laid with
-  `bytrack()`: `stage.track`, and `sim.movers` while one is in play. It goes
+  gantry, a loading tower, a bridge) is `src/track.js`, laid with
+  `bytrack(at, kind, side)`: `stage.track`, and `sim.movers` while one is in
+  play. Each fills the tube but for one way past, which `wayOf()` names (`low`,
+  `high`, `left`, `right`, `low-left`, `low-right`): none but a bridge can be
+  flown over, and no two running are gone past the same way. The way is
+  pointed out in blue (`WAY`), what is shut in red: arrows on the thing
+  (`src/art/trackside.js`) and on the sand (`src/art/desert.js`), and the
+  HUD's box (`WAYS`, and `WAYS_SIDE` for the side-on camera). It goes
   over the cars, so its height comes from them (`fitTrack()`, `h`), and the
   check holds it clear of every car, jib and turret it passes. The autopilot
-  sees it where it will be met (`trackAhead()`); `trackWarning()` is what the
+  sees it where it will be met (`trackAhead()`) and goes by `wayAhead()`; the
+  flyers and gunships go past it by `flyPast()`. `trackWarning()` is what the
   HUD's box says. Its looks are `src/art/trackside.js`.
