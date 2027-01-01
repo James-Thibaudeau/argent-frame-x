@@ -3,9 +3,8 @@
 // of each that the stage lays and places it where the simulation has it, with
 // its line on the sand.
 //
-// Each fills the way but for one gap, and says which on the face it shows the
-// mech: great arrows lit in the HUD's blue (WAY), pointing at the gap, and a
-// strip of the same light along the edge of it. Nothing else on them is blue.
+// Each fills the way but for one gap. Nothing on it points there: what is shut
+// is red on the sand before it (desert.js), and the HUD's box has the words.
 //
 // Each is built in its own space about its s, as a car is (cars.js): s along
 // the line (the front is +s, which is -z), x across it, y up from the sand.
@@ -18,8 +17,7 @@ import { WALL, partsOf } from '../track.js';
 import { AMBER, RED, DARK, RUST, STEEL } from './cars.js';
 
 // Colours, linear.
-const WAY = [0.12, 1.5, 2.3];      // the way past: the HUD's own blue
-const IRON = [0.2, 0.21, 0.2], GIRDER = [0.19, 0.23, 0.21], BOARD = [0.075, 0.08, 0.09], PLATE = [0.25, 0.24, 0.23], TANK = [0.34, 0.16, 0.1], HOOP = [0.1, 0.09, 0.09];
+const IRON = [0.2, 0.21, 0.2], GIRDER = [0.19, 0.23, 0.21], PLATE = [0.25, 0.24, 0.23], TANK = [0.34, 0.16, 0.1], HOOP = [0.1, 0.09, 0.09];
 const ROOF = [0.17, 0.15, 0.14], CONCRETE = [0.46, 0.39, 0.31], BANK = [0.42, 0.25, 0.16], ROAD = [0.16, 0.15, 0.15];
 const UNLIT = [0.06, 0.05, 0.05];
 
@@ -51,14 +49,6 @@ export function buildTrackside(t, solid, glow, rough) {
     }
   };
 
-  // A lit arrow on a face that looks back down the line, at s: about (x, y),
-  // `size` from tail to tip, pointing dx, dy; dark behind, to stand out.
-  const arrow = (s, x, y, size, dx, dy) => {
-    const p = (along, over, d = 0) => L(s - d, x + dx * along - dy * over, y + dy * along + dx * over), r = size / 2, back = L(s - 50, x, y);
-    solid.quad(p(-r - 1, r * 0.98, 0.04), p(r + 1, r * 0.98, 0.04), p(r + 1, -r * 0.98, 0.04), p(-r - 1, -r * 0.98, 0.04), BOARD, back);
-    glow.quad(p(r, 0, 0.12), p(-r * 0.05, r * 0.86, 0.12), p(-r * 0.05, -r * 0.86, 0.12), p(r, 0, 0.12), WAY, back);
-    glow.quad(p(-r * 0.05, r * 0.3, 0.12), p(-r, r * 0.3, 0.12), p(-r, -r * 0.3, 0.12), p(-r * 0.05, -r * 0.3, 0.12), WAY, back);
-  };
   // Plating across a face at s: sheets w wide between ribs, with a girt every
   // `rise` up it, from (x0, y0) to (x1, y1), back to s1.
   const clad = (s, s1, x0, x1, y0, y1, w, rise, col, rib, heap) => {
@@ -96,14 +86,7 @@ export function buildTrackside(t, solid, glow, rough) {
       box(wall.ds0, wall.ds1, wall.x0, wall.x1, 0, 0.9, CONCRETE);
       for (let x = wall.x0 + 0.4; x < wall.x1; x += 7.1) beam([wall.ds1 - 0.3, x, 0.9], [wall.ds1 - 0.3, x, y0], 0.5, IRON);
     }
-    // Which way: down, over each side that is open; and on the walled one,
-    // across to the other.
-    const face = top.ds0 + 0.36, size = Math.min(20, (y1 - y0) * 0.66);
-    for (const x of wall ? [-23] : [-23, 23]) arrow(face, x, y0 + 2.4 + size / 2, size, 0, -1);
-    if (wall) { arrow(face, 23, y0 + 2.4 + size / 2, size, -1, 0); arrow(wall.ds0 + 0.26, 27, y0 * 0.5, Math.min(15, y0 * 0.72), -1, 0); }
-    // The light along the edge of the gap, and signal heads over the line, red.
-    box(top.ds0, top.ds0 + 0.3, -36, wall ? WALL : 36, y0, y0 + 0.6, WAY, glow);
-    if (wall) box(wall.ds0, wall.ds0 + 0.3, wall.x0, wall.x0 + 0.6, 0.9, y0, WAY, glow);
+    // Signal heads over the line, red.
     for (const x of [-4, 4]) {
       box(top.ds0 + 0.12, top.ds0 + 0.5, x - 1.3, x + 1.3, y0 + 2, y0 + 9.6, DARK);
       for (let k = 0; k < 3; k++) {
@@ -133,12 +116,6 @@ export function buildTrackside(t, solid, glow, rough) {
     box(fa, fb, floor.x0, floor.x1, y0 + 0.35, y0 + 0.95, GIRDER);
     for (const ds of [-3.4, 3.4]) box(ds - 1.3, ds + 1.3, -2, 2, y0, y0 + 0.4, DARK);
     for (const ds of [-5, 0, 5]) beam([ds, floor.x0 + 0.4, y0 + 0.4], [ds, floor.x1, y0 + 0.4], 0.5, IRON);
-    // Which way: across, up the face of it and on the floor over the train.
-    for (const y of [13, 38]) arrow(a + 0.16, 28, y, 18, -1, 0);
-    const fs = Math.min(15, (y1 - y0) * 0.6);
-    arrow(fa + 0.2, 0, y0 + 3 + fs / 2, fs, -1, 0);
-    box(fa, fa + 0.3, floor.x0, floor.x0 + 0.6, y0 + 0.4, y1, WAY, glow);
-    box(a, a + 0.3, x0, x0 + 0.6, 2.4, y0, WAY, glow);
     // Up past the top of the tube, where it cannot be reached: the roof, a
     // tank on it with a cone lid, and a red lamp.
     box(a - 0.6, b + 0.6, x0 - 0.6, x1, y1, y1 + 1.2, ROOF);
@@ -167,13 +144,8 @@ export function buildTrackside(t, solid, glow, rough) {
       box(q.ds0, q.ds0 + 1, xa, xb, 0, 2, CONCRETE);
       box(q.ds0, q.ds0 + 1, xa, xb, y0 - 1.8, y0, CONCRETE);
       for (let i = 0; i <= 4; i++) { const x = xa + 1 + (xb - xa - 2) * i / 4; box(q.ds0 + 0.1, q.ds0 + 1, x - 1, x + 1, 2, y0 - 1.8, CONCRETE); }
-      // Which way: up, and over.
-      const size = Math.min(20, y0 - 2);
-      arrow(q.ds0 + 0.08, sd * 25, y0 / 2 + 0.5, size, 0, 1);
     }
-    for (const x of [-7, 0, 7]) arrow(a + 0.14, x, (y0 + y1) / 2 - 0.4, 4.4, 0, 1);
-    // The light along the top of it, and red lamps under it over the line.
-    box(a, a + 0.3, -44, 44, y1 - 0.7, y1, WAY, glow);
+    // Red lamps under it over the line.
     for (const x of [-1.6, 1.6]) box(9, 10, x - 0.4, x + 0.4, y0, y0 + 0.3, RED, glow);
     // Past the walls of the tube: the banks the road comes up on.
     for (const side of [-1, 1]) {

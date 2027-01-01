@@ -10,10 +10,9 @@
 //
 // Each is solid, and flying into it is a crash, as into anything. Each has a
 // line on the sand running TRACK_LINE ahead of it, and once that line reaches
-// the mech the HUD's box names it and says, and points, which way to go
-// (trackWarning()). TRACK_LINE is long enough to get from any part of the tube
-// to the way past, flat out, and the check holds it to that. The thing itself
-// has the same arrows on it, lit (art/trackside.js).
+// the mech the HUD's box names it and says which way to go (trackWarning()).
+// TRACK_LINE is long enough to get from any part of the tube to the way past,
+// flat out, and the check holds it to that.
 //
 // The stage lays one with `bytrack(at, kind, side)`: as the mech passes `at`
 // it comes in TRACK_AHEAD ahead (stage.track; sim.movers while it is there),

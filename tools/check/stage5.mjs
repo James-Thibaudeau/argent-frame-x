@@ -159,11 +159,11 @@ import { ok, run, seatOf, clamp, DT, NONE, root } from './kit.mjs';
   const far = ways.map((w) => Math.max(w.x0 + R + hw, hw - w.x1 + R, w.y0 + R - FLOOR_MARGIN, top - w.y1 + R) / CFG.MOVE_SPEED);
   ok('...told of in time to get there from anywhere, flat out, with half a second to see it', far.every((t) => told0 > t + 0.5), `${told0.toFixed(1)} s; ${far.map((t) => t.toFixed(1)).join()}`);
   ok('...and one at a time: its line does not reach the mech until the last is behind', T5.every((q, i) => !i || q.at - T5[i - 1].at > CFG.TRACK_LINE * CFG.THROTTLE_MAX / (CFG.THROTTLE_MAX + CFG.SAND_SPEED) + 24), T5.map((q, i) => (i ? (q.at - T5[i - 1].at).toFixed(0) : '')).join(' '));
-  // What points the way: the HUD's words and arrow for each, and the lit arrows on the thing.
+  // What tells the way: the HUD's words for each, and the red on the sand. Nothing points at it.
   const hudJs = readFileSync(path.join(root, 'src/hud.js'), 'utf8'), all = ['low', 'high', 'left', 'right', 'low-left', 'low-right'];
   const words = (name) => hudJs.slice(hudJs.indexOf(`const ${name} = {`), hudJs.indexOf('};', hudJs.indexOf(`const ${name} = {`)));
-  ok('...the HUD has words and an arrow for every way, others side-on, and what is drawn has arrows of its own', all.every((w) => new RegExp(`(^|[\\s'])${w}'?: \\['go `, 'm').test(words('WAYS'))) && ['left', 'right', 'low-left', 'low-right'].every((w) => new RegExp(`[\\s']${w}'?: \\['go [^']*(far|near) side`).test(words('WAYS_SIDE')))
-    && TRACK_KINDS.every((k) => new RegExp(`\\b${k}: '`).test(words('TRACK'))) && drawnSide.split("t.kind === '").slice(1).every((part) => part.includes('arrow(')));
+  ok('...the HUD has words for every way, others side-on, and nothing drawn points at it', all.every((w) => new RegExp(`(^|[\\s'])${w}'?: 'go `, 'm').test(words('WAYS'))) && ['left', 'right', 'low-left', 'low-right'].every((w) => new RegExp(`[\\s']${w}'?: 'go [^']*(far|near) side`).test(words('WAYS_SIDE')))
+    && TRACK_KINDS.every((k) => new RegExp(`\\b${k}: '`).test(words('TRACK'))) && !/arrow\(|\bWAY\b/.test(drawnSide));
 
   // In play: one laid with the mech on the train, at any throttle.
   const lay = (k, inputs, x = 0, y = 0) => {

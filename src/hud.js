@@ -134,17 +134,16 @@ const BURN = {
 };
 
 // And of what comes down stage 5's train by the track (track.js, trackWarning()).
-// Each is gone past one way only (its wayOf()): the words for it, and where
-// the box's arrow points, in degrees round from up. Side-on, left and right are
-// away from the camera and towards it, which no arrow on the screen can say.
+// Each is gone past one way only (its wayOf()): the words for it. Side-on, left
+// and right are away from the camera and towards it.
 const TRACK = { gantry: 'Signal gantry', tower: 'Loading tower', bridge: 'Bridge' };
 const WAYS = {
-  low: ['go low', 180], high: ['go high', 0], left: ['go left', 270], right: ['go right', 90],
-  'low-left': ['go low, on the left', 225], 'low-right': ['go low, on the right', 135],
+  low: 'go low', high: 'go high', left: 'go left', right: 'go right',
+  'low-left': 'go low, on the left', 'low-right': 'go low, on the right',
 };
 const WAYS_SIDE = {
-  ...WAYS, left: ['go to the far side', null], right: ['go to the near side', null],
-  'low-left': ['go low, on the far side', 180], 'low-right': ['go low, on the near side', 180],
+  ...WAYS, left: 'go to the far side', right: 'go to the near side',
+  'low-left': 'go low, on the far side', 'low-right': 'go low, on the near side',
 };
 // What the HUD's box calls a way that is closing, by its look: a door, or
 // something coming down across it (stage 1's door has no look).
@@ -207,7 +206,7 @@ export function createHud(stage) {
     boost: $('boostFill'), boostBar: $('boost'), throttleBox: $('throttleBox'),
     heat: $('heatFill'), heatBar: $('heat'), heatLabel: $('heatLabel'),
     progressBox: $('progressBox'), foeParts: $('foeParts'), arrow: $('bossArrow'), fire: $('fire'), fireFill: $('fireFill'), behind: $('behind'), whole: $('actWhole'),
-    door: $('door'), doorWay: $('doorWay'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
+    door: $('door'), doorTitle: $('doorTitle'), doorInfo: $('doorInfo'), note: $('note'), flash: $('flash'),
     overlay: $('overlay'), title: $('title'), subtitle: $('subtitle'), prompt: $('prompt'), help: $('help'),
     kicker: $('kicker'), results: $('results'), rank: $('rank'), stats: $('stats'),
     keys: $('keys'), device: $('deviceName'), actions: $('actions'), resume: $('actResume'), restart: $('actRestart'),
@@ -387,12 +386,11 @@ export function createHud(stage) {
       set('doorTitle', fell ? fell[0] : circle ? 'Deck guns' : missiles ? 'Missiles homing' : 'Lasers homing', (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', circle ? `${circle.t.toFixed(1)} s  ·  ${fell ? fell[1] : 'leave the circle'}` : held ? 'dash as they come in' : 'dash, or get behind cover', (v) => { el.doorInfo.textContent = v; });
     }
-    // The way past what comes down the track, in words and as an arrow.
+    // The way past what comes down the track, in words.
     const way = danger && danger === trackDanger ? (sideOn ? WAYS_SIDE : WAYS)[danger.way] : null;
-    set('doorWay', way ? way[1] : null, (v) => { el.doorWay.toggleAttribute('hidden', v === null); if (v !== null) el.doorWay.style.transform = `rotate(${v}deg)`; });
     if (danger) {
       const what = danger === doorDanger ? (danger.what === 'lens' && danger.fire ? 'beam' : danger.what === 'bar' && danger.upright ? 'upright' : danger.what) : danger.what;
-      const [title, act, clear, riding] = way ? [TRACK[what], way[0], 'clear: hold there'] : (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === stoneDanger ? STONES : danger === burnDanger ? BURN : danger === climbDanger ? CLIMB : DANGERS)[what];
+      const [title, act, clear, riding] = way ? [TRACK[what], way, 'clear: hold there'] : (danger === hallDanger ? HALL : danger === engineDanger ? ENGINE : danger === crabDanger ? CRAB : danger === dishDanger ? DISH : danger === carDanger ? CAR : danger === doorDanger ? DOOR : danger === outside ? OUTSIDE : danger === stoneDanger ? STONES : danger === burnDanger ? BURN : danger === climbDanger ? CLIMB : DANGERS)[what];
       const lead = danger.m !== undefined ? `${Math.round(danger.m)} m  ·  ` : danger.t > 0 ? `${danger.t.toFixed(1)} s  ·  ` : '';
       set('doorTitle', title, (v) => { el.doorTitle.textContent = v; });
       set('doorInfo', `${lead}${danger.safe ? clear || act : danger.on ? riding : act}`, (v) => { el.doorInfo.textContent = v; });
