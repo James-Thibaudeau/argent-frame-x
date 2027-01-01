@@ -249,10 +249,10 @@ three of them running. What stands beside the train comes in to 10.4 of the
 line (`WALL`), so none is laid where it would pass the crane's jib. Flying
 into any of it is a crash, as into anything else.
 
-Which way to go is said three ways, all in blue: lit arrows on the thing
-itself, with a strip along the edge to go under or round; arrow heads on the
-sand running up to it where it is open; and the HUD's box, with an arrow and
-the words ("go low, on the left"). Where it is shut there is a red line on the
+Which way to go is said two ways: the sand glows red where it is shut, and the
+HUD's box has the words ("go low, on the left"). Nothing marks the safe way:
+it had lit blue arrows, on the thing, on the sand and in the box, which were
+too much, since the red was enough. Where it is shut there is a red line on the
 sand 480 ahead of it (`TRACK_LINE`), with a low glow standing on it so that it
 is seen from low down, and a faint band from the line back to it. Once the
 line reaches the mech the box names the thing, with how long until it is met,

@@ -47,10 +47,11 @@ paths:
   `bytrack(at, kind, side)`: `stage.track`, and `sim.movers` while one is in
   play. Each fills the tube but for one way past, which `wayOf()` names (`low`,
   `high`, `left`, `right`, `low-left`, `low-right`): none but a bridge can be
-  flown over, and no two running are gone past the same way. The way is
-  pointed out in blue (`WAY`), what is shut in red: arrows on the thing
-  (`src/art/trackside.js`) and on the sand (`src/art/desert.js`), and the
-  HUD's box (`WAYS`, and `WAYS_SIDE` for the side-on camera). It goes
+  flown over, and no two running are gone past the same way. What is
+  shut is red on the sand (`src/art/desert.js`), and the HUD's box says which
+  way to go (`WAYS`, and `WAYS_SIDE` for the side-on camera). Nothing marks
+  the safe way, in the scene or the box: no arrows, no blue (the user's
+  call, from playing it). It goes
   over the cars, so its height comes from them (`fitTrack()`, `h`), and the
   check holds it clear of every car, jib and turret it passes. The autopilot
   sees it where it will be met (`trackAhead()`) and goes by `wayAhead()`; the

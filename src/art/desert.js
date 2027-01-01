@@ -614,8 +614,7 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
   // cut away about the mech as the cars are. Ahead of each, its
   // line on the sand, across the whole way, with a low glow standing on it so
   // that it is seen from low down; and faint between. Where the way past it is
-  // beside the train, on one side or both, there is no line there but arrows in
-  // the HUD's blue, all the way down to it.
+  // beside the train, on one side or both, the sand there is left as it is.
   const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), upright = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const fadeUp = (() => {
     const g = canvas(4, 64), grad = g.createLinearGradient(0, 64, 0, 0);
@@ -625,19 +624,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
   })();
   const glowOn = (extra) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, ...extra });
   const paint = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-  const LINE = new THREE.Color(0.85, 0.03, 0.02), GLOW = new THREE.Color(3, 0.35, 0.08), OPEN = new THREE.Color(0.06, 0.75, 1.15), T = new THREE.Matrix4(), S = new THREE.Matrix4();
+  const LINE = new THREE.Color(0.85, 0.03, 0.02), GLOW = new THREE.Color(3, 0.35, 0.08), T = new THREE.Matrix4(), S = new THREE.Matrix4();
   const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   stoneMat.userData.finish = { kind: 'strata' };
-  // Arrow heads along the open side, pointing on down the line, one across.
-  const chevrons = (() => {
-    const g = new THREE.BufferGeometry(), pos = [], uv = [];
-    for (let z = 0; z > -CFG.TRACK_LINE; z -= 40) for (const e of [-0.5, 0.5]) {
-      const [a, b, c, d] = [[0, z - 14], [e, z], [e, z + 7], [0, z - 7]];
-      for (const [x, y] of [a, b, c, a, c, d]) { pos.push(x, 0, y); uv.push(0, 0); }
-    }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-    return g;
-  })();
   const byTrack = (stage.track || []).map((t, i) => {
     const solid = new Mass(300 + i), glow = new Mass(400 + i), rough = new Mass(500 + i);
     buildTrackside(t, solid, glow, rough);
@@ -647,11 +636,9 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
     const sheet = new THREE.Mesh(upright, glowOn({ map: fadeUp }));
     // The sides of the train it can be gone past on, and what is shut across.
     const way = wayOf(t), open = [-1, 1].filter((side) => (side < 0 ? way.x0 < -WALL : way.x1 > WALL) && way.name !== 'high');
-    const past = open.map((side) => ({ side, mesh: new THREE.Mesh(chevrons, paint(OPEN, 0.8)) }));
-    for (const w of past) w.mesh.renderOrder = 2;
     line.renderOrder = lane.renderOrder = sheet.renderOrder = 2;
-    const q = { body, lamps, line, lane, sheet, past, x0: open.includes(-1) ? -WALL : -Infinity, x1: open.includes(1) ? WALL : Infinity };
-    for (const m of [body, lamps, line, lane, sheet, ...past.map((w) => w.mesh)]) if (m) { m.matrixAutoUpdate = false; m.visible = false; group.add(m); }
+    const q = { body, lamps, line, lane, sheet, x0: open.includes(-1) ? -WALL : -Infinity, x1: open.includes(1) ? WALL : Infinity };
+    for (const m of [body, lamps, line, lane, sheet]) if (m) { m.matrixAutoUpdate = false; m.visible = false; group.add(m); }
     return q;
   });
   function placeTrackside(sim) {
@@ -667,11 +654,10 @@ export function buildDesert({ scene, stage, renderer, lights, tools, Mass, glowM
         level(at, q.line.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.16, 0)).multiply(S.makeScale(x1 - x0, 1, 4));
         level(at, q.sheet.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.1, 0)).multiply(S.makeScale(x1 - x0, 3.2, 1));
         level(at + CFG.TRACK_LINE / 2, q.lane.matrix).multiply(T.makeTranslation((x0 + x1) / 2, 0.12, 0)).multiply(S.makeScale(x1 - x0, 1, CFG.TRACK_LINE));
-        for (const w of q.past) level(at, w.mesh.matrix).multiply(T.makeTranslation(w.side * (WALL + hw) / 2, 0.14, 0)).multiply(S.makeScale(hw - WALL - 4, 1, 1));
         q.sheet.material.color.copy(GLOW).multiplyScalar(0.7 + 0.3 * Math.sin(clock * 9));
       }
     }
-    for (const q of byTrack) { q.body.visible = q.line.visible = q.lane.visible = q.sheet.visible = q.on; if (q.lamps) q.lamps.visible = q.on; for (const w of q.past) w.mesh.visible = q.on; }
+    for (const q of byTrack) { q.body.visible = q.line.visible = q.lane.visible = q.sheet.visible = q.on; if (q.lamps) q.lamps.visible = q.on; }
   }
 
   // --- The sand and dust on the wind (blown.js).
